@@ -21,6 +21,10 @@ export const SUPABASE_ANON_KEY = 'sb_publishable_GL-P5TXXJOtkQLOh-kyMzA_pQC7gLnn
 export const GOOGLE_SIGN_IN = true;
 export const GOOGLE_CLIENT_ID = '860377142836-1aspuku5bfc48jrohsqv3ear7beceoef.apps.googleusercontent.com';
 
+// Shown on the Privacy Policy and Terms of Service pages as the address to
+// contact about them. Leave it empty to say "your school's ClassCode admin".
+export const CONTACT_EMAIL = '';
+
 // A workspace closes after this many minutes without keyboard or mouse input.
 export const IDLE_MINUTES = 60;
 

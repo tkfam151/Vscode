@@ -125,6 +125,7 @@ function authView() {
       ),
       h('p', { class: 'muted small' }, "Teachers: your school's admin creates your account and emails you a link to set your password."),
       signup && demoMode && h('p', { class: 'muted small' }, 'Demo mode: the first account created becomes the admin.'),
+      h('p', { class: 'legal-links' }, signup ? 'By creating an account you agree to the ' : '', h('a', { href: 'terms.html' }, 'Terms of Service'), ' · ', h('a', { href: 'privacy.html' }, 'Privacy Policy')),
     );
     // coming back from Google with a problem (e.g. it was cancelled)
     const back = new URLSearchParams(location.search + '&' + location.hash.slice(1));
@@ -205,6 +206,7 @@ function page(...content) {
       ),
     ),
     h('main', {}, content),
+    h('footer', { class: 'site-foot' }, h('a', { href: 'privacy.html' }, 'Privacy Policy'), ' · ', h('a', { href: 'terms.html' }, 'Terms of Service')),
   );
 }
 

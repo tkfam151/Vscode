@@ -442,3 +442,14 @@ table.code-lines { border: 0; border-radius: 0; font: 13px/1.5 ui-monospace, Men
 .versions li:hover { background: var(--pill-bg); }
 .versions li.active { background: #dbeafe; font-weight: 600; }
 .diff { border: 1px solid var(--line); border-radius: 6px; overflow: hidden; min-height: 200px; }
+
+/* ---- privacy policy / terms ---- */
+.legal { max-width: 760px; line-height: 1.65; }
+.legal h1 { font-size: 28px; margin-bottom: 4px; }
+.legal h2 { font-size: 19px; margin: 26px 0 8px; }
+.legal ul { padding-left: 22px; margin: 0 0 12px; }
+.legal li { margin-bottom: 6px; }
+.legal-links { text-align: center; font-size: 12px; margin-top: 12px; }
+.legal-links a { color: var(--muted); }
+.site-foot { text-align: center; font-size: 12px; color: var(--muted); padding: 0 16px 24px; }
+.site-foot a { color: var(--muted); }
