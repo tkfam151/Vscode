@@ -19,7 +19,7 @@ export const SUPABASE_ANON_KEY = 'sb_publishable_GL-P5TXXJOtkQLOh-kyMzA_pQC7gLnn
 // from their own Gmail. It is public, like the keys above; the client SECRET
 // goes only into Supabase, never here.
 export const GOOGLE_SIGN_IN = true;
-export const GOOGLE_CLIENT_ID = '';
+export const GOOGLE_CLIENT_ID = '860377142836-1aspuku5bfc48jrohsqv3ear7beceoef.apps.googleusercontent.com';
 
 // A workspace closes after this many minutes without keyboard or mouse input.
 export const IDLE_MINUTES = 60;
