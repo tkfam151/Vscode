@@ -5,6 +5,7 @@ import { IDLE_MINUTES } from '../config.js';
 import { applyBrand } from './brand.js';
 import { makeZip } from './zip.js';
 import { materialsPanel } from './materials.js';
+import { assignmentsCard, assignmentEditor, gradebookView, gradeView, studentWork, studentAssignment } from './assignments.js';
 
 const root = document.getElementById('app');
 let me = null;
@@ -200,6 +201,7 @@ function studentHome() {
                 'div',
                 { class: 'row' },
                 h('a', { class: 'btn primary', href: workspaceUrl(c.workspaceId) }, 'Open workspace'),
+                h('a', { class: 'btn', href: `#/work/${c.id}` }, '📝 Assignments'),
                 h('a', { class: 'btn', href: `#/materials/${c.id}` }, '📚 Materials'),
               ),
             ),
@@ -646,6 +648,7 @@ function teacherClass(classId) {
     },
   });
   materials.reload().catch((e) => showError(err, e));
+  const assignments = assignmentsCard({ backend, classId });
   const view = page(
     h('p', {}, h('a', { href: '#' }, '← All classes')),
     h(
@@ -695,6 +698,7 @@ function teacherClass(classId) {
         copyBtn,
       ),
     ),
+    assignments.el,
     h(
       'div',
       { class: 'card materials-card' },
@@ -831,13 +835,22 @@ function render() {
   let view;
   if (!me) view = authView();
   else if (me.role === 'student') {
-    const m = /^#\/materials\/([\w-]+)$/.exec(location.hash);
-    view = m ? studentMaterials(m[1]) : studentHome();
+    const hash = location.hash;
+    let m;
+    if ((m = /^#\/materials\/([\w-]+)$/.exec(hash))) view = studentMaterials(m[1]);
+    else if ((m = /^#\/work\/([\w-]+)$/.exec(hash))) view = studentWork({ backend, page, classId: m[1], workspaceUrl });
+    else if ((m = /^#\/assignment\/([\w-]+)$/.exec(hash))) view = studentAssignment({ backend, page, id: m[1], workspaceUrl });
+    else view = studentHome();
   }
   else if (me.role === 'admin' && location.hash === '#/admin') view = adminView();
   else {
-    const m = /^#\/class\/([\w-]+)$/.exec(location.hash);
-    view = m ? teacherClass(m[1]) : teacherHome();
+    const hash = location.hash;
+    let m;
+    if ((m = /^#\/class\/([\w-]+)$/.exec(hash))) view = teacherClass(m[1]);
+    else if ((m = /^#\/assignment-edit\/([\w-]+)\/([\w-]+)$/.exec(hash))) view = assignmentEditor({ backend, page, classId: m[1], id: m[2] });
+    else if ((m = /^#\/grades\/([\w-]+)(?:\?a=([\w-]+))?$/.exec(hash))) view = gradebookView({ backend, page, classId: m[1], focus: m[2] });
+    else if ((m = /^#\/grade\/([\w-]+)\/([\w-]+)\/([\w-]+)$/.exec(hash))) view = gradeView({ backend, page, classId: m[1], assignmentId: m[2], studentId: m[3], workspaceUrl });
+    else view = teacherHome();
   }
   root.replaceChildren(view);
   applyBrand(root);

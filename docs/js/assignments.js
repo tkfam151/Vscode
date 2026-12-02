@@ -1,0 +1,1082 @@
+// Assignments, quizzes and the gradebook (dashboard pages).
+//
+// Teachers set work (code handed in from the workspace, or a quiz), mark it
+// themselves (score, rubric, written feedback, comments on lines of code) and
+// return it. Quizzes are marked from the answer key as they are handed in;
+// the teacher can still change the mark.
+
+import { noteFrame } from './materials.js';
+import { isImage, imageUrl } from './media.js';
+
+export function h(tag, attrs = {}, ...children) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (v === false || v == null) continue;
+    if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
+    else if (k === 'class') el.className = v;
+    else if (k === 'value' && (tag === 'textarea' || tag === 'select')) el.value = v;
+    else el.setAttribute(k, v === true ? '' : v);
+  }
+  for (const c of children.flat()) if (c != null && c !== false) el.append(c);
+  if (tag === 'select' && attrs?.value != null) el.value = attrs.value;
+  return el;
+}
+
+const errorBox = () => h('p', { class: 'error', role: 'alert', hidden: true });
+const showError = (box, e) => {
+  box.textContent = e.message || String(e);
+  box.hidden = false;
+};
+const uid = () => crypto.randomUUID().slice(0, 8);
+const fmtNum = (n) => (n == null || n === '' ? '' : String(Math.round(Number(n) * 100) / 100));
+
+export const when = (iso) => {
+  if (!iso) return '';
+  const d = new Date(iso);
+  return d.toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' }) + ' ' + d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+};
+const toLocalInput = (iso) => {
+  if (!iso) return '';
+  const d = new Date(iso);
+  return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+};
+const slug = (title) =>
+  String(title || '')
+    .replace(/[^A-Za-z0-9 ._-]+/g, '')
+    .trim()
+    .replace(/\s+/g, '-')
+    .replace(/^[^A-Za-z0-9]+/, '')
+    .slice(0, 60) || 'assignment';
+
+/** A letter grade from a percentage (used by the gradebook and the {{grade}} email tag). */
+export const letter = (pct) => (pct == null ? '' : pct >= 80 ? 'A' : pct >= 70 ? 'B' : pct >= 60 ? 'C' : pct >= 50 ? 'D' : 'F');
+export const percent = (score, points) => (score == null || !Number(points) ? null : Math.round((Number(score) / Number(points)) * 1000) / 10);
+
+/** Where a student is with a piece of work. */
+export function statusOf(a, s) {
+  const past = a.dueAt && new Date(a.dueAt) < new Date();
+  if (s?.status === 'returned') return { key: 'returned', label: 'Returned', cls: 'on' };
+  if (s?.status === 'turned_in') {
+    const late = a.dueAt && s.turnedInAt > a.dueAt;
+    return { key: late ? 'late' : 'turned_in', label: late ? 'Handed in late' : 'Handed in', cls: late ? 'wait' : 'blue' };
+  }
+  if (s?.gradedAt && s?.score != null) return { key: 'graded', label: 'Marked', cls: 'blue' };
+  if (past) return { key: 'missing', label: 'Missing', cls: 'bad' };
+  return { key: 'assigned', label: s?.status === 'working' ? 'Not handed in' : 'Assigned', cls: '' };
+}
+const pill = (st) => h('span', { class: `pill ${st.cls}` }, st.label);
+
+function download(name, text, type = 'text/csv') {
+  const a = h('a', { href: URL.createObjectURL(new Blob([text], { type })), download: name });
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
+}
+const csvCell = (v) => {
+  const s = v == null ? '' : String(v);
+  return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+};
+
+// ------------------------------------------------- teacher: class page card --
+
+/** The "Assignments" card on a teacher's class page. */
+export function assignmentsCard({ backend, classId }) {
+  const list = h('ul', { class: 'assign-list' });
+  const err = errorBox();
+  const reload = async () => {
+    const items = await backend.listAssignments(classId);
+    list.replaceChildren(
+      ...(items.length
+        ? items.map((a) =>
+            h(
+              'li',
+              {},
+              h('a', { href: `#/assignment-edit/${classId}/${a.id}`, class: 'assign-title' }, `${a.kind === 'quiz' ? '❓' : '💻'} ${a.title}`),
+              !a.published && h('span', { class: 'pill' }, 'Draft'),
+              h('span', { class: 'muted small' }, a.dueAt ? `Due ${when(a.dueAt)}` : 'No due date'),
+              h('span', { class: 'muted small' }, `${a.turnedIn ?? 0} handed in`),
+              h('a', { class: 'btn small', href: `#/grades/${classId}?a=${a.id}` }, 'Mark'),
+            ),
+          )
+        : [h('li', { class: 'muted small' }, 'No assignments yet.')]),
+    );
+  };
+  reload().catch((e) => showError(err, e));
+  const el = h(
+    'div',
+    { class: 'card assign-card' },
+    h(
+      'div',
+      { class: 'row spread' },
+      h('h3', {}, '📝 Assignments & grades'),
+      h(
+        'div',
+        { class: 'row' },
+        h('a', { class: 'btn primary', href: `#/assignment-edit/${classId}/new` }, '＋ New assignment'),
+        h('a', { class: 'btn', href: `#/grades/${classId}` }, '📊 Gradebook'),
+      ),
+    ),
+    h('p', { class: 'muted' }, 'Set coding work or a quiz. Students hand it in from their workspace; you mark it, write feedback and return it.'),
+    err,
+    list,
+  );
+  return { el, reload };
+}
+
+// ------------------------------------------------ teacher: assignment editor --
+
+export function assignmentEditor({ backend, page, classId, id }) {
+  const err = errorBox();
+  const body = h('div', { class: 'assign-editor' }, h('p', { class: 'muted' }, 'Loading…'));
+  const heading = h('h2', {}, id === 'new' ? 'New assignment' : 'Edit assignment');
+  const view = page(h('p', {}, h('a', { href: `#/class/${classId}` }, '← Back to the class')), heading, err, body);
+
+  (async () => {
+    const a =
+      id === 'new'
+        ? { title: '', instructions: '', kind: 'code', dueAt: null, points: 100, folder: '', starter: [], tests: [], testFile: '', quiz: [], rubric: [], published: true, key: {} }
+        : await backend.getAssignment(id);
+    a.key ||= {};
+    draw(a);
+  })().catch((e) => showError(err, e));
+
+  function draw(a) {
+    const title = h('input', { value: a.title, maxlength: 120, required: true, placeholder: 'e.g. "Loops practice" or "Week 3 quiz"' });
+    const kind = h('select', { value: a.kind }, h('option', { value: 'code' }, '💻 Coding work (handed in from the workspace)'), h('option', { value: 'quiz' }, '❓ Quiz (marked automatically)'));
+    const due = h('input', { type: 'datetime-local', value: toLocalInput(a.dueAt) });
+    const points = h('input', { type: 'number', min: 0, max: 10000, step: 'any', value: fmtNum(a.points) });
+    const published = h('input', { type: 'checkbox', checked: a.published !== false });
+    const instr = h('textarea', { rows: 8, value: a.instructions, placeholder: 'What should students do? Markdown works: # headings, **bold**, - lists, `code`, ``` code blocks, links.' });
+    const instrPreview = h('div', { class: 'mat-preview', hidden: true });
+    const previewBtn = h(
+      'button',
+      {
+        type: 'button',
+        class: 'btn small',
+        onclick: () => {
+          instrPreview.hidden = !instrPreview.hidden;
+          if (!instrPreview.hidden) instrPreview.replaceChildren(noteFrame(instr.value));
+          previewBtn.textContent = instrPreview.hidden ? 'Preview' : 'Hide preview';
+        },
+      },
+      'Preview',
+    );
+
+    // ---- code: folder, starter files and checks ----
+    const folder = h('input', { value: a.folder || '', placeholder: slug(a.title || 'Loops practice'), maxlength: 60 });
+    title.addEventListener('input', () => (folder.placeholder = slug(title.value)));
+    let starter = [...(a.starter || [])];
+    const starterList = h('ul', { class: 'file-chips' });
+    const drawStarter = () =>
+      starterList.replaceChildren(
+        ...(starter.length
+          ? starter.map((f, i) =>
+              h('li', {}, h('code', {}, f.path), h('button', { type: 'button', class: 'icon', title: 'Remove', onclick: () => (starter.splice(i, 1), drawStarter()) }, '✕')),
+            )
+          : [h('li', { class: 'muted small' }, 'No starter files: the folder starts empty.')]),
+      );
+    drawStarter();
+    const upload = h('input', { type: 'file', multiple: true, hidden: true });
+    upload.onchange = async () => {
+      for (const f of upload.files) {
+        const isPic = isImage(f.name) && !/\.svg$/i.test(f.name);
+        const content = await new Promise((res, rej) => {
+          const r = new FileReader();
+          r.onload = () => res(r.result);
+          r.onerror = () => rej(r.error);
+          isPic ? r.readAsDataURL(f) : r.readAsText(f);
+        });
+        starter = starter.filter((x) => x.path !== f.name).concat({ path: f.name.replace(/[\\/]/g, '_'), content });
+      }
+      upload.value = '';
+      drawStarter();
+    };
+    const fromModel = h(
+      'button',
+      {
+        type: 'button',
+        class: 'btn small',
+        onclick: async () => {
+          const files = (await backend.listStarterFiles(classId)).filter((f) => !f.path.endsWith('/'));
+          if (!files.length) return alert('The model workspace has no files yet.');
+          for (const f of files) starter = starter.filter((x) => x.path !== f.path).concat({ path: f.path, content: f.content });
+          drawStarter();
+        },
+      },
+      'Copy from model workspace',
+    );
+    const newFile = h(
+      'button',
+      {
+        type: 'button',
+        class: 'btn small',
+        onclick: () => {
+          const name = prompt('File name, e.g. main.py');
+          if (!name || !name.trim()) return;
+          const path = name.trim().replace(/^\/+/, '');
+          const content = prompt(`Starting code for ${path} (you can leave it empty):`, '') ?? '';
+          starter = starter.filter((x) => x.path !== path).concat({ path, content });
+          drawStarter();
+        },
+      },
+      '＋ New file',
+    );
+
+    const testFile = h('input', { value: a.testFile || '', placeholder: 'main.py' });
+    let tests = (a.tests || []).map((t) => ({ ...t }));
+    const testList = h('div', { class: 'tests' });
+    const drawTests = () =>
+      testList.replaceChildren(
+        ...tests.map((t, i) => {
+          const row = h(
+            'div',
+            { class: 'test-row card' },
+            h('div', { class: 'row' }, h('input', { value: t.name || '', placeholder: `Check ${i + 1}`, oninput: (e) => (t.name = e.target.value) }), h('select', { value: t.match || 'exact', onchange: (e) => (t.match = e.target.value) }, h('option', { value: 'exact' }, 'Output must match exactly'), h('option', { value: 'contains' }, 'Output must contain')), h('button', { type: 'button', class: 'icon', title: 'Remove', onclick: () => (tests.splice(i, 1), drawTests()) }, '✕')),
+            h(
+              'div',
+              { class: 'two' },
+              h('label', {}, 'Typed input (one answer per line)', h('textarea', { rows: 3, value: t.input || '', oninput: (e) => (t.input = e.target.value) })),
+              h('label', {}, 'Expected output', h('textarea', { rows: 3, value: t.expected || '', oninput: (e) => (t.expected = e.target.value) })),
+            ),
+          );
+          return row;
+        }),
+      );
+    drawTests();
+    const codeBox = h(
+      'fieldset',
+      { class: 'card' },
+      h('legend', {}, '💻 Coding work'),
+      h('label', {}, 'Folder in the student\'s workspace', folder),
+      h('p', { class: 'muted small' }, 'Students press Start to get this folder, then Hand in sends what is in it.'),
+      h('div', { class: 'row spread' }, h('strong', {}, 'Starter files'), h('span', { class: 'row' }, newFile, h('button', { type: 'button', class: 'btn small', onclick: () => upload.click() }, '⬆ Upload'), fromModel)),
+      starterList,
+      upload,
+      h('div', { class: 'row spread' }, h('strong', {}, 'Automatic checks (optional)'), h('button', { type: 'button', class: 'btn small', onclick: () => (tests.push({ name: '', input: '', expected: '', match: 'exact' }), drawTests()) }, '＋ Add a check')),
+      h('p', { class: 'muted small' }, 'Each check runs the file below with the typed input and compares what it prints. Students can run the checks before handing in; you see the results when marking, and you still choose the mark.'),
+      h('label', {}, 'File to run (inside the folder)', testFile),
+      testList,
+    );
+
+    // ---- quiz ----
+    let quiz = (a.quiz || []).map((q) => ({ ...q, options: [...(q.options || [])] }));
+    const key = structuredClone(a.key || {});
+    const quizList = h('div', { class: 'quiz-edit' });
+    const totalNote = h('span', { class: 'muted small' });
+    const quizTotal = () => quiz.reduce((n, q) => n + Number(q.points ?? 1), 0);
+    const drawQuiz = () => {
+      totalNote.textContent = `Total: ${fmtNum(quizTotal())} points`;
+      quizList.replaceChildren(
+        ...quiz.map((q, i) => {
+          const opts = h('div', { class: 'opts' });
+          const drawOpts = () => {
+            if (q.type === 'short') {
+              opts.replaceChildren(
+                h(
+                  'label',
+                  {},
+                  'Accepted answers (one per line; capitals and spaces at the ends are ignored)',
+                  h('textarea', { rows: 2, value: (key[q.id] || []).join('\n'), oninput: (e) => (key[q.id] = e.target.value.split('\n').map((s) => s.trim()).filter(Boolean)) }),
+                ),
+              );
+              return;
+            }
+            opts.replaceChildren(
+              ...q.options.map((o, j) => {
+                const right = q.type === 'multi' ? (key[q.id] || []).includes(j) : key[q.id] === j;
+                return h(
+                  'div',
+                  { class: 'opt' },
+                  h('input', {
+                    type: q.type === 'multi' ? 'checkbox' : 'radio',
+                    name: 'k' + q.id,
+                    checked: right,
+                    title: 'Correct answer',
+                    onchange: (e) => {
+                      if (q.type === 'multi') {
+                        const set = new Set(key[q.id] || []);
+                        e.target.checked ? set.add(j) : set.delete(j);
+                        key[q.id] = [...set].sort((x, y) => x - y);
+                      } else key[q.id] = j;
+                    },
+                  }),
+                  h('input', { value: o, placeholder: `Option ${j + 1}`, oninput: (e) => (q.options[j] = e.target.value) }),
+                  h(
+                    'button',
+                    {
+                      type: 'button',
+                      class: 'icon',
+                      title: 'Remove option',
+                      onclick: () => {
+                        q.options.splice(j, 1);
+                        if (q.type === 'multi') key[q.id] = (key[q.id] || []).filter((x) => x !== j).map((x) => (x > j ? x - 1 : x));
+                        else if (key[q.id] === j) delete key[q.id];
+                        else if (key[q.id] > j) key[q.id]--;
+                        drawOpts();
+                      },
+                    },
+                    '✕',
+                  ),
+                );
+              }),
+              h('button', { type: 'button', class: 'btn small', onclick: () => (q.options.push(''), drawOpts()) }, '＋ Option'),
+              h('span', { class: 'muted small' }, q.type === 'multi' ? ' Tick every correct option.' : ' Pick the correct option.'),
+            );
+          };
+          drawOpts();
+          return h(
+            'div',
+            { class: 'card q-edit' },
+            h(
+              'div',
+              { class: 'row' },
+              h('strong', {}, `Q${i + 1}`),
+              h(
+                'select',
+                {
+                  value: q.type,
+                  onchange: (e) => {
+                    q.type = e.target.value;
+                    delete key[q.id];
+                    if (q.type !== 'short' && !q.options.length) q.options.push('', '');
+                    drawOpts();
+                  },
+                },
+                h('option', { value: 'choice' }, 'One answer'),
+                h('option', { value: 'multi' }, 'Several answers'),
+                h('option', { value: 'short' }, 'Short answer'),
+              ),
+              h('label', { class: 'inline small' }, 'Points', h('input', { type: 'number', min: 0, step: 'any', value: fmtNum(q.points ?? 1), class: 'pts', oninput: (e) => ((q.points = Number(e.target.value)), (totalNote.textContent = `Total: ${fmtNum(quizTotal())} points`)) })),
+              h('span', { class: 'spacer' }),
+              h('button', { type: 'button', class: 'icon', title: 'Move up', disabled: i === 0, onclick: () => ([quiz[i - 1], quiz[i]] = [quiz[i], quiz[i - 1]], drawQuiz()) }, '↑'),
+              h('button', { type: 'button', class: 'icon', title: 'Delete question', onclick: () => (quiz.splice(i, 1), delete key[q.id], drawQuiz()) }, '🗑'),
+            ),
+            h('textarea', { rows: 2, value: q.text, placeholder: 'Question (Markdown works, e.g. `code`)', oninput: (e) => (q.text = e.target.value) }),
+            opts,
+          );
+        }),
+      );
+    };
+    drawQuiz();
+    const quizBox = h(
+      'fieldset',
+      { class: 'card' },
+      h('legend', {}, '❓ Quiz'),
+      quizList,
+      h('div', { class: 'row' }, h('button', { type: 'button', class: 'btn', onclick: () => (quiz.push({ id: uid(), type: 'choice', text: '', options: ['', ''], points: 1 }), drawQuiz()) }, '＋ Add a question'), totalNote),
+      h('p', { class: 'muted small' }, 'Answers are kept secret from students. A quiz is marked as soon as it is handed in; you can change the mark and return it when you are ready.'),
+    );
+
+    // ---- rubric ----
+    let rubric = (a.rubric || []).map((r) => ({ ...r }));
+    const rubricList = h('div', {});
+    const drawRubric = () =>
+      rubricList.replaceChildren(
+        ...rubric.map((r, i) =>
+          h(
+            'div',
+            { class: 'row rubric-row' },
+            h('input', { value: r.text, placeholder: 'e.g. "Program runs without errors"', oninput: (e) => (r.text = e.target.value), class: 'grow' }),
+            h('input', { type: 'number', min: 0, step: 'any', value: fmtNum(r.points), class: 'pts', title: 'Points', oninput: (e) => (r.points = Number(e.target.value)) }),
+            h('span', { class: 'muted small' }, 'pts'),
+            h('button', { type: 'button', class: 'icon', title: 'Remove', onclick: () => (rubric.splice(i, 1), drawRubric()) }, '✕'),
+          ),
+        ),
+      );
+    drawRubric();
+    const rubricBox = h(
+      'fieldset',
+      { class: 'card' },
+      h('legend', {}, '✅ Rubric (optional)'),
+      h('p', { class: 'muted small' }, 'Criteria you score while marking. The mark is filled in from them, and students see the breakdown.'),
+      rubricList,
+      h('button', { type: 'button', class: 'btn small', onclick: () => (rubric.push({ id: uid(), text: '', points: 1 }), drawRubric()) }, '＋ Add a criterion'),
+    );
+
+    const showKind = () => {
+      codeBox.hidden = kind.value !== 'code';
+      quizBox.hidden = kind.value !== 'quiz';
+      points.disabled = kind.value === 'quiz';
+      points.title = kind.value === 'quiz' ? 'A quiz is worth the total of its questions' : '';
+    };
+    kind.onchange = showKind;
+    showKind();
+
+    const saveBtn = h('button', { class: 'btn primary', type: 'submit' }, id === 'new' ? 'Create assignment' : 'Save');
+    const form = h(
+      'form',
+      {
+        class: 'assign-form',
+        onsubmit: async (ev) => {
+          ev.preventDefault();
+          err.hidden = true;
+          saveBtn.disabled = true;
+          try {
+            const isQuiz = kind.value === 'quiz';
+            if (isQuiz) {
+              if (!quiz.length) throw new Error('Add at least one question');
+              quiz.forEach((q, i) => {
+                if (!q.text.trim()) throw new Error(`Question ${i + 1} has no text`);
+                if (q.type !== 'short' && q.options.filter((o) => o.trim()).length < 2) throw new Error(`Question ${i + 1} needs at least two options`);
+                const k = key[q.id];
+                if (k == null || (Array.isArray(k) && !k.length)) throw new Error(`Question ${i + 1} has no correct answer`);
+              });
+            }
+            const data = {
+              id: id === 'new' ? undefined : id,
+              title: title.value,
+              kind: kind.value,
+              instructions: instr.value,
+              dueAt: due.value ? new Date(due.value).toISOString() : null,
+              points: isQuiz ? quizTotal() : Number(points.value || 0),
+              published: published.checked,
+              folder: isQuiz ? null : folder.value.trim() || slug(title.value),
+              starter: isQuiz ? [] : starter,
+              tests: isQuiz ? [] : tests.filter((t) => t.expected?.trim() || t.input?.trim()),
+              testFile: isQuiz ? null : testFile.value.trim() || null,
+              quiz: isQuiz ? quiz.map((q) => ({ ...q, options: q.type === 'short' ? [] : q.options })) : [],
+              rubric: rubric.filter((r) => r.text.trim()),
+              key: isQuiz ? key : undefined,
+            };
+            if (!isQuiz && data.tests.length && !data.testFile) throw new Error('Say which file the checks should run, e.g. main.py');
+            await backend.saveAssignment(classId, data);
+            location.hash = `#/class/${classId}`;
+          } catch (e) {
+            showError(err, e);
+            window.scrollTo(0, 0);
+          }
+          saveBtn.disabled = false;
+        },
+      },
+      h('label', {}, 'Title', title),
+      h('label', {}, 'Type', kind),
+      h('div', { class: 'two' }, h('label', {}, 'Due (optional)', due), h('label', {}, 'Points', points)),
+      h('label', {}, 'Instructions', instr),
+      h('div', { class: 'row' }, previewBtn),
+      instrPreview,
+      codeBox,
+      quizBox,
+      rubricBox,
+      h('label', { class: 'inline' }, published, ' Students can see it (untick to keep it as a draft)'),
+      h(
+        'div',
+        { class: 'row' },
+        saveBtn,
+        id !== 'new' &&
+          h(
+            'button',
+            {
+              type: 'button',
+              class: 'btn danger',
+              onclick: async () => {
+                if (!confirm('Delete this assignment? Everything students handed in for it, and its marks, will be deleted.')) return;
+                try {
+                  await backend.deleteAssignment(id);
+                  location.hash = `#/class/${classId}`;
+                } catch (e) {
+                  showError(err, e);
+                }
+              },
+            },
+            'Delete assignment',
+          ),
+      ),
+    );
+    body.replaceChildren(form);
+  }
+  return view;
+}
+
+// ------------------------------------------------------ teacher: gradebook --
+
+export function gradebookView({ backend, page, classId, focus, openEmail }) {
+  const err = errorBox();
+  const title = h('h2', {}, 'Gradebook');
+  const wrap = h('div', { class: 'gradebook-wrap' }, h('p', { class: 'muted' }, 'Loading…'));
+  const tools = h('div', { class: 'row' });
+  const detail = h('div', {});
+  const view = page(h('p', {}, h('a', { href: `#/class/${classId}` }, '← Back to the class')), h('div', { class: 'row spread' }, title, tools), err, wrap, detail);
+  let data;
+
+  const load = async () => {
+    const [roster, gb] = await Promise.all([backend.getRoster(classId), backend.gradebook(classId)]);
+    data = gb;
+    title.textContent = `${roster.class.name} · Gradebook`;
+    draw();
+    if (focus) showAssignment(data.assignments.find((a) => a.id === focus));
+  };
+  const subOf = (aid, sid) => data.submissions.find((s) => s.assignmentId === aid && s.studentId === sid);
+  const average = (sid) => {
+    let got = 0;
+    let max = 0;
+    for (const a of data.assignments) {
+      const s = subOf(a.id, sid);
+      if (s?.score == null) continue;
+      got += Number(s.score);
+      max += Number(a.points);
+    }
+    return max ? Math.round((got / max) * 1000) / 10 : null;
+  };
+
+  function draw() {
+    const { students, assignments } = data;
+    tools.replaceChildren(
+      h('button', { class: 'btn', onclick: exportCsv, disabled: !students.length }, '⬇ Export CSV'),
+      openEmail && h('button', { class: 'btn primary', onclick: () => openEmail(data), disabled: !students.length }, '✉ Email students'),
+    );
+    if (!assignments.length) {
+      wrap.replaceChildren(h('p', { class: 'muted' }, 'No assignments yet. ', h('a', { href: `#/assignment-edit/${classId}/new` }, 'Create one')));
+      return;
+    }
+    if (!students.length) {
+      wrap.replaceChildren(h('p', { class: 'muted' }, 'No students have joined this class yet.'));
+      return;
+    }
+    const head = h(
+      'tr',
+      {},
+      h('th', { class: 'sticky' }, 'Student'),
+      ...assignments.map((a) =>
+        h(
+          'th',
+          { class: 'gb-col' },
+          h('button', { class: 'linkish', title: 'Marking overview', onclick: () => showAssignment(a) }, a.title),
+          h('div', { class: 'muted small' }, `${fmtNum(a.points)} pts${a.dueAt ? ' · ' + new Date(a.dueAt).toLocaleDateString([], { day: 'numeric', month: 'short' }) : ''}`),
+        ),
+      ),
+      h('th', {}, 'Overall'),
+    );
+    const rows = students.map((st) => {
+      const avg = average(st.studentId);
+      return h(
+        'tr',
+        {},
+        h('td', { class: 'sticky' }, h('strong', {}, st.displayName)),
+        ...assignments.map((a) => {
+          const s = subOf(a.id, st.studentId);
+          const status = statusOf(a, s);
+          return h(
+            'td',
+            { class: 'gb-cell' },
+            h(
+              'a',
+              { href: `#/grade/${classId}/${a.id}/${st.studentId}`, class: `gb-link ${status.key}`, title: status.label },
+              s?.score != null ? h('strong', {}, `${fmtNum(s.score)}`) : h('span', { class: 'muted' }, '—'),
+              h('span', { class: `dot ${status.key}` }, status.key === 'returned' ? '✓' : status.key === 'missing' ? '!' : status.key === 'late' ? 'late' : status.key === 'turned_in' ? '●' : ''),
+            ),
+          );
+        }),
+        h('td', {}, avg == null ? h('span', { class: 'muted' }, '—') : `${avg}% ${letter(avg)}`),
+      );
+    });
+    wrap.replaceChildren(
+      h('div', { class: 'gb-scroll' }, h('table', { class: 'gradebook' }, h('thead', {}, head), h('tbody', {}, rows))),
+      h('p', { class: 'muted small legend' }, '● handed in, waiting to be marked · late = handed in after the due date · ! missing (past due) · ✓ returned to the student. Click a cell to mark it.'),
+    );
+  }
+
+  function exportCsv() {
+    const { students, assignments } = data;
+    const lines = [['Student', 'Email', ...assignments.map((a) => `${a.title} (/${fmtNum(a.points)})`), 'Overall %', 'Grade'].map(csvCell).join(',')];
+    for (const st of students) {
+      const avg = average(st.studentId);
+      lines.push([st.displayName, st.email || '', ...assignments.map((a) => fmtNum(subOf(a.id, st.studentId)?.score)), avg ?? '', letter(avg)].map(csvCell).join(','));
+    }
+    download(`${title.textContent.replace(/[^\w.-]+/g, '_')}.csv`, '﻿' + lines.join('\r\n'));
+  }
+
+  // One assignment: everyone's status, return all, and a check for copied work.
+  function showAssignment(a) {
+    if (!a) return;
+    const out = h('div', { class: 'card' });
+    const simBox = h('div', {});
+    const counts = {};
+    for (const st of data.students) {
+      const k = statusOf(a, subOf(a.id, st.studentId)).key;
+      counts[k] = (counts[k] || 0) + 1;
+    }
+    const toReturn = data.students.filter((st) => {
+      const s = subOf(a.id, st.studentId);
+      return s && s.score != null && s.status !== 'returned';
+    });
+    out.append(
+      h('div', { class: 'row spread' }, h('h3', {}, a.title), h('div', { class: 'row' }, h('a', { class: 'btn small', href: `#/assignment-edit/${classId}/${a.id}` }, '✎ Edit assignment'), h('button', { class: 'icon', title: 'Close', onclick: () => detail.replaceChildren() }, '✕'))),
+      h('p', { class: 'muted' }, Object.entries(counts).map(([k, n]) => `${n} ${{ returned: 'returned', turned_in: 'handed in', late: 'late', missing: 'missing', assigned: 'not handed in yet', graded: 'marked, not returned' }[k]}`).join(' · ')),
+      h(
+        'div',
+        { class: 'row' },
+        h(
+          'button',
+          {
+            class: 'btn primary',
+            disabled: !toReturn.length,
+            title: 'Send back every piece of work that has a mark, so students can see it',
+            onclick: async (ev) => {
+              if (!confirm(`Return ${toReturn.length} marked piece${toReturn.length === 1 ? '' : 's'} of work? Students will see their marks and feedback.`)) return;
+              ev.target.disabled = true;
+              try {
+                for (const st of toReturn) await backend.gradeSubmission(a.id, st.studentId, { status: 'returned' });
+                await load();
+              } catch (e) {
+                showError(err, e);
+              }
+            },
+          },
+          `↩ Return all marked (${toReturn.length})`,
+        ),
+        a.kind === 'code' &&
+          h(
+            'button',
+            {
+              class: 'btn',
+              onclick: async (ev) => {
+                ev.target.disabled = true;
+                simBox.replaceChildren(h('p', { class: 'muted' }, 'Comparing…'));
+                try {
+                  simBox.replaceChildren(await similarity(a));
+                } catch (e) {
+                  simBox.replaceChildren(h('p', { class: 'error' }, e.message));
+                }
+                ev.target.disabled = false;
+              },
+            },
+            '🔍 Check for copied work',
+          ),
+      ),
+      simBox,
+    );
+    detail.replaceChildren(out);
+    out.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  // Compares hand-ins by the "shape" of their code (names and spacing don't matter much).
+  async function similarity(a) {
+    const subs = [];
+    for (const st of data.students) {
+      const s = subOf(a.id, st.studentId);
+      if (!s || s.status === 'working') continue;
+      const full = await backend.getSubmission(a.id, st.studentId);
+      const code = (full?.files || []).filter((f) => !f.content.startsWith('data:') && !f.path.endsWith('/')).map((f) => f.content).join('\n');
+      subs.push({ st, grams: shingles(code) });
+    }
+    if (subs.length < 2) return h('p', { class: 'muted' }, 'At least two students need to hand in before work can be compared.');
+    const pairs = [];
+    for (let i = 0; i < subs.length; i++)
+      for (let j = i + 1; j < subs.length; j++) {
+        const x = subs[i].grams;
+        const y = subs[j].grams;
+        if (!x.size || !y.size) continue;
+        let same = 0;
+        for (const g of x) if (y.has(g)) same++;
+        pairs.push({ a: subs[i].st, b: subs[j].st, score: Math.round((same / (x.size + y.size - same)) * 100) });
+      }
+    pairs.sort((p, q) => q.score - p.score);
+    const top = pairs.filter((p) => p.score >= 50).slice(0, 15);
+    return h(
+      'div',
+      { class: 'similar' },
+      h('p', { class: 'muted small' }, 'How alike each pair of hand-ins is (100% = the same code). Starter code that everyone shares makes everyone a little alike, so look at the highest pairs and read the code yourself.'),
+      top.length
+        ? h('ul', {}, top.map((p) => h('li', {}, h('span', { class: `pill ${p.score >= 80 ? 'bad' : 'wait'}` }, `${p.score}%`), ` ${p.a.displayName} ↔ ${p.b.displayName}`)))
+        : h('p', {}, `No pairs are more than 50% alike (the closest pair is ${pairs[0]?.score ?? 0}%).`),
+    );
+  }
+
+  load().catch((e) => showError(err, e));
+  return view;
+}
+
+// Code tokens with names and numbers replaced, grouped in fives.
+function shingles(code) {
+  const tokens = (code.replace(/#[^\n]*|\/\/[^\n]*|\/\*[\s\S]*?\*\//g, '').match(/[A-Za-z_]\w*|\d+(?:\.\d+)?|"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'|\S/g) || []).map((t) =>
+    /^(if|else|elif|for|while|def|return|in|and|or|not|import|from|class|function|const|let|var|print|range|len|input|int|str|True|False|None|true|false|null)$/.test(t) ? t : /^[A-Za-z_]/.test(t) ? 'N' : /^\d/.test(t) ? '0' : /^["']/.test(t) ? 'S' : t,
+  );
+  const set = new Set();
+  for (let i = 0; i + 5 <= tokens.length; i++) set.add(tokens.slice(i, i + 5).join(' '));
+  return set;
+}
+
+// ------------------------------------------------- teacher: mark one student --
+
+export function gradeView({ backend, page, classId, assignmentId, studentId, workspaceUrl }) {
+  const err = errorBox();
+  const heading = h('h2', {}, 'Marking');
+  const body = h('div', { class: 'grade-layout' }, h('p', { class: 'muted' }, 'Loading…'));
+  const nav = h('div', { class: 'row' });
+  const view = page(h('p', {}, h('a', { href: `#/grades/${classId}` }, '← Gradebook')), h('div', { class: 'row spread' }, heading, nav), err, body);
+
+  (async () => {
+    const [a, gb, sub] = await Promise.all([backend.getAssignment(assignmentId), backend.gradebook(classId), backend.getSubmission(assignmentId, studentId)]);
+    const st = gb.students.find((x) => x.studentId === studentId);
+    if (!st) throw new Error('That student is not in this class');
+    heading.textContent = `${a.title} · ${st.displayName}`;
+    const idx = gb.students.indexOf(st);
+    const prev = gb.students[idx - 1];
+    const next = gb.students[idx + 1];
+    nav.replaceChildren(
+      prev ? h('a', { class: 'btn', href: `#/grade/${classId}/${assignmentId}/${prev.studentId}` }, `← ${prev.displayName}`) : '',
+      next ? h('a', { class: 'btn', href: `#/grade/${classId}/${assignmentId}/${next.studentId}` }, `${next.displayName} →`) : '',
+    );
+    draw(a, st, sub, next);
+  })().catch((e) => showError(err, e));
+
+  function draw(a, st, sub, next) {
+    const s = sub || { status: 'working', files: [], answers: {}, comments: [], rubricScores: {}, feedback: '', score: null };
+    let comments = [...(s.comments || [])];
+    const status = statusOf(a, sub);
+
+    // ---- the work ----
+    const work = h('div', { class: 'grade-work' });
+    work.append(
+      h(
+        'div',
+        { class: 'row' },
+        pill(status),
+        s.turnedInAt && h('span', { class: 'muted small' }, `Handed in ${when(s.turnedInAt)}`),
+        h('span', { class: 'spacer' }),
+        st.workspaceId && h('a', { class: 'btn small', href: workspaceUrl(st.workspaceId), target: '_blank' }, 'Open their workspace ↗'),
+      ),
+    );
+    if (a.kind === 'quiz') work.append(quizReview(a, s));
+    else {
+      if (s.checkResults?.length) work.append(checksSummary(s.checkResults));
+      const files = (s.files || []).filter((f) => !f.path.endsWith('/'));
+      if (!files.length)
+        work.append(h('p', { class: 'muted' }, sub?.status === 'working' || !sub ? 'Nothing handed in yet. You can still give a mark, e.g. for work done on paper or a missing hand-in.' : 'The hand-in has no files.'));
+      for (const f of files) work.append(codeView(f, comments, () => (dirty = true), true));
+    }
+
+    // ---- marking panel ----
+    const rubric = a.rubric || [];
+    const rs = { ...(s.rubricScores || {}) };
+    const score = h('input', { type: 'number', min: 0, step: 'any', value: fmtNum(s.score ?? (a.kind === 'quiz' ? s.autoScore : null)), class: 'score-input' });
+    const fromRubric = () => {
+      if (!rubric.length) return;
+      score.value = fmtNum(rubric.reduce((n, r) => n + Number(rs[r.id] || 0), 0));
+    };
+    const rubricBox =
+      rubric.length &&
+      h(
+        'div',
+        { class: 'rubric' },
+        h('strong', {}, 'Rubric'),
+        ...rubric.map((r) =>
+          h(
+            'label',
+            { class: 'rubric-line' },
+            h('span', {}, r.text),
+            h('span', { class: 'row' }, h('input', { type: 'number', min: 0, max: r.points, step: 'any', value: fmtNum(rs[r.id]), class: 'pts', oninput: (e) => ((rs[r.id] = e.target.value === '' ? null : Number(e.target.value)), fromRubric()) }), h('span', { class: 'muted small' }, `/ ${fmtNum(r.points)}`), h('button', { type: 'button', class: 'btn small', title: 'Full marks', onclick: (e) => ((rs[r.id] = r.points), (e.target.closest('label').querySelector('input').value = fmtNum(r.points)), fromRubric()) }, 'Full')),
+          ),
+        ),
+      );
+    const feedback = h('textarea', { rows: 6, value: s.feedback || '', placeholder: 'Feedback for the student' });
+    const saved = h('span', { class: 'muted small' });
+    let dirty = false;
+    const save = async (extra = {}) => {
+      err.hidden = true;
+      const val = score.value.trim();
+      const changes = { score: val === '' ? null : Number(val), feedback: feedback.value, rubricScores: rs, comments, ...extra };
+      if (changes.score != null && changes.score > Number(a.points) && !confirm(`${changes.score} is more than the ${fmtNum(a.points)} points the assignment is worth. Save it anyway?`)) return false;
+      try {
+        const r = await backend.gradeSubmission(a.id, st.studentId, changes);
+        s.status = r.status;
+        saved.textContent = r.status === 'returned' ? 'Saved and returned ✓' : 'Saved ✓';
+        dirty = false;
+        return true;
+      } catch (e) {
+        showError(err, e);
+        return false;
+      }
+    };
+    const panel = h(
+      'div',
+      { class: 'card grade-panel' },
+      h('div', { class: 'row' }, h('label', { class: 'grow' }, 'Mark', h('span', { class: 'row' }, score, h('span', { class: 'muted' }, `/ ${fmtNum(a.points)}`))), a.kind === 'quiz' && s.autoScore != null && h('span', { class: 'muted small' }, `Quiz key: ${fmtNum(s.autoScore)}`)),
+      rubricBox,
+      h('label', {}, 'Feedback', feedback),
+      a.kind === 'code' && h('p', { class: 'muted small' }, 'Click a line of code to leave a comment on it. Students see comments in their editor once the work is returned.'),
+      h(
+        'div',
+        { class: 'row' },
+        h('button', { class: 'btn', onclick: () => save() }, 'Save'),
+        h('button', { class: 'btn primary', onclick: async () => (await save({ status: 'returned' })) && next && confirm(`Returned. Mark ${next.displayName} next?`) && (location.hash = `#/grade/${classId}/${a.id}/${next.studentId}`) }, s.status === 'returned' ? 'Save & return again' : 'Save & return'),
+      ),
+      saved,
+    );
+    score.addEventListener('input', () => (dirty = true));
+    feedback.addEventListener('input', () => (dirty = true));
+    const leave = (ev) => {
+      if (dirty) {
+        ev.preventDefault();
+        ev.returnValue = '';
+      }
+    };
+    window.addEventListener('beforeunload', leave);
+    window.addEventListener('hashchange', () => window.removeEventListener('beforeunload', leave), { once: true });
+    body.replaceChildren(work, panel);
+  }
+  return view;
+}
+
+function checksSummary(results) {
+  const passed = results.filter((r) => r.pass).length;
+  return h(
+    'details',
+    { class: 'checks card' },
+    h('summary', {}, h('strong', {}, `Automatic checks: ${passed} of ${results.length} passed`), ' (run in the student\'s browser when they handed in)'),
+    h('ul', {}, results.map((r) => h('li', {}, `${r.pass ? '✅' : '❌'} ${r.name}`, !r.pass && r.got != null && h('pre', { class: 'small' }, `Printed:\n${r.got.slice(0, 2000)}`)))),
+  );
+}
+
+/** A file as numbered lines; with `editable`, clicking a line adds a comment to `comments`. */
+export function codeView(f, comments, onChange, editable) {
+  const box = h('div', { class: 'code-view card' }, h('div', { class: 'code-name' }, f.path));
+  if (isImage(f.path)) {
+    box.append(h('img', { src: imageUrl(f.path, f.content), alt: f.path, class: 'mat-img' }));
+    return box;
+  }
+  const table = h('table', { class: 'code-lines' });
+  const draw = () => {
+    const lines = f.content.split('\n');
+    table.replaceChildren(
+      ...lines.flatMap((text, i) => {
+        const n = i + 1;
+        const here = comments.filter((c) => c.path === f.path && c.line === n);
+        const row = h('tr', { class: here.length ? 'has-comment' : '' }, h('td', { class: 'ln' }, String(n)), h('td', { class: 'src' }, text || ' '));
+        if (editable)
+          row.onclick = () => {
+            const t = prompt(`Comment on line ${n} of ${f.path}:`);
+            if (!t || !t.trim()) return;
+            comments.push({ path: f.path, line: n, text: t.trim() });
+            onChange?.();
+            draw();
+          };
+        return [
+          row,
+          ...here.map((c) =>
+            h(
+              'tr',
+              { class: 'comment-row' },
+              h('td', {}),
+              h(
+                'td',
+                {},
+                h('div', { class: 'line-comment' }, '💬 ', c.text, editable && h('button', { class: 'icon', title: 'Delete comment', onclick: (e) => (e.stopPropagation(), comments.splice(comments.indexOf(c), 1), onChange?.(), draw()) }, '✕')),
+              ),
+            ),
+          ),
+        ];
+      }),
+    );
+  };
+  draw();
+  box.append(h('div', { class: 'code-scroll' }, table));
+  return box;
+}
+
+function quizReview(a, s) {
+  const key = a.key || {};
+  return h(
+    'div',
+    { class: 'quiz-review' },
+    ...(a.quiz || []).map((q, i) => {
+      const ans = s.answers?.[q.id];
+      const right = key[q.id];
+      let ok = false;
+      let shown;
+      if (q.type === 'short') {
+        ok = ans != null && (right || []).some((r) => r.trim().toLowerCase() === String(ans).trim().toLowerCase());
+        shown = h('div', {}, h('div', {}, 'Answer: ', h('strong', {}, ans == null || ans === '' ? '(blank)' : String(ans))), h('div', { class: 'muted small' }, `Accepted: ${(right || []).join(' / ')}`));
+      } else {
+        const picked = q.type === 'multi' ? ans || [] : ans == null ? [] : [ans];
+        const correct = q.type === 'multi' ? right || [] : right == null ? [] : [right];
+        ok = picked.length > 0 && [...picked].sort().join() === [...correct].sort().join();
+        shown = h('ul', { class: 'opts-review' }, q.options.map((o, j) => h('li', { class: correct.includes(j) ? 'right' : picked.includes(j) ? 'wrong' : '' }, `${picked.includes(j) ? '◉' : '○'} ${o}`, correct.includes(j) ? ' ✓' : '')));
+      }
+      return h('div', { class: 'card q-review' }, h('div', { class: 'row' }, h('strong', {}, `Q${i + 1}`), h('span', { class: `pill ${ok ? 'on' : 'bad'}` }, ok ? `✓ ${fmtNum(q.points ?? 1)}` : `✗ 0 / ${fmtNum(q.points ?? 1)}`)), noteFrame(q.text), shown);
+    }),
+  );
+}
+
+// --------------------------------------------------------------- students --
+
+/** A student's list of assignments for a class. */
+export function studentWork({ backend, page, classId, workspaceUrl }) {
+  const err = errorBox();
+  const title = h('h2', {}, 'Assignments');
+  const list = h('div', { class: 'grid' });
+  const view = page(h('p', {}, h('a', { href: '#' }, '← My classes')), title, err, list);
+  (async () => {
+    const classes = await backend.listClasses();
+    const c = classes.find((x) => x.id === classId);
+    if (!c) throw new Error("You aren't in this class.");
+    title.textContent = `${c.name} · Assignments`;
+    const items = await backend.listAssignments(classId);
+    list.replaceChildren(
+      ...(items.length
+        ? items.map((a) => {
+            const st = statusOf(a, a.mine);
+            return h(
+              'a',
+              { class: 'card link assign-tile', href: `#/assignment/${a.id}` },
+              h('div', { class: 'row spread' }, h('strong', {}, `${a.kind === 'quiz' ? '❓' : '💻'} ${a.title}`), pill(st)),
+              h('div', { class: 'muted small' }, a.dueAt ? `Due ${when(a.dueAt)}` : 'No due date'),
+              a.mine?.score != null && h('div', {}, `Mark: `, h('strong', {}, `${fmtNum(a.mine.score)} / ${fmtNum(a.points)}`)),
+            );
+          })
+        : [h('p', { class: 'muted' }, 'No assignments yet.')]),
+    );
+  })().catch((e) => showError(err, e));
+  return view;
+}
+
+/** One assignment for a student: instructions, the quiz or hand-in status, and the mark once returned. */
+export function studentAssignment({ backend, page, id, workspaceUrl }) {
+  const err = errorBox();
+  const heading = h('h2', {}, 'Assignment');
+  const body = h('div', {});
+  const back = h('a', { href: '#' }, '← My classes');
+  const view = page(h('p', {}, back), heading, err, body);
+  let a;
+  let ws;
+
+  const load = async () => {
+    a = await backend.getAssignment(id);
+    ws = (await backend.listClasses()).find((c) => c.id === a.classId)?.workspaceId;
+    back.href = `#/work/${a.classId}`;
+    back.textContent = `← ${a.className} assignments`;
+    heading.textContent = `${a.kind === 'quiz' ? '❓' : '💻'} ${a.title}`;
+    draw();
+  };
+
+  function draw() {
+    const s = a.mine;
+    const st = statusOf(a, s);
+    const parts = [
+      h('div', { class: 'row' }, pill(st), h('span', { class: 'muted' }, a.dueAt ? `Due ${when(a.dueAt)}` : 'No due date'), h('span', { class: 'muted' }, `· ${fmtNum(a.points)} points`)),
+    ];
+    if (s?.status === 'returned') parts.push(resultCard(a, s));
+    if (a.instructions.trim()) parts.push(h('div', { class: 'card' }, noteFrame(a.instructions)));
+    if (a.kind === 'quiz') parts.push(quizForm());
+    else {
+      parts.push(
+        h(
+          'div',
+          { class: 'card' },
+          h('p', {}, s?.status === 'turned_in' ? `You handed this in ${when(s.turnedInAt)}.` : `Open your workspace, press Start in the Work tab to get the ${a.folder ? `"${a.folder}" folder` : 'files'}, and hand it in from there when you're done.`),
+          h(
+            'div',
+            { class: 'row' },
+            ws && h('a', { class: 'btn primary', href: workspaceUrl(ws) + `&assignment=${encodeURIComponent(a.id)}` }, 'Open in my workspace'),
+            s?.status === 'turned_in' && unsubmitBtn(),
+          ),
+        ),
+      );
+      if (s?.files?.length && s.status !== 'working') parts.push(h('details', { class: 'card' }, h('summary', {}, `What you handed in (${s.files.filter((f) => !f.path.endsWith('/')).length} files)`), ...s.files.filter((f) => !f.path.endsWith('/')).map((f) => codeView(f, s.comments || [], null, false))));
+    }
+    body.replaceChildren(...parts);
+  }
+
+  const unsubmitBtn = () =>
+    h(
+      'button',
+      {
+        class: 'btn',
+        onclick: async () => {
+          if (!confirm('Take back your hand-in so you can change it? Remember to hand it in again.')) return;
+          try {
+            await backend.unsubmit(a.id);
+            await load();
+          } catch (e) {
+            showError(err, e);
+          }
+        },
+      },
+      'Unsubmit',
+    );
+
+  function quizForm() {
+    const s = a.mine;
+    const locked = s?.status === 'turned_in' || s?.status === 'returned';
+    const draftKey = `classcode_quiz_${a.id}`;
+    let answers = {};
+    try {
+      answers = (locked ? s.answers : JSON.parse(localStorage.getItem(draftKey) || 'null') || s?.answers) || {};
+    } catch {}
+    const keep = () => {
+      try {
+        localStorage.setItem(draftKey, JSON.stringify(answers));
+      } catch {}
+    };
+    const form = h('form', {
+      class: 'quiz',
+      onsubmit: async (ev) => {
+        ev.preventDefault();
+        const blank = a.quiz.filter((q) => answers[q.id] == null || answers[q.id] === '' || (Array.isArray(answers[q.id]) && !answers[q.id].length)).length;
+        if (!confirm(blank ? `You haven't answered ${blank} question${blank === 1 ? '' : 's'}. Hand in anyway?` : 'Hand in your answers?')) return;
+        try {
+          await backend.turnIn(a.id, { answers });
+          try {
+            localStorage.removeItem(draftKey);
+          } catch {}
+          await load();
+        } catch (e) {
+          showError(err, e);
+        }
+      },
+    });
+    a.quiz.forEach((q, i) => {
+      const name = 'q' + q.id;
+      let input;
+      if (q.type === 'short') {
+        input = h('input', { value: answers[q.id] ?? '', disabled: locked, placeholder: 'Your answer', oninput: (e) => ((answers[q.id] = e.target.value), keep()) });
+      } else {
+        input = h(
+          'div',
+          { class: 'opts' },
+          q.options.map((o, j) =>
+            h(
+              'label',
+              { class: 'inline opt' },
+              h('input', {
+                type: q.type === 'multi' ? 'checkbox' : 'radio',
+                name,
+                disabled: locked,
+                checked: q.type === 'multi' ? (answers[q.id] || []).includes(j) : answers[q.id] === j,
+                onchange: (e) => {
+                  if (q.type === 'multi') {
+                    const set = new Set(answers[q.id] || []);
+                    e.target.checked ? set.add(j) : set.delete(j);
+                    answers[q.id] = [...set].sort((x, y) => x - y);
+                  } else answers[q.id] = j;
+                  keep();
+                },
+              }),
+              o,
+            ),
+          ),
+        );
+      }
+      form.append(h('fieldset', { class: 'card q' }, h('legend', {}, `Question ${i + 1}`, h('span', { class: 'muted small' }, ` · ${fmtNum(q.points ?? 1)} pt${Number(q.points ?? 1) === 1 ? '' : 's'}${q.type === 'multi' ? ' · choose all that are right' : ''}`)), noteFrame(q.text), input));
+    });
+    form.append(h('div', { class: 'row' }, !locked && h('button', { class: 'btn primary', type: 'submit' }, 'Hand in'), s?.status === 'turned_in' && unsubmitBtn(), locked && h('span', { class: 'muted' }, s.status === 'returned' ? 'Marked and returned.' : 'Handed in. Your teacher will return your mark.')));
+    return form;
+  }
+
+  load().catch((e) => showError(err, e));
+  return view;
+}
+
+function resultCard(a, s) {
+  const pct = percent(s.score, a.points);
+  return h(
+    'div',
+    { class: 'card result' },
+    h('div', { class: 'row' }, h('span', { class: 'big-score' }, s.score == null ? 'No mark' : `${fmtNum(s.score)} / ${fmtNum(a.points)}`), pct != null && h('span', { class: 'pill on' }, `${pct}% · ${letter(pct)}`)),
+    (a.rubric || []).length > 0 &&
+      h('ul', { class: 'rubric-result' }, a.rubric.map((r) => h('li', {}, `${r.text}: `, h('strong', {}, `${fmtNum(s.rubricScores?.[r.id] ?? 0)} / ${fmtNum(r.points)}`)))),
+    s.feedback && h('div', { class: 'feedback' }, h('strong', {}, 'Feedback'), h('div', { class: 'msg-body' }, s.feedback)),
+    (s.comments || []).length > 0 && h('p', { class: 'muted small' }, `💬 ${s.comments.length} comment${s.comments.length === 1 ? '' : 's'} on your code: see below, or in your workspace editor.`),
+  );
+}

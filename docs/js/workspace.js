@@ -159,8 +159,37 @@ async function main() {
         if (!applyingRemote) vfs.set(path, m.getValue(), 'editor');
       });
       models.set(path, m);
+      paintComments(path);
     }
     return m;
+  };
+
+  // Teachers' comments on lines of code (from marked work) show in the editor.
+  let lineComments = [];
+  const commentDecos = new Map();
+  function paintComments(path) {
+    const m = models.get(path);
+    if (!m) return;
+    const here = lineComments.filter((c) => c.path === path && c.line >= 1 && c.line <= m.getLineCount());
+    commentDecos.set(
+      path,
+      m.deltaDecorations(
+        commentDecos.get(path) || [],
+        here.map((c) => ({
+          range: new monaco.Range(c.line, 1, c.line, 1),
+          options: {
+            isWholeLine: true,
+            className: 'cc-comment-line',
+            linesDecorationsClassName: 'cc-comment-mark',
+            hoverMessage: { value: `💬 **${c.who || 'Teacher'}** (${c.assignment}): ${c.text.replace(/[\\`*_[\]<>]/g, '\\$&')}` },
+          },
+        })),
+      ),
+    );
+  }
+  const setLineComments = (list) => {
+    lineComments = list;
+    for (const p of new Set([...models.keys(), ...commentDecos.keys()])) paintComments(p);
   };
 
   // ---- editor tabs ----
@@ -379,6 +408,260 @@ async function main() {
       showSaved();
     });
   });
+
+  // ------------------------------------------------------------ assignments --
+  let sideView = () => {}; // set by setupWorkbench
+  function setupWork() {
+    $('viewWork').hidden = false;
+    const box = $('workView');
+    let items = [];
+    let openId = params.get('assignment');
+    const full = new Map(); // id -> the whole assignment (instructions, starter files, checks)
+    const lastChecks = new Map();
+    const get = async (id) => full.get(id) || full.set(id, await backend.getAssignment(id)).get(id);
+    const esc = (s) => String(s ?? '');
+    const el = (tag, attrs = {}, ...kids) => {
+      const e = document.createElement(tag);
+      for (const [k, v] of Object.entries(attrs)) {
+        if (v == null || v === false) continue;
+        if (k.startsWith('on')) e.addEventListener(k.slice(2), v);
+        else if (k === 'class') e.className = v;
+        else e.setAttribute(k, v === true ? '' : v);
+      }
+      for (const c of kids.flat()) if (c != null && c !== false) e.append(c);
+      return e;
+    };
+    const statusText = (a) => {
+      const s = a.mine;
+      const past = a.dueAt && new Date(a.dueAt) < new Date();
+      if (s?.status === 'returned') return ['Returned', 'on'];
+      if (s?.status === 'turned_in') return [a.dueAt && s.turnedInAt > a.dueAt ? 'Handed in late' : 'Handed in', 'blue'];
+      if (past) return ['Missing', 'bad'];
+      return ['To do', ''];
+    };
+    const folderOf = (a) => (a.folder ? a.folder.replace(/\/+$/, '') : '');
+    const filesOf = (a) => {
+      const f = folderOf(a);
+      return vfs
+        .paths()
+        .filter((p) => !f || p === f || p.startsWith(f + '/'))
+        .map((path) => ({ path, content: vfs.get(path) }));
+    };
+
+    async function start(a) {
+      const x = await get(a.id);
+      const f = folderOf(x);
+      if (f) vfs.mkdir(f, 'editor');
+      let first = null;
+      let added = 0;
+      for (const sf of x.starter || []) {
+        const path = (f ? f + '/' : '') + sf.path;
+        if (sf.path.endsWith('/')) {
+          vfs.mkdir(path.slice(0, -1), 'editor');
+          continue;
+        }
+        if (!vfs.has(path)) {
+          vfs.set(path, sf.content, 'editor');
+          added++;
+        }
+        first ||= path;
+      }
+      sideView('files');
+      if (first) openFile(first);
+      if (!added && !(x.starter || []).length && f) alert(`Made the folder ${f}/. Put your work for "${x.title}" in it.`);
+    }
+
+    // Runs each check in a copy of the files, so nothing the program writes changes the real ones.
+    async function runChecks(a, out) {
+      const x = await get(a.id);
+      const f = folderOf(x);
+      const file = (f ? f + '/' : '') + x.testFile;
+      if (!vfs.has(file)) throw new Error(`There is no ${file} to check yet.`);
+      const how = commandFor(file);
+      if (how instanceof Error || how === 'preview') throw new Error(`${file} can't be checked automatically.`);
+      const copy = new VFS();
+      copy.load(vfs.entries().map(([path, content]) => ({ path, content })));
+      let printed = '';
+      const s = new Session({ write: (d) => (printed += d), vfs: copy, onPreview() {}, compileTs, ...shellIdentity });
+      s.cwd = f;
+      const results = [];
+      const norm = (t) => t.replace(/\x1b\[2mStarting Python\.\.\.\x1b\[0m\n?/g, '').replace(/\x1b\[[0-9;?]*[A-Za-z]/g, '').replace(/\r/g, '').split('\n').map((l) => l.replace(/\s+$/, '')).join('\n').trim();
+      try {
+        for (const [i, t] of x.tests.entries()) {
+          const name = t.name || `Check ${i + 1}`;
+          out?.(`Running ${name}…`);
+          printed = '';
+          s.sink = (d) => (printed += d);
+          const timer = setTimeout(() => s.running?.kill(), 60000); // the first Python run also loads Python
+          try {
+            await s.runCommandArgs([...how.split(' '), x.testFile], t.input ? t.input.replace(/\n?$/, '\n') : '');
+          } finally {
+            clearTimeout(timer);
+            s.sink = null;
+          }
+          // input() echoes the prompt text; compare only what the program printed
+          const got = norm(printed);
+          const want = norm(t.expected || '');
+          const pass = t.match === 'contains' ? got.includes(want) : got === want;
+          results.push({ name, pass, got: pass ? null : got.slice(0, 4000) });
+        }
+      } finally {
+        s.dispose();
+      }
+      return results;
+    }
+
+    async function draw() {
+      const list = el('ul', { class: 'materials compact work-list' });
+      if (!items.length) list.append(el('li', { class: 'muted small mat-empty' }, 'No assignments yet.'));
+      for (const a of items) {
+        const [label, cls] = statusText(a);
+        const isOpen = openId === a.id;
+        const li = el(
+          'li',
+          { class: 'mat' + (isOpen ? ' open' : '') },
+          el(
+            'button',
+            { class: 'mat-head', type: 'button', onclick: () => ((openId = isOpen ? null : a.id), draw()) },
+            el('span', { class: 'mat-icon' }, a.kind === 'quiz' ? '❓' : '💻'),
+            el('span', { class: 'mat-text' }, el('strong', {}, a.title), el('span', { class: 'small' }, el('span', { class: `pill ${cls}` }, label), a.dueAt ? ' due ' + new Date(a.dueAt).toLocaleDateString([], { day: 'numeric', month: 'short' }) : '')),
+          ),
+        );
+        if (isOpen) li.append(detail(a));
+        list.append(li);
+      }
+      box.replaceChildren(list);
+    }
+
+    function detail(a) {
+      const s = a.mine;
+      const note = el('div', { class: 'small work-note' });
+      const say = (t, bad) => {
+        note.textContent = t;
+        note.className = 'small work-note' + (bad ? ' error' : '');
+      };
+      const act = (fn) => async (ev) => {
+        const b = ev.currentTarget;
+        b.disabled = true;
+        try {
+          await fn();
+        } catch (e) {
+          say(e.message, true);
+        }
+        b.disabled = false;
+      };
+      const d = el('div', { class: 'mat-body work-body' });
+      d.append(
+        el(
+          'button',
+          {
+            class: 'btn small',
+            onclick: act(async () => {
+              const x = await get(a.id);
+              previewPath = null;
+              $('preview').hidden = false;
+              fit();
+              $('previewName').textContent = `📝 ${x.title}`;
+              $('previewFrame').srcdoc = noteHtml(`# ${x.title}\n\n${x.dueAt ? `**Due:** ${new Date(x.dueAt).toLocaleString()}  \n` : ''}**Points:** ${x.points}\n\n${x.instructions || ''}`);
+            }),
+          },
+          '📄 Instructions',
+        ),
+      );
+      if (a.kind === 'quiz') {
+        d.append(el('a', { class: 'btn small primary', href: `./#/assignment/${a.id}`, target: '_blank' }, s?.status === 'turned_in' || s?.status === 'returned' ? 'See the quiz ↗' : 'Do the quiz ↗'));
+      } else {
+        const handedIn = s?.status === 'turned_in';
+        if (!handedIn) d.append(el('button', { class: 'btn small', title: 'Get the folder and starter files (files you already have are kept)', onclick: act(() => start(a)) }, folderOf(a) ? `▶ Start (${folderOf(a)}/)` : '▶ Start'));
+        get(a.id)
+          .then((x) => {
+            if (!x.tests?.length || !x.testFile) return;
+            d.insertBefore(
+              el(
+                'button',
+                {
+                  class: 'btn small',
+                  onclick: act(async () => {
+                    const r = await runChecks(a, say);
+                    lastChecks.set(a.id, r);
+                    const passed = r.filter((t) => t.pass).length;
+                    say(`${passed} of ${r.length} checks passed.` + (r.find((t) => !t.pass) ? ` "${r.find((t) => !t.pass).name}" printed:\n${r.find((t) => !t.pass).got || '(nothing)'}` : ' 🎉'), passed < r.length);
+                  }),
+                },
+                '✔ Run checks',
+              ),
+              note,
+            );
+          })
+          .catch(() => {});
+        if (!handedIn)
+          d.append(
+            el(
+              'button',
+              {
+                class: 'btn small primary',
+                onclick: act(async () => {
+                  const files = filesOf(a);
+                  if (!files.length) throw new Error(folderOf(a) ? `Your ${folderOf(a)}/ folder is empty. Press Start first.` : 'There are no files to hand in.');
+                  if (!confirm(`Hand in "${a.title}"? ${files.length} file${files.length === 1 ? '' : 's'}${folderOf(a) ? ` from ${folderOf(a)}/` : ''} will be sent to your teacher.`)) return;
+                  await flushAll();
+                  const x = await get(a.id);
+                  let checks = null;
+                  if (x.tests?.length && x.testFile && vfs.has((folderOf(x) ? folderOf(x) + '/' : '') + x.testFile)) {
+                    say('Running checks…');
+                    checks = await runChecks(a, say).catch(() => null);
+                  }
+                  const r = await backend.turnIn(a.id, { files, checks });
+                  await reload();
+                  say(r.late ? 'Handed in (late).' : 'Handed in ✓');
+                }),
+              },
+              s?.status === 'returned' ? '⬆ Hand in again' : '⬆ Hand in',
+            ),
+          );
+        else
+          d.append(
+            el(
+              'button',
+              {
+                class: 'btn small',
+                onclick: act(async () => {
+                  if (!confirm('Take back your hand-in so you can change it? Remember to hand it in again.')) return;
+                  await backend.unsubmit(a.id);
+                  await reload();
+                }),
+              },
+              '↩ Unsubmit',
+            ),
+          );
+      }
+      if (s?.status === 'returned') {
+        d.append(
+          el(
+            'div',
+            { class: 'work-result' },
+            el('strong', {}, s.score == null ? 'Returned' : `Mark: ${s.score} / ${a.points}`),
+            s.feedback ? el('div', { class: 'msg-body small' }, esc(s.feedback)) : '',
+            s.comments?.length ? el('div', { class: 'muted small' }, `💬 ${s.comments.length} comment${s.comments.length === 1 ? '' : 's'} in your code (lines with a blue mark).`) : '',
+          ),
+        );
+      }
+      d.append(note, el('a', { class: 'small', href: `./#/assignment/${a.id}`, target: '_blank' }, 'Open the assignment page ↗'));
+      return d;
+    }
+
+    async function reload() {
+      items = await backend.listAssignments(info.classId);
+      setLineComments(items.filter((a) => a.mine?.comments?.length).flatMap((a) => a.mine.comments.map((c) => ({ ...c, assignment: a.title, who: 'Teacher' }))));
+      await draw();
+    }
+    $('viewWork').addEventListener('click', () => reload().catch(() => {}));
+    reload()
+      .then(() => {
+        if (params.get('assignment') && items.some((a) => a.id === params.get('assignment'))) sideView('work');
+      })
+      .catch(() => {});
+  }
 
   // -------------------------------------------------------------- preview --
   let previewPath = null;
@@ -848,6 +1131,8 @@ async function main() {
       $('filesView').hidden = view !== 'files';
       $('searchView').hidden = view !== 'search';
       $('learnView').hidden = view !== 'learn';
+      $('workView').hidden = view !== 'work';
+      $('viewWork').classList.toggle('active', view === 'work');
       $('viewFiles').classList.toggle('active', view === 'files');
       $('viewSearch').classList.toggle('active', view === 'search');
       $('viewLearn').classList.toggle('active', view === 'learn');
@@ -858,9 +1143,11 @@ async function main() {
         runSearch();
       }
     };
+    sideView = showView;
     $('viewFiles').onclick = () => showView('files');
     $('viewSearch').onclick = () => showView('search');
     $('viewLearn').onclick = () => showView('learn');
+    $('viewWork').onclick = () => showView('work');
 
     // ---- sidebar: the class's learning materials ----
     const learn =
@@ -886,6 +1173,16 @@ async function main() {
           openFile(path);
         },
       });
+    // ---- sidebar: the student's assignments ----
+    if (info.role === 'student' && !ownTeacherSpace) setupWork();
+    else if (isTeacher && info.kind !== 'teacher')
+      backend
+        .gradebook(info.classId)
+        .then((gb) => {
+          const titles = Object.fromEntries(gb.assignments.map((a) => [a.id, a.title]));
+          setLineComments(gb.submissions.filter((s) => s.studentId === info.studentId).flatMap((s) => (s.comments || []).map((c) => ({ ...c, assignment: titles[s.assignmentId] || 'assignment', who: 'Teacher' }))));
+        })
+        .catch(() => {});
     if (learn) {
       $('learnView').append(learn.el);
       $('viewLearn').hidden = false;

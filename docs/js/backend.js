@@ -30,6 +30,21 @@
 //   addMaterial(classId, { kind, title, body, fileName? }) -> material             teacher/admin
 //   updateMaterial(id, { title?, body?, position? })                                teacher/admin
 //   deleteMaterial(id)                                                              teacher/admin
+//   Assignments (kind 'code' | 'quiz'); a = { id, classId, title, instructions, kind, dueAt, points, folder,
+//     starter: [{path, content}], tests: [{name, input, expected, match}], testFile, quiz: [{id, type, text, options, points}],
+//     rubric: [{id, text, points}], published, key (teacher only: { questionId: answer }), mine (the caller's submission) }
+//   submission = { id, assignmentId, studentId, status: 'working'|'turned_in'|'returned', turnedInAt, returnedAt, gradedAt,
+//     files, answers, checkResults, score, autoScore, feedback, rubricScores, comments: [{path, line, text}] }
+//     (students only see score, feedback and comments once the teacher returns the work)
+//   listAssignments(classId) -> [a without starter/quiz bodies, + questions, turnedIn (teacher), mine]
+//   getAssignment(id) -> a
+//   saveAssignment(classId, a) -> { id }        create or update (teacher/admin)
+//   deleteAssignment(id)
+//   turnIn(id, { files, answers, checks }) -> { status, turnedInAt, late }    student
+//   unsubmit(id)                                                            student
+//   gradebook(classId) -> { students: [{ studentId, workspaceId, displayName, email }], assignments, submissions }
+//   getSubmission(assignmentId, studentId) -> submission | null              teacher
+//   gradeSubmission(assignmentId, studentId, { score, feedback, rubricScores, comments, status? })  teacher
 //   teacherWorkspace(classId) -> workspaceId          the teacher's own workspace in the class (made on first use)
 //   joinClass(code)      a new student starts with a copy of the starter files
 //   removeStudent(workspaceId)

@@ -113,7 +113,8 @@ alter table public.files enable row level security;
 create or replace function public.handle_new_user() returns trigger
 language plpgsql security definer set search_path = '' as $$
 declare
-  v_name text := left(btrim(coalesce(new.raw_user_meta_data ->> 'display_name', '')), 60);
+  v_name text := left(btrim(coalesce(new.raw_user_meta_data ->> 'display_name', new.raw_user_meta_data ->> 'full_name',
+                                         new.raw_user_meta_data ->> 'name', '')), 60);
 begin
   if v_name = '' then v_name := left(split_part(coalesce(new.email, 'user'), '@', 1), 60); end if;
   insert into public.profiles (id, display_name, role) values (new.id, v_name, 'student')
@@ -416,9 +417,9 @@ language sql stable security definer set search_path = '' as $$
                                'teacherName', (select t.display_name from public.profiles t where t.id = c.teacher_id)),
     'students', (
       select coalesce(json_agg(json_build_object(
-               'workspaceId', e.id, 'studentId', s.id, 'displayName', s.display_name)
+               'workspaceId', e.id, 'studentId', s.id, 'displayName', s.display_name, 'email', u.email)
              order by lower(s.display_name)), '[]'::json)
-      from public.enrollments e join public.profiles s on s.id = e.student_id
+      from public.enrollments e join public.profiles s on s.id = e.student_id join auth.users u on u.id = s.id
       where e.class_id = c.id and e.kind = 'student'))
   from public.classes c
   where c.id = p_class and public.is_class_teacher(c.id);
@@ -540,6 +541,228 @@ begin
     where p.role in ('teacher', 'admin'));
 end $$;
 
+-- ------------------------------------------------- assignments and grades --
+
+-- Work a teacher sets: code (files handed in from the workspace) or a quiz.
+create table if not exists public.assignments (
+  id uuid primary key default gen_random_uuid(),
+  class_id uuid not null references public.classes (id) on delete cascade,
+  title text not null check (char_length(title) between 1 and 120),
+  instructions text not null default '' check (octet_length(instructions) <= 200000),
+  kind text not null default 'code' check (kind in ('code', 'quiz')),
+  due_at timestamptz,
+  points numeric(7, 2) not null default 100 check (points >= 0 and points <= 10000),
+  -- code: the workspace folder the work goes in, its starter files, and checks students can run
+  folder text check (folder is null or folder ~ '^[A-Za-z0-9][A-Za-z0-9 ._-]{0,59}$'),
+  starter jsonb not null default '[]' check (jsonb_typeof(starter) = 'array' and octet_length(starter::text) <= 3500000),
+  tests jsonb not null default '[]' check (jsonb_typeof(tests) = 'array' and octet_length(tests::text) <= 200000),
+  test_file text check (test_file is null or char_length(test_file) <= 200),
+  -- quiz: the questions (the answers are kept apart in assignment_keys)
+  quiz jsonb not null default '[]' check (jsonb_typeof(quiz) = 'array' and octet_length(quiz::text) <= 500000),
+  rubric jsonb not null default '[]' check (jsonb_typeof(rubric) = 'array' and octet_length(rubric::text) <= 50000),
+  published boolean not null default true,
+  position double precision not null default extract(epoch from now()),
+  created_at timestamptz not null default now()
+);
+create index if not exists assignments_by_class on public.assignments (class_id, position);
+
+-- Quiz answers: only the teacher can read them. { "<question id>": answer }
+create table if not exists public.assignment_keys (
+  assignment_id uuid primary key references public.assignments (id) on delete cascade,
+  answers jsonb not null default '{}' check (jsonb_typeof(answers) = 'object' and octet_length(answers::text) <= 200000)
+);
+
+-- One per student per assignment. Students write it only through turn_in /
+-- unsubmit below; teachers (and admins) mark it directly.
+create table if not exists public.submissions (
+  id uuid primary key default gen_random_uuid(),
+  assignment_id uuid not null references public.assignments (id) on delete cascade,
+  class_id uuid not null references public.classes (id) on delete cascade,
+  student_id uuid not null references public.profiles (id) on delete cascade,
+  status text not null default 'working' check (status in ('working', 'turned_in', 'returned')),
+  files jsonb not null default '[]' check (jsonb_typeof(files) = 'array' and octet_length(files::text) <= 4000000),
+  answers jsonb not null default '{}' check (jsonb_typeof(answers) = 'object' and octet_length(answers::text) <= 200000),
+  turned_in_at timestamptz,
+  auto_score numeric(7, 2),
+  check_results jsonb,
+  score numeric(7, 2) check (score is null or (score >= 0 and score <= 10000)),
+  feedback text not null default '' check (octet_length(feedback) <= 20000),
+  rubric_scores jsonb not null default '{}' check (jsonb_typeof(rubric_scores) = 'object'),
+  comments jsonb not null default '[]' check (jsonb_typeof(comments) = 'array' and octet_length(comments::text) <= 200000),
+  graded_at timestamptz,
+  returned_at timestamptz,
+  updated_at timestamptz not null default now(),
+  unique (assignment_id, student_id)
+);
+create index if not exists submissions_by_class on public.submissions (class_id);
+
+alter table public.assignments enable row level security;
+alter table public.assignment_keys enable row level security;
+alter table public.submissions enable row level security;
+
+drop policy if exists "class reads assignments" on public.assignments;
+create policy "class reads assignments" on public.assignments for select to authenticated
+  using (public.is_class_teacher(class_id) or (published and public.is_class_member(class_id)));
+drop policy if exists "teacher manages assignments" on public.assignments;
+create policy "teacher manages assignments" on public.assignments for all to authenticated
+  using (public.is_class_teacher(class_id)) with check (public.is_class_teacher(class_id));
+
+drop policy if exists "teacher manages keys" on public.assignment_keys;
+create policy "teacher manages keys" on public.assignment_keys for all to authenticated
+  using (public.is_class_teacher((select a.class_id from public.assignments a where a.id = assignment_id)))
+  with check (public.is_class_teacher((select a.class_id from public.assignments a where a.id = assignment_id)));
+
+drop policy if exists "teacher marks submissions" on public.submissions;
+create policy "teacher marks submissions" on public.submissions for all to authenticated
+  using (public.is_class_teacher(class_id)) with check (public.is_class_teacher(class_id));
+
+-- A submission always belongs to its assignment's class.
+create or replace function public.submission_defaults() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  new.class_id := (select a.class_id from public.assignments a where a.id = new.assignment_id);
+  new.updated_at := now();
+  return new;
+end $$;
+drop trigger if exists classcode_submission_defaults on public.submissions;
+create trigger classcode_submission_defaults before insert or update on public.submissions
+  for each row execute function public.submission_defaults();
+
+create or replace function public.limit_assignments() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  if (select count(*) from public.assignments a where a.class_id = new.class_id) >= 300 then
+    raise exception 'A class can have at most 300 assignments';
+  end if;
+  return new;
+end $$;
+drop trigger if exists classcode_limit_assignments on public.assignments;
+create trigger classcode_limit_assignments before insert on public.assignments
+  for each row execute function public.limit_assignments();
+
+-- Marks a quiz from its key. Choice: the same option; several: the same set;
+-- short answer: any accepted answer, ignoring case and spaces at the ends.
+create or replace function public.quiz_score(p_assignment uuid, p_answers jsonb) returns numeric
+language plpgsql stable security definer set search_path = '' as $$
+declare
+  q jsonb;
+  v_key jsonb := coalesce((select k.answers from public.assignment_keys k where k.assignment_id = p_assignment), '{}');
+  v_total numeric := 0;
+  v_ans jsonb;
+  v_right jsonb;
+begin
+  for q in select * from jsonb_array_elements((select a.quiz from public.assignments a where a.id = p_assignment)) loop
+    v_ans := p_answers -> (q ->> 'id');
+    v_right := v_key -> (q ->> 'id');
+    if v_ans is null or v_right is null then continue; end if;
+    if (q ->> 'type') = 'short' then
+      if exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_right) = 'array' then v_right else jsonb_build_array(v_right) end) r
+                 where lower(btrim(r)) = lower(btrim(v_ans #>> '{}'))) then
+        v_total := v_total + coalesce((q ->> 'points')::numeric, 1);
+      end if;
+    elsif (q ->> 'type') = 'multi' then
+      if jsonb_typeof(v_ans) = 'array' and jsonb_typeof(v_right) = 'array'
+         and (select coalesce(array_agg(x order by x), '{}') from jsonb_array_elements_text(v_ans) x)
+           = (select coalesce(array_agg(x order by x), '{}') from jsonb_array_elements_text(v_right) x) then
+        v_total := v_total + coalesce((q ->> 'points')::numeric, 1);
+      end if;
+    elsif v_ans = v_right then
+      v_total := v_total + coalesce((q ->> 'points')::numeric, 1);
+    end if;
+  end loop;
+  return v_total;
+end $$;
+
+-- Students hand in work (again, if they like; a new hand-in waits for the teacher to mark it).
+create or replace function public.turn_in(p_assignment uuid, p_files jsonb default '[]', p_answers jsonb default '{}', p_checks jsonb default null) returns json
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_a public.assignments;
+  v_auto numeric;
+  v_row public.submissions;
+begin
+  select * into v_a from public.assignments a where a.id = p_assignment and a.published;
+  if not found or not exists (select 1 from public.enrollments e where e.class_id = v_a.class_id and e.student_id = (select auth.uid()) and e.kind = 'student') then
+    raise exception 'Assignment not found';
+  end if;
+  if v_a.kind = 'quiz' then v_auto := public.quiz_score(p_assignment, coalesce(p_answers, '{}')); end if;
+  insert into public.submissions as s (assignment_id, class_id, student_id, status, files, answers, turned_in_at, auto_score, check_results)
+  values (p_assignment, v_a.class_id, (select auth.uid()), 'turned_in', coalesce(p_files, '[]'), coalesce(p_answers, '{}'), now(), v_auto, p_checks)
+  on conflict (assignment_id, student_id) do update
+    set status = 'turned_in', files = excluded.files, answers = excluded.answers, turned_in_at = now(),
+        auto_score = excluded.auto_score, check_results = excluded.check_results,
+        -- a quiz nobody has marked by hand yet is marked from the key
+        score = case when v_a.kind = 'quiz' and s.graded_at is null then excluded.auto_score else s.score end
+  returning * into v_row;
+  if v_a.kind = 'quiz' and v_row.graded_at is null then
+    update public.submissions set score = v_auto where id = v_row.id;
+  end if;
+  return json_build_object('status', 'turned_in', 'turnedInAt', v_row.turned_in_at, 'late', v_a.due_at is not null and v_row.turned_in_at > v_a.due_at);
+end $$;
+
+create or replace function public.unsubmit(p_assignment uuid) returns void
+language sql security definer set search_path = '' as $$
+  update public.submissions set status = 'working'
+  where assignment_id = p_assignment and student_id = (select auth.uid()) and status = 'turned_in';
+$$;
+
+-- A student's view of one submission: the mark, feedback and comments only once it is returned.
+create or replace function public.submission_json(s public.submissions, p_full boolean) returns json
+language sql stable security definer set search_path = '' as $$
+  select json_build_object(
+    'id', s.id, 'assignmentId', s.assignment_id, 'studentId', s.student_id, 'status', s.status,
+    'turnedInAt', s.turned_in_at, 'returnedAt', s.returned_at, 'gradedAt', s.graded_at,
+    'files', s.files, 'answers', s.answers, 'checkResults', s.check_results,
+    'score', case when p_full or s.status = 'returned' then s.score end,
+    'autoScore', case when p_full or s.status = 'returned' then s.auto_score end,
+    'feedback', case when p_full or s.status = 'returned' then s.feedback end,
+    'rubricScores', case when p_full or s.status = 'returned' then s.rubric_scores end,
+    'comments', case when p_full or s.status = 'returned' then s.comments end);
+$$;
+
+-- Assignments in a class with, for a student, their own progress.
+create or replace function public.class_assignments(p_class uuid) returns json
+language sql stable security definer set search_path = '' as $$
+  select coalesce(json_agg(json_build_object(
+           'id', a.id, 'classId', a.class_id, 'title', a.title, 'kind', a.kind, 'dueAt', a.due_at, 'points', a.points,
+           'folder', a.folder, 'published', a.published, 'position', a.position, 'createdAt', a.created_at,
+           'questions', jsonb_array_length(a.quiz),
+           'turnedIn', case when public.is_class_teacher(p_class) then (select count(*) from public.submissions s where s.assignment_id = a.id and s.status <> 'working') end,
+           'mine', (select public.submission_json(s, false)::jsonb - 'files' - 'answers' from public.submissions s where s.assignment_id = a.id and s.student_id = (select auth.uid())))
+         order by a.position, a.created_at), '[]'::json)
+  from public.assignments a
+  where a.class_id = p_class and (public.is_class_teacher(p_class) or (a.published and public.is_class_member(p_class)));
+$$;
+
+-- One assignment in full (with the quiz key for its teacher) and the caller's own submission.
+create or replace function public.get_assignment(p_id uuid) returns json
+language sql stable security definer set search_path = '' as $$
+  select json_build_object(
+    'id', a.id, 'classId', a.class_id, 'className', c.name, 'title', a.title, 'instructions', a.instructions, 'kind', a.kind,
+    'dueAt', a.due_at, 'points', a.points, 'folder', a.folder, 'starter', a.starter, 'tests', a.tests, 'testFile', a.test_file,
+    'quiz', a.quiz, 'rubric', a.rubric, 'published', a.published, 'position', a.position, 'createdAt', a.created_at,
+    'key', case when public.is_class_teacher(a.class_id) then (select k.answers from public.assignment_keys k where k.assignment_id = a.id) end,
+    'mine', (select public.submission_json(s, false) from public.submissions s where s.assignment_id = a.id and s.student_id = (select auth.uid())))
+  from public.assignments a join public.classes c on c.id = a.class_id
+  where a.id = p_id and (public.is_class_teacher(a.class_id) or (a.published and public.is_class_member(a.class_id)));
+$$;
+
+-- Everything for the gradebook (teacher/admin): students with emails, assignments, and every submission without its files.
+create or replace function public.class_gradebook(p_class uuid) returns json
+language sql stable security definer set search_path = '' as $$
+  select json_build_object(
+    'students', (select coalesce(json_agg(json_build_object('studentId', p.id, 'workspaceId', e.id, 'displayName', p.display_name, 'email', u.email)
+                 order by lower(p.display_name)), '[]'::json)
+                 from public.enrollments e join public.profiles p on p.id = e.student_id join auth.users u on u.id = p.id
+                 where e.class_id = p_class and e.kind = 'student'),
+    'assignments', (select coalesce(json_agg(json_build_object('id', a.id, 'title', a.title, 'kind', a.kind, 'dueAt', a.due_at,
+                     'points', a.points, 'published', a.published, 'folder', a.folder, 'rubric', a.rubric) order by a.position, a.created_at), '[]'::json)
+                    from public.assignments a where a.class_id = p_class),
+    'submissions', (select coalesce(json_agg(public.submission_json(s, true)::jsonb - 'files' - 'answers'), '[]'::json)
+                    from public.submissions s where s.class_id = p_class))
+  where public.is_class_teacher(p_class);
+$$;
+
 -- ---------------------------------------------------------------- grants --
 
 grant select on public.profiles to authenticated;
@@ -585,3 +808,21 @@ grant execute on function public.workspace_info(uuid) to authenticated;
 grant execute on function public.is_class_teacher(uuid) to authenticated;
 grant execute on function public.workspace_role(uuid) to authenticated;
 grant execute on function public.can_use_topic(text) to authenticated;
+grant select, insert, update, delete on public.assignments to authenticated;
+grant select, insert, update, delete on public.assignment_keys to authenticated;
+grant select, insert, update, delete on public.submissions to authenticated;
+revoke all on function public.submission_defaults() from public, anon, authenticated;
+revoke all on function public.limit_assignments() from public, anon, authenticated;
+revoke all on function public.quiz_score(uuid, jsonb) from public, anon, authenticated;
+revoke all on function public.submission_json(public.submissions, boolean) from public, anon, authenticated;
+revoke all on function public.turn_in(uuid, jsonb, jsonb, jsonb) from public, anon;
+revoke all on function public.unsubmit(uuid) from public, anon;
+revoke all on function public.class_assignments(uuid) from public, anon;
+revoke all on function public.get_assignment(uuid) from public, anon;
+revoke all on function public.class_gradebook(uuid) from public, anon;
+grant execute on function public.turn_in(uuid, jsonb, jsonb, jsonb) to authenticated;
+grant execute on function public.unsubmit(uuid) to authenticated;
+grant execute on function public.class_assignments(uuid) to authenticated;
+grant execute on function public.get_assignment(uuid) to authenticated;
+grant execute on function public.class_gradebook(uuid) to authenticated;
+

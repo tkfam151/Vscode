@@ -28,6 +28,57 @@ function checkMaterial(m) {
   return m;
 }
 
+function checkAssignment(a) {
+  const out = {
+    classId: a.classId,
+    title: String(a.title || '').trim(),
+    instructions: String(a.instructions || ''),
+    kind: a.kind === 'quiz' ? 'quiz' : 'code',
+    dueAt: a.dueAt || null,
+    points: Number(a.points ?? 100),
+    folder: a.folder ? String(a.folder).trim() : null,
+    starter: a.starter || [],
+    tests: a.tests || [],
+    testFile: a.testFile || null,
+    quiz: a.quiz || [],
+    rubric: a.rubric || [],
+    published: a.published !== false,
+  };
+  if (!out.title || out.title.length > 120) throw new Error('A title must be 1 to 120 characters');
+  if (!(out.points >= 0 && out.points <= 10000)) throw new Error('Points must be from 0 to 10000');
+  if (out.folder && !/^[A-Za-z0-9][A-Za-z0-9 ._-]{0,59}$/.test(out.folder)) throw new Error('The folder name can use letters, numbers, spaces, dots, dashes and underscores');
+  return out;
+}
+
+function quizScore(a, key, answers) {
+  let total = 0;
+  const norm = (x) => String(x ?? '').trim().toLowerCase();
+  for (const q of a.quiz) {
+    const ans = answers?.[q.id];
+    const right = key[q.id];
+    if (ans == null || right == null) continue;
+    const pts = Number(q.points ?? 1);
+    if (q.type === 'short') {
+      if ((Array.isArray(right) ? right : [right]).some((r) => norm(r) === norm(ans))) total += pts;
+    } else if (q.type === 'multi') {
+      if (Array.isArray(ans) && Array.isArray(right) && [...ans].sort().join('\u0000') === [...right].sort().join('\u0000')) total += pts;
+    } else if (JSON.stringify(ans) === JSON.stringify(right)) total += pts;
+  }
+  return total;
+}
+
+const blankSubmission = (a, studentId) => ({
+  id: crypto.randomUUID(), assignmentId: a.id, classId: a.classId, studentId, status: 'working', files: [], answers: {},
+  turnedInAt: null, autoScore: null, checkResults: null, score: null, feedback: '', rubricScores: {}, comments: [], gradedAt: null, returnedAt: null,
+});
+
+// What a student may see of their own work: the mark and comments only once returned.
+function subView(s, full) {
+  const v = structuredClone(s);
+  if (!full && s.status !== 'returned') for (const k of ['score', 'autoScore', 'feedback', 'rubricScores', 'comments']) v[k] = null;
+  return v;
+}
+
 export function create() {
   let me = null;
 
@@ -229,7 +280,10 @@ export function create() {
       if (!c) throw new Error('Class not found');
       const students = db.enrollments
         .filter((e) => e.classId === classId && (e.kind || 'student') === 'student')
-        .map((e) => ({ workspaceId: e.id, studentId: e.studentId, displayName: db.users.find((u) => u.id === e.studentId)?.displayName || '' }))
+        .map((e) => {
+          const u = db.users.find((x) => x.id === e.studentId);
+          return { workspaceId: e.id, studentId: e.studentId, displayName: u?.displayName || '', email: u?.email || '' };
+        })
         .sort((a, b) => a.displayName.localeCompare(b.displayName));
       const teacherName = db.users.find((u) => u.id === c.teacherId)?.displayName || '';
       return { class: { id: c.id, name: c.name, joinCode: c.joinCode, teacherId: c.teacherId, teacherName }, students };
@@ -321,6 +375,146 @@ export function create() {
       ownClass(db, m.classId);
       db.materials = db.materials.filter((x) => x.id !== id);
       save(db);
+    },
+
+    // ---- assignments and grades ----
+    async listAssignments(classId) {
+      need();
+      const db = load();
+      const c = db.classes.find((x) => x.id === classId);
+      if (!c) return [];
+      const teacher = c.teacherId === me.id || me.role === 'admin';
+      if (!teacher && !db.enrollments.some((e) => e.classId === classId && e.studentId === me.id)) return [];
+      return (db.assignments || [])
+        .filter((a) => a.classId === classId && (teacher || a.published))
+        .sort((a, b) => a.position - b.position)
+        .map((a) => {
+          const { starter, quiz, tests, instructions, ...rest } = a;
+          const mine = (db.submissions || []).find((s) => s.assignmentId === a.id && s.studentId === me.id);
+          return {
+            ...rest,
+            questions: quiz.length,
+            turnedIn: teacher ? (db.submissions || []).filter((s) => s.assignmentId === a.id && s.status !== 'working').length : null,
+            mine: mine ? (({ files, answers, ...m }) => m)(subView(mine, false)) : null,
+          };
+        });
+    },
+
+    async getAssignment(id) {
+      need();
+      const db = load();
+      const a = (db.assignments || []).find((x) => x.id === id);
+      const c = a && db.classes.find((x) => x.id === a.classId);
+      if (!a || !c) throw new Error('Assignment not found');
+      const teacher = c.teacherId === me.id || me.role === 'admin';
+      if (!teacher && !(a.published && db.enrollments.some((e) => e.classId === a.classId && e.studentId === me.id))) throw new Error('Assignment not found');
+      const mine = (db.submissions || []).find((s) => s.assignmentId === id && s.studentId === me.id);
+      return { ...structuredClone(a), className: c.name, key: teacher ? structuredClone(db.keys?.[id] || {}) : null, mine: mine ? subView(mine, false) : null };
+    },
+
+    async saveAssignment(classId, data) {
+      const db = load();
+      ownClass(db, classId);
+      const a = checkAssignment({ ...data, classId });
+      db.assignments ||= [];
+      const old = data.id && db.assignments.find((x) => x.id === data.id && x.classId === classId);
+      if (old) Object.assign(old, a, { id: old.id, position: old.position, createdAt: old.createdAt });
+      else {
+        if (db.assignments.filter((x) => x.classId === classId).length >= 300) throw new Error('A class can have at most 300 assignments');
+        db.assignments.push({ ...a, id: uid(), position: Date.now() / 1000, createdAt: new Date().toISOString() });
+      }
+      const saved = old || db.assignments[db.assignments.length - 1];
+      if (data.key) (db.keys ||= {})[saved.id] = data.key;
+      try {
+        save(db);
+      } catch {
+        throw new Error('The demo storage in this browser is full. Use smaller starter files.');
+      }
+      return { id: saved.id };
+    },
+
+    async deleteAssignment(id) {
+      const db = load();
+      const a = (db.assignments || []).find((x) => x.id === id);
+      if (!a) return;
+      ownClass(db, a.classId);
+      db.assignments = db.assignments.filter((x) => x.id !== id);
+      db.submissions = (db.submissions || []).filter((s) => s.assignmentId !== id);
+      if (db.keys) delete db.keys[id];
+      save(db);
+    },
+
+    async turnIn(id, { files = [], answers = {}, checks = null } = {}) {
+      need('student');
+      const db = load();
+      const a = (db.assignments || []).find((x) => x.id === id && x.published);
+      if (!a || !db.enrollments.some((e) => e.classId === a.classId && e.studentId === me.id && (e.kind || 'student') === 'student')) throw new Error('Assignment not found');
+      if (JSON.stringify(files).length > 4_000_000) throw new Error('That work is too big to hand in (about 3 MB at most)');
+      const auto = a.kind === 'quiz' ? quizScore(a, db.keys?.[id] || {}, answers) : null;
+      db.submissions ||= [];
+      let s = db.submissions.find((x) => x.assignmentId === id && x.studentId === me.id);
+      if (!s) db.submissions.push((s = blankSubmission(a, me.id)));
+      Object.assign(s, { status: 'turned_in', files, answers, turnedInAt: new Date().toISOString(), autoScore: auto, checkResults: checks, updatedAt: new Date().toISOString() });
+      if (a.kind === 'quiz' && !s.gradedAt) s.score = auto;
+      save(db);
+      return { status: 'turned_in', turnedInAt: s.turnedInAt, late: !!a.dueAt && s.turnedInAt > a.dueAt };
+    },
+
+    async unsubmit(id) {
+      need();
+      const db = load();
+      const s = (db.submissions || []).find((x) => x.assignmentId === id && x.studentId === me.id && x.status === 'turned_in');
+      if (s) {
+        s.status = 'working';
+        save(db);
+      }
+    },
+
+    async gradebook(classId) {
+      const db = load();
+      ownClass(db, classId);
+      return {
+        students: db.enrollments
+          .filter((e) => e.classId === classId && (e.kind || 'student') === 'student')
+          .map((e) => {
+            const u = db.users.find((x) => x.id === e.studentId);
+            return { studentId: e.studentId, workspaceId: e.id, displayName: u?.displayName || '', email: u?.email || '' };
+          })
+          .sort((a, b) => a.displayName.localeCompare(b.displayName)),
+        assignments: (db.assignments || [])
+          .filter((a) => a.classId === classId)
+          .sort((a, b) => a.position - b.position)
+          .map(({ id, title, kind, dueAt, points, published, folder, rubric }) => ({ id, title, kind, dueAt, points, published, folder, rubric })),
+        submissions: (db.submissions || []).filter((s) => s.classId === classId).map((s) => (({ files, answers, ...m }) => m)(subView(s, true))),
+      };
+    },
+
+    async getSubmission(assignmentId, studentId) {
+      const db = load();
+      const a = (db.assignments || []).find((x) => x.id === assignmentId);
+      if (!a) throw new Error('Assignment not found');
+      ownClass(db, a.classId);
+      const s = (db.submissions || []).find((x) => x.assignmentId === assignmentId && x.studentId === studentId);
+      return s ? subView(s, true) : null;
+    },
+
+    async gradeSubmission(assignmentId, studentId, changes) {
+      const db = load();
+      const a = (db.assignments || []).find((x) => x.id === assignmentId);
+      if (!a) throw new Error('Assignment not found');
+      ownClass(db, a.classId);
+      if (!db.enrollments.some((e) => e.classId === a.classId && e.studentId === studentId)) throw new Error('That student is not in this class');
+      db.submissions ||= [];
+      let s = db.submissions.find((x) => x.assignmentId === assignmentId && x.studentId === studentId);
+      if (!s) db.submissions.push((s = blankSubmission(a, studentId)));
+      for (const k of ['score', 'feedback', 'rubricScores', 'comments', 'status']) if (changes[k] !== undefined) s[k] = changes[k];
+      if (s.score != null && (isNaN(s.score) || s.score < 0 || s.score > 10000)) throw new Error('The score must be a number from 0 to 10000');
+      const now = new Date().toISOString();
+      s.gradedAt = changes.score !== undefined || changes.feedback !== undefined ? now : s.gradedAt;
+      if (changes.status === 'returned') s.returnedAt = now;
+      s.updatedAt = now;
+      save(db);
+      return subView(s, true);
     },
 
     // ---- starter files ----

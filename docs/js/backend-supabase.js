@@ -3,6 +3,13 @@
 
 /* global supabase */
 
+const fromSubmission = (s) => ({
+  id: s.id, assignmentId: s.assignment_id, studentId: s.student_id, status: s.status, turnedInAt: s.turned_in_at,
+  returnedAt: s.returned_at, gradedAt: s.graded_at, files: s.files, answers: s.answers, checkResults: s.check_results,
+  score: s.score == null ? null : Number(s.score), autoScore: s.auto_score == null ? null : Number(s.auto_score),
+  feedback: s.feedback, rubricScores: s.rubric_scores, comments: s.comments,
+});
+
 export function create(url, anonKey) {
   const sb = supabase.createClient(url, anonKey);
 
@@ -178,6 +185,65 @@ export function create(url, anonKey) {
 
     async deleteMaterial(id) {
       ok(await sb.from('materials').delete().eq('id', id));
+    },
+
+    // ---- assignments and grades ----
+    async listAssignments(classId) {
+      return ok(await sb.rpc('class_assignments', { p_class: classId })) || [];
+    },
+
+    async getAssignment(id) {
+      const a = ok(await sb.rpc('get_assignment', { p_id: id }));
+      if (!a) throw new Error('Assignment not found');
+      return a;
+    },
+
+    async saveAssignment(classId, a) {
+      const row = {
+        class_id: classId, title: String(a.title || '').trim(), instructions: a.instructions || '', kind: a.kind === 'quiz' ? 'quiz' : 'code',
+        due_at: a.dueAt || null, points: Number(a.points ?? 100), folder: a.folder || null, starter: a.starter || [], tests: a.tests || [],
+        test_file: a.testFile || null, quiz: a.quiz || [], rubric: a.rubric || [], published: a.published !== false,
+      };
+      if (a.id) row.id = a.id;
+      const saved = ok(await sb.from('assignments').upsert(row).select('id').single());
+      if (a.key) ok(await sb.from('assignment_keys').upsert({ assignment_id: saved.id, answers: a.key }));
+      return { id: saved.id };
+    },
+
+    async deleteAssignment(id) {
+      ok(await sb.from('assignments').delete().eq('id', id));
+    },
+
+    async turnIn(id, { files = [], answers = {}, checks = null } = {}) {
+      return ok(await sb.rpc('turn_in', { p_assignment: id, p_files: files, p_answers: answers, p_checks: checks }));
+    },
+
+    async unsubmit(id) {
+      ok(await sb.rpc('unsubmit', { p_assignment: id }));
+    },
+
+    async gradebook(classId) {
+      const data = ok(await sb.rpc('class_gradebook', { p_class: classId }));
+      if (!data) throw new Error('Class not found');
+      return data;
+    },
+
+    async getSubmission(assignmentId, studentId) {
+      const s = ok(await sb.from('submissions').select('*').eq('assignment_id', assignmentId).eq('student_id', studentId).maybeSingle());
+      return s && fromSubmission(s);
+    },
+
+    async gradeSubmission(assignmentId, studentId, changes) {
+      const row = { assignment_id: assignmentId, student_id: studentId };
+      const map = { score: 'score', feedback: 'feedback', rubricScores: 'rubric_scores', comments: 'comments', status: 'status' };
+      for (const [k, col] of Object.entries(map)) if (changes[k] !== undefined) row[col] = changes[k];
+      const now = new Date().toISOString();
+      if (changes.score !== undefined || changes.feedback !== undefined) row.graded_at = now;
+      if (changes.status === 'returned') row.returned_at = now;
+      const { data: a } = await sb.from('assignments').select('class_id').eq('id', assignmentId).single();
+      if (a) row.class_id = a.class_id;
+      const s = ok(await sb.from('submissions').upsert(row, { onConflict: 'assignment_id,student_id' }).select('*').single());
+      return fromSubmission(s);
     },
 
     // ---- starter files (the teacher's model workspace for a class) ----
