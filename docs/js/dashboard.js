@@ -7,6 +7,7 @@ import { IDLE_MINUTES, GOOGLE_SIGN_IN } from '../config.js';
 const APPLE_SIGN_IN = config.APPLE_SIGN_IN ?? false; // older config.js files don't have it
 import { openEmailDialog } from './email.js';
 import { classControlsCard, invitesCard, attendanceView } from './controls.js';
+import { guideWidget, aiSettingsCard, aiLogView } from './ai.js';
 import { applyBrand } from './brand.js';
 import { makeZip } from './zip.js';
 import { materialsPanel } from './materials.js';
@@ -177,7 +178,8 @@ function authView() {
     applyBrand(container);
   };
   draw();
-  return container;
+  // a corner helper that answers questions about ClassCode (needs the Supabase setup)
+  return demoMode ? container : h('div', {}, container, guideWidget({ backend }));
 }
 
 // ---------------------------------------------------------------- layout --
@@ -759,6 +761,7 @@ function teacherClass(classId) {
     ),
     invitesCard({ backend, classId, onChange: () => load().catch(() => {}) }),
     controls.el,
+    aiSettingsCard({ backend, classId }),
     h(
       'div',
       { class: 'card starter' },
@@ -928,6 +931,7 @@ function render() {
     const hash = location.hash;
     let m;
     if ((m = /^#\/class\/([\w-]+)$/.exec(hash))) view = teacherClass(m[1]);
+    else if ((m = /^#\/ai\/([\w-]+)$/.exec(hash))) view = aiLogView({ backend, page, classId: m[1] });
     else if ((m = /^#\/attendance\/([\w-]+)$/.exec(hash))) view = attendanceView({ backend, page, classId: m[1] });
     else if ((m = /^#\/assignment-edit\/([\w-]+)\/([\w-]+)$/.exec(hash))) view = assignmentEditor({ backend, page, classId: m[1], id: m[2] });
     else if ((m = /^#\/grades\/([\w-]+)(?:\?a=([\w-]+))?$/.exec(hash))) {

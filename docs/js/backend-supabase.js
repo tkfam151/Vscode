@@ -39,6 +39,22 @@ export function create(url, anonKey) {
 
   const setPasswordUrl = () => new URL('set-password.html', location.href).href.split(/[?#]/)[0];
 
+  const aiCall = async (body) => {
+    const { data, error } = await sb.functions.invoke('ai-help', { body });
+    if (!error) return data;
+    let message = error.message;
+    try {
+      message = (await error.context.json()).error || message;
+    } catch {
+      if (error.name === 'FunctionsFetchError' || error.context?.status === 404) {
+        message = "The AI helper isn't set up yet (the ai-help function hasn't been deployed to Supabase).";
+      } else if (error.context?.status === 401) {
+        message = 'The AI helper needs "Verify JWT" turned off for the ai-help function in Supabase.';
+      }
+    }
+    throw new Error(message);
+  };
+
   const adminCall = async (body) => {
     const { data, error } = await sb.functions.invoke('admin-users', { body });
     if (!error) return data;
@@ -306,6 +322,41 @@ export function create(url, anonKey) {
 
     async fileHistory(workspaceId, path) {
       return ok(await sb.rpc('file_history', { p_ws: workspaceId, p_path: path })) || [];
+    },
+
+    // ---- AI helper ----
+    async aiGuide(messages) {
+      return (await aiCall({ action: 'guide', messages })).reply;
+    },
+
+    async aiStatus(classId) {
+      return ok(await sb.rpc('class_ai_status', { p_class: classId }));
+    },
+
+    async askAi(question) {
+      return aiCall({ action: 'ask', ...question });
+    },
+
+    async aiSettings(classId) {
+      const row = ok(await sb.from('class_ai_settings').select('*').eq('class_id', classId).maybeSingle());
+      return { enabled: !!row?.enabled, helpLevel: row?.help_level || 'hints', dailyLimit: row?.daily_limit ?? 30, instructions: row?.instructions || '' };
+    },
+
+    async saveAiSettings(classId, s) {
+      ok(
+        await sb.from('class_ai_settings').upsert({
+          class_id: classId, enabled: !!s.enabled, help_level: s.helpLevel, daily_limit: Number(s.dailyLimit),
+          instructions: String(s.instructions || '').slice(0, 4000), updated_at: new Date().toISOString(),
+        }),
+      );
+    },
+
+    async aiCheck() {
+      return aiCall({ action: 'check' });
+    },
+
+    async aiLog(classId) {
+      return ok(await sb.rpc('class_ai_log', { p_class: classId, p_limit: 500 })) || [];
     },
 
     // ---- starter files (the teacher's model workspace for a class) ----

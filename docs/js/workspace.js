@@ -41,6 +41,7 @@ const savePrefs = () => {
 import { Session, commandFor } from './shell.js';
 import { applyBrand } from './brand.js';
 import { materialsPanel, noteHtml } from './materials.js';
+import { chatBox } from './ai.js';
 
 applyBrand();
 
@@ -411,6 +412,7 @@ async function main() {
 
   // ------------------------------------------------- class controls (teacher) --
   let readOnlyView = false; // the workspace has closed
+  const stateListeners = []; // other parts that follow lock / test mode / timer
   // Lock screens, test mode and a countdown, set on the teacher's class page.
   function setupClassState() {
     const isStudent = info.role === 'student' && !ownTeacherSpace;
@@ -443,6 +445,7 @@ async function main() {
     let ding = false;
     const apply = (st) => {
       if (!st) return;
+      for (const fn of stateListeners) fn(st);
       const locked = isStudent && !!st.locked;
       lock.hidden = !locked;
       lock.querySelector('.lock-msg').textContent = st.lockMessage || '';
@@ -485,6 +488,81 @@ async function main() {
       ping();
       setInterval(() => Date.now() - last < 5 * 60000 && ping(), 5 * 60000);
     }
+  }
+
+  // -------------------------------------------------------------- AI helper --
+  // Questions go to the ai-help Edge Function (Gemini); the key stays on Supabase.
+  async function setupAi() {
+    let status;
+    try {
+      status = await backend.aiStatus(info.classId);
+    } catch {
+      return;
+    }
+    if (!status?.enabled) return;
+    let testMode = !!status.testMode;
+    let since = new Date().toISOString();
+    const left = document.createElement('span');
+    const showLeft = (n) => (left.textContent = status.unlimited ? '' : `${n} question${n === 1 ? '' : 's'} left today`);
+    showLeft(Math.max(0, status.dailyLimit - status.usedToday));
+    const sendFile = Object.assign(document.createElement('input'), { type: 'checkbox', checked: true });
+    const sendTerm = Object.assign(document.createElement('input'), { type: 'checkbox', checked: true });
+    const label = (box, text) => {
+      const l = document.createElement('label');
+      l.className = 'inline small';
+      l.append(box, ' ', text);
+      return l;
+    };
+    const extras = document.createElement('div');
+    extras.className = 'ai-extras';
+    extras.append(label(sendFile, 'Send my open file'), label(sendTerm, 'Send terminal output'));
+    const terminalText = () => {
+      const buf = term.buffer.active;
+      const lines = [];
+      for (let i = Math.max(0, buf.length - 80); i < buf.length; i++) lines.push(buf.getLine(i)?.translateToString(true) ?? '');
+      return lines.join('\n').trim();
+    };
+    const newChat = document.createElement('button');
+    newChat.type = 'button';
+    newChat.className = 'btn small';
+    newChat.textContent = '＋ New chat';
+    const footer = document.createElement('div');
+    footer.className = 'ai-foot small muted';
+    footer.append(left, newChat);
+    const levelText = { hints: 'gives hints, not answers', explain: 'explains and fixes small parts', solutions: 'can write full code' }[status.helpLevel] || '';
+    const chat = chatBox({
+      intro: `Hi! I'm your AI coding helper (${levelText}). Ask me about an error, a concept, or what to try next. I can see your open file and terminal if the boxes below are ticked.`,
+      suggestions: ['Why is my code not working?', 'Explain this error', 'What should I try next?'],
+      placeholder: 'Ask the AI… (Enter to send)',
+      extras,
+      footer,
+      send: async (message) => {
+        if (testMode) throw new Error('The AI helper is off while your class is in test mode.');
+        const file = sendFile.checked && active && vfs.has(active) && !isDataUrl(vfs.get(active)) ? { path: active, content: vfs.get(active) } : null;
+        const r = await backend.askAi({ workspaceId: wsId, message, since, file, terminal: sendTerm.checked ? terminalText() : '' });
+        if (r.remaining != null) showLeft(r.remaining);
+        return r.reply;
+      },
+    });
+    newChat.onclick = () => {
+      since = new Date().toISOString();
+      chat.reset();
+    };
+    const off = document.createElement('p');
+    off.className = 'muted small ai-off';
+    off.textContent = '📝 The AI helper is off while your class is in test mode.';
+    $('aiView').append(off, chat.el);
+    const show = () => {
+      off.hidden = !testMode;
+      chat.el.hidden = testMode;
+      $('viewAi').hidden = testMode;
+      if (testMode && !$('aiView').hidden) sideView('files');
+    };
+    stateListeners.push((st) => {
+      testMode = !!st.testMode;
+      show();
+    });
+    show();
   }
 
   // ----------------------------------------------------------- code history --
@@ -1294,6 +1372,8 @@ async function main() {
       $('searchView').hidden = view !== 'search';
       $('learnView').hidden = view !== 'learn';
       $('workView').hidden = view !== 'work';
+      $('aiView').hidden = view !== 'ai';
+      $('viewAi').classList.toggle('active', view === 'ai');
       $('viewWork').classList.toggle('active', view === 'work');
       $('viewFiles').classList.toggle('active', view === 'files');
       $('viewSearch').classList.toggle('active', view === 'search');
@@ -1310,6 +1390,7 @@ async function main() {
     $('viewSearch').onclick = () => showView('search');
     $('viewLearn').onclick = () => showView('learn');
     $('viewWork').onclick = () => showView('work');
+    $('viewAi').onclick = () => showView('ai');
 
     // ---- sidebar: the class's learning materials ----
     const learn =
@@ -1338,6 +1419,9 @@ async function main() {
     if (!isStarter) setupClassState();
     if (!isStarter) $('historyBtn').hidden = false;
     $('historyBtn').onclick = () => showHistory();
+
+    // ---- sidebar: the AI helper, in the user's own workspace ----
+    if (!isStarter && (info.role === 'student' || ownTeacherSpace)) setupAi();
 
     // ---- sidebar: the student's assignments ----
     if (info.role === 'student' && !ownTeacherSpace) setupWork();

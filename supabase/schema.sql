@@ -906,6 +906,8 @@ language plpgsql security definer set search_path = '' as $$
 begin
   if old.content like 'data:%' or octet_length(old.content) > 300000 or old.path like '%/' then return null; end if;
   if tg_op = 'UPDATE' and new.content = old.content then return null; end if;
+  -- the whole workspace is being deleted (student removed, class or account deleted): nothing to keep
+  if not exists (select 1 from public.enrollments e where e.id = old.workspace_id) then return null; end if;
   if tg_op = 'DELETE' or not exists (select 1 from public.file_versions v where v.workspace_id = old.workspace_id and v.path = old.path and v.saved_at > now() - interval '1 minute') then
     insert into public.file_versions (workspace_id, path, content, deleted) values (old.workspace_id, old.path, old.content, tg_op = 'DELETE');
     delete from public.file_versions v where v.id in (
@@ -923,6 +925,68 @@ language sql stable security definer set search_path = '' as $$
   select coalesce(json_agg(json_build_object('id', v.id, 'savedAt', v.saved_at, 'content', v.content, 'deleted', v.deleted) order by v.saved_at desc), '[]'::json)
   from public.file_versions v
   where v.workspace_id = p_ws and v.path = p_path and public.workspace_role(p_ws) is not null;
+$$;
+
+-- ------------------------------------------------------------ AI helper --
+
+-- Each class's AI helper, set by its teacher. The AI key itself is a secret
+-- of the ai-help Edge Function and never reaches the website.
+create table if not exists public.class_ai_settings (
+  class_id uuid primary key references public.classes (id) on delete cascade,
+  enabled boolean not null default false,
+  help_level text not null default 'hints' check (help_level in ('hints', 'explain', 'solutions')),
+  daily_limit int not null default 30 check (daily_limit between 0 and 1000),
+  instructions text not null default '' check (char_length(instructions) <= 4000),
+  updated_at timestamptz not null default now()
+);
+alter table public.class_ai_settings enable row level security;
+drop policy if exists "teacher manages ai settings" on public.class_ai_settings;
+create policy "teacher manages ai settings" on public.class_ai_settings for all to authenticated
+  using (public.is_class_teacher(class_id)) with check (public.is_class_teacher(class_id));
+
+-- Every question and answer, so teachers can see how the AI is being used.
+-- Only the ai-help function writes here.
+create table if not exists public.ai_messages (
+  id bigint generated always as identity primary key,
+  class_id uuid not null references public.classes (id) on delete cascade,
+  workspace_id uuid references public.enrollments (id) on delete cascade,
+  user_id uuid references public.profiles (id) on delete cascade,
+  role text not null check (role in ('user', 'assistant')),
+  content text not null,
+  created_at timestamptz not null default now()
+);
+create index if not exists ai_messages_by_class on public.ai_messages (class_id, created_at desc);
+create index if not exists ai_messages_by_user on public.ai_messages (user_id, created_at desc);
+alter table public.ai_messages enable row level security;
+drop policy if exists "read ai messages" on public.ai_messages;
+create policy "read ai messages" on public.ai_messages for select to authenticated
+  using (user_id = (select auth.uid()) or public.is_class_teacher(class_id));
+
+-- What a class member needs to show the AI tab: is it on, is a test running, how many questions are left today.
+create or replace function public.class_ai_status(p_class uuid) returns json
+language sql stable security definer set search_path = '' as $$
+  select json_build_object(
+    'enabled', coalesce(s.enabled, false),
+    'testMode', c.test_mode,
+    'helpLevel', coalesce(s.help_level, 'hints'),
+    'dailyLimit', coalesce(s.daily_limit, 30),
+    'usedToday', (select count(*) from public.ai_messages m
+                  where m.class_id = c.id and m.user_id = (select auth.uid()) and m.role = 'user'
+                    and m.created_at >= date_trunc('day', now())),
+    'unlimited', public.is_class_teacher(c.id))
+  from public.classes c left join public.class_ai_settings s on s.class_id = c.id
+  where c.id = p_class and public.is_class_member(p_class);
+$$;
+
+-- The AI conversations in a class, newest first, for its teacher.
+create or replace function public.class_ai_log(p_class uuid, p_limit int default 300) returns json
+language sql stable security definer set search_path = '' as $$
+  select coalesce(json_agg(x order by x.id desc), '[]'::json) from (
+    select m.id, m.workspace_id as "workspaceId", m.user_id as "userId", p.display_name as "userName",
+           m.role, m.content, m.created_at as "createdAt"
+    from public.ai_messages m left join public.profiles p on p.id = m.user_id
+    where m.class_id = p_class and public.is_class_teacher(p_class)
+    order by m.id desc limit least(greatest(p_limit, 1), 2000)) x;
 $$;
 
 -- ---------------------------------------------------------------- grants --
@@ -1004,3 +1068,9 @@ grant execute on function public.mark_present(uuid, date) to authenticated;
 grant execute on function public.class_attendance(uuid, int) to authenticated;
 grant execute on function public.claim_invites() to authenticated;
 grant execute on function public.file_history(uuid, text) to authenticated;
+grant select, insert, update, delete on public.class_ai_settings to authenticated;
+grant select on public.ai_messages to authenticated;
+revoke all on function public.class_ai_status(uuid) from public, anon;
+revoke all on function public.class_ai_log(uuid, int) from public, anon;
+grant execute on function public.class_ai_status(uuid) to authenticated;
+grant execute on function public.class_ai_log(uuid, int) to authenticated;

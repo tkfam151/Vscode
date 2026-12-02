@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Workspace · ClassCode</title>
 <link rel="stylesheet" href="vendor/xterm/xterm.css">
-<link rel="stylesheet" href="style.css?v=18c75acfaa">
+<link rel="stylesheet" href="style.css?v=8667bae7aa">
 </head>
 <body class="ide">
 <header id="bar">
@@ -26,6 +26,7 @@
       <button id="viewFiles" class="side-tab active" role="tab" title="Files (Ctrl+Shift+E)">Files</button>
       <button id="viewSearch" class="side-tab" role="tab" title="Search in all files (Ctrl+Shift+F)">Search</button>
       <button id="viewWork" class="side-tab" role="tab" title="Your assignments: start, check and hand in" hidden>Work</button>
+      <button id="viewAi" class="side-tab" role="tab" title="AI coding helper" hidden>AI</button>
       <button id="viewLearn" class="side-tab" role="tab" title="Learning materials from your teacher" hidden>Learn</button>
     </div>
     <div id="filesView" class="side-view">
@@ -54,6 +55,7 @@
     </div>
     <div id="learnView" class="side-view" hidden></div>
     <div id="workView" class="side-view" hidden></div>
+    <div id="aiView" class="side-view" hidden></div>
     <label id="followWrap" class="follow" hidden><input type="checkbox" id="follow" checked> Follow student</label>
   </aside>
   <div class="gutter-v" data-resize="side" title="Drag to resize"></div>
@@ -137,7 +139,7 @@
 <script src="vendor/supabase/supabase.js"></script>
 <script src="vendor/marked/marked.umd.js"></script>
 <script src="vendor/monaco/vs/loader.js"></script>
-<script type="importmap" id="cc-version">{"imports":{"./config.js":"./config.js?v=18c75acfaa","./js/assignments.js":"./js/assignments.js?v=18c75acfaa","./js/backend-local.js":"./js/backend-local.js?v=18c75acfaa","./js/backend-supabase.js":"./js/backend-supabase.js?v=18c75acfaa","./js/backend.js":"./js/backend.js?v=18c75acfaa","./js/brand.js":"./js/brand.js?v=18c75acfaa","./js/controls.js":"./js/controls.js?v=18c75acfaa","./js/dashboard.js":"./js/dashboard.js?v=18c75acfaa","./js/email.js":"./js/email.js?v=18c75acfaa","./js/legal.js":"./js/legal.js?v=18c75acfaa","./js/lua-worker.js":"./js/lua-worker.js?v=18c75acfaa","./js/materials.js":"./js/materials.js?v=18c75acfaa","./js/media.js":"./js/media.js?v=18c75acfaa","./js/node-worker.js":"./js/node-worker.js?v=18c75acfaa","./js/py-worker.js":"./js/py-worker.js?v=18c75acfaa","./js/set-password.js":"./js/set-password.js?v=18c75acfaa","./js/shell.js":"./js/shell.js?v=18c75acfaa","./js/vfs.js":"./js/vfs.js?v=18c75acfaa","./js/workspace.js":"./js/workspace.js?v=18c75acfaa","./js/zip.js":"./js/zip.js?v=18c75acfaa"}}</script>
-<script type="module" src="js/workspace.js?v=18c75acfaa"></script>
+<script type="importmap" id="cc-version">{"imports":{"./config.js":"./config.js?v=8667bae7aa","./js/ai.js":"./js/ai.js?v=8667bae7aa","./js/assignments.js":"./js/assignments.js?v=8667bae7aa","./js/backend-local.js":"./js/backend-local.js?v=8667bae7aa","./js/backend-supabase.js":"./js/backend-supabase.js?v=8667bae7aa","./js/backend.js":"./js/backend.js?v=8667bae7aa","./js/brand.js":"./js/brand.js?v=8667bae7aa","./js/controls.js":"./js/controls.js?v=8667bae7aa","./js/dashboard.js":"./js/dashboard.js?v=8667bae7aa","./js/email.js":"./js/email.js?v=8667bae7aa","./js/legal.js":"./js/legal.js?v=8667bae7aa","./js/lua-worker.js":"./js/lua-worker.js?v=8667bae7aa","./js/materials.js":"./js/materials.js?v=8667bae7aa","./js/media.js":"./js/media.js?v=8667bae7aa","./js/node-worker.js":"./js/node-worker.js?v=8667bae7aa","./js/py-worker.js":"./js/py-worker.js?v=8667bae7aa","./js/set-password.js":"./js/set-password.js?v=8667bae7aa","./js/shell.js":"./js/shell.js?v=8667bae7aa","./js/vfs.js":"./js/vfs.js?v=8667bae7aa","./js/workspace.js":"./js/workspace.js?v=8667bae7aa","./js/zip.js":"./js/zip.js?v=8667bae7aa"}}</script>
+<script type="module" src="js/workspace.js?v=8667bae7aa"></script>
 </body>
 </html>

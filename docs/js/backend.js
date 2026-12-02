@@ -56,6 +56,14 @@
 //   removeInvite(classId, email)
 //   claimInvites() -> number of classes joined            called after a student signs in
 //   fileHistory(workspaceId, path) -> [{ id, savedAt, content, deleted }]   earlier versions, newest first
+//   AI helper (Gemini, through the ai-help Edge Function; the key never reaches the site):
+//   aiGuide([{ role: 'user'|'model', text }]) -> reply        sign-in page helper, no account needed
+//   aiStatus(classId) -> { enabled, testMode, helpLevel, dailyLimit, usedToday, unlimited }
+//   askAi({ workspaceId, message, since, file, terminal }) -> { reply, remaining }
+//   aiSettings(classId) -> { enabled, helpLevel, dailyLimit, instructions }      teacher
+//   saveAiSettings(classId, settings)                                            teacher
+//   aiCheck() -> { configured, model }                  is a Gemini key set in Supabase?
+//   aiLog(classId) -> [{ id, workspaceId, userId, userName, role, content, createdAt }]   teacher, newest first
 //   teacherWorkspace(classId) -> workspaceId          the teacher's own workspace in the class (made on first use)
 //   joinClass(code)      a new student starts with a copy of the starter files
 //   removeStudent(workspaceId)

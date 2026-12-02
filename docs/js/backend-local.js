@@ -533,6 +533,47 @@ export function create() {
       return subView(s, true);
     },
 
+    // ---- AI helper (needs Supabase and a Gemini key; demo mode keeps the settings only) ----
+    async aiGuide() {
+      throw new Error('The AI helper needs the Supabase setup with a Gemini key, so it is not available in demo mode.');
+    },
+
+    async aiStatus(classId) {
+      need();
+      const db = load();
+      const c = db.classes.find((x) => x.id === classId);
+      if (!c) return null;
+      const s = db.ai?.[classId] || {};
+      return { enabled: !!s.enabled, testMode: !!c.testMode, helpLevel: s.helpLevel || 'hints', dailyLimit: s.dailyLimit ?? 30, usedToday: 0, unlimited: c.teacherId === me.id || me.role === 'admin' };
+    },
+
+    async askAi() {
+      throw new Error('The AI helper needs the Supabase setup with a Gemini key, so it is not available in demo mode.');
+    },
+
+    async aiSettings(classId) {
+      const db = load();
+      ownClass(db, classId);
+      const s = db.ai?.[classId] || {};
+      return { enabled: !!s.enabled, helpLevel: s.helpLevel || 'hints', dailyLimit: s.dailyLimit ?? 30, instructions: s.instructions || '' };
+    },
+
+    async saveAiSettings(classId, s) {
+      const db = load();
+      ownClass(db, classId);
+      if (String(s.instructions || '').length > 4000) throw new Error('Instructions can be 4000 characters at most');
+      (db.ai ||= {})[classId] = { enabled: !!s.enabled, helpLevel: s.helpLevel, dailyLimit: Number(s.dailyLimit), instructions: String(s.instructions || '') };
+      save(db);
+    },
+
+    async aiCheck() {
+      return { configured: false, demo: true };
+    },
+
+    async aiLog() {
+      return [];
+    },
+
     // ---- starter files ----
     async listStarterFiles(classId) {
       const db = load();

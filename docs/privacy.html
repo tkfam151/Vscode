@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Privacy Policy · ClassCode</title>
-<link rel="stylesheet" href="style.css?v=18c75acfaa">
+<link rel="stylesheet" href="style.css?v=8667bae7aa">
 </head>
 <body>
 <header class="top"><a class="brand" href="./">ClassCode</a><span class="spacer"></span><a class="navlink" href="terms.html">Terms of Service</a><a class="btn" href="./">Sign in</a></header>
@@ -23,6 +23,7 @@
   <li><strong>Your classes:</strong> which classes you are in, and for teachers, the classes they run, their join codes and starter files.</li>
   <li><strong>Your work:</strong> the files in your workspace (code, text and pictures you add), earlier versions of those files (the code history, up to 60 versions per file), and the terminal output while your workspace is open.</li>
   <li><strong>Assignments and marks:</strong> work you hand in, quiz answers, the results of automatic checks, and your teacher's marks, rubric scores, feedback and comments on your code.</li>
+  <li><strong>AI helper:</strong> questions you ask the AI helper in your class and its answers (see "AI helper" below).</li>
   <li><strong>Class activity:</strong> messages from your teacher, learning materials, "raise hand" requests, and attendance (the days you opened your workspace, the first and last time, and about how many minutes you were active).</li>
 </ul>
 <p>We do <strong>not</strong> use advertising, sell information, build marketing profiles, or use your information for anything other than running the classroom.</p>
@@ -44,6 +45,7 @@
   <li><strong>GitHub Pages</strong> serves the website itself. It does not receive your work.</li>
   <li><strong>Google</strong>, only if you choose "Continue with Google" to sign in, or a teacher sends email (see below).</li>
   <li><strong>Apple</strong>, only if you choose "Continue with Apple" to sign in.</li>
+  <li><strong>Google Gemini (AI helper)</strong>, only if a teacher turns on the AI helper for a class, or someone uses the "Need help?" assistant on the sign-in page (see below).</li>
   <li><strong>Package downloads:</strong> when code installs or loads packages (for example <code>pip install</code>, <code>npm install</code> or Python's science libraries), your browser downloads them from public package sites such as cdn.jsdelivr.net and pypi.org, which see your internet address like any website does.</li>
 </ul>
 
@@ -54,6 +56,9 @@
   <li><strong>Send email on your behalf</strong> (<code>gmail.send</code>), asked of <em>teachers only</em> when they press "Send with Gmail": used only to send the emails the teacher writes and chooses to send to their own students. ClassCode cannot read, search, change or delete anything in a mailbox. The permission is held in the teacher's browser tab for up to an hour and is never stored by ClassCode; the emails go out from the teacher's own account and appear in their Gmail "Sent" folder.</li>
 </ul>
 <p>ClassCode's use and transfer of information received from Google APIs follows the <a href="https://developers.google.com/terms/api-services-user-data-policy" target="_blank" rel="noopener">Google API Services User Data Policy</a>, including the Limited Use requirements. Google data is not used for advertising, is not sold, is not used to train AI models, and is not shared with anyone except as needed to provide these features.</p>
+
+<h2>AI helper</h2>
+<p>If a teacher turns on the AI helper for a class, a student's question is sent to Google's Gemini API to get an answer, together with their open file and recent terminal output unless the student unticks those boxes. The question and answer are saved so the class's teachers can see how the AI is used; other students can't see them. Questions to the "Need help?" assistant on the sign-in page are sent to Gemini too, but are not saved and are not linked to an account. Please don't put personal information in AI questions. The AI helper is switched off during tests.</p>
 
 <h2>How long we keep it</h2>
 <p>Your information is kept while you have an account or are in a class. When a teacher removes you from a class, your workspace for that class is deleted. When a class is deleted, every workspace, hand-in, mark and message in it is deleted. When an account is deleted, its information is deleted. Workspaces close after an hour without activity, but your files are kept so you can carry on.</p>
@@ -75,7 +80,7 @@
 
 <p class="muted small">See also the <a href="terms.html">Terms of Service</a>.</p>
 </main>
-<script type="importmap" id="cc-version">{"imports":{"./config.js":"./config.js?v=18c75acfaa","./js/assignments.js":"./js/assignments.js?v=18c75acfaa","./js/backend-local.js":"./js/backend-local.js?v=18c75acfaa","./js/backend-supabase.js":"./js/backend-supabase.js?v=18c75acfaa","./js/backend.js":"./js/backend.js?v=18c75acfaa","./js/brand.js":"./js/brand.js?v=18c75acfaa","./js/controls.js":"./js/controls.js?v=18c75acfaa","./js/dashboard.js":"./js/dashboard.js?v=18c75acfaa","./js/email.js":"./js/email.js?v=18c75acfaa","./js/legal.js":"./js/legal.js?v=18c75acfaa","./js/lua-worker.js":"./js/lua-worker.js?v=18c75acfaa","./js/materials.js":"./js/materials.js?v=18c75acfaa","./js/media.js":"./js/media.js?v=18c75acfaa","./js/node-worker.js":"./js/node-worker.js?v=18c75acfaa","./js/py-worker.js":"./js/py-worker.js?v=18c75acfaa","./js/set-password.js":"./js/set-password.js?v=18c75acfaa","./js/shell.js":"./js/shell.js?v=18c75acfaa","./js/vfs.js":"./js/vfs.js?v=18c75acfaa","./js/workspace.js":"./js/workspace.js?v=18c75acfaa","./js/zip.js":"./js/zip.js?v=18c75acfaa"}}</script>
-<script type="module" src="js/legal.js?v=18c75acfaa"></script>
+<script type="importmap" id="cc-version">{"imports":{"./config.js":"./config.js?v=8667bae7aa","./js/ai.js":"./js/ai.js?v=8667bae7aa","./js/assignments.js":"./js/assignments.js?v=8667bae7aa","./js/backend-local.js":"./js/backend-local.js?v=8667bae7aa","./js/backend-supabase.js":"./js/backend-supabase.js?v=8667bae7aa","./js/backend.js":"./js/backend.js?v=8667bae7aa","./js/brand.js":"./js/brand.js?v=8667bae7aa","./js/controls.js":"./js/controls.js?v=8667bae7aa","./js/dashboard.js":"./js/dashboard.js?v=8667bae7aa","./js/email.js":"./js/email.js?v=8667bae7aa","./js/legal.js":"./js/legal.js?v=8667bae7aa","./js/lua-worker.js":"./js/lua-worker.js?v=8667bae7aa","./js/materials.js":"./js/materials.js?v=8667bae7aa","./js/media.js":"./js/media.js?v=8667bae7aa","./js/node-worker.js":"./js/node-worker.js?v=8667bae7aa","./js/py-worker.js":"./js/py-worker.js?v=8667bae7aa","./js/set-password.js":"./js/set-password.js?v=8667bae7aa","./js/shell.js":"./js/shell.js?v=8667bae7aa","./js/vfs.js":"./js/vfs.js?v=8667bae7aa","./js/workspace.js":"./js/workspace.js?v=8667bae7aa","./js/zip.js":"./js/zip.js?v=8667bae7aa"}}</script>
+<script type="module" src="js/legal.js?v=8667bae7aa"></script>
 </body>
 </html>
