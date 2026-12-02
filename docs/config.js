@@ -11,13 +11,14 @@ export const SUPABASE_URL = 'https://fbifmpxkjkcyflxsxxmb.supabase.co';
 export const SUPABASE_ANON_KEY = 'sb_publishable_GL-P5TXXJOtkQLOh-kyMzA_pQC7gLnn';
 
 // Google (see "Google sign-in and email" in README.md).
-// GOOGLE_SIGN_IN: show "Continue with Google" on the sign-in page. Turn it on
-// only after adding Google under Supabase -> Authentication -> Providers.
+// GOOGLE_SIGN_IN: show "Continue with Google" on the sign-in page. It also
+// needs Google turned on under Supabase -> Authentication -> Providers; until
+// then the button explains that instead of signing in.
 // GOOGLE_CLIENT_ID: the OAuth client ID from Google Cloud (it ends in
 // .apps.googleusercontent.com). With it, teachers can send emails to students
 // from their own Gmail. It is public, like the keys above; the client SECRET
 // goes only into Supabase, never here.
-export const GOOGLE_SIGN_IN = false;
+export const GOOGLE_SIGN_IN = true;
 export const GOOGLE_CLIENT_ID = '';
 
 // A workspace closes after this many minutes without keyboard or mouse input.

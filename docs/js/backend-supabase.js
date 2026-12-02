@@ -73,6 +73,15 @@ export function create(url, anonKey) {
     },
 
     async signInWithGoogle() {
+      // Check first that Google is turned on in Supabase: otherwise the browser lands on a bare error page.
+      let enabled = true;
+      try {
+        const r = await fetch(`${url}/auth/v1/settings`, { headers: { apikey: anonKey } });
+        if (r.ok) enabled = !!(await r.json()).external?.google;
+      } catch {
+        throw new Error(friendly('Failed to fetch'));
+      }
+      if (!enabled) throw new Error("Google sign-in isn't switched on for this school yet. Sign in with your email and password for now, and ask your ClassCode admin to turn on Google in Supabase (Authentication → Providers → Google).");
       ok(await sb.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: location.href.split(/[?#]/)[0], queryParams: { prompt: 'select_account' } } }));
     },
 

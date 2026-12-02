@@ -149,7 +149,7 @@ With this, everyone can press **Continue with Google** (school accounts like `@s
    - **Authorized redirect URIs**: `https://YOUR-PROJECT.supabase.co/auth/v1/callback` (your SUPABASE_URL followed by `/auth/v1/callback`)
    - Copy the **Client ID** and the **Client secret**.
 5. In Supabase: **Authentication → Sign In / Providers → Google**: turn it on and paste the Client ID and Client secret. Then **Authentication → URL Configuration**: set **Site URL** to `https://classcode.net` and add `https://classcode.net/**` under **Redirect URLs**.
-6. In `docs/config.js`: set `GOOGLE_SIGN_IN = true` and paste the Client ID into `GOOGLE_CLIENT_ID`. Never put the client secret in the site.
+6. In `docs/config.js`: `GOOGLE_SIGN_IN` is already `true` (until step 5 is done, the button says Google isn't switched on yet). Paste the Client ID into `GOOGLE_CLIENT_ID` to let teachers send email from Gmail. Never put the client secret in the site.
 
 Things to know:
 - **Who becomes what:** someone who signs in with Google for the first time gets a student account. A teacher or student who already has an account with the same email address keeps it: Google is just another way into it.

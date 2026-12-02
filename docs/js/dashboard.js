@@ -103,12 +103,14 @@ function authView() {
             type: 'button',
             class: 'btn wide google',
             onclick: async (ev) => {
-              ev.currentTarget.disabled = true;
+              const btn = ev.currentTarget;
+              btn.disabled = true;
+              err.hidden = true;
               try {
                 await backend.signInWithGoogle();
               } catch (e) {
                 showError(err, e);
-                ev.currentTarget.disabled = false;
+                btn.disabled = false;
               }
             },
           },
