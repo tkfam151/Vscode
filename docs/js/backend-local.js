@@ -573,6 +573,19 @@ export function create() {
     },
 
     // the teacher's own workspace in a class (made on first use, with the starter files)
+    async setJoinCode(classId, code) {
+      need('admin');
+      const db = load();
+      const c = db.classes.find((x) => x.id === classId);
+      if (!c) throw new Error('Class not found');
+      const v = String(code || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+      if (v.length < 4 || v.length > 20) throw new Error('A join code must have 4 to 20 letters or numbers');
+      if (db.classes.some((x) => x.joinCode === v && x.id !== classId)) throw new Error(`Another class already uses the code ${v}`);
+      c.joinCode = v;
+      save(db);
+      return { id: classId, joinCode: v };
+    },
+
     async setClassTeacher(classId, teacherId) {
       need('admin');
       const db = load();

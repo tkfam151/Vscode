@@ -16,6 +16,7 @@
 //   listClasses()        teacher/admin: [{ id, name, joinCode, studentCount }]
 //                        student: [{ id, name, teacherName, workspaceId }]
 //   createClass(name, teacherId?) -> { id }              admins may name another teacher
+//   setJoinCode(classId, code) -> { joinCode }        admin only: any 4-20 letters/numbers, e.g. CCA2026
 //   setClassTeacher(classId, teacherId)                 admin only: give the class to another teacher
 //   deleteClass(id)
 //   getRoster(classId) -> { class: { id, name, joinCode }, students: [{ workspaceId, studentId, displayName }] }

@@ -320,6 +320,10 @@ export function create(url, anonKey) {
       return ok(await sb.rpc('copy_starter_files', { p_class: classId }));
     },
 
+    async setJoinCode(classId, code) {
+      return ok(await sb.rpc('admin_set_join_code', { p_class: classId, p_code: code }));
+    },
+
     async setClassTeacher(classId, teacherId) {
       return ok(await sb.rpc('admin_set_class_teacher', { p_class: classId, p_teacher: teacherId }));
     },

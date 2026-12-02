@@ -728,7 +728,32 @@ function teacherClass(classId) {
       ),
     ),
     teacherLine,
-    h('div', { class: 'card joinbox' }, h('span', {}, 'Students join with this code:'), code),
+    h(
+      'div',
+      { class: 'card joinbox' },
+      h('span', {}, 'Students join with this code:'),
+      code,
+      isAdmin &&
+        h(
+          'button',
+          {
+            class: 'btn small',
+            title: 'Admins: choose your own code, e.g. CCA2026',
+            onclick: async () => {
+              const next = prompt('New join code (4 to 20 letters or numbers, e.g. CCA2026).\nStudents who already joined stay in the class.', code.textContent);
+              if (next == null || next.trim() === code.textContent) return;
+              err.hidden = true;
+              try {
+                code.textContent = (await backend.setJoinCode(classId, next)).joinCode;
+              } catch (e) {
+                showError(err, e);
+                err.scrollIntoView({ block: 'center' });
+              }
+            },
+          },
+          '✎ Change code',
+        ),
+    ),
     invitesCard({ backend, classId, onChange: () => load().catch(() => {}) }),
     controls.el,
     h(

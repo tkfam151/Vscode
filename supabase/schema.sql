@@ -457,6 +457,28 @@ begin
   return v_ws;
 end $$;
 
+-- Admins: give a class any join code they like (letters and numbers, 4 to 20).
+create or replace function public.admin_set_join_code(p_class uuid, p_code text) returns json
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_code text := regexp_replace(upper(coalesce(p_code, '')), '[^A-Z0-9]', '', 'g');
+begin
+  if not public.is_admin() then
+    raise exception 'Only admins can change join codes';
+  end if;
+  if char_length(v_code) not between 4 and 20 then
+    raise exception 'A join code must have 4 to 20 letters or numbers';
+  end if;
+  if exists (select 1 from public.classes c where c.join_code = v_code and c.id <> p_class) then
+    raise exception 'Another class already uses the code %', v_code;
+  end if;
+  update public.classes c set join_code = v_code where c.id = p_class;
+  if not found then
+    raise exception 'Class not found';
+  end if;
+  return json_build_object('id', p_class, 'joinCode', v_code);
+end $$;
+
 -- Admins: give a class to another teacher (students, files and messages stay).
 create or replace function public.admin_set_class_teacher(p_class uuid, p_teacher uuid) returns json
 language plpgsql security definer set search_path = '' as $$
@@ -930,6 +952,8 @@ grant execute on function public.copy_starter_files(uuid) to authenticated;
 revoke all on function public.create_class(text, uuid) from public, anon;
 revoke all on function public.admin_set_class_teacher(uuid, uuid) from public, anon;
 grant execute on function public.admin_set_class_teacher(uuid, uuid) to authenticated;
+revoke all on function public.admin_set_join_code(uuid, text) from public, anon;
+grant execute on function public.admin_set_join_code(uuid, text) to authenticated;
 revoke all on function public.join_class(text) from public, anon;
 revoke all on function public.my_classes() from public, anon;
 revoke all on function public.class_roster(uuid) from public, anon;
