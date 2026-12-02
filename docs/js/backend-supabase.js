@@ -23,6 +23,7 @@ export function create(url, anonKey) {
     if (/failed to fetch|networkerror|load failed|network request failed|fetch failed/i.test(msg)) {
       return `Can't reach the ClassCode server (${host}). Check the internet connection. If it keeps happening, the Supabase project may be paused, or SUPABASE_URL in config.js may be wrong.`;
     }
+    if (/materials.*check constraint/i.test(msg)) return 'Check the title (1 to 120 characters), the link (starts with https://) and the size (about 3 MB at most).';
     if (/invalid login credentials/i.test(msg)) return 'Wrong email or password';
     if (/already registered/i.test(msg)) return 'That email already has an account';
     if (/email not confirmed/i.test(msg)) return 'Check your email and confirm your account first';
@@ -139,6 +140,44 @@ export function create(url, anonKey) {
 
     async deleteAnnouncement(id) {
       ok(await sb.from('announcements').delete().eq('id', id));
+    },
+
+    // ---- learning materials ----
+    async listMaterials(classId) {
+      return ok(await sb.rpc('class_materials', { p_class: classId })) || [];
+    },
+
+    async materialFile(id) {
+      const row = ok(await sb.from('materials').select('body').eq('id', id).maybeSingle());
+      if (!row) throw new Error('Material not found');
+      return row.body;
+    },
+
+    async addMaterial(classId, { kind, title, body, fileName }) {
+      const row = ok(
+        await sb
+          .from('materials')
+          .insert({ class_id: classId, kind, title: String(title).trim(), body: String(body ?? ''), file_name: fileName || null })
+          .select('id, class_id, kind, title, file_name, position, created_at')
+          .single(),
+      );
+      return {
+        id: row.id, classId: row.class_id, kind: row.kind, title: row.title, fileName: row.file_name,
+        body: kind === 'file' ? null : String(body ?? ''), size: kind === 'file' ? String(body).length : null,
+        position: row.position, createdAt: row.created_at,
+      };
+    },
+
+    async updateMaterial(id, { title, body, position }) {
+      const row = {};
+      if (title !== undefined) row.title = String(title).trim();
+      if (body !== undefined) row.body = String(body);
+      if (position !== undefined) row.position = position;
+      ok(await sb.from('materials').update(row).eq('id', id));
+    },
+
+    async deleteMaterial(id) {
+      ok(await sb.from('materials').delete().eq('id', id));
     },
 
     // ---- starter files (the teacher's model workspace for a class) ----

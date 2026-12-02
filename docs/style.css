@@ -268,3 +268,37 @@ kbd { font: 12px ui-monospace, Menlo, Consolas, monospace; background: #f3f3f3; 
   #preview { position: fixed; inset: 44px 0 0 0; width: auto; z-index: 10; }
   #who { display: none; }
 }
+
+/* ---- learning materials ---- */
+.materials-card { margin-bottom: 16px; }
+.materials { list-style: none; margin: 8px 0 0; padding: 0; }
+.mat { border-top: 1px solid var(--line); }
+.mat:first-child { border-top: 0; }
+.mat-row { display: flex; align-items: center; gap: 6px; }
+.mat-head { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; padding: 9px 4px; background: none; border: 0; text-align: left; font: inherit; color: inherit; cursor: pointer; text-decoration: none; border-radius: 6px; }
+.mat-head:hover { background: var(--pill-bg); }
+.mat-icon { font-size: 18px; flex: none; }
+.mat-text { min-width: 0; display: flex; flex-direction: column; }
+.mat-text strong, .mat-text span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mat-tools { display: flex; gap: 2px; flex: none; }
+.mat-body { padding: 0 4px 12px 34px; }
+.mat-body .row { margin-top: 6px; }
+.mat-img { max-width: 100%; max-height: 360px; border-radius: 6px; border: 1px solid var(--line); display: block; }
+.note-frame { width: 100%; border: 0; min-height: 60px; display: block; background: transparent; }
+.mat-edit, .mat-add { display: flex; flex-direction: column; gap: 8px; padding: 10px 0; }
+.mat-add { border-top: 1px dashed var(--line); margin-top: 10px; padding-top: 14px; }
+.mat-edit input, .mat-add input:not([type=checkbox]):not([type=file]) { width: 100%; }
+.mat-field { display: flex; flex-direction: column; gap: 6px; }
+.mat-preview { border: 1px solid var(--line); border-radius: 6px; padding: 4px 12px; background: #fff; }
+.segs { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; align-self: flex-start; }
+.seg { border: 0; background: var(--card); padding: 6px 14px; font: inherit; font-size: 14px; cursor: pointer; color: var(--muted); }
+.seg + .seg { border-left: 1px solid var(--line); }
+.seg.active { background: #eef4ff; color: var(--primary); font-weight: 600; }
+label.inline { display: inline-flex; flex-direction: row; align-items: center; gap: 6px; font-weight: 500; }
+.mat-empty { padding: 8px 4px; }
+#learnView { overflow: auto; }
+.materials.compact { margin: 0; padding: 4px 6px; }
+.materials.compact .mat-head { padding: 7px 4px; gap: 8px; }
+.materials.compact .mat-text strong { font-size: 13px; }
+.materials.compact .mat-body { padding: 0 4px 10px 6px; }
+#learnView .error { margin: 8px; }

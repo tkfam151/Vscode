@@ -76,7 +76,24 @@ alter table public.enrollments add column if not exists kind text not null defau
 alter table public.enrollments drop constraint if exists enrollments_kind_check;
 alter table public.enrollments add constraint enrollments_kind_check check (kind in ('student', 'teacher'));
 
+-- Learning materials a teacher adds to a class: a note (Markdown), a link, or
+-- a file (kept as a data URL, up to about 3 MB).
+create table if not exists public.materials (
+  id uuid primary key default gen_random_uuid(),
+  class_id uuid not null references public.classes (id) on delete cascade,
+  author_id uuid references public.profiles (id) on delete set null default auth.uid(),
+  kind text not null check (kind in ('note', 'link', 'file')),
+  title text not null check (char_length(title) between 1 and 120),
+  body text not null default '' check (octet_length(body) <= 4200000),
+  file_name text check (file_name is null or char_length(file_name) between 1 and 200),
+  position double precision not null default extract(epoch from now()),
+  created_at timestamptz not null default now(),
+  check (kind <> 'link' or body ~* '^https?://')
+);
+create index if not exists materials_by_class on public.materials (class_id, position);
+
 alter table public.profiles enable row level security;
+alter table public.materials enable row level security;
 alter table public.announcements enable row level security;
 alter table public.class_files enable row level security;
 alter table public.classes enable row level security;
@@ -235,6 +252,37 @@ create policy "teacher posts announcements" on public.announcements for insert t
 drop policy if exists "teacher deletes announcements" on public.announcements;
 create policy "teacher deletes announcements" on public.announcements for delete to authenticated
   using (public.is_class_teacher(class_id));
+
+-- Materials: the class reads them; its teacher (and admins) add, change and remove them.
+drop policy if exists "class reads materials" on public.materials;
+create policy "class reads materials" on public.materials for select to authenticated
+  using (public.is_class_member(class_id));
+
+drop policy if exists "teacher adds materials" on public.materials;
+create policy "teacher adds materials" on public.materials for insert to authenticated
+  with check (public.is_class_teacher(class_id));
+
+drop policy if exists "teacher edits materials" on public.materials;
+create policy "teacher edits materials" on public.materials for update to authenticated
+  using (public.is_class_teacher(class_id))
+  with check (public.is_class_teacher(class_id));
+
+drop policy if exists "teacher removes materials" on public.materials;
+create policy "teacher removes materials" on public.materials for delete to authenticated
+  using (public.is_class_teacher(class_id));
+
+create or replace function public.limit_materials() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  if (select count(*) from public.materials m where m.class_id = new.class_id) >= 150 then
+    raise exception 'A class can have at most 150 learning materials';
+  end if;
+  return new;
+end $$;
+
+drop trigger if exists classcode_limit_materials on public.materials;
+create trigger classcode_limit_materials before insert on public.materials
+  for each row execute function public.limit_materials();
 
 -- Keep one workspace from filling the database.
 create or replace function public.limit_workspace_files() returns trigger
@@ -461,6 +509,19 @@ language sql stable security definer set search_path = '' as $$
   left join public.profiles p on p.id = a.author_id;
 $$;
 
+-- A class's materials in order, without file contents (those load when opened).
+create or replace function public.class_materials(p_class uuid) returns json
+language sql stable security definer set search_path = '' as $$
+  select coalesce(json_agg(json_build_object(
+           'id', m.id, 'classId', m.class_id, 'kind', m.kind, 'title', m.title,
+           'body', case when m.kind = 'file' then null else m.body end,
+           'fileName', m.file_name, 'size', case when m.kind = 'file' then octet_length(m.body) end,
+           'position', m.position, 'createdAt', m.created_at)
+         order by m.position, m.created_at), '[]'::json)
+  from public.materials m
+  where m.class_id = p_class and public.is_class_member(p_class);
+$$;
+
 -- Teacher and admin accounts, for the admin's "Manage teachers" page.
 -- status is 'invited' until the person has set their password from the email.
 create or replace function public.admin_list_staff() returns json
@@ -487,6 +548,7 @@ grant select, delete on public.enrollments to authenticated;
 grant select, insert, update, delete on public.files to authenticated;
 grant select, insert, update, delete on public.class_files to authenticated;
 grant select, insert, delete on public.announcements to authenticated;
+grant select, insert, update, delete on public.materials to authenticated;
 
 revoke all on function public.handle_new_user() from public, anon, authenticated;
 revoke all on function public.limit_workspace_files() from public, anon, authenticated;
@@ -497,6 +559,9 @@ grant execute on function public.teacher_workspace(uuid) to authenticated;
 revoke all on function public.class_announcements(uuid, int) from public, anon;
 revoke all on function public.is_class_member(uuid) from public, anon;
 grant execute on function public.class_announcements(uuid, int) to authenticated;
+revoke all on function public.class_materials(uuid) from public, anon;
+revoke all on function public.limit_materials() from public, anon, authenticated;
+grant execute on function public.class_materials(uuid) to authenticated;
 grant execute on function public.is_class_member(uuid) to authenticated;
 grant execute on function public.copy_starter_files(uuid) to authenticated;
 revoke all on function public.create_class(text, uuid) from public, anon;

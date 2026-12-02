@@ -24,6 +24,12 @@
 //   listAnnouncements(classId) -> [{ id, classId, body, createdAt, authorName }]   newest first; class members
 //   postAnnouncement(classId, body) -> { id, classId, body, createdAt }            teacher/admin
 //   deleteAnnouncement(id)                                                          teacher/admin
+//   listMaterials(classId) -> [{ id, classId, kind: 'note'|'link'|'file', title, body, fileName, size, position, createdAt }]
+//                        in order; class members. body is Markdown (note) or the URL (link); null for files
+//   materialFile(id) -> data URL                       a file material's contents
+//   addMaterial(classId, { kind, title, body, fileName? }) -> material             teacher/admin
+//   updateMaterial(id, { title?, body?, position? })                                teacher/admin
+//   deleteMaterial(id)                                                              teacher/admin
 //   teacherWorkspace(classId) -> workspaceId          the teacher's own workspace in the class (made on first use)
 //   joinClass(code)      a new student starts with a copy of the starter files
 //   removeStudent(workspaceId)

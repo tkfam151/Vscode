@@ -17,6 +17,17 @@ const save = (db) => localStorage.setItem(DB_KEY, JSON.stringify(db));
 const uid = () => crypto.randomUUID();
 const publicUser = (u) => ({ id: u.id, displayName: u.displayName, role: u.role, email: u.email });
 
+// The same limits the database enforces (supabase/schema.sql).
+function checkMaterial(m) {
+  m.title = String(m.title || '').trim();
+  m.body = String(m.body ?? '');
+  if (!['note', 'link', 'file'].includes(m.kind)) throw new Error('Unknown kind of material');
+  if (!m.title || m.title.length > 120) throw new Error('A title must be 1 to 120 characters');
+  if (m.body.length > 4200000) throw new Error('That is too big (about 3 MB at most)');
+  if (m.kind === 'link' && !/^https?:\/\//i.test(m.body)) throw new Error('A link must start with http:// or https://');
+  return m;
+}
+
 export function create() {
   let me = null;
 
@@ -255,6 +266,60 @@ export function create() {
       if (!a) return;
       ownClass(db, a.classId);
       db.announcements = db.announcements.filter((x) => x.id !== id);
+      save(db);
+    },
+
+    // ---- learning materials ----
+    async listMaterials(classId) {
+      need();
+      const db = load();
+      const c = db.classes.find((x) => x.id === classId);
+      const member = c && (c.teacherId === me.id || me.role === 'admin' || db.enrollments.some((e) => e.classId === classId && e.studentId === me.id));
+      if (!member) return [];
+      return (db.materials || [])
+        .filter((m) => m.classId === classId)
+        .sort((a, b) => a.position - b.position)
+        .map((m) => ({ ...m, body: m.kind === 'file' ? null : m.body, size: m.kind === 'file' ? m.body.length : null }));
+    },
+
+    async materialFile(id) {
+      need();
+      const db = load();
+      const m = (db.materials || []).find((x) => x.id === id);
+      if (!m || !(await this.listMaterials(m.classId)).length) throw new Error('Material not found');
+      return m.body;
+    },
+
+    async addMaterial(classId, { kind, title, body, fileName }) {
+      const db = load();
+      ownClass(db, classId);
+      const m = checkMaterial({ id: uid(), classId, kind, title, body, fileName: fileName || null, position: Date.now() / 1000, createdAt: new Date().toISOString() });
+      if ((db.materials || []).filter((x) => x.classId === classId).length >= 150) throw new Error('A class can have at most 150 learning materials');
+      (db.materials ||= []).push(m);
+      try {
+        save(db);
+      } catch {
+        throw new Error('The demo storage in this browser is full. Use a smaller file.');
+      }
+      return { ...m, body: kind === 'file' ? null : m.body, size: kind === 'file' ? m.body.length : null };
+    },
+
+    async updateMaterial(id, changes) {
+      const db = load();
+      const m = (db.materials || []).find((x) => x.id === id);
+      if (!m) throw new Error('Material not found');
+      ownClass(db, m.classId);
+      for (const k of ['title', 'body', 'position']) if (changes[k] !== undefined) m[k] = changes[k];
+      checkMaterial(m);
+      save(db);
+    },
+
+    async deleteMaterial(id) {
+      const db = load();
+      const m = (db.materials || []).find((x) => x.id === id);
+      if (!m) return;
+      ownClass(db, m.classId);
+      db.materials = db.materials.filter((x) => x.id !== id);
       save(db);
     },
 

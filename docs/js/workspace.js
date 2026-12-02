@@ -40,6 +40,7 @@ const savePrefs = () => {
 };
 import { Session, commandFor } from './shell.js';
 import { applyBrand } from './brand.js';
+import { materialsPanel, noteHtml } from './materials.js';
 
 applyBrand();
 
@@ -846,8 +847,11 @@ async function main() {
     const showView = (view) => {
       $('filesView').hidden = view !== 'files';
       $('searchView').hidden = view !== 'search';
+      $('learnView').hidden = view !== 'learn';
       $('viewFiles').classList.toggle('active', view === 'files');
       $('viewSearch').classList.toggle('active', view === 'search');
+      $('viewLearn').classList.toggle('active', view === 'learn');
+      if (view === 'learn') learn?.reload().catch(() => {});
       if (view === 'search') {
         $('searchInput').focus();
         $('searchInput').select();
@@ -856,6 +860,38 @@ async function main() {
     };
     $('viewFiles').onclick = () => showView('files');
     $('viewSearch').onclick = () => showView('search');
+    $('viewLearn').onclick = () => showView('learn');
+
+    // ---- sidebar: the class's learning materials ----
+    const learn =
+      !isStarter &&
+      materialsPanel({
+        backend,
+        classId: info.classId,
+        compact: true,
+        onOpenNote: (m) => {
+          previewPath = null;
+          $('preview').hidden = false;
+          fit();
+          $('previewName').textContent = `📚 ${m.title}`;
+          $('previewFrame').srcdoc = noteHtml(m.body);
+        },
+        addToFiles: (name, content) => {
+          const path = (baseDir() ? baseDir() + '/' : '') + name;
+          if (badName(path)) return alert(`${name}: that name is not allowed`);
+          if (vfs.isDir(path) && !vfs.has(path)) return alert(`${path}: a folder has that name`);
+          if (vfs.has(path) && !confirm(`${path} already exists. Replace it with the teacher's copy?`)) return;
+          vfs.set(path, content);
+          showView('files');
+          openFile(path);
+        },
+      });
+    if (learn) {
+      $('learnView').append(learn.el);
+      $('viewLearn').hidden = false;
+      learn.reload().catch(() => {});
+      classChannel.on('materials', () => learn.reload().catch(() => {}));
+    }
 
     let searchTimer = null;
     function runSearch() {

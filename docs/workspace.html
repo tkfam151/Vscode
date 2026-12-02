@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Workspace · ClassCode</title>
 <link rel="stylesheet" href="vendor/xterm/xterm.css">
-<link rel="stylesheet" href="style.css?v=00974bad80">
+<link rel="stylesheet" href="style.css?v=c3fc33ac2b">
 </head>
 <body class="ide">
 <header id="bar">
@@ -25,6 +25,7 @@
     <div class="side-tabs" role="tablist">
       <button id="viewFiles" class="side-tab active" role="tab" title="Files (Ctrl+Shift+E)">Files</button>
       <button id="viewSearch" class="side-tab" role="tab" title="Search in all files (Ctrl+Shift+F)">Search</button>
+      <button id="viewLearn" class="side-tab" role="tab" title="Learning materials from your teacher" hidden>Learn</button>
     </div>
     <div id="filesView" class="side-view">
     <div class="side-head">
@@ -49,6 +50,7 @@
       <p id="searchSummary" class="muted small"></p>
       <ul id="searchResults"></ul>
     </div>
+    <div id="learnView" class="side-view" hidden></div>
     <label id="followWrap" class="follow" hidden><input type="checkbox" id="follow" checked> Follow student</label>
   </aside>
   <div class="gutter-v" data-resize="side" title="Drag to resize"></div>
@@ -132,7 +134,7 @@
 <script src="vendor/supabase/supabase.js"></script>
 <script src="vendor/marked/marked.umd.js"></script>
 <script src="vendor/monaco/vs/loader.js"></script>
-<script type="importmap" id="cc-version">{"imports":{"./config.js":"./config.js?v=00974bad80","./js/backend-local.js":"./js/backend-local.js?v=00974bad80","./js/backend-supabase.js":"./js/backend-supabase.js?v=00974bad80","./js/backend.js":"./js/backend.js?v=00974bad80","./js/brand.js":"./js/brand.js?v=00974bad80","./js/dashboard.js":"./js/dashboard.js?v=00974bad80","./js/lua-worker.js":"./js/lua-worker.js?v=00974bad80","./js/media.js":"./js/media.js?v=00974bad80","./js/node-worker.js":"./js/node-worker.js?v=00974bad80","./js/py-worker.js":"./js/py-worker.js?v=00974bad80","./js/set-password.js":"./js/set-password.js?v=00974bad80","./js/shell.js":"./js/shell.js?v=00974bad80","./js/vfs.js":"./js/vfs.js?v=00974bad80","./js/workspace.js":"./js/workspace.js?v=00974bad80","./js/zip.js":"./js/zip.js?v=00974bad80"}}</script>
-<script type="module" src="js/workspace.js?v=00974bad80"></script>
+<script type="importmap" id="cc-version">{"imports":{"./config.js":"./config.js?v=c3fc33ac2b","./js/backend-local.js":"./js/backend-local.js?v=c3fc33ac2b","./js/backend-supabase.js":"./js/backend-supabase.js?v=c3fc33ac2b","./js/backend.js":"./js/backend.js?v=c3fc33ac2b","./js/brand.js":"./js/brand.js?v=c3fc33ac2b","./js/dashboard.js":"./js/dashboard.js?v=c3fc33ac2b","./js/lua-worker.js":"./js/lua-worker.js?v=c3fc33ac2b","./js/materials.js":"./js/materials.js?v=c3fc33ac2b","./js/media.js":"./js/media.js?v=c3fc33ac2b","./js/node-worker.js":"./js/node-worker.js?v=c3fc33ac2b","./js/py-worker.js":"./js/py-worker.js?v=c3fc33ac2b","./js/set-password.js":"./js/set-password.js?v=c3fc33ac2b","./js/shell.js":"./js/shell.js?v=c3fc33ac2b","./js/vfs.js":"./js/vfs.js?v=c3fc33ac2b","./js/workspace.js":"./js/workspace.js?v=c3fc33ac2b","./js/zip.js":"./js/zip.js?v=c3fc33ac2b"}}</script>
+<script type="module" src="js/workspace.js?v=c3fc33ac2b"></script>
 </body>
 </html>

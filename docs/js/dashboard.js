@@ -4,6 +4,7 @@ import { backend, demoMode } from './backend.js';
 import { IDLE_MINUTES } from '../config.js';
 import { applyBrand } from './brand.js';
 import { makeZip } from './zip.js';
+import { materialsPanel } from './materials.js';
 
 const root = document.getElementById('app');
 let me = null;
@@ -195,7 +196,12 @@ function studentHome() {
               h('h3', {}, c.name),
               h('p', { class: 'muted' }, `Teacher: ${c.teacherName}`),
               c.latest && h('div', { class: 'latest' }, h('span', { class: 'small muted' }, `📢 ${c.latest.authorName} · ${when(c.latest.createdAt)}`), h('div', { class: 'msg-body' }, c.latest.body)),
-              h('a', { class: 'btn primary', href: workspaceUrl(c.workspaceId) }, 'Open workspace'),
+              h(
+                'div',
+                { class: 'row' },
+                h('a', { class: 'btn primary', href: workspaceUrl(c.workspaceId) }, 'Open workspace'),
+                h('a', { class: 'btn', href: `#/materials/${c.id}` }, '📚 Materials'),
+              ),
             ),
           )
         : [h('p', { class: 'muted' }, 'You have not joined a class yet. Ask your teacher for the class code.')]),
@@ -230,6 +236,28 @@ function studentHome() {
     err,
     list,
   );
+}
+
+// A class's learning materials, for students.
+function studentMaterials(classId) {
+  const title = h('h2', {}, 'Learning materials');
+  const err = errorBox();
+  const panel = materialsPanel({ backend, classId });
+  let workspaceId = null;
+  backend
+    .listClasses()
+    .then((classes) => {
+      const c = classes.find((x) => x.id === classId);
+      if (!c) throw new Error("You aren't in this class.");
+      title.textContent = `${c.name} · Learning materials`;
+      workspaceId = c.workspaceId;
+      open.href = workspaceUrl(workspaceId);
+      open.hidden = false;
+      return panel.reload();
+    })
+    .catch((e) => showError(err, e));
+  const open = h('a', { class: 'btn primary', hidden: true }, 'Open workspace');
+  return page(h('p', {}, h('a', { href: '#' }, '← My classes')), h('div', { class: 'row spread' }, title, open), err, h('div', { class: 'card' }, panel.el));
 }
 
 // --------------------------------------------------------------- teacher --
@@ -604,6 +632,20 @@ function teacherClass(classId) {
     );
   });
   loadMessages().catch(() => {});
+  const materials = materialsPanel({
+    backend,
+    classId,
+    canEdit: true,
+    // "Tell the class": a message students see at once, like any other
+    onAdded: async (m) => {
+      const a = { ...(await backend.postAnnouncement(classId, `📚 New learning material: ${m.title}\nFind it under Materials on your dashboard, or the Learn tab in your workspace.`)), authorName: me.displayName };
+      channel.send('announce', a);
+      channel.send('materials', { id: m.id });
+      messages = [a, ...messages];
+      drawMessages();
+    },
+  });
+  materials.reload().catch((e) => showError(err, e));
   const view = page(
     h('p', {}, h('a', { href: '#' }, '← All classes')),
     h(
@@ -652,6 +694,13 @@ function teacherClass(classId) {
         h('a', { class: 'btn primary', href: `workspace.html?starter=${encodeURIComponent(classId)}` }, 'Edit model workspace'),
         copyBtn,
       ),
+    ),
+    h(
+      'div',
+      { class: 'card materials-card' },
+      h('h3', {}, '📚 Learning materials'),
+      h('p', { class: 'muted' }, 'Notes, links and files for this class. Students see them on their dashboard and in the Learn tab of their workspace.'),
+      materials.el,
     ),
     h('div', { class: 'card broadcast-card' }, h('h3', {}, 'Message the class'), msgForm, msgErr, msgList),
     err,
@@ -781,7 +830,10 @@ function render() {
   cleanup = () => {};
   let view;
   if (!me) view = authView();
-  else if (me.role === 'student') view = studentHome();
+  else if (me.role === 'student') {
+    const m = /^#\/materials\/([\w-]+)$/.exec(location.hash);
+    view = m ? studentMaterials(m[1]) : studentHome();
+  }
   else if (me.role === 'admin' && location.hash === '#/admin') view = adminView();
   else {
     const m = /^#\/class\/([\w-]+)$/.exec(location.hash);

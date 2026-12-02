@@ -5,6 +5,7 @@ A coding classroom that runs on **GitHub Pages + Supabase**. No server to rent o
 - **Admins** create teacher accounts. The teacher gets an email with a link and chooses their own password. Nobody can sign up as a teacher on the website.
 - **Teachers** create classes and get a join code for each class.
 - **Teachers message the whole class**: a message typed on the class page pops up on every student's screen right away, or the next time they open their workspace, and shows on their dashboard. Teachers can delete a message for everyone.
+- **Learning materials**: on the class page a teacher adds **notes** (written in Markdown, with headings, code blocks, pictures and links), **links** to websites and videos, and **files** up to 3 MB (PDFs, slides, worksheets, pictures, code). They can edit, reorder and delete them, and "Tell the class" sends a message saying something new is there. Students open them from **📚 Materials** on their dashboard or the **Learn** tab in their workspace, where a note opens beside their code and a code file can be put straight into their files with **＋ Add to my files**.
 - **Students raise a hand (✋)** when they need help: the teacher's class page shows who, sorted to the top (and counted in the browser tab), and the teacher can lower it, which tells the student they've been seen.
 - **Teachers download everyone's work** for a class as one `.zip`, with a folder per student, for marking.
 - **"Forgot password?"** on the sign-in page emails a link to choose a new password (needs the email setup below).
@@ -140,6 +141,7 @@ Browser        runs the student's code
 - **Accounts**: everyone who signs up on the site is a student. The `admin-users` function invites teachers by email and gives them the teacher role; the "set password" link lands on `set-password.html`. On **Manage teachers** an admin can resend an invite, send a password-reset email to a teacher who has forgotten theirs, or remove a teacher (which also deletes that teacher's classes and the students' work in them).
 - **Idle close**: the workspace page watches for keyboard, mouse and touch input (the teacher typing also counts). After `IDLE_MINUTES` (set in `docs/config.js`, default 60) the session ends and a "Reopen workspace" button appears. Closing the tab also closes the workspace.
 - **Files** are saved to Supabase as the student types: up to 200 files and folders per workspace, text files up to 256 KB and pictures up to about 2 MB each.
+- **Learning materials** are stored in the `materials` table (files as data URLs, up to about 3 MB each, 150 per class); only that class's teacher (or an admin) can add, change or delete them, and only the class can read them. Notes are shown in a frame where no scripts can run.
 - **Class messages** are stored in the `announcements` table and sent live over the class's channel; only that class's teacher (or an admin) can post or delete them, and only its students can read them.
 
 ## Things to know
