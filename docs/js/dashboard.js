@@ -8,6 +8,7 @@ const APPLE_SIGN_IN = config.APPLE_SIGN_IN ?? false; // older config.js files do
 import { openEmailDialog } from './email.js';
 import { classControlsCard, invitesCard, attendanceView } from './controls.js';
 import { guideWidget, helpRequestsCard } from './help.js';
+import { documentsCard, documentEditor, documentStatus, studentDocuments, signView } from './sign.js';
 import { applyBrand } from './brand.js';
 import { makeZip } from './zip.js';
 import { materialsPanel } from './materials.js';
@@ -225,7 +226,12 @@ function studentHome() {
   const load = async () => {
     const classes = await backend.listClasses();
     // each class card shows the teacher's latest message
-    await Promise.all(classes.map(async (c) => (c.latest = (await backend.listAnnouncements(c.id, 1).catch(() => []))[0])));
+    await Promise.all(
+      classes.map(async (c) => {
+        c.latest = (await backend.listAnnouncements(c.id, 1).catch(() => []))[0];
+        c.docs = await backend.listDocuments(c.id).catch(() => []);
+      }),
+    );
     list.replaceChildren(
       ...(classes.length
         ? classes.map((c) =>
@@ -241,6 +247,11 @@ function studentHome() {
                 h('a', { class: 'btn primary', href: workspaceUrl(c.workspaceId) }, 'Open workspace'),
                 h('a', { class: 'btn', href: `#/work/${c.id}` }, '📝 Assignments'),
                 h('a', { class: 'btn', href: `#/materials/${c.id}` }, '📚 Materials'),
+                c.docs.length > 0 &&
+                  (() => {
+                    const todo = c.docs.filter((d) => !d.signedAt).length;
+                    return h('a', { class: todo ? 'btn sign-btn' : 'btn', href: todo === 1 ? `#/sign/${c.docs.find((d) => !d.signedAt).id}` : `#/docs/${c.id}` }, todo ? `✍️ To sign (${todo})` : '✍️ Signed');
+                  })(),
               ),
             ),
           )
@@ -778,6 +789,7 @@ function teacherClass(classId) {
       ),
     ),
     assignments.el,
+    documentsCard({ backend, classId }),
     h(
       'div',
       { class: 'card materials-card' },
@@ -927,6 +939,8 @@ function render() {
     let m;
     if ((m = /^#\/materials\/([\w-]+)$/.exec(hash))) view = studentMaterials(m[1]);
     else if ((m = /^#\/work\/([\w-]+)$/.exec(hash))) view = studentWork({ backend, page, classId: m[1], workspaceUrl });
+    else if ((m = /^#\/docs\/([\w-]+)$/.exec(hash))) view = studentDocuments({ backend, page, classId: m[1] });
+    else if ((m = /^#\/sign\/([\w-]+)$/.exec(hash))) view = signView({ backend, page, id: m[1], me });
     else if ((m = /^#\/assignment\/([\w-]+)$/.exec(hash))) view = studentAssignment({ backend, page, id: m[1], workspaceUrl });
     else view = studentHome();
   }
@@ -935,6 +949,8 @@ function render() {
     const hash = location.hash;
     let m;
     if ((m = /^#\/class\/([\w-]+)$/.exec(hash))) view = teacherClass(m[1]);
+    else if ((m = /^#\/doc-edit\/([\w-]+)\/([\w-]+)$/.exec(hash))) view = documentEditor({ backend, page, classId: m[1], id: m[2], me });
+    else if ((m = /^#\/doc\/([\w-]+)\/([\w-]+)$/.exec(hash))) view = documentStatus({ backend, page, classId: m[1], docId: m[2] });
     else if ((m = /^#\/attendance\/([\w-]+)$/.exec(hash))) view = attendanceView({ backend, page, classId: m[1] });
     else if ((m = /^#\/assignment-edit\/([\w-]+)\/([\w-]+)$/.exec(hash))) view = assignmentEditor({ backend, page, classId: m[1], id: m[2] });
     else if ((m = /^#\/grades\/([\w-]+)(?:\?a=([\w-]+))?$/.exec(hash))) {

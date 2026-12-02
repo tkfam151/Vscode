@@ -3,6 +3,11 @@
 
 /* global supabase */
 
+const fromSignature = (s) => ({
+  studentId: s.student_id, signerName: s.signer_name, signature: s.signature, guardianName: s.guardian_name,
+  guardianSignature: s.guardian_signature, signedTitle: s.signed_title, signedBody: s.signed_body, signedAt: s.signed_at,
+});
+
 const fromSubmission = (s) => ({
   id: s.id, assignmentId: s.assignment_id, studentId: s.student_id, status: s.status, turnedInAt: s.turned_in_at,
   returnedAt: s.returned_at, gradedAt: s.graded_at, files: s.files, answers: s.answers, checkResults: s.check_results,
@@ -306,6 +311,47 @@ export function create(url, anonKey) {
 
     async fileHistory(workspaceId, path) {
       return ok(await sb.rpc('file_history', { p_ws: workspaceId, p_path: path })) || [];
+    },
+
+    // ---- documents to sign ----
+    async listDocuments(classId) {
+      return ok(await sb.rpc('class_documents', { p_class: classId })) || [];
+    },
+
+    async getDocument(id) {
+      const d = ok(await sb.from('documents').select('*').eq('id', id).maybeSingle());
+      if (!d) throw new Error('Document not found');
+      const { data: session } = await sb.auth.getSession();
+      const mine = ok(await sb.from('signatures').select('*').eq('document_id', id).eq('student_id', session.session?.user.id).maybeSingle());
+      return {
+        id: d.id, classId: d.class_id, title: d.title, body: d.body, requireGuardian: d.require_guardian, dueAt: d.due_at, published: d.published,
+        mine: mine && fromSignature(mine),
+      };
+    },
+
+    async saveDocument(classId, d) {
+      const row = {
+        class_id: classId, title: String(d.title || '').trim(), body: d.body || '', require_guardian: !!d.requireGuardian,
+        due_at: d.dueAt || null, published: d.published !== false, updated_at: new Date().toISOString(),
+      };
+      if (d.id) row.id = d.id;
+      return { id: ok(await sb.from('documents').upsert(row).select('id').single()).id };
+    },
+
+    async deleteDocument(id) {
+      ok(await sb.from('documents').delete().eq('id', id));
+    },
+
+    async signDocument(id, { name, signature, guardianName = null, guardianSignature = null }) {
+      return ok(await sb.rpc('sign_document', { p_document: id, p_name: name, p_signature: signature, p_guardian_name: guardianName, p_guardian_signature: guardianSignature }));
+    },
+
+    async documentSignatures(id) {
+      return (ok(await sb.from('signatures').select('*').eq('document_id', id)) || []).map(fromSignature);
+    },
+
+    async resetSignature(documentId, studentId) {
+      ok(await sb.from('signatures').delete().eq('document_id', documentId).eq('student_id', studentId));
     },
 
     // ---- help requests ----

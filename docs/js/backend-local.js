@@ -533,6 +533,101 @@ export function create() {
       return subView(s, true);
     },
 
+    // ---- documents to sign ----
+    async listDocuments(classId) {
+      need();
+      const db = load();
+      const c = db.classes.find((x) => x.id === classId);
+      if (!c) return [];
+      const teacher = c.teacherId === me.id || me.role === 'admin';
+      if (!teacher && !db.enrollments.some((e) => e.classId === classId && e.studentId === me.id)) return [];
+      const sigs = db.signatures || [];
+      return (db.documents || [])
+        .filter((d) => d.classId === classId && (teacher || d.published))
+        .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+        .map(({ body, ...d }) => ({
+          ...d,
+          signedAt: sigs.find((s) => s.documentId === d.id && s.studentId === me.id)?.signedAt || null,
+          signedCount: teacher ? sigs.filter((s) => s.documentId === d.id).length : null,
+          studentCount: teacher ? db.enrollments.filter((e) => e.classId === classId && (e.kind || 'student') === 'student').length : null,
+        }));
+    },
+
+    async getDocument(id) {
+      need();
+      const db = load();
+      const d = (db.documents || []).find((x) => x.id === id);
+      const c = d && db.classes.find((x) => x.id === d.classId);
+      const teacher = c && (c.teacherId === me.id || me.role === 'admin');
+      if (!d || !(teacher || (d.published && db.enrollments.some((e) => e.classId === d.classId && e.studentId === me.id)))) throw new Error('Document not found');
+      const mine = (db.signatures || []).find((s) => s.documentId === id && s.studentId === me.id) || null;
+      return { ...d, mine };
+    },
+
+    async saveDocument(classId, d) {
+      const db = load();
+      ownClass(db, classId);
+      const title = String(d.title || '').trim();
+      if (!title || title.length > 150) throw new Error('A title must be 1 to 150 characters');
+      const fields = { title, body: String(d.body || ''), requireGuardian: !!d.requireGuardian, dueAt: d.dueAt || null, published: d.published !== false };
+      db.documents ||= [];
+      let doc = d.id && db.documents.find((x) => x.id === d.id && x.classId === classId);
+      if (doc) Object.assign(doc, fields);
+      else db.documents.push((doc = { id: uid(), classId, ...fields, createdAt: new Date().toISOString() }));
+      save(db);
+      return { id: doc.id };
+    },
+
+    async deleteDocument(id) {
+      const db = load();
+      const d = (db.documents || []).find((x) => x.id === id);
+      if (!d) return;
+      ownClass(db, d.classId);
+      db.documents = db.documents.filter((x) => x.id !== id);
+      db.signatures = (db.signatures || []).filter((s) => s.documentId !== id);
+      save(db);
+    },
+
+    async signDocument(id, { name, signature, guardianName = null, guardianSignature = null }) {
+      need('student');
+      const db = load();
+      const d = (db.documents || []).find((x) => x.id === id && x.published);
+      if (!d || !db.enrollments.some((e) => e.classId === d.classId && e.studentId === me.id && (e.kind || 'student') === 'student')) throw new Error('Document not found');
+      if ((db.signatures || []).some((s) => s.documentId === id && s.studentId === me.id)) throw new Error('You have already signed this');
+      if (!String(name || '').trim()) throw new Error('Type your full name');
+      if (!/^data:image\/png;base64,/.test(signature || '')) throw new Error('Sign in the box first');
+      if (d.requireGuardian && (!String(guardianName || '').trim() || !guardianSignature)) throw new Error('A parent or guardian needs to type their name and sign too');
+      const s = {
+        documentId: id, classId: d.classId, studentId: me.id, signerName: String(name).trim().slice(0, 100), signature,
+        guardianName: d.requireGuardian ? String(guardianName).trim().slice(0, 100) : null, guardianSignature: d.requireGuardian ? guardianSignature : null,
+        signedTitle: d.title, signedBody: d.body, signedAt: new Date().toISOString(),
+      };
+      (db.signatures ||= []).push(s);
+      try {
+        save(db);
+      } catch {
+        throw new Error('The demo storage in this browser is full.');
+      }
+      return { signedAt: s.signedAt };
+    },
+
+    async documentSignatures(id) {
+      const db = load();
+      const d = (db.documents || []).find((x) => x.id === id);
+      if (!d) throw new Error('Document not found');
+      ownClass(db, d.classId);
+      return (db.signatures || []).filter((s) => s.documentId === id);
+    },
+
+    async resetSignature(documentId, studentId) {
+      const db = load();
+      const d = (db.documents || []).find((x) => x.id === documentId);
+      if (!d) return;
+      ownClass(db, d.classId);
+      db.signatures = (db.signatures || []).filter((s) => !(s.documentId === documentId && s.studentId === studentId));
+      save(db);
+    },
+
     // ---- help requests ----
     async askTeacher({ workspaceId, message, filePath = null, line = null }) {
       need('student');

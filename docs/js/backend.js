@@ -63,6 +63,15 @@
 //       a student gets their own; a teacher gets everyone's (unsolved first)
 //   replyHelp(requestId, body)          teacher reply marks it answered; a student reply opens it again
 //   setHelpStatus(requestId, 'open' | 'solved')
+//   Documents to sign (e.g. an AI Usage Agreement):
+//   listDocuments(classId) -> [{ id, title, requireGuardian, dueAt, published, createdAt, signedAt (student), signedCount, studentCount (teacher) }]
+//   getDocument(id) -> { id, classId, title, body, requireGuardian, dueAt, published, mine: signature | null }
+//   saveDocument(classId, { id?, title, body, requireGuardian, dueAt, published }) -> { id }     teacher
+//   deleteDocument(id)                                                                          teacher
+//   signDocument(id, { name, signature, guardianName?, guardianSignature? }) -> { signedAt }     student, once
+//   documentSignatures(id) -> [{ studentId, signerName, signature, guardianName, guardianSignature, signedTitle, signedBody, signedAt }]   teacher
+//   resetSignature(documentId, studentId)               teacher: the student signs again
+//   (signature images are PNG data URLs)
 //   teacherWorkspace(classId) -> workspaceId          the teacher's own workspace in the class (made on first use)
 //   joinClass(code)      a new student starts with a copy of the starter files
 //   removeStudent(workspaceId)

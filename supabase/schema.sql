@@ -1035,6 +1035,97 @@ language sql stable security definer set search_path = '' as $$
     and r.created_at > now() - interval '60 days';
 $$;
 
+-- ------------------------------------------------- documents to sign --
+
+-- A document a teacher asks the class to sign (for example an AI Usage
+-- Agreement). Students sign with their finger or a mouse on any device.
+create table if not exists public.documents (
+  id uuid primary key default gen_random_uuid(),
+  class_id uuid not null references public.classes (id) on delete cascade,
+  title text not null check (char_length(title) between 1 and 150),
+  body text not null default '' check (octet_length(body) <= 100000),
+  require_guardian boolean not null default false,
+  due_at timestamptz,
+  published boolean not null default true,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+create index if not exists documents_by_class on public.documents (class_id, created_at desc);
+
+-- One signature per student per document. The text they signed is kept with
+-- it, so later edits to the document don't change what was agreed.
+create table if not exists public.signatures (
+  id uuid primary key default gen_random_uuid(),
+  document_id uuid not null references public.documents (id) on delete cascade,
+  class_id uuid not null references public.classes (id) on delete cascade,
+  student_id uuid not null references public.profiles (id) on delete cascade,
+  signer_name text not null check (char_length(signer_name) between 1 and 100),
+  signature text not null check (signature like 'data:image/png;base64,%' and octet_length(signature) <= 400000),
+  guardian_name text check (guardian_name is null or char_length(guardian_name) between 1 and 100),
+  guardian_signature text check (guardian_signature is null or (guardian_signature like 'data:image/png;base64,%' and octet_length(guardian_signature) <= 400000)),
+  signed_title text not null,
+  signed_body text not null,
+  signed_at timestamptz not null default now(),
+  unique (document_id, student_id)
+);
+
+alter table public.documents enable row level security;
+alter table public.signatures enable row level security;
+drop policy if exists "class reads documents" on public.documents;
+create policy "class reads documents" on public.documents for select to authenticated
+  using (public.is_class_teacher(class_id) or (published and public.is_class_member(class_id)));
+drop policy if exists "teacher manages documents" on public.documents;
+create policy "teacher manages documents" on public.documents for all to authenticated
+  using (public.is_class_teacher(class_id)) with check (public.is_class_teacher(class_id));
+-- students read their own signatures; teachers read and reset (delete) the class's
+drop policy if exists "read signatures" on public.signatures;
+create policy "read signatures" on public.signatures for select to authenticated
+  using (student_id = (select auth.uid()) or public.is_class_teacher(class_id));
+drop policy if exists "teacher resets signatures" on public.signatures;
+create policy "teacher resets signatures" on public.signatures for delete to authenticated
+  using (public.is_class_teacher(class_id));
+
+-- A student signs (once; a teacher can reset it so they sign again).
+create or replace function public.sign_document(p_document uuid, p_name text, p_signature text,
+                                                p_guardian_name text default null, p_guardian_signature text default null) returns json
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_d public.documents;
+  v_at timestamptz;
+begin
+  select * into v_d from public.documents d where d.id = p_document and d.published;
+  if not found or not exists (select 1 from public.enrollments e where e.class_id = v_d.class_id and e.student_id = (select auth.uid()) and e.kind = 'student') then
+    raise exception 'Document not found';
+  end if;
+  if exists (select 1 from public.signatures s where s.document_id = p_document and s.student_id = (select auth.uid())) then
+    raise exception 'You have already signed this';
+  end if;
+  if char_length(btrim(coalesce(p_name, ''))) = 0 then raise exception 'Type your full name'; end if;
+  if v_d.require_guardian and (char_length(btrim(coalesce(p_guardian_name, ''))) = 0 or p_guardian_signature is null) then
+    raise exception 'A parent or guardian needs to type their name and sign too';
+  end if;
+  insert into public.signatures (document_id, class_id, student_id, signer_name, signature, guardian_name, guardian_signature, signed_title, signed_body)
+  values (p_document, v_d.class_id, (select auth.uid()), left(btrim(p_name), 100), p_signature,
+          case when v_d.require_guardian then left(btrim(p_guardian_name), 100) end,
+          case when v_d.require_guardian then p_guardian_signature end, v_d.title, v_d.body)
+  returning signed_at into v_at;
+  return json_build_object('signedAt', v_at);
+end $$;
+
+-- Documents in a class; for a student, when they signed each; for a teacher, how many have signed.
+create or replace function public.class_documents(p_class uuid) returns json
+language sql stable security definer set search_path = '' as $$
+  select coalesce(json_agg(json_build_object(
+           'id', d.id, 'classId', d.class_id, 'title', d.title, 'requireGuardian', d.require_guardian,
+           'dueAt', d.due_at, 'published', d.published, 'createdAt', d.created_at,
+           'signedAt', (select s.signed_at from public.signatures s where s.document_id = d.id and s.student_id = (select auth.uid())),
+           'signedCount', case when public.is_class_teacher(p_class) then (select count(*) from public.signatures s where s.document_id = d.id) end,
+           'studentCount', case when public.is_class_teacher(p_class) then (select count(*) from public.enrollments e where e.class_id = p_class and e.kind = 'student') end)
+         order by d.created_at desc), '[]'::json)
+  from public.documents d
+  where d.class_id = p_class and (public.is_class_teacher(p_class) or (d.published and public.is_class_member(p_class)));
+$$;
+
 -- ---------------------------------------------------------------- grants --
 
 grant select on public.profiles to authenticated;
@@ -1124,3 +1215,9 @@ grant execute on function public.create_help_request(uuid, text, text, int) to a
 grant execute on function public.reply_help_request(uuid, text) to authenticated;
 grant execute on function public.set_help_status(uuid, text) to authenticated;
 grant execute on function public.help_requests_for(uuid, boolean) to authenticated;
+grant select, insert, update, delete on public.documents to authenticated;
+grant select, delete on public.signatures to authenticated;
+revoke all on function public.sign_document(uuid, text, text, text, text) from public, anon;
+revoke all on function public.class_documents(uuid) from public, anon;
+grant execute on function public.sign_document(uuid, text, text, text, text) to authenticated;
+grant execute on function public.class_documents(uuid) to authenticated;
