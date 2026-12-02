@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Workspace · ClassCode</title>
 <link rel="stylesheet" href="vendor/xterm/xterm.css">
-<link rel="stylesheet" href="style.css?v=3af5e5b001">
+<link rel="stylesheet" href="style.css?v=9ffcdef38d">
 </head>
 <body class="ide">
 <header id="bar">
@@ -37,6 +37,7 @@
         <button id="upload" class="icon" title="Upload images or files (or drag them here)">⬆</button>
         <button id="renameFile" class="icon" title="Rename the selected file or folder">✎</button>
         <button id="deleteFile" class="icon" title="Delete the selected file or folder">🗑</button>
+        <button id="historyBtn" class="icon" title="History: earlier versions of this file (replay and restore)" hidden>🕘</button>
         <button id="downloadZip" class="icon" title="Download the whole workspace as a .zip">⬇</button>
       </span>
     </div>
@@ -136,7 +137,7 @@
 <script src="vendor/supabase/supabase.js"></script>
 <script src="vendor/marked/marked.umd.js"></script>
 <script src="vendor/monaco/vs/loader.js"></script>
-<script type="importmap" id="cc-version">{"imports":{"./config.js":"./config.js?v=3af5e5b001","./js/assignments.js":"./js/assignments.js?v=3af5e5b001","./js/backend-local.js":"./js/backend-local.js?v=3af5e5b001","./js/backend-supabase.js":"./js/backend-supabase.js?v=3af5e5b001","./js/backend.js":"./js/backend.js?v=3af5e5b001","./js/brand.js":"./js/brand.js?v=3af5e5b001","./js/dashboard.js":"./js/dashboard.js?v=3af5e5b001","./js/email.js":"./js/email.js?v=3af5e5b001","./js/lua-worker.js":"./js/lua-worker.js?v=3af5e5b001","./js/materials.js":"./js/materials.js?v=3af5e5b001","./js/media.js":"./js/media.js?v=3af5e5b001","./js/node-worker.js":"./js/node-worker.js?v=3af5e5b001","./js/py-worker.js":"./js/py-worker.js?v=3af5e5b001","./js/set-password.js":"./js/set-password.js?v=3af5e5b001","./js/shell.js":"./js/shell.js?v=3af5e5b001","./js/vfs.js":"./js/vfs.js?v=3af5e5b001","./js/workspace.js":"./js/workspace.js?v=3af5e5b001","./js/zip.js":"./js/zip.js?v=3af5e5b001"}}</script>
-<script type="module" src="js/workspace.js?v=3af5e5b001"></script>
+<script type="importmap" id="cc-version">{"imports":{"./config.js":"./config.js?v=9ffcdef38d","./js/assignments.js":"./js/assignments.js?v=9ffcdef38d","./js/backend-local.js":"./js/backend-local.js?v=9ffcdef38d","./js/backend-supabase.js":"./js/backend-supabase.js?v=9ffcdef38d","./js/backend.js":"./js/backend.js?v=9ffcdef38d","./js/brand.js":"./js/brand.js?v=9ffcdef38d","./js/controls.js":"./js/controls.js?v=9ffcdef38d","./js/dashboard.js":"./js/dashboard.js?v=9ffcdef38d","./js/email.js":"./js/email.js?v=9ffcdef38d","./js/lua-worker.js":"./js/lua-worker.js?v=9ffcdef38d","./js/materials.js":"./js/materials.js?v=9ffcdef38d","./js/media.js":"./js/media.js?v=9ffcdef38d","./js/node-worker.js":"./js/node-worker.js?v=9ffcdef38d","./js/py-worker.js":"./js/py-worker.js?v=9ffcdef38d","./js/set-password.js":"./js/set-password.js?v=9ffcdef38d","./js/shell.js":"./js/shell.js?v=9ffcdef38d","./js/vfs.js":"./js/vfs.js?v=9ffcdef38d","./js/workspace.js":"./js/workspace.js?v=9ffcdef38d","./js/zip.js":"./js/zip.js?v=9ffcdef38d"}}</script>
+<script type="module" src="js/workspace.js?v=9ffcdef38d"></script>
 </body>
 </html>

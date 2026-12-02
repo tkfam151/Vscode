@@ -79,6 +79,18 @@ function subView(s, full) {
   return v;
 }
 
+const localDay = (d) => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+
+// Code history, like the database's: the old text is kept when it is more than a minute since the last kept version.
+function keepVersion(db, ws, path, old, next, deleted) {
+  if (old == null || old === next || old.startsWith('data:') || old.length > 300000 || path.endsWith('/')) return;
+  const list = (((db.versions ||= {})[ws] ||= {})[path] ||= []);
+  const last = list[list.length - 1];
+  if (!deleted && last && Date.now() - new Date(last.savedAt) < 60000) return;
+  list.push({ id: Date.now() + Math.random(), savedAt: new Date().toISOString(), content: old, deleted });
+  if (list.length > 60) list.splice(0, list.length - 60);
+}
+
 export function create() {
   let me = null;
 
@@ -632,6 +644,7 @@ export function create() {
     async saveFile(workspaceId, path, content) {
       const db = load();
       if (!access(db, workspaceId)) throw new Error('Not allowed');
+      keepVersion(db, workspaceId, path, db.files[workspaceId]?.[path], content, false);
       (db.files[workspaceId] ||= {})[path] = content;
       save(db);
     },
@@ -639,8 +652,102 @@ export function create() {
     async deleteFile(workspaceId, path) {
       const db = load();
       if (!access(db, workspaceId)) throw new Error('Not allowed');
+      keepVersion(db, workspaceId, path, db.files[workspaceId]?.[path], null, true);
       if (db.files[workspaceId]) delete db.files[workspaceId][path];
       save(db);
+    },
+
+    async fileHistory(workspaceId, path) {
+      const db = load();
+      if (!access(db, workspaceId)) throw new Error('Workspace not found');
+      return (db.versions?.[workspaceId]?.[path] || []).slice().reverse();
+    },
+
+    // ---- class controls ----
+    async classState(classId) {
+      need();
+      const db = load();
+      const c = db.classes.find((x) => x.id === classId);
+      if (!c) return null;
+      return { locked: !!c.locked, lockMessage: c.lockMessage || '', testMode: !!c.testMode, timerEnd: c.timerEnd || null, timerLabel: c.timerLabel || '' };
+    },
+
+    async setClassState(classId, changes) {
+      const db = load();
+      const c = ownClass(db, classId);
+      for (const k of ['locked', 'lockMessage', 'testMode', 'timerEnd', 'timerLabel']) if (changes[k] !== undefined) c[k] = changes[k];
+      save(db);
+      return this.classState(classId);
+    },
+
+    async markPresent(workspaceId) {
+      const db = load();
+      const e = db.enrollments.find((x) => x.id === workspaceId && x.studentId === me?.id && (x.kind || 'student') === 'student');
+      if (!e) return;
+      const now = new Date();
+      const day = localDay(now);
+      db.attendance ||= [];
+      let a = db.attendance.find((x) => x.workspaceId === workspaceId && x.day === day);
+      if (!a) db.attendance.push((a = { workspaceId, day, firstSeen: now.toISOString(), lastSeen: now.toISOString(), minutes: 0 }));
+      else {
+        a.minutes += Math.min(Math.max(Math.floor((now - new Date(a.lastSeen)) / 60000), 0), 6);
+        a.lastSeen = now.toISOString();
+      }
+      save(db);
+    },
+
+    async attendance(classId, days = 14) {
+      const db = load();
+      ownClass(db, classId);
+      const ws = new Set(db.enrollments.filter((e) => e.classId === classId).map((e) => e.id));
+      const from = localDay(new Date(Date.now() - days * 86400000));
+      return (db.attendance || []).filter((a) => ws.has(a.workspaceId) && a.day >= from);
+    },
+
+    async listInvites(classId) {
+      const db = load();
+      ownClass(db, classId);
+      return (db.invites || []).filter((i) => i.classId === classId).map(({ email, name, createdAt }) => ({ email, name, createdAt }));
+    },
+
+    async addInvites(classId, people) {
+      const db = load();
+      ownClass(db, classId);
+      db.invites ||= [];
+      let added = 0;
+      for (const p of people) {
+        const email = String(p.email || '').trim().toLowerCase();
+        if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw new Error(`Not an email address: ${p.email}`);
+        if (db.invites.some((i) => i.classId === classId && i.email === email)) continue;
+        db.invites.push({ classId, email, name: String(p.name || '').slice(0, 60), createdAt: new Date().toISOString() });
+        added++;
+      }
+      save(db);
+      return { added };
+    },
+
+    async removeInvite(classId, email) {
+      const db = load();
+      ownClass(db, classId);
+      db.invites = (db.invites || []).filter((i) => !(i.classId === classId && i.email === email));
+      save(db);
+    },
+
+    async claimInvites() {
+      if (!me || me.role !== 'student') return 0;
+      const db = load();
+      let n = 0;
+      for (const inv of (db.invites || []).filter((i) => i.email === me.email)) {
+        if (db.classes.some((c) => c.id === inv.classId) && !db.enrollments.some((e) => e.classId === inv.classId && e.studentId === me.id)) {
+          const e = { id: uid(), classId: inv.classId, studentId: me.id };
+          db.enrollments.push(e);
+          db.files[e.id] = { ...(db.classFiles?.[inv.classId] || {}) };
+          n++;
+        }
+      }
+      db.invites = (db.invites || []).filter((i) => i.email !== me.email);
+      save(db);
+      return n;
     },
 
     channel(name) {

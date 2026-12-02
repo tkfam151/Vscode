@@ -3,6 +3,7 @@
 import { backend, demoMode } from './backend.js';
 import { IDLE_MINUTES, GOOGLE_SIGN_IN, GOOGLE_CLIENT_ID } from '../config.js';
 import { openEmailDialog } from './email.js';
+import { classControlsCard, invitesCard, attendanceView } from './controls.js';
 import { applyBrand } from './brand.js';
 import { makeZip } from './zip.js';
 import { materialsPanel } from './materials.js';
@@ -283,7 +284,10 @@ function studentMaterials(classId) {
       workspaceId = c.workspaceId;
       open.href = workspaceUrl(workspaceId);
       open.hidden = false;
-      return panel.reload();
+      return backend.classState(classId).then((st) => {
+        if (st?.testMode) return panel.el.replaceChildren(h('p', { class: 'muted' }, '📝 Your class is in test mode, so learning materials are hidden until the test is over.'));
+        return panel.reload();
+      });
     })
     .catch((e) => showError(err, e));
   const open = h('a', { class: 'btn primary', hidden: true }, 'Open workspace');
@@ -677,6 +681,12 @@ function teacherClass(classId) {
   });
   materials.reload().catch((e) => showError(err, e));
   const assignments = assignmentsCard({ backend, classId });
+  const controls = classControlsCard({ backend, classId, channel });
+  const stopOther = cleanup;
+  cleanup = () => {
+    stopOther();
+    controls.stop();
+  };
   const view = page(
     h('p', {}, h('a', { href: '#' }, '← All classes')),
     h(
@@ -715,6 +725,8 @@ function teacherClass(classId) {
     ),
     teacherLine,
     h('div', { class: 'card joinbox' }, h('span', {}, 'Students join with this code:'), code),
+    invitesCard({ backend, classId, onChange: () => load().catch(() => {}) }),
+    controls.el,
     h(
       'div',
       { class: 'card starter' },
@@ -736,7 +748,7 @@ function teacherClass(classId) {
     ),
     h('div', { class: 'card broadcast-card' }, h('h3', {}, 'Message the class'), msgForm, msgErr, msgList),
     err,
-    h('div', { class: 'row spread roster-head' }, h('h3', {}, 'Students'), h('div', { class: 'row' }, h('button', { class: 'btn', title: 'Email every student, or some, with their own marks filled in', onclick: () => openEmailDialog({ backend, classId, me }) }, '✉ Email students'), zipBtn)),
+    h('div', { class: 'row spread roster-head' }, h('h3', {}, 'Students'), h('div', { class: 'row' }, h('a', { class: 'btn', href: `#/attendance/${classId}` }, '🗓 Attendance'), h('button', { class: 'btn', title: 'Email every student, or some, with their own marks filled in', onclick: () => openEmailDialog({ backend, classId, me }) }, '✉ Email students'), zipBtn)),
     h('table', {}, h('thead', {}, h('tr', {}, h('th', {}, 'Student'), h('th', {}, 'Workspace'), h('th', {}, ''))), body),
     empty,
   );
@@ -857,12 +869,21 @@ function adminView() {
 
 // ---------------------------------------------------------------- router --
 
+let claimedInvites = false;
 function render() {
   cleanup();
   cleanup = () => {};
   let view;
   if (!me) view = authView();
   else if (me.role === 'student') {
+    // students a teacher added by email join those classes now
+    if (!claimedInvites) {
+      claimedInvites = true;
+      backend
+        .claimInvites()
+        .then((n) => n && render())
+        .catch(() => {});
+    }
     const hash = location.hash;
     let m;
     if ((m = /^#\/materials\/([\w-]+)$/.exec(hash))) view = studentMaterials(m[1]);
@@ -875,6 +896,7 @@ function render() {
     const hash = location.hash;
     let m;
     if ((m = /^#\/class\/([\w-]+)$/.exec(hash))) view = teacherClass(m[1]);
+    else if ((m = /^#\/attendance\/([\w-]+)$/.exec(hash))) view = attendanceView({ backend, page, classId: m[1] });
     else if ((m = /^#\/assignment-edit\/([\w-]+)\/([\w-]+)$/.exec(hash))) view = assignmentEditor({ backend, page, classId: m[1], id: m[2] });
     else if ((m = /^#\/grades\/([\w-]+)(?:\?a=([\w-]+))?$/.exec(hash))) {
       const classId = m[1];

@@ -763,6 +763,146 @@ language sql stable security definer set search_path = '' as $$
   where public.is_class_teacher(p_class);
 $$;
 
+-- ------------------------------------------------------- class controls --
+
+-- Lock screens, test mode and a countdown the teacher shows on every student's screen.
+alter table public.classes add column if not exists locked boolean not null default false;
+alter table public.classes add column if not exists lock_message text not null default '';
+alter table public.classes add column if not exists test_mode boolean not null default false;
+alter table public.classes add column if not exists timer_end timestamptz;
+alter table public.classes add column if not exists timer_label text not null default '';
+
+create or replace function public.class_state(p_class uuid) returns json
+language sql stable security definer set search_path = '' as $$
+  select json_build_object('locked', c.locked, 'lockMessage', c.lock_message, 'testMode', c.test_mode,
+                           'timerEnd', c.timer_end, 'timerLabel', c.timer_label)
+  from public.classes c where c.id = p_class and public.is_class_member(p_class);
+$$;
+
+create or replace function public.set_class_state(p_class uuid, p_state jsonb) returns json
+language plpgsql security definer set search_path = '' as $$
+begin
+  if not public.is_class_teacher(p_class) then raise exception 'Class not found'; end if;
+  update public.classes c set
+    locked = coalesce((p_state ->> 'locked')::boolean, c.locked),
+    lock_message = left(coalesce(p_state ->> 'lockMessage', c.lock_message), 300),
+    test_mode = coalesce((p_state ->> 'testMode')::boolean, c.test_mode),
+    timer_end = case when p_state ? 'timerEnd' then (p_state ->> 'timerEnd')::timestamptz else c.timer_end end,
+    timer_label = left(coalesce(p_state ->> 'timerLabel', c.timer_label), 80)
+  where c.id = p_class;
+  return public.class_state(p_class);
+end $$;
+
+-- Attendance: which days each student had their workspace open, and for about how long.
+create table if not exists public.attendance (
+  workspace_id uuid not null references public.enrollments (id) on delete cascade,
+  day date not null,
+  first_seen timestamptz not null default now(),
+  last_seen timestamptz not null default now(),
+  minutes int not null default 0,
+  primary key (workspace_id, day)
+);
+alter table public.attendance enable row level security;
+drop policy if exists "teacher reads attendance" on public.attendance;
+create policy "teacher reads attendance" on public.attendance for select to authenticated
+  using (public.workspace_role(workspace_id) = 'teacher');
+
+-- Called by the student's workspace when it opens and every few minutes while in use.
+create or replace function public.mark_present(p_ws uuid, p_day date) returns void
+language sql security definer set search_path = '' as $$
+  insert into public.attendance as a (workspace_id, day)
+  select e.id, p_day from public.enrollments e
+  where e.id = p_ws and e.student_id = (select auth.uid()) and e.kind = 'student'
+    and p_day between current_date - 1 and current_date + 1
+  on conflict (workspace_id, day) do update
+    set last_seen = now(),
+        minutes = a.minutes + least(greatest(floor(extract(epoch from now() - a.last_seen) / 60), 0), 6)::int;
+$$;
+
+create or replace function public.class_attendance(p_class uuid, p_days int default 14) returns json
+language sql stable security definer set search_path = '' as $$
+  select coalesce(json_agg(json_build_object('workspaceId', a.workspace_id, 'day', a.day, 'firstSeen', a.first_seen,
+                                             'lastSeen', a.last_seen, 'minutes', a.minutes) order by a.day), '[]'::json)
+  from public.attendance a join public.enrollments e on e.id = a.workspace_id
+  where e.class_id = p_class and public.is_class_teacher(p_class) and a.day >= current_date - least(greatest(p_days, 1), 366);
+$$;
+
+-- Students added by email: they join the class automatically the first time they sign in.
+create table if not exists public.class_invites (
+  class_id uuid not null references public.classes (id) on delete cascade,
+  email text not null check (email = lower(email) and email ~ '^[^@\s]+@[^@\s]+\.[^@\s]+$'),
+  name text not null default '' check (char_length(name) <= 60),
+  created_at timestamptz not null default now(),
+  primary key (class_id, email)
+);
+alter table public.class_invites enable row level security;
+drop policy if exists "teacher manages invites" on public.class_invites;
+create policy "teacher manages invites" on public.class_invites for all to authenticated
+  using (public.is_class_teacher(class_id)) with check (public.is_class_teacher(class_id));
+
+create or replace function public.claim_invites() returns int
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_email text := lower((select u.email from auth.users u where u.id = (select auth.uid())));
+  v_inv record;
+  v_ws uuid;
+  v_n int := 0;
+begin
+  if v_email is null or not exists (select 1 from public.profiles p where p.id = (select auth.uid()) and p.role = 'student') then
+    return 0;
+  end if;
+  for v_inv in select * from public.class_invites i where i.email = v_email loop
+    insert into public.enrollments (class_id, student_id) values (v_inv.class_id, (select auth.uid()))
+    on conflict (class_id, student_id) do nothing
+    returning id into v_ws;
+    if v_ws is not null then
+      insert into public.files (workspace_id, path, content)
+      select v_ws, cf.path, cf.content from public.class_files cf where cf.class_id = v_inv.class_id;
+      v_n := v_n + 1;
+    end if;
+    delete from public.class_invites i where i.class_id = v_inv.class_id and i.email = v_email;
+  end loop;
+  return v_n;
+end $$;
+
+-- Code history: earlier versions of each file, kept as students (and teachers) edit.
+create table if not exists public.file_versions (
+  id bigint generated always as identity primary key,
+  workspace_id uuid not null references public.enrollments (id) on delete cascade,
+  path text not null,
+  content text not null,
+  saved_at timestamptz not null default now(),
+  deleted boolean not null default false
+);
+create index if not exists file_versions_by_file on public.file_versions (workspace_id, path, saved_at desc);
+alter table public.file_versions enable row level security;
+
+-- Before a change, keep the old text if the last kept version is more than a
+-- minute old. Pictures and very large files are not kept. 60 versions per file.
+create or replace function public.keep_file_version() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  if old.content like 'data:%' or octet_length(old.content) > 300000 or old.path like '%/' then return null; end if;
+  if tg_op = 'UPDATE' and new.content = old.content then return null; end if;
+  if tg_op = 'DELETE' or not exists (select 1 from public.file_versions v where v.workspace_id = old.workspace_id and v.path = old.path and v.saved_at > now() - interval '1 minute') then
+    insert into public.file_versions (workspace_id, path, content, deleted) values (old.workspace_id, old.path, old.content, tg_op = 'DELETE');
+    delete from public.file_versions v where v.id in (
+      select v2.id from public.file_versions v2 where v2.workspace_id = old.workspace_id and v2.path = old.path
+      order by v2.saved_at desc offset 60);
+  end if;
+  return null;
+end $$;
+drop trigger if exists classcode_keep_file_version on public.files;
+create trigger classcode_keep_file_version after update or delete on public.files
+  for each row execute function public.keep_file_version();
+
+create or replace function public.file_history(p_ws uuid, p_path text) returns json
+language sql stable security definer set search_path = '' as $$
+  select coalesce(json_agg(json_build_object('id', v.id, 'savedAt', v.saved_at, 'content', v.content, 'deleted', v.deleted) order by v.saved_at desc), '[]'::json)
+  from public.file_versions v
+  where v.workspace_id = p_ws and v.path = p_path and public.workspace_role(p_ws) is not null;
+$$;
+
 -- ---------------------------------------------------------------- grants --
 
 grant select on public.profiles to authenticated;
@@ -825,4 +965,18 @@ grant execute on function public.unsubmit(uuid) to authenticated;
 grant execute on function public.class_assignments(uuid) to authenticated;
 grant execute on function public.get_assignment(uuid) to authenticated;
 grant execute on function public.class_gradebook(uuid) to authenticated;
-
+grant select on public.attendance to authenticated;
+grant select, insert, update, delete on public.class_invites to authenticated;
+revoke all on function public.keep_file_version() from public, anon, authenticated;
+revoke all on function public.class_state(uuid) from public, anon;
+revoke all on function public.set_class_state(uuid, jsonb) from public, anon;
+revoke all on function public.mark_present(uuid, date) from public, anon;
+revoke all on function public.class_attendance(uuid, int) from public, anon;
+revoke all on function public.claim_invites() from public, anon;
+revoke all on function public.file_history(uuid, text) from public, anon;
+grant execute on function public.class_state(uuid) to authenticated;
+grant execute on function public.set_class_state(uuid, jsonb) to authenticated;
+grant execute on function public.mark_present(uuid, date) to authenticated;
+grant execute on function public.class_attendance(uuid, int) to authenticated;
+grant execute on function public.claim_invites() to authenticated;
+grant execute on function public.file_history(uuid, text) to authenticated;

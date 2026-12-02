@@ -250,6 +250,50 @@ export function create(url, anonKey) {
       return fromSubmission(s);
     },
 
+    // ---- class controls, attendance, students added by email, code history ----
+    async classState(classId) {
+      return ok(await sb.rpc('class_state', { p_class: classId }));
+    },
+
+    async setClassState(classId, changes) {
+      return ok(await sb.rpc('set_class_state', { p_class: classId, p_state: changes }));
+    },
+
+    async markPresent(workspaceId) {
+      const d = new Date();
+      const day = new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+      ok(await sb.rpc('mark_present', { p_ws: workspaceId, p_day: day }));
+    },
+
+    async attendance(classId, days = 14) {
+      return ok(await sb.rpc('class_attendance', { p_class: classId, p_days: days })) || [];
+    },
+
+    async listInvites(classId) {
+      const rows = ok(await sb.from('class_invites').select('email, name, created_at').eq('class_id', classId).order('created_at'));
+      return rows.map((r) => ({ email: r.email, name: r.name, createdAt: r.created_at }));
+    },
+
+    async addInvites(classId, people) {
+      const rows = people.map((p) => ({ class_id: classId, email: String(p.email || '').trim().toLowerCase(), name: String(p.name || '').slice(0, 60) }));
+      const bad = rows.find((r) => !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(r.email));
+      if (bad) throw new Error(`Not an email address: ${bad.email}`);
+      const data = ok(await sb.from('class_invites').upsert(rows, { onConflict: 'class_id,email', ignoreDuplicates: true }).select('email'));
+      return { added: data?.length ?? rows.length };
+    },
+
+    async removeInvite(classId, email) {
+      ok(await sb.from('class_invites').delete().eq('class_id', classId).eq('email', email));
+    },
+
+    async claimInvites() {
+      return ok(await sb.rpc('claim_invites')) || 0;
+    },
+
+    async fileHistory(workspaceId, path) {
+      return ok(await sb.rpc('file_history', { p_ws: workspaceId, p_path: path })) || [];
+    },
+
     // ---- starter files (the teacher's model workspace for a class) ----
     async listStarterFiles(classId) {
       return ok(await sb.from('class_files').select('path, content').eq('class_id', classId));

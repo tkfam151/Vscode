@@ -46,6 +46,15 @@
 //   gradebook(classId) -> { students: [{ studentId, workspaceId, displayName, email }], assignments, submissions }
 //   getSubmission(assignmentId, studentId) -> submission | null              teacher
 //   gradeSubmission(assignmentId, studentId, { score, feedback, rubricScores, comments, status? })  teacher
+//   classState(classId) -> { locked, lockMessage, testMode, timerEnd, timerLabel }   class members
+//   setClassState(classId, changes) -> state                                       teacher/admin
+//   markPresent(workspaceId)            the student's workspace, when opened and while in use
+//   attendance(classId, days) -> [{ workspaceId, day: 'YYYY-MM-DD', firstSeen, lastSeen, minutes }]   teacher
+//   listInvites(classId) -> [{ email, name, createdAt }]   students added by email, not signed in yet
+//   addInvites(classId, [{ email, name }]) -> { added }    teacher; they join on their first sign-in
+//   removeInvite(classId, email)
+//   claimInvites() -> number of classes joined            called after a student signs in
+//   fileHistory(workspaceId, path) -> [{ id, savedAt, content, deleted }]   earlier versions, newest first
 //   teacherWorkspace(classId) -> workspaceId          the teacher's own workspace in the class (made on first use)
 //   joinClass(code)      a new student starts with a copy of the starter files
 //   removeStudent(workspaceId)

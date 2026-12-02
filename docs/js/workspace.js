@@ -409,6 +409,168 @@ async function main() {
     });
   });
 
+  // ------------------------------------------------- class controls (teacher) --
+  let readOnlyView = false; // the workspace has closed
+  // Lock screens, test mode and a countdown, set on the teacher's class page.
+  function setupClassState() {
+    const isStudent = info.role === 'student' && !ownTeacherSpace;
+    const pill = document.createElement('span');
+    pill.className = 'timer-pill';
+    pill.hidden = true;
+    $('idle').before(pill);
+    const testPill = document.createElement('span');
+    testPill.className = 'pill wait';
+    testPill.textContent = '📝 Test mode';
+    testPill.hidden = true;
+    pill.before(testPill);
+    const lock = document.createElement('div');
+    lock.className = 'overlay lock-screen';
+    lock.hidden = true;
+    lock.innerHTML = '<div class="lock-card"><div class="lock-icon">🔒</div><h2>Eyes on your teacher</h2><p class="lock-msg"></p><p class="muted small">Your teacher has paused all screens. Your work is saved.</p></div>';
+    document.body.append(lock);
+    // keys go nowhere while the screen is locked
+    window.addEventListener(
+      'keydown',
+      (ev) => {
+        if (!lock.hidden) {
+          ev.preventDefault();
+          ev.stopPropagation();
+        }
+      },
+      true,
+    );
+    let tick = null;
+    let ding = false;
+    const apply = (st) => {
+      if (!st) return;
+      const locked = isStudent && !!st.locked;
+      lock.hidden = !locked;
+      lock.querySelector('.lock-msg').textContent = st.lockMessage || '';
+      editor.updateOptions({ readOnly: locked || readOnlyView });
+      term.options.disableStdin = locked;
+      if (locked) document.activeElement?.blur?.();
+      const test = !!st.testMode;
+      testPill.hidden = !test;
+      if (isStudent) {
+        $('viewLearn').hidden = test || !$('learnView').childElementCount;
+        if (test && !$('learnView').hidden) sideView('files');
+      }
+      clearInterval(tick);
+      pill.hidden = !st.timerEnd;
+      if (st.timerEnd) {
+        const paint = () => {
+          const left = Math.max(0, Math.round((new Date(st.timerEnd) - Date.now()) / 1000));
+          const m = Math.floor(left / 60);
+          pill.textContent = left ? `⏱ ${st.timerLabel ? st.timerLabel + ' ' : ''}${m}:${String(left % 60).padStart(2, '0')}` : `⏱ ${st.timerLabel || 'Timer'}: time's up`;
+          pill.classList.toggle('urgent', left <= 60);
+          if (!left) {
+            clearInterval(tick);
+            if (ding) pill.classList.add('flash');
+          }
+          ding = true;
+        };
+        ding = new Date(st.timerEnd) > Date.now();
+        paint();
+        tick = setInterval(paint, 1000);
+      }
+    };
+    classChannel.on('state', apply);
+    backend.classState(info.classId).then(apply).catch(() => {});
+
+    // attendance: the day the student had their workspace open, and roughly how long
+    if (isStudent) {
+      let last = Date.now();
+      for (const ev of ['keydown', 'mousedown', 'touchstart']) window.addEventListener(ev, () => (last = Date.now()), { capture: true, passive: true });
+      const ping = () => backend.markPresent(wsId).catch(() => {});
+      ping();
+      setInterval(() => Date.now() - last < 5 * 60000 && ping(), 5 * 60000);
+    }
+  }
+
+  // ----------------------------------------------------------- code history --
+  async function showHistory() {
+    const path = selected && !selected.dir ? selected.path : active;
+    if (!path || isDataUrl(vfs.get(path) || '')) return alert('Pick a code or text file first, then press 🕘 to see its earlier versions.');
+    const box = document.createElement('div');
+    box.className = 'overlay light history';
+    box.innerHTML = '<div class="card history-card"><div class="row spread"><h2></h2><span class="row"><button class="btn small play">▶ Replay</button><button class="icon close" title="Close">✕</button></span></div><p class="muted small note"></p><div class="history-body"><ul class="versions"></ul><div class="diff"></div></div><div class="row"><button class="btn primary restore" disabled>Restore this version</button><span class="muted small which"></span></div></div>';
+    document.body.append(box);
+    const q = (s) => box.querySelector(s);
+    q('h2').textContent = `🕘 History of ${path}`;
+    let diff = null;
+    let timer = null;
+    const close = () => {
+      clearInterval(timer);
+      diff?.dispose();
+      box.remove();
+    };
+    q('.close').onclick = close;
+    box.addEventListener('click', (e) => e.target === box && close());
+    let versions;
+    try {
+      versions = await backend.fileHistory(wsId, path);
+    } catch (e) {
+      q('.note').textContent = e.message;
+      return;
+    }
+    const now = vfs.get(path) ?? '';
+    q('.note').textContent = versions.length
+      ? 'Earlier versions are kept automatically while you work (about one a minute, the last 60). Left: the old version. Right: the file now.'
+      : 'No earlier versions yet. They are kept automatically as the file changes (about one a minute).';
+    if (!versions.length) {
+      q('.play').hidden = true;
+      return;
+    }
+    const lang = modelFor(path).getLanguageId();
+    const original = monaco.editor.createModel('', lang);
+    const current = monaco.editor.createModel(now, lang);
+    diff = monaco.editor.createDiffEditor(q('.diff'), { readOnly: true, automaticLayout: true, renderSideBySide: innerWidth > 800, minimap: { enabled: false }, originalEditable: false });
+    diff.setModel({ original, modified: current });
+    const origDispose = diff.dispose.bind(diff);
+    diff.dispose = () => {
+      origDispose();
+      original.dispose();
+      current.dispose();
+    };
+    let pick = -1;
+    const show = (i) => {
+      pick = i;
+      original.setValue(versions[i].content);
+      for (const [j, li] of [...q('.versions').children].entries()) li.classList.toggle('active', j === i);
+      q('.restore').disabled = false;
+      q('.which').textContent = `Version from ${new Date(versions[i].savedAt).toLocaleString()}`;
+    };
+    q('.versions').replaceChildren(
+      ...versions.map((v, i) => {
+        const li = document.createElement('li');
+        const d = new Date(v.savedAt);
+        li.textContent = `${d.toLocaleDateString([], { day: 'numeric', month: 'short' })} ${d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}${v.deleted ? ' (deleted)' : ''} · ${v.content.split('\n').length} lines`;
+        li.onclick = () => {
+          clearInterval(timer);
+          show(i);
+        };
+        return li;
+      }),
+    );
+    show(0);
+    // Replay: from the oldest version to now, like watching the code being written
+    q('.play').onclick = () => {
+      clearInterval(timer);
+      let i = versions.length - 1;
+      show(i);
+      timer = setInterval(() => {
+        if (--i < 0) return clearInterval(timer);
+        show(i);
+      }, 900);
+    };
+    q('.restore').onclick = () => {
+      if (pick < 0 || !confirm(`Put this version of ${path} back? The file as it is now is kept in the history too.`)) return;
+      vfs.set(path, versions[pick].content, 'shell');
+      openFile(path);
+      close();
+    };
+  }
+
   // ------------------------------------------------------------ assignments --
   let sideView = () => {}; // set by setupWorkbench
   function setupWork() {
@@ -1173,6 +1335,10 @@ async function main() {
           openFile(path);
         },
       });
+    if (!isStarter) setupClassState();
+    if (!isStarter) $('historyBtn').hidden = false;
+    $('historyBtn').onclick = () => showHistory();
+
     // ---- sidebar: the student's assignments ----
     if (info.role === 'student' && !ownTeacherSpace) setupWork();
     else if (isTeacher && info.kind !== 'teacher')
@@ -1553,6 +1719,7 @@ async function main() {
       session.dispose();
       channel.send('bye', {});
       classChannel.untrack();
+      readOnlyView = true;
       editor.updateOptions({ readOnly: true });
       $('idle').textContent = '';
       overlay(
