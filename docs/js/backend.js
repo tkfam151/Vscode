@@ -4,6 +4,7 @@
 //   init() -> user | null                user = { id, displayName, email, role: 'admin' | 'teacher' | 'student' }
 //   signUp({ email, password, displayName }) -> user   (always a student)
 //   signIn({ email, password }) -> user
+//   signInWithGoogle()                 goes to Google and comes back signed in (Supabase only)
 //   signOut()
 //   listStaff() -> [{ id, displayName, email, role, status: 'invited' | 'active' }]   admin only
 //   inviteStaff({ email, displayName, role }) -> { demoLink? }                      admin only, emails an invite

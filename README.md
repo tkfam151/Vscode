@@ -7,6 +7,8 @@ A coding classroom that runs on **GitHub Pages + Supabase**. No server to rent o
 - **Teachers message the whole class**: a message typed on the class page pops up on every student's screen right away, or the next time they open their workspace, and shows on their dashboard. Teachers can delete a message for everyone.
 - **Learning materials**: on the class page a teacher adds **notes** (written in Markdown, with headings, code blocks, pictures and links), **links** to websites and videos, and **files** up to 3 MB (PDFs, slides, worksheets, pictures, code). They can edit, reorder and delete them, and "Tell the class" sends a message saying something new is there. Students open them from **📚 Materials** on their dashboard or the **Learn** tab in their workspace, where a note opens beside their code and a code file can be put straight into their files with **＋ Add to my files**.
 - **Assignments and a gradebook**: teachers set **coding work** (a folder with starter files, plus optional automatic checks that run the student's program with typed input and compare what it prints) or a **quiz** (one-answer, several-answer and short-answer questions; the answers are kept secret and the quiz is marked as soon as it is handed in). Students press **Start** in the **Work** tab of their workspace, can **Run checks**, and **Hand in** (or unsubmit and hand in again); late hand-ins are marked late. Teachers mark everything themselves in the **📊 Gradebook**: a score (filled in from a **rubric** if there is one), written feedback and **comments on lines of code**, then **Save & return** (or **Return all marked**). Students only see their mark once it is returned, and the line comments show up in their editor. The gradebook shows missing and late work, averages with letter grades (A 80%+, B 70%+, C 60%+, D 50%+), exports to CSV, and can **check for copied work** by comparing the shape of everyone's code.
+- **Email students from your own Gmail** (class page or gradebook → **✉ Email students**): everyone, chosen students, students who haven't handed in an assignment, students below a mark, or students with any missing work. Tags such as `{{name}}`, `{{first_name}}`, `{{score}}`, `{{max}}`, `{{percent}}`, `{{grade}}`, `{{feedback}}`, `{{average}}`, `{{missing_list}}` and `{{link}}` are filled in separately for each student, with a preview before sending and ready-made templates (mark for an assignment, missing-work reminder, progress report). The same tags also work in marking feedback. Needs step 6 of the setup.
+- **Sign in with Google** for teachers and students (any Google account, including school ones), alongside email and password. Needs step 6 of the setup.
 - **Students raise a hand (✋)** when they need help: the teacher's class page shows who, sorted to the top (and counted in the browser tab), and the teacher can lower it, which tells the student they've been seen.
 - **Teachers download everyone's work** for a class as one `.zip`, with a folder per student, for marking.
 - **"Forgot password?"** on the sign-in page emails a link to choose a new password (needs the email setup below).
@@ -127,6 +129,29 @@ where id = (select id from auth.users where email = 'you@yourschool.org');
 ```
 
 3. Sign out and back in. You'll see **Manage teachers**, where you invite your teachers (and, if you want, other admins).
+
+### 6. Google sign-in and emailing students (optional)
+
+With this, everyone can press **Continue with Google** (school accounts like `@sisbschool.com` and any other Google account), and teachers can **email students from their own Gmail** with each student's marks filled in (`{{name}}`, `{{score}}`, `{{grade}}`...; the full list is in the email window).
+
+1. Go to [console.cloud.google.com](https://console.cloud.google.com), sign in, and create a project called **ClassCode**.
+2. **APIs & Services → Library**: search for **Gmail API** and press **Enable**.
+3. **Google Auth Platform** (or **OAuth consent screen**):
+   - **Branding**: app name `ClassCode`, your support email, home page `https://classcode.net`, and under **Authorized domains** add `classcode.net` and `supabase.co`.
+   - **Audience**: choose **External**, so SISB accounts *and* other Google accounts can sign in.
+   - **Data access**: add the scopes `openid`, `.../auth/userinfo.email`, `.../auth/userinfo.profile` and `.../auth/gmail.send`.
+4. **Clients → Create client → Web application**:
+   - **Authorized JavaScript origins**: `https://classcode.net`
+   - **Authorized redirect URIs**: `https://YOUR-PROJECT.supabase.co/auth/v1/callback` (your SUPABASE_URL followed by `/auth/v1/callback`)
+   - Copy the **Client ID** and the **Client secret**.
+5. In Supabase: **Authentication → Sign In / Providers → Google**: turn it on and paste the Client ID and Client secret. Then **Authentication → URL Configuration**: set **Site URL** to `https://classcode.net` and add `https://classcode.net/**` under **Redirect URLs**.
+6. In `docs/config.js`: set `GOOGLE_SIGN_IN = true` and paste the Client ID into `GOOGLE_CLIENT_ID`. Never put the client secret in the site.
+
+Things to know:
+- **Who becomes what:** someone who signs in with Google for the first time gets a student account. A teacher or student who already has an account with the same email address keeps it: Google is just another way into it.
+- **Testing vs published:** while the Google app's **Audience** is in *Testing*, only the people you add as **test users** (up to 100) can use it. Press **Publish app** when you're ready. Sign-in only needs basic permissions, so it works for everyone straight away. Sending email (`gmail.send`) is a "sensitive" permission: until Google verifies the app, teachers see a "Google hasn't verified this app" screen the first time (they can press **Advanced → Go to ClassCode**), and at most 100 people can give that permission. That's fine for teachers, because students never send email. To remove the warning, submit the app for verification under **Verification Center**. Because you own `classcode.net`, you can prove it in Google Search Console as part of that.
+- **SISB's Google Workspace** may block apps it doesn't know. If SISB accounts get an "access blocked" or "admin hasn't approved" message, a Workspace admin should go to **admin.google.com → Security → Access and data control → API controls → Manage third-party app access**, add the app by its Client ID, and mark it **Trusted**.
+- **Without Gmail set up**, the email window still lets you write and preview personal emails, copy everyone's addresses for BCC, or download them as a CSV for a mail-merge tool.
 
 ## How it works
 

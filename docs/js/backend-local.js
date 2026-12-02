@@ -115,6 +115,10 @@ export function create() {
       return me;
     },
 
+    async signInWithGoogle() {
+      throw new Error('Google sign-in needs the Supabase setup (it is not available in demo mode).');
+    },
+
     // Sign-ups are students. Demo only: the first account becomes the admin,
     // standing in for the SQL step in the real setup.
     async signUp({ email, password, displayName }) {

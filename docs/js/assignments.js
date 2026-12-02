@@ -7,6 +7,7 @@
 
 import { noteFrame } from './materials.js';
 import { isImage, imageUrl } from './media.js';
+import { fillTags, tagValues } from './email.js';
 
 export function h(tag, attrs = {}, ...children) {
   const el = document.createElement(tag);
@@ -699,7 +700,7 @@ function shingles(code) {
 
 // ------------------------------------------------- teacher: mark one student --
 
-export function gradeView({ backend, page, classId, assignmentId, studentId, workspaceUrl }) {
+export function gradeView({ backend, page, classId, assignmentId, studentId, workspaceUrl, me }) {
   const err = errorBox();
   const heading = h('h2', {}, 'Marking');
   const body = h('div', { class: 'grade-layout' }, h('p', { class: 'muted' }, 'Loading…'));
@@ -718,10 +719,10 @@ export function gradeView({ backend, page, classId, assignmentId, studentId, wor
       prev ? h('a', { class: 'btn', href: `#/grade/${classId}/${assignmentId}/${prev.studentId}` }, `← ${prev.displayName}`) : '',
       next ? h('a', { class: 'btn', href: `#/grade/${classId}/${assignmentId}/${next.studentId}` }, `${next.displayName} →`) : '',
     );
-    draw(a, st, sub, next);
+    draw(a, st, sub, next, gb);
   })().catch((e) => showError(err, e));
 
-  function draw(a, st, sub, next) {
+  function draw(a, st, sub, next, gb) {
     const s = sub || { status: 'working', files: [], answers: {}, comments: [], rubricScores: {}, feedback: '', score: null };
     let comments = [...(s.comments || [])];
     const status = statusOf(a, sub);
@@ -770,12 +771,15 @@ export function gradeView({ backend, page, classId, assignmentId, studentId, wor
           ),
         ),
       );
-    const feedback = h('textarea', { rows: 6, value: s.feedback || '', placeholder: 'Feedback for the student' });
+    const feedback = h('textarea', { rows: 6, value: s.feedback || '', placeholder: 'Feedback for the student. Tags like {{first_name}}, {{score}} and {{grade}} are filled in when you save.' });
     const saved = h('span', { class: 'muted small' });
     let dirty = false;
     const save = async (extra = {}) => {
       err.hidden = true;
       const val = score.value.trim();
+      // {{name}}, {{score}} and the other email tags work in feedback too
+      const tags = tagValues({ student: st, gb: { ...gb, submissions: gb.submissions.filter((x) => !(x.assignmentId === a.id && x.studentId === st.studentId)).concat({ ...s, assignmentId: a.id, studentId: st.studentId, score: val === '' ? null : Number(val) }) }, a, className: a.className, teacherName: me?.displayName });
+      if (/\{\{/.test(feedback.value)) feedback.value = fillTags(feedback.value, tags);
       const changes = { score: val === '' ? null : Number(val), feedback: feedback.value, rubricScores: rs, comments, ...extra };
       if (changes.score != null && changes.score > Number(a.points) && !confirm(`${changes.score} is more than the ${fmtNum(a.points)} points the assignment is worth. Save it anyway?`)) return false;
       try {

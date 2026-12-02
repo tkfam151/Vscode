@@ -72,6 +72,10 @@ export function create(url, anonKey) {
       return profile(data.user);
     },
 
+    async signInWithGoogle() {
+      ok(await sb.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: location.href.split(/[?#]/)[0], queryParams: { prompt: 'select_account' } } }));
+    },
+
     async signIn({ email, password }) {
       const data = ok(await sb.auth.signInWithPassword({ email: email.trim(), password }));
       return profile(data.user);

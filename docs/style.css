@@ -389,3 +389,21 @@ table.code-lines { border: 0; border-radius: 0; font: 13px/1.5 ui-monospace, Men
 .cc-comment-line { background: #fff8e1; }
 .cc-comment-mark { background: #2563eb; width: 4px !important; margin-left: 3px; }
 #workView { overflow: auto; }
+
+/* ---- email & Google ---- */
+.email-overlay { align-items: flex-start; overflow: auto; padding: 24px 12px; }
+.email-dialog { width: min(820px, 100%); display: flex; flex-direction: column; gap: 10px; }
+.email-dialog h2 { margin: 0; }
+.email-dialog input:not([type=checkbox]):not(.pts), .email-dialog select { width: 100%; }
+.email-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+@media (max-width: 640px) { .email-grid { grid-template-columns: 1fr; } }
+.pick-list { display: flex; flex-wrap: wrap; gap: 4px 14px; max-height: 140px; overflow: auto; padding: 6px; border: 1px solid var(--line); border-radius: 6px; }
+.tag-chips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+.chip { font: 12px ui-monospace, Menlo, Consolas, monospace; border: 1px solid var(--line); background: var(--bg); border-radius: 999px; padding: 2px 8px; cursor: pointer; color: var(--primary); }
+.chip:hover { border-color: var(--primary); }
+.email-preview { border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; background: #fbfcff; display: flex; flex-direction: column; gap: 4px; max-height: 260px; overflow: auto; }
+.warn { color: #92400e; background: var(--wait-bg); padding: 6px 10px; border-radius: 6px; }
+.or { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 13px; margin: 4px 0; }
+.or::before, .or::after { content: ''; flex: 1; border-top: 1px solid var(--line); }
+.btn.google { display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
+.btn.google .g { font: 700 16px/1 Arial, sans-serif; color: #4285f4; }

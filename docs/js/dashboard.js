@@ -1,7 +1,8 @@
 // Sign-in, classes and rosters.
 
 import { backend, demoMode } from './backend.js';
-import { IDLE_MINUTES } from '../config.js';
+import { IDLE_MINUTES, GOOGLE_SIGN_IN, GOOGLE_CLIENT_ID } from '../config.js';
+import { openEmailDialog } from './email.js';
 import { applyBrand } from './brand.js';
 import { makeZip } from './zip.js';
 import { materialsPanel } from './materials.js';
@@ -92,6 +93,27 @@ function authView() {
       !signup && h('a', { href: '#', class: 'small forgot', onclick: (ev) => (ev.preventDefault(), (mode = 'forgot'), draw()) }, 'Forgot password?'),
       err,
       h('button', { type: 'submit', class: 'btn primary wide' }, signup ? 'Create account' : 'Sign in'),
+      GOOGLE_SIGN_IN && !demoMode && h('div', { class: 'or' }, h('span', {}, 'or')),
+      GOOGLE_SIGN_IN &&
+        !demoMode &&
+        h(
+          'button',
+          {
+            type: 'button',
+            class: 'btn wide google',
+            onclick: async (ev) => {
+              ev.currentTarget.disabled = true;
+              try {
+                await backend.signInWithGoogle();
+              } catch (e) {
+                showError(err, e);
+                ev.currentTarget.disabled = false;
+              }
+            },
+          },
+          h('span', { class: 'g', 'aria-hidden': 'true' }, 'G'),
+          ' Continue with Google',
+        ),
       h(
         'p',
         { class: 'muted switch' },
@@ -101,6 +123,12 @@ function authView() {
       h('p', { class: 'muted small' }, "Teachers: your school's admin creates your account and emails you a link to set your password."),
       signup && demoMode && h('p', { class: 'muted small' }, 'Demo mode: the first account created becomes the admin.'),
     );
+    // coming back from Google with a problem (e.g. it was cancelled)
+    const back = new URLSearchParams(location.search + '&' + location.hash.slice(1));
+    if (back.get('error_description')) {
+      showError(err, { message: `Google sign-in didn't work: ${back.get('error_description')}` });
+      history.replaceState(null, '', location.pathname);
+    }
     container.replaceChildren(form);
   };
 
@@ -708,7 +736,7 @@ function teacherClass(classId) {
     ),
     h('div', { class: 'card broadcast-card' }, h('h3', {}, 'Message the class'), msgForm, msgErr, msgList),
     err,
-    h('div', { class: 'row spread roster-head' }, h('h3', {}, 'Students'), zipBtn),
+    h('div', { class: 'row spread roster-head' }, h('h3', {}, 'Students'), h('div', { class: 'row' }, h('button', { class: 'btn', title: 'Email every student, or some, with their own marks filled in', onclick: () => openEmailDialog({ backend, classId, me }) }, '✉ Email students'), zipBtn)),
     h('table', {}, h('thead', {}, h('tr', {}, h('th', {}, 'Student'), h('th', {}, 'Workspace'), h('th', {}, ''))), body),
     empty,
   );
@@ -848,8 +876,11 @@ function render() {
     let m;
     if ((m = /^#\/class\/([\w-]+)$/.exec(hash))) view = teacherClass(m[1]);
     else if ((m = /^#\/assignment-edit\/([\w-]+)\/([\w-]+)$/.exec(hash))) view = assignmentEditor({ backend, page, classId: m[1], id: m[2] });
-    else if ((m = /^#\/grades\/([\w-]+)(?:\?a=([\w-]+))?$/.exec(hash))) view = gradebookView({ backend, page, classId: m[1], focus: m[2] });
-    else if ((m = /^#\/grade\/([\w-]+)\/([\w-]+)\/([\w-]+)$/.exec(hash))) view = gradeView({ backend, page, classId: m[1], assignmentId: m[2], studentId: m[3], workspaceUrl });
+    else if ((m = /^#\/grades\/([\w-]+)(?:\?a=([\w-]+))?$/.exec(hash))) {
+      const classId = m[1];
+      view = gradebookView({ backend, page, classId, focus: m[2], openEmail: () => openEmailDialog({ backend, classId, me }) });
+    }
+    else if ((m = /^#\/grade\/([\w-]+)\/([\w-]+)\/([\w-]+)$/.exec(hash))) view = gradeView({ backend, page, classId: m[1], assignmentId: m[2], studentId: m[3], workspaceUrl, me });
     else view = teacherHome();
   }
   root.replaceChildren(view);
