@@ -927,66 +927,112 @@ language sql stable security definer set search_path = '' as $$
   where v.workspace_id = p_ws and v.path = p_path and public.workspace_role(p_ws) is not null;
 $$;
 
--- ------------------------------------------------------------ AI helper --
+-- --------------------------------------------------- help requests --
 
--- Each class's AI helper, set by its teacher. The AI key itself is a secret
--- of the ai-help Edge Function and never reaches the website.
-create table if not exists public.class_ai_settings (
-  class_id uuid primary key references public.classes (id) on delete cascade,
-  enabled boolean not null default false,
-  help_level text not null default 'hints' check (help_level in ('hints', 'explain', 'solutions')),
-  daily_limit int not null default 30 check (daily_limit between 0 and 1000),
-  instructions text not null default '' check (char_length(instructions) <= 4000),
+-- An earlier version had a Gemini AI helper; it was replaced by help requests.
+drop function if exists public.class_ai_status(uuid);
+drop function if exists public.class_ai_log(uuid, int);
+drop table if exists public.ai_messages;
+drop table if exists public.class_ai_settings;
+
+-- A student asks their class's teachers for help; teachers (and admins) reply.
+create table if not exists public.help_requests (
+  id uuid primary key default gen_random_uuid(),
+  class_id uuid not null references public.classes (id) on delete cascade,
+  workspace_id uuid not null references public.enrollments (id) on delete cascade,
+  student_id uuid not null references public.profiles (id) on delete cascade,
+  message text not null check (char_length(message) between 1 and 2000),
+  file_path text check (file_path is null or char_length(file_path) <= 200),
+  line int check (line is null or line > 0),
+  status text not null default 'open' check (status in ('open', 'answered', 'solved')),
+  created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
-alter table public.class_ai_settings enable row level security;
-drop policy if exists "teacher manages ai settings" on public.class_ai_settings;
-create policy "teacher manages ai settings" on public.class_ai_settings for all to authenticated
-  using (public.is_class_teacher(class_id)) with check (public.is_class_teacher(class_id));
+create index if not exists help_requests_by_class on public.help_requests (class_id, status, updated_at desc);
 
--- Every question and answer, so teachers can see how the AI is being used.
--- Only the ai-help function writes here.
-create table if not exists public.ai_messages (
+create table if not exists public.help_replies (
   id bigint generated always as identity primary key,
-  class_id uuid not null references public.classes (id) on delete cascade,
-  workspace_id uuid references public.enrollments (id) on delete cascade,
-  user_id uuid references public.profiles (id) on delete cascade,
-  role text not null check (role in ('user', 'assistant')),
-  content text not null,
+  request_id uuid not null references public.help_requests (id) on delete cascade,
+  author_id uuid references public.profiles (id) on delete set null,
+  body text not null check (char_length(body) between 1 and 4000),
   created_at timestamptz not null default now()
 );
-create index if not exists ai_messages_by_class on public.ai_messages (class_id, created_at desc);
-create index if not exists ai_messages_by_user on public.ai_messages (user_id, created_at desc);
-alter table public.ai_messages enable row level security;
-drop policy if exists "read ai messages" on public.ai_messages;
-create policy "read ai messages" on public.ai_messages for select to authenticated
-  using (user_id = (select auth.uid()) or public.is_class_teacher(class_id));
+create index if not exists help_replies_by_request on public.help_replies (request_id, id);
 
--- What a class member needs to show the AI tab: is it on, is a test running, how many questions are left today.
-create or replace function public.class_ai_status(p_class uuid) returns json
-language sql stable security definer set search_path = '' as $$
-  select json_build_object(
-    'enabled', coalesce(s.enabled, false),
-    'testMode', c.test_mode,
-    'helpLevel', coalesce(s.help_level, 'hints'),
-    'dailyLimit', coalesce(s.daily_limit, 30),
-    'usedToday', (select count(*) from public.ai_messages m
-                  where m.class_id = c.id and m.user_id = (select auth.uid()) and m.role = 'user'
-                    and m.created_at >= date_trunc('day', now())),
-    'unlimited', public.is_class_teacher(c.id))
-  from public.classes c left join public.class_ai_settings s on s.class_id = c.id
-  where c.id = p_class and public.is_class_member(p_class);
-$$;
+-- Everything goes through the functions below; nobody writes the tables directly.
+alter table public.help_requests enable row level security;
+alter table public.help_replies enable row level security;
+drop policy if exists "read help requests" on public.help_requests;
+create policy "read help requests" on public.help_requests for select to authenticated
+  using (student_id = (select auth.uid()) or public.is_class_teacher(class_id));
+drop policy if exists "read help replies" on public.help_replies;
+create policy "read help replies" on public.help_replies for select to authenticated
+  using (exists (select 1 from public.help_requests r where r.id = request_id
+                 and (r.student_id = (select auth.uid()) or public.is_class_teacher(r.class_id))));
 
--- The AI conversations in a class, newest first, for its teacher.
-create or replace function public.class_ai_log(p_class uuid, p_limit int default 300) returns json
+-- A student asks for help from their own workspace.
+create or replace function public.create_help_request(p_ws uuid, p_message text, p_file text default null, p_line int default null) returns uuid
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_ws public.enrollments;
+  v_id uuid;
+begin
+  select * into v_ws from public.enrollments e where e.id = p_ws and e.student_id = (select auth.uid()) and e.kind = 'student';
+  if not found then raise exception 'You can only ask for help from your own workspace'; end if;
+  if char_length(btrim(coalesce(p_message, ''))) = 0 then raise exception 'Write what you need help with'; end if;
+  if (select count(*) from public.help_requests r where r.student_id = v_ws.student_id and r.created_at > now() - interval '1 hour') >= 20 then
+    raise exception 'You have sent a lot of requests. Wait for your teacher to answer.';
+  end if;
+  insert into public.help_requests (class_id, workspace_id, student_id, message, file_path, line)
+  values (v_ws.class_id, v_ws.id, v_ws.student_id, left(btrim(p_message), 2000), nullif(left(p_file, 200), ''), p_line)
+  returning id into v_id;
+  return v_id;
+end $$;
+
+-- A reply from a teacher (marks it answered) or from the student (opens it again).
+create or replace function public.reply_help_request(p_request uuid, p_body text) returns void
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_r public.help_requests;
+  v_teacher boolean;
+begin
+  select * into v_r from public.help_requests r where r.id = p_request;
+  if not found then raise exception 'Request not found'; end if;
+  v_teacher := public.is_class_teacher(v_r.class_id);
+  if not v_teacher and v_r.student_id <> (select auth.uid()) then raise exception 'Request not found'; end if;
+  if char_length(btrim(coalesce(p_body, ''))) = 0 then raise exception 'Write a reply first'; end if;
+  insert into public.help_replies (request_id, author_id, body) values (p_request, (select auth.uid()), left(btrim(p_body), 4000));
+  update public.help_requests set status = case when v_teacher then 'answered' else 'open' end, updated_at = now() where id = p_request;
+end $$;
+
+-- Mark solved (either side), or open again.
+create or replace function public.set_help_status(p_request uuid, p_status text) returns void
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_r public.help_requests;
+begin
+  select * into v_r from public.help_requests r where r.id = p_request;
+  if not found or not (public.is_class_teacher(v_r.class_id) or v_r.student_id = (select auth.uid())) then raise exception 'Request not found'; end if;
+  if p_status not in ('open', 'solved') then raise exception 'Unknown status'; end if;
+  update public.help_requests set status = p_status, updated_at = now() where id = p_request;
+end $$;
+
+-- Requests with their replies: a student's own in a class, or (teachers) everyone's.
+create or replace function public.help_requests_for(p_class uuid, p_include_solved boolean default true) returns json
 language sql stable security definer set search_path = '' as $$
-  select coalesce(json_agg(x order by x.id desc), '[]'::json) from (
-    select m.id, m.workspace_id as "workspaceId", m.user_id as "userId", p.display_name as "userName",
-           m.role, m.content, m.created_at as "createdAt"
-    from public.ai_messages m left join public.profiles p on p.id = m.user_id
-    where m.class_id = p_class and public.is_class_teacher(p_class)
-    order by m.id desc limit least(greatest(p_limit, 1), 2000)) x;
+  select coalesce(json_agg(json_build_object(
+           'id', r.id, 'classId', r.class_id, 'workspaceId', r.workspace_id, 'studentId', r.student_id,
+           'studentName', s.display_name, 'message', r.message, 'filePath', r.file_path, 'line', r.line,
+           'status', r.status, 'createdAt', r.created_at, 'updatedAt', r.updated_at,
+           'replies', (select coalesce(json_agg(json_build_object('id', x.id, 'authorId', x.author_id, 'authorName', a.display_name,
+                                                                  'fromStudent', x.author_id = r.student_id, 'body', x.body, 'createdAt', x.created_at) order by x.id), '[]'::json)
+                       from public.help_replies x left join public.profiles a on a.id = x.author_id where x.request_id = r.id))
+         order by (r.status = 'solved'), r.updated_at desc), '[]'::json)
+  from public.help_requests r join public.profiles s on s.id = r.student_id
+  where r.class_id = p_class
+    and (r.student_id = (select auth.uid()) or public.is_class_teacher(p_class))
+    and (p_include_solved or r.status <> 'solved')
+    and r.created_at > now() - interval '60 days';
 $$;
 
 -- ---------------------------------------------------------------- grants --
@@ -1068,9 +1114,13 @@ grant execute on function public.mark_present(uuid, date) to authenticated;
 grant execute on function public.class_attendance(uuid, int) to authenticated;
 grant execute on function public.claim_invites() to authenticated;
 grant execute on function public.file_history(uuid, text) to authenticated;
-grant select, insert, update, delete on public.class_ai_settings to authenticated;
-grant select on public.ai_messages to authenticated;
-revoke all on function public.class_ai_status(uuid) from public, anon;
-revoke all on function public.class_ai_log(uuid, int) from public, anon;
-grant execute on function public.class_ai_status(uuid) to authenticated;
-grant execute on function public.class_ai_log(uuid, int) to authenticated;
+grant select on public.help_requests to authenticated;
+grant select on public.help_replies to authenticated;
+revoke all on function public.create_help_request(uuid, text, text, int) from public, anon;
+revoke all on function public.reply_help_request(uuid, text) from public, anon;
+revoke all on function public.set_help_status(uuid, text) from public, anon;
+revoke all on function public.help_requests_for(uuid, boolean) from public, anon;
+grant execute on function public.create_help_request(uuid, text, text, int) to authenticated;
+grant execute on function public.reply_help_request(uuid, text) to authenticated;
+grant execute on function public.set_help_status(uuid, text) to authenticated;
+grant execute on function public.help_requests_for(uuid, boolean) to authenticated;

@@ -41,7 +41,8 @@ const savePrefs = () => {
 import { Session, commandFor } from './shell.js';
 import { applyBrand } from './brand.js';
 import { materialsPanel, noteHtml } from './materials.js';
-import { chatBox } from './ai.js';
+import { chatBox, requestView } from './help.js';
+import { answer, STUDENT_TOPICS } from './faq.js';
 
 applyBrand();
 
@@ -413,6 +414,7 @@ async function main() {
   // ------------------------------------------------- class controls (teacher) --
   let readOnlyView = false; // the workspace has closed
   const stateListeners = []; // other parts that follow lock / test mode / timer
+  let raiseHand = null; // set in student mode
   // Lock screens, test mode and a countdown, set on the teacher's class page.
   function setupClassState() {
     const isStudent = info.role === 'student' && !ownTeacherSpace;
@@ -490,79 +492,146 @@ async function main() {
     }
   }
 
-  // -------------------------------------------------------------- AI helper --
-  // Questions go to the ai-help Edge Function (Gemini); the key stays on Supabase.
-  async function setupAi() {
-    let status;
-    try {
-      status = await backend.aiStatus(info.classId);
-    } catch {
-      return;
-    }
-    if (!status?.enabled) return;
-    let testMode = !!status.testMode;
-    let since = new Date().toISOString();
-    const left = document.createElement('span');
-    const showLeft = (n) => (left.textContent = status.unlimited ? '' : `${n} question${n === 1 ? '' : 's'} left today`);
-    showLeft(Math.max(0, status.dailyLimit - status.usedToday));
-    const sendFile = Object.assign(document.createElement('input'), { type: 'checkbox', checked: true });
-    const sendTerm = Object.assign(document.createElement('input'), { type: 'checkbox', checked: true });
-    const label = (box, text) => {
-      const l = document.createElement('label');
-      l.className = 'inline small';
-      l.append(box, ' ', text);
-      return l;
+  // ------------------------------------------------------------------- help --
+  // The help robot (stored answers, nothing sent anywhere) and help requests to the class's teachers.
+  function setupHelp() {
+    $('viewHelp').hidden = false;
+    const box = $('helpView');
+    const el = (tag, attrs = {}, ...kids) => {
+      const e = document.createElement(tag);
+      for (const [k, v] of Object.entries(attrs)) {
+        if (v == null || v === false) continue;
+        if (k.startsWith('on')) e.addEventListener(k.slice(2), v);
+        else if (k === 'class') e.className = v;
+        else e.setAttribute(k, v === true ? '' : v);
+      }
+      for (const c of kids.flat()) if (c != null && c !== false) e.append(c);
+      return e;
     };
-    const extras = document.createElement('div');
-    extras.className = 'ai-extras';
-    extras.append(label(sendFile, 'Send my open file'), label(sendTerm, 'Send terminal output'));
-    const terminalText = () => {
-      const buf = term.buffer.active;
-      const lines = [];
-      for (let i = Math.max(0, buf.length - 80); i < buf.length; i++) lines.push(buf.getLine(i)?.translateToString(true) ?? '');
-      return lines.join('\n').trim();
+    const botTab = el('button', { class: 'seg active', type: 'button' }, '🤖 Quick answers');
+    const askTab = el('button', { class: 'seg', type: 'button' }, '🙋 Ask a teacher');
+    const botPane = el('div', { class: 'help-pane' });
+    const askPane = el('div', { class: 'help-pane', hidden: true });
+    const pick = (which) => {
+      botPane.hidden = which !== 'bot';
+      askPane.hidden = which !== 'ask';
+      botTab.classList.toggle('active', which === 'bot');
+      askTab.classList.toggle('active', which === 'ask');
+      if (which === 'ask') {
+        unread(false);
+        load();
+      }
     };
-    const newChat = document.createElement('button');
-    newChat.type = 'button';
-    newChat.className = 'btn small';
-    newChat.textContent = '＋ New chat';
-    const footer = document.createElement('div');
-    footer.className = 'ai-foot small muted';
-    footer.append(left, newChat);
-    const levelText = { hints: 'gives hints, not answers', explain: 'explains and fixes small parts', solutions: 'can write full code' }[status.helpLevel] || '';
+    botTab.onclick = () => pick('bot');
+    askTab.onclick = () => pick('ask');
+
+    // the robot
+    let lastQuestion = '';
     const chat = chatBox({
-      intro: `Hi! I'm your AI coding helper (${levelText}). Ask me about an error, a concept, or what to try next. I can see your open file and terminal if the boxes below are ticked.`,
-      suggestions: ['Why is my code not working?', 'Explain this error', 'What should I try next?'],
-      placeholder: 'Ask the AI… (Enter to send)',
-      extras,
-      footer,
-      send: async (message) => {
-        if (testMode) throw new Error('The AI helper is off while your class is in test mode.');
-        const file = sendFile.checked && active && vfs.has(active) && !isDataUrl(vfs.get(active)) ? { path: active, content: vfs.get(active) } : null;
-        const r = await backend.askAi({ workspaceId: wsId, message, since, file, terminal: sendTerm.checked ? terminalText() : '' });
-        if (r.remaining != null) showLeft(r.remaining);
-        return r.reply;
+      intro: "Hi! I'm the ClassCode help robot 🤖. I know the answers to common questions about ClassCode and common errors. Can't find your answer? Use **🙋 Ask a teacher**.",
+      suggestions: STUDENT_TOPICS,
+      placeholder: 'Ask a question… (Enter to send)',
+      send: async (text) => {
+        lastQuestion = text;
+        return answer(text, { signedIn: true });
       },
+      footer: el(
+        'div',
+        { class: 'ai-foot' },
+        el('button', {
+          class: 'btn small',
+          type: 'button',
+          onclick: () => {
+            if (lastQuestion && !msg.value) msg.value = lastQuestion;
+            pick('ask');
+            msg.focus();
+          },
+        }, 'Still stuck? 🙋 Ask a teacher'),
+      ),
     });
-    newChat.onclick = () => {
-      since = new Date().toISOString();
-      chat.reset();
+    botPane.append(chat.el);
+
+    // asking a teacher
+    const msg = el('textarea', { rows: 3, maxlength: 2000, placeholder: 'What do you need help with? e.g. "My loop never stops" or "I don\'t understand question 2"' });
+    const where = el('input', { type: 'checkbox', checked: true });
+    const whereText = el('span', {});
+    const spot = () => {
+      const pos = editor.getPosition();
+      return active && !isDataUrl(vfs.get(active) || '') ? { filePath: active, line: pos?.lineNumber || null } : { filePath: null, line: null };
     };
-    const off = document.createElement('p');
-    off.className = 'muted small ai-off';
-    off.textContent = '📝 The AI helper is off while your class is in test mode.';
-    $('aiView').append(off, chat.el);
-    const show = () => {
-      off.hidden = !testMode;
-      chat.el.hidden = testMode;
-      $('viewAi').hidden = testMode;
-      if (testMode && !$('aiView').hidden) sideView('files');
+    const showSpot = () => {
+      const s = spot();
+      whereText.textContent = s.filePath ? ` Show where I am: ${s.filePath}, line ${s.line}` : ' (open a file to show where you are)';
+      where.disabled = !s.filePath;
     };
-    stateListeners.push((st) => {
-      testMode = !!st.testMode;
-      show();
+    editor.onDidChangeCursorPosition(() => !askPane.hidden && showSpot());
+    const note = el('p', { class: 'small muted' });
+    const sendBtn = el('button', { class: 'btn primary small', type: 'submit' }, 'Send to my teacher');
+    const list = el('div', { class: 'help-list' });
+    const form = el(
+      'form',
+      {
+        class: 'help-ask',
+        onsubmit: async (ev) => {
+          ev.preventDefault();
+          if (!msg.value.trim()) return msg.focus();
+          sendBtn.disabled = true;
+          note.className = 'small muted';
+          try {
+            const s = where.checked ? spot() : { filePath: null, line: null };
+            await backend.askTeacher({ workspaceId: wsId, message: msg.value, ...s });
+            msg.value = '';
+            raiseHand?.();
+            note.textContent = 'Sent ✓ Your teacher will reply here.';
+            await load();
+          } catch (e) {
+            note.textContent = e.message;
+            note.className = 'small error';
+          }
+          sendBtn.disabled = false;
+        },
+      },
+      msg,
+      el('label', { class: 'inline small' }, where, whereText),
+      el('div', { class: 'row' }, sendBtn),
+      note,
+    );
+    msg.addEventListener('keydown', (ev) => ev.key === 'Enter' && (ev.ctrlKey || ev.metaKey) && form.requestSubmit());
+    askPane.append(form, el('div', { class: 'small muted help-mine' }, 'My requests'), list);
+    box.append(el('div', { class: 'segs help-segs' }, botTab, askTab), botPane, askPane);
+
+    let sig = '';
+    async function load() {
+      showSpot();
+      let items;
+      try {
+        items = await backend.helpRequests(info.classId);
+      } catch {
+        return;
+      }
+      const next = JSON.stringify(items);
+      if (next === sig || [...list.querySelectorAll('textarea')].some((t) => t.value.trim())) return;
+      sig = next;
+      list.replaceChildren(
+        ...(items.length
+          ? items.map((r) => requestView(r, { backend, asTeacher: false, onChange: () => ((sig = ''), load()) }))
+          : [el('p', { class: 'muted small' }, 'No requests yet.')]),
+      );
+    }
+    // a dot on the Help tab when a teacher has replied and the student isn't looking
+    const unread = (on) => {
+      $('viewHelp').classList.toggle('unread', on);
+      askTab.textContent = on ? '🙋 Ask a teacher ●' : '🙋 Ask a teacher';
+    };
+    classChannel.on('help-reply', ({ workspaceId } = {}) => {
+      if (workspaceId !== wsId) return;
+      sig = '';
+      load();
+      if ($('helpView').hidden || askPane.hidden) unread(true);
     });
-    show();
+    setInterval(() => !document.hidden && !$('helpView').hidden && !askPane.hidden && load(), 20000);
+    $('viewHelp').addEventListener('click', () => !askPane.hidden && unread(false));
+    load();
   }
 
   // ----------------------------------------------------------- code history --
@@ -1372,8 +1441,8 @@ async function main() {
       $('searchView').hidden = view !== 'search';
       $('learnView').hidden = view !== 'learn';
       $('workView').hidden = view !== 'work';
-      $('aiView').hidden = view !== 'ai';
-      $('viewAi').classList.toggle('active', view === 'ai');
+      $('helpView').hidden = view !== 'help';
+      $('viewHelp').classList.toggle('active', view === 'help');
       $('viewWork').classList.toggle('active', view === 'work');
       $('viewFiles').classList.toggle('active', view === 'files');
       $('viewSearch').classList.toggle('active', view === 'search');
@@ -1390,7 +1459,7 @@ async function main() {
     $('viewSearch').onclick = () => showView('search');
     $('viewLearn').onclick = () => showView('learn');
     $('viewWork').onclick = () => showView('work');
-    $('viewAi').onclick = () => showView('ai');
+    $('viewHelp').onclick = () => showView('help');
 
     // ---- sidebar: the class's learning materials ----
     const learn =
@@ -1420,8 +1489,8 @@ async function main() {
     if (!isStarter) $('historyBtn').hidden = false;
     $('historyBtn').onclick = () => showHistory();
 
-    // ---- sidebar: the AI helper, in the user's own workspace ----
-    if (!isStarter && (info.role === 'student' || ownTeacherSpace)) setupAi();
+    // ---- sidebar: the help robot and help requests (students) ----
+    if (!isStarter && info.role === 'student' && !ownTeacherSpace) setupHelp();
 
     // ---- sidebar: the student's assignments ----
     if (info.role === 'student' && !ownTeacherSpace) setupWork();
@@ -1775,6 +1844,7 @@ async function main() {
     };
     $('handBtn').hidden = ownTeacherSpace; // teachers don't raise hands in their own workspace
     $('handBtn').onclick = () => setHand(!hand, hand ? '' : 'Your teacher can see your raised hand.');
+    raiseHand = () => !hand && setHand(true, 'Your hand is up, and your teacher can see your help request.');
     classChannel.on('lower-hand', ({ workspaceId } = {}) => {
       if (workspaceId === wsId && hand) setHand(false, 'Your teacher has seen your raised hand.');
     });

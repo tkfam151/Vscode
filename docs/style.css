@@ -498,3 +498,29 @@ table.code-lines { border: 0; border-radius: 0; font: 13px/1.5 ui-monospace, Men
 .guide-panel { width: min(360px, calc(100vw - 32px)); height: min(520px, calc(100vh - 90px)); background: var(--card); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 10px 30px rgba(20, 30, 60, .18); display: flex; flex-direction: column; overflow: hidden; }
 .guide-head { display: flex; justify-content: space-between; align-items: center; padding: 10px 12px; border-bottom: 1px solid var(--line); }
 .guide-panel .ai-msgs { background: var(--bg); }
+
+/* ---- help robot & help requests ---- */
+#helpView { overflow: hidden; }
+.help-segs { margin: 8px; align-self: stretch; display: flex; }
+.help-segs .seg { flex: 1; font-size: 12px; padding: 6px 4px; }
+.help-pane { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: auto; }
+.help-pane .ai-chat { flex: 1; }
+.help-ask { display: flex; flex-direction: column; gap: 6px; padding: 0 8px 8px; }
+.help-ask textarea { font-size: 13px; }
+.help-mine { padding: 4px 8px; border-top: 1px solid var(--line); text-transform: uppercase; letter-spacing: .04em; font-weight: 600; }
+.help-list { display: flex; flex-direction: column; gap: 8px; padding: 0 8px 8px; }
+.help-card { margin-bottom: 16px; border-left: 4px solid var(--primary); }
+.help-card h3 { margin: 0; display: flex; align-items: center; gap: 8px; }
+.help-card .help-list { padding: 8px 0 0; }
+.help-req { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; display: flex; flex-direction: column; gap: 6px; background: var(--card); font-size: 14px; }
+#helpView .help-req { font-size: 13px; }
+.help-req.open { border-color: #f5c46b; background: #fffbeb; }
+.help-req.solved { opacity: .7; }
+.help-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.help-reply { border-radius: 8px; padding: 6px 8px; }
+.help-reply.teacher { background: #eef4ff; }
+.help-reply.student { background: var(--bg); }
+.help-req textarea { font-size: 13px; }
+.help-actions { gap: 6px; }
+.side-tab.unread { color: #b45309; }
+.side-tab.unread::after { content: ' ●'; }

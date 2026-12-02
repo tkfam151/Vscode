@@ -533,45 +533,60 @@ export function create() {
       return subView(s, true);
     },
 
-    // ---- AI helper (needs Supabase and a Gemini key; demo mode keeps the settings only) ----
-    async aiGuide() {
-      throw new Error('The AI helper needs the Supabase setup with a Gemini key, so it is not available in demo mode.');
+    // ---- help requests ----
+    async askTeacher({ workspaceId, message, filePath = null, line = null }) {
+      need('student');
+      const db = load();
+      const e = db.enrollments.find((x) => x.id === workspaceId && x.studentId === me.id && (x.kind || 'student') === 'student');
+      if (!e) throw new Error('You can only ask for help from your own workspace');
+      message = String(message || '').trim();
+      if (!message) throw new Error('Write what you need help with');
+      const now = new Date().toISOString();
+      const r = { id: uid(), classId: e.classId, workspaceId, studentId: me.id, message: message.slice(0, 2000), filePath: filePath || null, line: line || null, status: 'open', createdAt: now, updatedAt: now, replies: [] };
+      (db.help ||= []).push(r);
+      save(db);
+      return r.id;
     },
 
-    async aiStatus(classId) {
+    async helpRequests(classId, includeSolved = true) {
       need();
       const db = load();
       const c = db.classes.find((x) => x.id === classId);
-      if (!c) return null;
-      const s = db.ai?.[classId] || {};
-      return { enabled: !!s.enabled, testMode: !!c.testMode, helpLevel: s.helpLevel || 'hints', dailyLimit: s.dailyLimit ?? 30, usedToday: 0, unlimited: c.teacherId === me.id || me.role === 'admin' };
+      if (!c) return [];
+      const teacher = c.teacherId === me.id || me.role === 'admin';
+      const name = (id) => db.users.find((u) => u.id === id)?.displayName || '';
+      return (db.help || [])
+        .filter((r) => r.classId === classId && (teacher || r.studentId === me.id) && (includeSolved || r.status !== 'solved'))
+        .sort((a, b) => (a.status === 'solved') - (b.status === 'solved') || b.updatedAt.localeCompare(a.updatedAt))
+        .map((r) => ({ ...r, studentName: name(r.studentId), replies: r.replies.map((x) => ({ ...x, authorName: name(x.authorId), fromStudent: x.authorId === r.studentId })) }));
     },
 
-    async askAi() {
-      throw new Error('The AI helper needs the Supabase setup with a Gemini key, so it is not available in demo mode.');
-    },
-
-    async aiSettings(classId) {
+    async replyHelp(requestId, body) {
+      need();
       const db = load();
-      ownClass(db, classId);
-      const s = db.ai?.[classId] || {};
-      return { enabled: !!s.enabled, helpLevel: s.helpLevel || 'hints', dailyLimit: s.dailyLimit ?? 30, instructions: s.instructions || '' };
-    },
-
-    async saveAiSettings(classId, s) {
-      const db = load();
-      ownClass(db, classId);
-      if (String(s.instructions || '').length > 4000) throw new Error('Instructions can be 4000 characters at most');
-      (db.ai ||= {})[classId] = { enabled: !!s.enabled, helpLevel: s.helpLevel, dailyLimit: Number(s.dailyLimit), instructions: String(s.instructions || '') };
+      const r = (db.help || []).find((x) => x.id === requestId);
+      const c = r && db.classes.find((x) => x.id === r.classId);
+      const teacher = c && (c.teacherId === me.id || me.role === 'admin');
+      if (!r || !(teacher || r.studentId === me.id)) throw new Error('Request not found');
+      body = String(body || '').trim();
+      if (!body) throw new Error('Write a reply first');
+      const now = new Date().toISOString();
+      r.replies.push({ id: Date.now(), authorId: me.id, body: body.slice(0, 4000), createdAt: now });
+      r.status = teacher ? 'answered' : 'open';
+      r.updatedAt = now;
       save(db);
     },
 
-    async aiCheck() {
-      return { configured: false, demo: true };
-    },
-
-    async aiLog() {
-      return [];
+    async setHelpStatus(requestId, status) {
+      need();
+      const db = load();
+      const r = (db.help || []).find((x) => x.id === requestId);
+      const c = r && db.classes.find((x) => x.id === r.classId);
+      if (!r || !(c.teacherId === me.id || me.role === 'admin' || r.studentId === me.id)) throw new Error('Request not found');
+      if (!['open', 'solved'].includes(status)) throw new Error('Unknown status');
+      r.status = status;
+      r.updatedAt = new Date().toISOString();
+      save(db);
     },
 
     // ---- starter files ----

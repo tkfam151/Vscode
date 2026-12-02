@@ -7,7 +7,7 @@ import { IDLE_MINUTES, GOOGLE_SIGN_IN } from '../config.js';
 const APPLE_SIGN_IN = config.APPLE_SIGN_IN ?? false; // older config.js files don't have it
 import { openEmailDialog } from './email.js';
 import { classControlsCard, invitesCard, attendanceView } from './controls.js';
-import { guideWidget, aiSettingsCard, aiLogView } from './ai.js';
+import { guideWidget, helpRequestsCard } from './help.js';
 import { applyBrand } from './brand.js';
 import { makeZip } from './zip.js';
 import { materialsPanel } from './materials.js';
@@ -178,8 +178,8 @@ function authView() {
     applyBrand(container);
   };
   draw();
-  // a corner helper that answers questions about ClassCode (needs the Supabase setup)
-  return demoMode ? container : h('div', {}, container, guideWidget({ backend }));
+  // a corner help robot with stored answers about ClassCode
+  return h('div', {}, container, guideWidget());
 }
 
 // ---------------------------------------------------------------- layout --
@@ -648,7 +648,9 @@ function teacherClass(classId) {
     .then(() =>
       channel.onPresence((states) => {
         online = new Set(states.map((s) => s.workspaceId).filter(Boolean));
+        const before = hands.size;
         hands = new Set(states.filter((s) => s.hand).map((s) => s.workspaceId));
+        if (hands.size > before) help?.refresh(); // a help request raises the student's hand
         draw();
       }),
     )
@@ -691,10 +693,12 @@ function teacherClass(classId) {
   materials.reload().catch((e) => showError(err, e));
   const assignments = assignmentsCard({ backend, classId });
   const controls = classControlsCard({ backend, classId, channel });
+  const help = helpRequestsCard({ backend, classId, channel, workspaceUrl });
   const stopOther = cleanup;
   cleanup = () => {
     stopOther();
     controls.stop();
+    help.stop();
   };
   const view = page(
     h('p', {}, h('a', { href: '#' }, '← All classes')),
@@ -733,6 +737,7 @@ function teacherClass(classId) {
       ),
     ),
     teacherLine,
+    help.el,
     h(
       'div',
       { class: 'card joinbox' },
@@ -761,7 +766,6 @@ function teacherClass(classId) {
     ),
     invitesCard({ backend, classId, onChange: () => load().catch(() => {}) }),
     controls.el,
-    aiSettingsCard({ backend, classId }),
     h(
       'div',
       { class: 'card starter' },
@@ -931,7 +935,6 @@ function render() {
     const hash = location.hash;
     let m;
     if ((m = /^#\/class\/([\w-]+)$/.exec(hash))) view = teacherClass(m[1]);
-    else if ((m = /^#\/ai\/([\w-]+)$/.exec(hash))) view = aiLogView({ backend, page, classId: m[1] });
     else if ((m = /^#\/attendance\/([\w-]+)$/.exec(hash))) view = attendanceView({ backend, page, classId: m[1] });
     else if ((m = /^#\/assignment-edit\/([\w-]+)\/([\w-]+)$/.exec(hash))) view = assignmentEditor({ backend, page, classId: m[1], id: m[2] });
     else if ((m = /^#\/grades\/([\w-]+)(?:\?a=([\w-]+))?$/.exec(hash))) {
