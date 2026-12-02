@@ -19,10 +19,9 @@ export const SUPABASE_ANON_KEY = 'sb_publishable_GL-P5TXXJOtkQLOh-kyMzA_pQC7gLnn
 // from their own Gmail. It is public, like the keys above; the client SECRET
 // goes only into Supabase, never here.
 export const GOOGLE_SIGN_IN = true;
-// APPLE_SIGN_IN: show "Continue with Apple". It needs Apple turned on under
-// Supabase -> Authentication -> Providers (see README.md); until then the
-// button explains that instead of signing in.
-export const APPLE_SIGN_IN = true;
+// APPLE_SIGN_IN: show "Continue with Apple". Off for now: it needs a paid Apple
+// Developer Program membership and Apple turned on in Supabase (README.md, step 7).
+export const APPLE_SIGN_IN = false;
 export const GOOGLE_CLIENT_ID = '860377142836-1aspuku5bfc48jrohsqv3ear7beceoef.apps.googleusercontent.com';
 
 // Shown on the Privacy Policy and Terms of Service pages as the address to

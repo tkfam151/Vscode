@@ -159,7 +159,7 @@ Things to know:
 
 ### 7. Sign in with Apple (optional)
 
-The **Continue with Apple** button is already on the sign-in page; until these steps are done it tells people Apple isn't switched on yet. Apple requires a paid **Apple Developer Program** membership (US$99 a year).
+The **Continue with Apple** button is built in but hidden (`APPLE_SIGN_IN = false` in `docs/config.js`); set it to `true` after these steps. Apple requires a paid **Apple Developer Program** membership (US$99 a year).
 
 1. At [developer.apple.com](https://developer.apple.com/account) → **Certificates, Identifiers & Profiles → Identifiers → +**:
    - **App IDs → App**: description `ClassCode`, Bundle ID `net.classcode.app`, tick **Sign in with Apple**, then **Register**.
