@@ -72,17 +72,22 @@ export function create(url, anonKey) {
       return profile(data.user);
     },
 
-    async signInWithGoogle() {
-      // Check first that Google is turned on in Supabase: otherwise the browser lands on a bare error page.
+    // "Continue with Google / Apple": provider is 'google' or 'apple'.
+    async signInWith(provider) {
+      const label = provider === 'apple' ? 'Apple' : 'Google';
+      // Check first that it is turned on in Supabase: otherwise the browser lands on a bare error page.
       let enabled = true;
       try {
         const r = await fetch(`${url}/auth/v1/settings`, { headers: { apikey: anonKey } });
-        if (r.ok) enabled = !!(await r.json()).external?.google;
+        if (r.ok) enabled = !!(await r.json()).external?.[provider];
       } catch {
         throw new Error(friendly('Failed to fetch'));
       }
-      if (!enabled) throw new Error("Google sign-in isn't switched on for this school yet. Sign in with your email and password for now, and ask your ClassCode admin to turn on Google in Supabase (Authentication → Providers → Google).");
-      ok(await sb.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: location.href.split(/[?#]/)[0], queryParams: { prompt: 'select_account' } } }));
+      if (!enabled) throw new Error(`${label} sign-in isn't switched on for this school yet. Sign in with your email and password for now, and ask your ClassCode admin to turn on ${label} in Supabase (Authentication → Providers → ${label}).`);
+      const options = { redirectTo: location.href.split(/[?#]/)[0] };
+      if (provider === 'google') options.queryParams = { prompt: 'select_account' };
+      if (provider === 'apple') options.scopes = 'name email';
+      ok(await sb.auth.signInWithOAuth({ provider, options }));
     },
 
     async signIn({ email, password }) {

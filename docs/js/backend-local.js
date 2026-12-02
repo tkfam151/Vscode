@@ -127,8 +127,8 @@ export function create() {
       return me;
     },
 
-    async signInWithGoogle() {
-      throw new Error('Google sign-in needs the Supabase setup (it is not available in demo mode).');
+    async signInWith(provider) {
+      throw new Error(`${provider === 'apple' ? 'Apple' : 'Google'} sign-in needs the Supabase setup (it is not available in demo mode).`);
     },
 
     // Sign-ups are students. Demo only: the first account becomes the admin,

@@ -1,7 +1,10 @@
 // Sign-in, classes and rosters.
 
 import { backend, demoMode } from './backend.js';
-import { IDLE_MINUTES, GOOGLE_SIGN_IN, GOOGLE_CLIENT_ID } from '../config.js';
+import * as config from '../config.js';
+import { IDLE_MINUTES, GOOGLE_SIGN_IN } from '../config.js';
+
+const APPLE_SIGN_IN = config.APPLE_SIGN_IN ?? false; // older config.js files don't have it
 import { openEmailDialog } from './email.js';
 import { classControlsCard, invitesCard, attendanceView } from './controls.js';
 import { applyBrand } from './brand.js';
@@ -60,6 +63,26 @@ function authView() {
 
   const draw = () => {
     const err = errorBox();
+    const providerButton = (provider, ...label) =>
+      h(
+        'button',
+        {
+          type: 'button',
+          class: `btn wide oauth ${provider}`,
+          onclick: async (ev) => {
+            const btn = ev.currentTarget;
+            btn.disabled = true;
+            err.hidden = true;
+            try {
+              await backend.signInWith(provider);
+            } catch (e) {
+              showError(err, e);
+              btn.disabled = false;
+            }
+          },
+        },
+        ...label,
+      );
     const signup = mode === 'signup';
     if (mode === 'forgot') return drawForgot();
     const form = h(
@@ -94,29 +117,9 @@ function authView() {
       !signup && h('a', { href: '#', class: 'small forgot', onclick: (ev) => (ev.preventDefault(), (mode = 'forgot'), draw()) }, 'Forgot password?'),
       err,
       h('button', { type: 'submit', class: 'btn primary wide' }, signup ? 'Create account' : 'Sign in'),
-      GOOGLE_SIGN_IN && !demoMode && h('div', { class: 'or' }, h('span', {}, 'or')),
-      GOOGLE_SIGN_IN &&
-        !demoMode &&
-        h(
-          'button',
-          {
-            type: 'button',
-            class: 'btn wide google',
-            onclick: async (ev) => {
-              const btn = ev.currentTarget;
-              btn.disabled = true;
-              err.hidden = true;
-              try {
-                await backend.signInWithGoogle();
-              } catch (e) {
-                showError(err, e);
-                btn.disabled = false;
-              }
-            },
-          },
-          h('span', { class: 'g', 'aria-hidden': 'true' }, 'G'),
-          ' Continue with Google',
-        ),
+      (GOOGLE_SIGN_IN || APPLE_SIGN_IN) && !demoMode && h('div', { class: 'or' }, h('span', {}, 'or')),
+      GOOGLE_SIGN_IN && !demoMode && providerButton('google', h('span', { class: 'g', 'aria-hidden': 'true' }, 'G'), ' Continue with Google'),
+      APPLE_SIGN_IN && !demoMode && providerButton('apple', h('span', { class: 'apple-logo', 'aria-hidden': 'true' }, '\uF8FF'), ' Continue with Apple'),
       h(
         'p',
         { class: 'muted switch' },
@@ -130,7 +133,7 @@ function authView() {
     // coming back from Google with a problem (e.g. it was cancelled)
     const back = new URLSearchParams(location.search + '&' + location.hash.slice(1));
     if (back.get('error_description')) {
-      showError(err, { message: `Google sign-in didn't work: ${back.get('error_description')}` });
+      showError(err, { message: `Sign-in with Google or Apple didn't work: ${back.get('error_description')}` });
       history.replaceState(null, '', location.pathname);
     }
     container.replaceChildren(form);
