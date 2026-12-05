@@ -39,7 +39,7 @@ Students can write any language (the editor colours 80+ languages, including Jav
 | **Lua** | **Run**, `lua game.lua` (Lua 5.3; `io.read` input isn't supported) |
 | **Shell scripts** | **Run**, `bash build.sh`: runs the terminal commands below, one per line |
 | **Packages** | `pip install NAME` (also `-r requirements.txt`, `pip list`, `uninstall`, `freeze`, `show`) and `npm install NAME` (also `npm init`, `uninstall`, `ls`, `run`, `start`, `test`). pip remembers packages in `requirements.txt` and npm in `package.json`, so they come back automatically next time. JavaScript can `require()` or `import` installed packages. |
-| **A Mac-style terminal** | `alice@SISB ~ %` prompt (teachers and admins see their name, like `tonkla@SISBADMIN ~ %`), Tab completion, history, pipes (`cat nums.txt \| sort -n \| head`), `&&` `\|\|` `;`, redirects (`> >> <`), `*.py` wildcards, `$VARIABLES` and `$?`, and `ls -la`, `cd`, `cat`, `head`, `tail`, `wc`, `grep`, `find`, `tree`, `sort`, `uniq`, `mkdir -p`, `cp -r`, `mv`, `rm -r`, `history`, `export`, `which`, `open`, `code FILE`… Programs can read typed or piped input (`echo 5 \| python double.py`). |
+| **A Mac-style terminal** | `alice@CCA ~ %` prompt (teachers and admins see their name, like `tonkla@CCAADMIN ~ %`), Tab completion, history, pipes (`cat nums.txt \| sort -n \| head`), `&&` `\|\|` `;`, redirects (`> >> <`), `*.py` wildcards, `$VARIABLES` and `$?`, and `ls -la`, `cd`, `cat`, `head`, `tail`, `wc`, `grep`, `find`, `tree`, `sort`, `uniq`, `mkdir -p`, `cp -r`, `mv`, `rm -r`, `history`, `export`, `which`, `open`, `code FILE`… Programs can read typed or piped input (`echo 5 \| python double.py`). |
 | **Internet from the terminal** | `curl` (GET, POST, `-H`, `-d`, `--json`, `-X`, `-i`, `-I`, `-o`, `-O`, `-f`, `-s`, `-w`) and `wget URL`. These are real web requests, so they work with sites that let web pages read them, which most public APIs do (for example `curl https://api.github.com/users/octocat`). Pictures downloaded with `-o` or `wget` appear in the file list. |
 | **Folders** | Make folders with the 📁 button or `mkdir`. Select a folder and press **Run** (or type `run folder`) to run its main file: `main.py`, `__main__.py`, `app.py`, `index.html`, `main.js`, `index.js`, `main.ts`, `main.lua`, `main.sql` or `main.sh`. Python runs inside that folder, so files next to each other can import each other. |
 
@@ -55,7 +55,7 @@ Set these in [`docs/config.js`](docs/config.js):
 export const APP_NAME = 'ClassCode';      // shown next to the logo and in the browser tab
 export const SCHOOL_LOGO = 'logo.png';    // a file in the docs folder
 export const SITE_ICON = 'favicon.png';   // the browser-tab icon
-export const SCHOOL_NAME = 'SISB';        // used in the terminal prompt: alice@SISB, tonkla@SISBADMIN
+export const SCHOOL_NAME = 'CCA';         // used in the terminal prompt: alice@CCA, tonkla@CCAADMIN
 ```
 
 The ClassCode logo (`docs/logo.png`) and tab icon (`docs/favicon.png`) are included. To replace one on GitHub: open the `docs` folder, choose **Add file → Upload files**, upload a file with the same name, and commit to the branch your Pages site uses. A PNG with a transparent background, about 200–250 px tall, works best. If the logo file is missing, the name is shown as text.
@@ -138,13 +138,13 @@ where id = (select id from auth.users where email = 'you@yourschool.org');
 
 ### 6. Google sign-in and emailing students (optional)
 
-With this, everyone can press **Continue with Google** (school accounts like `@sisbschool.com` and any other Google account), and teachers can **email students from their own Gmail** with each student's marks filled in (`{{name}}`, `{{score}}`, `{{grade}}`...; the full list is in the email window).
+With this, everyone can press **Continue with Google** (school Google accounts and any other Google account), and teachers can **email students from their own Gmail** with each student's marks filled in (`{{name}}`, `{{score}}`, `{{grade}}`...; the full list is in the email window).
 
 1. Go to [console.cloud.google.com](https://console.cloud.google.com), sign in, and create a project called **ClassCode**.
 2. **APIs & Services → Library**: search for **Gmail API** and press **Enable**.
 3. **Google Auth Platform** (or **OAuth consent screen**):
    - **Branding**: app name `ClassCode`, your support email, home page `https://classcode.net`, and under **Authorized domains** add `classcode.net` and `supabase.co`.
-   - **Audience**: choose **External**, so SISB accounts *and* other Google accounts can sign in.
+   - **Audience**: choose **External**, so school accounts *and* other Google accounts can sign in.
    - **Data access**: add the scopes `openid`, `.../auth/userinfo.email`, `.../auth/userinfo.profile` and `.../auth/gmail.send`.
 4. **Clients → Create client → Web application**:
    - **Authorized JavaScript origins**: `https://classcode.net`
@@ -156,7 +156,7 @@ With this, everyone can press **Continue with Google** (school accounts like `@s
 Things to know:
 - **Who becomes what:** someone who signs in with Google for the first time gets a student account. A teacher or student who already has an account with the same email address keeps it: Google is just another way into it.
 - **Testing vs published:** while the Google app's **Audience** is in *Testing*, only the people you add as **test users** (up to 100) can use it. Press **Publish app** when you're ready. Sign-in only needs basic permissions, so it works for everyone straight away. Sending email (`gmail.send`) is a "sensitive" permission: until Google verifies the app, teachers see a "Google hasn't verified this app" screen the first time (they can press **Advanced → Go to ClassCode**), and at most 100 people can give that permission. That's fine for teachers, because students never send email. To remove the warning, submit the app for verification under **Verification Center**. Because you own `classcode.net`, you can prove it in Google Search Console as part of that.
-- **SISB's Google Workspace** may block apps it doesn't know. If SISB accounts get an "access blocked" or "admin hasn't approved" message, a Workspace admin should go to **admin.google.com → Security → Access and data control → API controls → Manage third-party app access**, add the app by its Client ID, and mark it **Trusted**.
+- **A school's Google Workspace** may block apps it doesn't know. If school accounts get an "access blocked" or "admin hasn't approved" message, a Workspace admin should go to **admin.google.com → Security → Access and data control → API controls → Manage third-party app access**, add the app by its Client ID, and mark it **Trusted**.
 - **Without Gmail set up**, the email window still lets you write and preview personal emails, copy everyone's addresses for BCC, or download them as a CSV for a mail-merge tool.
 
 ### 7. Sign in with Apple (optional)

@@ -1,6 +1,6 @@
 // Ready-made documents a teacher can send for students to sign. They are
 // starting points: the teacher edits the text before sending. {{class}},
-// {{teacher}}, {{school}} and {{year}} are filled in when a template is chosen.
+// {{teacher}} and {{year}} are filled in when a template is chosen.
 
 export const TEMPLATES = [
   {
@@ -10,7 +10,7 @@ export const TEMPLATES = [
     requireGuardian: false,
     body: `# AI Usage Agreement
 
-**Class:** {{class}} · **Teacher:** {{teacher}} · **{{school}}, {{year}}**
+**Class:** {{class}} · **Teacher:** {{teacher}} · **Coding CCA {{year}}**
 
 AI tools (such as ChatGPT, Gemini, Claude or Copilot) can help us learn to code, but only if we use them honestly and safely. This agreement explains how AI may be used in this class.
 
@@ -46,7 +46,7 @@ By signing, I agree to use AI honestly, safely and only as described above.`,
     requireGuardian: false,
     body: `# Coding CCA Code of Conduct
 
-**Class:** {{class}} · **Teacher:** {{teacher}} · **{{school}}, {{year}}**
+**Class:** {{class}} · **Teacher:** {{teacher}} · **Coding CCA {{year}}**
 
 To make our CCA a great place to learn, I agree to:
 
@@ -79,7 +79,7 @@ By signing, I agree to follow this code of conduct.`,
     requireGuardian: true,
     body: `# Computer & Internet Acceptable Use
 
-**Class:** {{class}} · **Teacher:** {{teacher}} · **{{school}}, {{year}}**
+**Class:** {{class}} · **Teacher:** {{teacher}} · **Coding CCA {{year}}**
 
 ClassCode and the school's devices are for learning. When I use them I will:
 
@@ -104,7 +104,7 @@ I understand that teachers can see my work and activity in ClassCode, and that b
     requireGuardian: true,
     body: `# Photo & Video Consent
 
-**Class:** {{class}} · **Teacher:** {{teacher}} · **{{school}}, {{year}}**
+**Class:** {{class}} · **Teacher:** {{teacher}} · **Coding CCA {{year}}**
 
 During the coding CCA we sometimes take photos or short videos of students' projects (for example robots, games and websites) to celebrate their work.
 
@@ -128,7 +128,7 @@ You can change your mind at any time by telling {{teacher}}.
     requireGuardian: false,
     body: `# Academic Honesty Pledge
 
-**Class:** {{class}} · **Teacher:** {{teacher}} · **{{school}}, {{year}}**
+**Class:** {{class}} · **Teacher:** {{teacher}} · **Coding CCA {{year}}**
 
 I promise that:
 

@@ -33,8 +33,8 @@ export const IDLE_MINUTES = 60;
 
 // Branding: the logo (a file in the docs folder) and name are shown in every
 // page header and on the sign-in screen; SITE_ICON is the browser-tab icon.
-// SCHOOL_NAME is used in the terminal prompt (alice@SISB, tonkla@SISBADMIN).
+// SCHOOL_NAME is used in the terminal prompt (alice@CCA, tonkla@CCAADMIN).
 export const APP_NAME = 'ClassCode';
 export const SCHOOL_LOGO = 'logo.png';
 export const SITE_ICON = 'favicon.png';
-export const SCHOOL_NAME = 'SISB';
+export const SCHOOL_NAME = 'CCA';

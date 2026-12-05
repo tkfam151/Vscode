@@ -10,13 +10,13 @@ const FAQ = [
     public: true,
     q: 'What is ClassCode?',
     keys: ['what is classcode', 'what is this', 'classcode', 'what does it do', 'about', 'what can i do', 'website', 'site', 'app'],
-    a: "**ClassCode** is an online coding classroom for SISB's coding CCA. You write and run code right in your web browser: each student has their own **workspace** with a code editor (like VS Code), a terminal, and a preview for web pages. Nothing to install.\n\nTeachers set work, share learning materials, help you live in your workspace, and mark your work.",
+    a: "**ClassCode** is an online coding classroom for our coding CCA. You write and run code right in your web browser: each student has their own **workspace** with a code editor (like VS Code), a terminal, and a preview for web pages. Nothing to install.\n\nTeachers set work, share learning materials, help you live in your workspace, and mark your work.",
   },
   {
     public: true,
     q: 'How do I create an account?',
     keys: ['create an account', 'create account', 'sign up', 'signup', 'register', 'new account', 'make an account', 'new student', 'join classcode'],
-    a: 'Students: on the sign-in page press **Create an account**, then type your name, your email and a password (at least 8 characters).\n\nOr press **Continue with Google** to use your Google account (your school `@sisbschool.com` account works too).\n\nAfter that, type the **class code** your teacher gives you and press **Join class**.',
+    a: 'Students: on the sign-in page press **Create an account**, then type your name, your email and a password (at least 8 characters).\n\nOr press **Continue with Google** to use your Google account (your school Google account works too).\n\nAfter that, type the **class code** your teacher gives you and press **Join class**.',
   },
   {
     public: true,
@@ -33,8 +33,8 @@ const FAQ = [
   {
     public: true,
     q: 'How do I use Google to sign in?',
-    keys: ['google', 'gmail', 'continue with google', 'school account', 'sisbschool'],
-    a: 'Press **Continue with Google** on the sign-in page and pick your Google account (your `@sisbschool.com` account works). The first time, a student account is made for you. If you already have a ClassCode account with the same email, Google signs you into that one.',
+    keys: ['google', 'gmail', 'continue with google', 'school account'],
+    a: 'Press **Continue with Google** on the sign-in page and pick your Google account (your school Google account works). The first time, a student account is made for you. If you already have a ClassCode account with the same email, Google signs you into that one.',
   },
   {
     public: true,

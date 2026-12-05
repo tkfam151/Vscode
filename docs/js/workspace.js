@@ -88,7 +88,7 @@ async function main() {
     };
   }
   const isTeacher = info.role === 'teacher';
-  // the terminal prompt shows who is typing, like "tonkla@SISBADMIN ~ %" for staff and "alice@SISB ~ %" for students
+  // the terminal prompt shows who is typing, like "tonkla@CCAADMIN ~ %" for staff and "alice@CCA ~ %" for students
   const shellIdentity = {
     // teachers: their whole name ("Ms Lee" -> mslee); students: their first name
     user:
