@@ -663,3 +663,32 @@ table.code-lines { border: 0; border-radius: 0; font: 13px/1.5 ui-monospace, Men
 .report-row { display: grid; grid-template-columns: 220px 1fr; gap: 10px; align-items: start; background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; }
 @media (max-width: 640px) { .report-row { grid-template-columns: 1fr; } }
 .install-btn { font-size: 12px; margin-left: 6px; }
+
+/* ---- published pages ---- */
+.show-page { display: flex; flex-direction: column; height: 100vh; margin: 0; }
+.show-bar { display: flex; align-items: center; gap: 12px; padding: 6px 14px; background: var(--card); border-bottom: 1px solid var(--line); font-size: 14px; }
+.show-bar .brand .logo { height: 24px; }
+.show-title { font-weight: 600; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.show-bar a.small { color: var(--muted); }
+#site { flex: 1; width: 100%; border: 0; background: #fff; }
+.publish-card { width: min(560px, 100%); display: flex; flex-direction: column; gap: 10px; }
+.publish-card h2 { margin: 0; }
+.publish-card select, .publish-card input:not([type=checkbox]) { width: 100%; }
+.slug-line { display: flex; align-items: center; gap: 4px; }
+.slug-line .prefix { white-space: nowrap; }
+.publish-card .result { background: #f0fdf4; border-radius: 8px; padding: 10px 12px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.gallery-grid .card h3 { margin: 0 0 4px; }
+
+/* ---- usage, certificates ---- */
+.stat-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; margin-bottom: 14px; }
+.stat { text-align: center; }
+.stat-n { font-size: 30px; font-weight: 800; color: var(--primary); }
+.bars { display: flex; align-items: flex-end; gap: 3px; height: 140px; margin-top: 10px; }
+.bar-col { flex: 1; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; position: relative; }
+.bar { width: 100%; background: var(--primary); border-radius: 3px 3px 0 0; min-height: 2px; opacity: .85; }
+.bar-n { position: absolute; top: -2px; font-size: 10px; color: var(--muted); }
+.bar-axis { display: flex; justify-content: space-between; margin-top: 4px; }
+.card + .card { margin-top: 14px; }
+.cert-form { display: flex; flex-direction: column; gap: 10px; margin-bottom: 12px; }
+.cert-form input:not([type=checkbox]), .cert-form textarea { width: 100%; }
+.cert-list { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 10px 0; }

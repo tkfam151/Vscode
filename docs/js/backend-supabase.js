@@ -443,6 +443,26 @@ export function create(url, anonKey) {
     },
 
     // ---- setup checklist (admins) ----
+    async publishSite({ workspaceId, slug, title, entry, pages, gallery = true }) {
+      return ok(await sb.rpc('publish_site', { p_ws: workspaceId, p_slug: slug, p_title: title, p_entry: entry, p_pages: pages, p_gallery: gallery }));
+    },
+
+    async getSite(slug) {
+      return ok(await sb.rpc('get_site', { p_slug: slug }));
+    },
+
+    async classGallery(classId) {
+      return ok(await sb.rpc('class_gallery', { p_class: classId })) || [];
+    },
+
+    async unpublishSite(slug) {
+      ok(await sb.from('published_sites').delete().eq('slug', slug));
+    },
+
+    async usageStats() {
+      return ok(await sb.rpc('usage_stats'));
+    },
+
     async classProgress(classId) {
       return ok(await sb.rpc('class_progress', { p_class: classId })) || { showLeaderboard: false, students: [] };
     },

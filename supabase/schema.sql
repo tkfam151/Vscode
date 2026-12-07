@@ -1359,7 +1359,111 @@ end $$;
 
 -- The version of this file, so the site's setup checklist can tell when it needs running again.
 create or replace function public.classcode_schema_version() returns int
-language sql immutable as $$ select 23 $$;
+language sql immutable as $$ select 24 $$;
+
+-- ---------------------------------------------------- published websites --
+
+-- A student's web page, published to classcode.net/show/<slug>. A snapshot:
+-- later edits only go live when they publish again. Anyone with the link can
+-- view it; the class gallery is for class members; the author or the class's
+-- teachers can take it down.
+create table if not exists public.published_sites (
+  slug text primary key check (slug ~ '^[a-z0-9]([a-z0-9-]{1,38}[a-z0-9])$'),
+  workspace_id uuid not null references public.enrollments (id) on delete cascade,
+  class_id uuid not null references public.classes (id) on delete cascade,
+  author_id uuid not null references public.profiles (id) on delete cascade,
+  title text not null check (char_length(title) between 1 and 80),
+  entry text not null,
+  pages jsonb not null check (jsonb_typeof(pages) = 'object' and octet_length(pages::text) <= 4000000),
+  show_in_gallery boolean not null default true,
+  published_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+create index if not exists published_sites_by_class on public.published_sites (class_id, updated_at desc);
+alter table public.published_sites enable row level security;
+drop policy if exists "author or teacher reads sites" on public.published_sites;
+create policy "author or teacher reads sites" on public.published_sites for select to authenticated
+  using (author_id = (select auth.uid()) or public.is_class_teacher(class_id));
+drop policy if exists "author or teacher removes sites" on public.published_sites;
+create policy "author or teacher removes sites" on public.published_sites for delete to authenticated
+  using (author_id = (select auth.uid()) or public.is_class_teacher(class_id));
+
+create or replace function public.publish_site(p_ws uuid, p_slug text, p_title text, p_entry text, p_pages jsonb, p_gallery boolean default true) returns json
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_ws public.enrollments;
+  v_slug text := lower(btrim(coalesce(p_slug, '')));
+  v_old public.published_sites;
+begin
+  select * into v_ws from public.enrollments e where e.id = p_ws and e.student_id = (select auth.uid());
+  if not found then raise exception 'You can only publish from your own workspace'; end if;
+  if v_slug !~ '^[a-z0-9]([a-z0-9-]{1,38}[a-z0-9])$' then
+    raise exception 'The link name can use lowercase letters, numbers and dashes (3 to 40)';
+  end if;
+  if char_length(btrim(coalesce(p_title, ''))) not between 1 and 80 then raise exception 'Give your page a title (up to 80 characters)'; end if;
+  if jsonb_typeof(p_pages) <> 'object' or not (p_pages ? p_entry) then raise exception 'Pick the page to publish'; end if;
+  select * into v_old from public.published_sites s where s.slug = v_slug;
+  if found and v_old.author_id <> (select auth.uid()) then raise exception 'classcode.net/show/% is already taken. Try another link name.', v_slug; end if;
+  if not found and (select count(*) from public.published_sites s where s.author_id = (select auth.uid())) >= 20 then
+    raise exception 'You can have up to 20 published pages. Take one down first.';
+  end if;
+  insert into public.published_sites (slug, workspace_id, class_id, author_id, title, entry, pages, show_in_gallery)
+  values (v_slug, v_ws.id, v_ws.class_id, (select auth.uid()), btrim(p_title), p_entry, p_pages, coalesce(p_gallery, true))
+  on conflict (slug) do update set title = excluded.title, entry = excluded.entry, pages = excluded.pages,
+    show_in_gallery = excluded.show_in_gallery, workspace_id = excluded.workspace_id, class_id = excluded.class_id, updated_at = now();
+  return json_build_object('slug', v_slug);
+end $$;
+
+-- A published page, for anyone with the link (no names).
+create or replace function public.get_site(p_slug text) returns json
+language sql stable security definer set search_path = '' as $$
+  select json_build_object('slug', s.slug, 'title', s.title, 'entry', s.entry, 'pages', s.pages, 'updatedAt', s.updated_at)
+  from public.published_sites s where s.slug = lower(btrim(coalesce(p_slug, '')));
+$$;
+
+-- The class gallery: titles and first names, for class members.
+create or replace function public.class_gallery(p_class uuid) returns json
+language sql stable security definer set search_path = '' as $$
+  select coalesce(json_agg(json_build_object(
+           'slug', s.slug, 'title', s.title, 'author', split_part(p.display_name, ' ', 1), 'updatedAt', s.updated_at,
+           'mine', s.author_id = (select auth.uid()), 'inGallery', s.show_in_gallery) order by s.updated_at desc), '[]'::json)
+  from public.published_sites s join public.profiles p on p.id = s.author_id
+  where s.class_id = p_class and public.is_class_member(p_class)
+    and (s.show_in_gallery or s.author_id = (select auth.uid()) or public.is_class_teacher(p_class));
+$$;
+
+-- Owners (whole site) and school admins (their school): real usage numbers.
+create or replace function public.usage_stats() returns json
+language plpgsql stable security definer set search_path = '' as $$
+declare
+  v_owner boolean := public.is_owner();
+  v_org uuid := (select p.org_id from public.profiles p where p.id = (select auth.uid()));
+begin
+  if not public.is_admin() then raise exception 'Only admins can see this'; end if;
+  return (
+    with cls as (select c.* from public.classes c where v_owner or c.org_id is not distinct from v_org),
+         enr as (select e.* from public.enrollments e join cls on cls.id = e.class_id where e.kind = 'student')
+    select json_build_object(
+      'scope', case when v_owner then 'all' else 'school' end,
+      'schools', case when v_owner then (select count(*) from public.organizations) end,
+      'classes', (select count(*) from cls),
+      'teachers', (select count(*) from public.profiles p where p.role in ('teacher', 'admin') and (v_owner or p.org_id is not distinct from v_org)),
+      'students', (select count(distinct student_id) from enr),
+      'activeToday', (select count(distinct e.student_id) from public.attendance a join enr e on e.id = a.workspace_id where a.day >= current_date),
+      'active7', (select count(distinct e.student_id) from public.attendance a join enr e on e.id = a.workspace_id where a.day >= current_date - 6),
+      'active30', (select count(distinct e.student_id) from public.attendance a join enr e on e.id = a.workspace_id where a.day >= current_date - 29),
+      'handIns30', (select count(*) from public.submissions s join cls on cls.id = s.class_id where s.turned_in_at >= now() - interval '30 days'),
+      'sites', (select count(*) from public.published_sites s join cls on cls.id = s.class_id),
+      'byDay', (select coalesce(json_agg(json_build_object('day', d.day, 'students', d.n) order by d.day), '[]'::json)
+                from (select a.day, count(distinct e.student_id) as n from public.attendance a join enr e on e.id = a.workspace_id
+                      where a.day >= current_date - 29 group by a.day) d),
+      'bySchool', case when v_owner then (select coalesce(json_agg(x order by x."students" desc), '[]'::json) from (
+          select coalesce(o.name, 'No school or CCA') as "name",
+                 count(distinct c.id) as "classes",
+                 count(distinct e.student_id) filter (where e.kind = 'student') as "students"
+          from public.classes c left join public.organizations o on o.id = c.org_id left join public.enrollments e on e.class_id = c.id
+          group by o.name) x) end));
+end $$;
 
 -- ---------------------------------------------------------------- grants --
 
@@ -1488,3 +1592,12 @@ revoke all on function public.set_org_features(uuid, jsonb) from public, anon;
 grant execute on function public.set_org_features(uuid, jsonb) to authenticated;
 revoke all on function public.class_progress(uuid) from public, anon;
 grant execute on function public.class_progress(uuid) to authenticated;
+grant select, delete on public.published_sites to authenticated;
+revoke all on function public.publish_site(uuid, text, text, text, jsonb, boolean) from public, anon;
+revoke all on function public.get_site(text) from public;
+revoke all on function public.class_gallery(uuid) from public, anon;
+revoke all on function public.usage_stats() from public, anon;
+grant execute on function public.publish_site(uuid, text, text, text, jsonb, boolean) to authenticated;
+grant execute on function public.get_site(text) to anon, authenticated;
+grant execute on function public.class_gallery(uuid) to authenticated;
+grant execute on function public.usage_stats() to authenticated;

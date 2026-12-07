@@ -18,6 +18,8 @@ export const FEATURES = [
   ['screen', '📺 Show my screen', "Teachers showing their editor on students' screens."],
   ['badges', '🏅 Badges & points', 'Badges and points students earn, and the class leaderboard.'],
   ['reports', '📄 Progress reports', 'Printable reports for each student.'],
+  ['publish', '🌐 Publish websites', 'Students publishing web pages to their own link, and the class gallery.'],
+  ['certificates', '🎓 Certificates', 'Printable certificates of completion.'],
 ];
 
 /** Is `key` switched on in these settings? */

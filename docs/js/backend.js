@@ -24,6 +24,10 @@
 //   Co-teachers: addCoTeacher(classId, teacherId), removeCoTeacher(...), classTeacherChoices(classId) -> [{ id, displayName }]
 //   classProgress(classId) -> { showLeaderboard, students: [{ studentId, displayName, points, handIns, onTime, perfect, quizzes, days, me }] }
 //       badges & points; students get their own numbers, and everyone's name + points only if the leaderboard is on
+//   Published websites: publishSite({ workspaceId, slug, title, entry, pages: { path: html }, gallery }) -> { slug }
+//     getSite(slug) -> { slug, title, entry, pages }  (anyone)   classGallery(classId) -> [{ slug, title, author, updatedAt, mine, inGallery }]
+//     unpublishSite(slug)   the author or the class's teacher
+//   usageStats() -> { scope, schools, classes, teachers, students, activeToday, active7, active30, handIns30, sites, byDay, bySchool }   admins
 //   setupStatus() -> { demo, schemaVersion, adminFunction: 'ok'|'old'|'missing'|'error', googleProvider }   setup checklist
 //   setClassTeacher(classId, teacherId)                 admin only: give the class to another teacher
 //   deleteClass(id)

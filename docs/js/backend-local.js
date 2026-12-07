@@ -914,6 +914,96 @@ export function create({ tryDemo = false } = {}) {
       save(db);
     },
 
+    // ---- published websites ----
+    async publishSite({ workspaceId, slug, title, entry, pages, gallery = true }) {
+      need();
+      const db = load();
+      const e = db.enrollments.find((x) => x.id === workspaceId && x.studentId === me.id);
+      if (!e) throw new Error('You can only publish from your own workspace');
+      slug = String(slug || '').trim().toLowerCase();
+      if (!/^[a-z0-9]([a-z0-9-]{1,38}[a-z0-9])$/.test(slug)) throw new Error('The link name can use lowercase letters, numbers and dashes (3 to 40)');
+      title = String(title || '').trim();
+      if (!title || title.length > 80) throw new Error('Give your page a title (up to 80 characters)');
+      if (!pages || !(entry in pages)) throw new Error('Pick the page to publish');
+      db.sites ||= [];
+      const old = db.sites.find((x) => x.slug === slug);
+      if (old && old.authorId !== me.id) throw new Error(`classcode.net/show/${slug} is already taken. Try another link name.`);
+      if (!old && db.sites.filter((x) => x.authorId === me.id).length >= 20) throw new Error('You can have up to 20 published pages. Take one down first.');
+      const now = new Date().toISOString();
+      const site = { slug, workspaceId, classId: e.classId, authorId: me.id, title, entry, pages, showInGallery: gallery !== false, publishedAt: old?.publishedAt || now, updatedAt: now };
+      db.sites = db.sites.filter((x) => x.slug !== slug).concat(site);
+      try {
+        save(db);
+      } catch {
+        throw new Error('The demo storage in this browser is full. Use smaller pictures.');
+      }
+      return { slug };
+    },
+
+    async getSite(slug) {
+      const s = (load().sites || []).find((x) => x.slug === String(slug || '').toLowerCase());
+      return s ? { slug: s.slug, title: s.title, entry: s.entry, pages: s.pages, updatedAt: s.updatedAt } : null;
+    },
+
+    async classGallery(classId) {
+      need();
+      const db = load();
+      const c = db.classes.find((x) => x.id === classId);
+      if (!c) return [];
+      const teacher = teaches(c, db);
+      if (!teacher && !db.enrollments.some((e) => e.classId === classId && e.studentId === me.id)) return [];
+      return (db.sites || [])
+        .filter((x) => x.classId === classId && (x.showInGallery || x.authorId === me.id || teacher))
+        .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+        .map((x) => ({ slug: x.slug, title: x.title, author: (db.users.find((u) => u.id === x.authorId)?.displayName || '').split(' ')[0], updatedAt: x.updatedAt, mine: x.authorId === me.id, inGallery: x.showInGallery }));
+    },
+
+    async unpublishSite(slug) {
+      need();
+      const db = load();
+      const s = (db.sites || []).find((x) => x.slug === slug);
+      if (!s) return;
+      const c = db.classes.find((x) => x.id === s.classId);
+      if (s.authorId !== me.id && !teaches(c, db)) throw new Error('Not allowed');
+      db.sites = db.sites.filter((x) => x.slug !== slug);
+      save(db);
+    },
+
+    async usageStats() {
+      need('admin');
+      const db = load();
+      const owner = me.role === 'owner';
+      const cls = db.classes.filter((c) => owner || (c.orgId || null) === (me.orgId || null));
+      const ids = new Set(cls.map((c) => c.id));
+      const enr = db.enrollments.filter((e) => ids.has(e.classId) && (e.kind || 'student') === 'student');
+      const ws = new Map(enr.map((e) => [e.id, e.studentId]));
+      const att = (db.attendance || []).filter((a) => ws.has(a.workspaceId));
+      const day = (n) => localDay(new Date(Date.now() - n * 86400000));
+      const active = (from) => new Set(att.filter((a) => a.day >= from).map((a) => ws.get(a.workspaceId))).size;
+      const byDay = {};
+      for (const a of att.filter((x) => x.day >= day(29))) (byDay[a.day] ||= new Set()).add(ws.get(a.workspaceId));
+      return {
+        scope: owner ? 'all' : 'school',
+        schools: owner ? (db.orgs || []).length : null,
+        classes: cls.length,
+        teachers: db.users.filter((u) => (u.role === 'teacher' || u.role === 'admin') && (owner || (u.orgId || null) === (me.orgId || null))).length,
+        students: new Set(enr.map((e) => e.studentId)).size,
+        activeToday: active(day(0)),
+        active7: active(day(6)),
+        active30: active(day(29)),
+        handIns30: (db.submissions || []).filter((s) => ids.has(s.classId) && s.turnedInAt && s.turnedInAt >= new Date(Date.now() - 30 * 86400000).toISOString()).length,
+        sites: (db.sites || []).filter((s) => ids.has(s.classId)).length,
+        byDay: Object.entries(byDay).sort().map(([d, set]) => ({ day: d, students: set.size })),
+        bySchool: owner
+          ? [...new Set(db.classes.map((c) => c.orgId || null))].map((o) => ({
+              name: (db.orgs || []).find((x) => x.id === o)?.name || 'No school or CCA',
+              classes: db.classes.filter((c) => (c.orgId || null) === o).length,
+              students: new Set(db.enrollments.filter((e) => db.classes.some((c) => c.id === e.classId && (c.orgId || null) === o) && (e.kind || 'student') === 'student').map((e) => e.studentId)).size,
+            }))
+          : null,
+      };
+    },
+
     // badges & points, the same way as the database's class_progress
     async classProgress(classId) {
       need();

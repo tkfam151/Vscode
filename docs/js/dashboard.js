@@ -6,6 +6,7 @@ import { orgsView, setupView, schoolSlug, limitToSchool, leaveSchool, schoolLink
 import { exerciseLibrary } from './exercises.js';
 import { studentProgress, badgesCard, reportsView } from './progress.js';
 import { installButton } from './install.js';
+import { galleryView, statsView, certificatesView } from './extras.js';
 import { featureOn, applyFeatures } from './features.js';
 import { schoolSettingsView } from './orgs.js';
 // mark an element as part of a feature a school can switch off
@@ -249,6 +250,7 @@ function page(...content) {
       me.role === 'owner' && h('a', { class: 'navlink', href: '#/orgs' }, 'Schools & CCAs'),
       isAdminRole(me) && h('a', { class: 'navlink', href: '#/admin' }, me.role === 'owner' ? 'Staff' : 'Manage teachers'),
       me.role === 'admin' && me.orgId && h('a', { class: 'navlink', href: '#/school-settings' }, 'School settings'),
+      isAdminRole(me) && h('a', { class: 'navlink', href: '#/stats' }, 'Usage'),
       isAdminRole(me) && h('a', { class: 'navlink', href: '#/setup' }, 'Setup'),
       h('span', { class: 'spacer' }),
       h('span', { class: 'muted' }, `${me.displayName} · ${ROLE_NAME[me.role] || me.role}`),
@@ -313,6 +315,7 @@ function studentHome() {
                 featureOn(c.features, 'assignments') && h('a', { class: 'btn', href: `#/work/${c.id}` }, '📝 Assignments'),
                 featureOn(c.features, 'materials') && h('a', { class: 'btn', href: `#/materials/${c.id}` }, '📚 Materials'),
                 featureOn(c.features, 'badges') && h('a', { class: 'btn', href: `#/progress/${c.id}` }, '🏅 Badges'),
+                featureOn(c.features, 'publish') && h('a', { class: 'btn', href: `#/gallery/${c.id}` }, '🌐 Gallery'),
                 featureOn(c.features, 'documents') &&
                   c.docs.length > 0 &&
                   (() => {
@@ -917,7 +920,7 @@ function teacherClass(classId) {
     ),
     h('div', { class: 'card broadcast-card', 'data-feature': 'messages' }, h('h3', {}, 'Message the class'), msgForm, msgErr, msgList),
     err,
-    h('div', { class: 'row spread roster-head' }, h('h3', {}, 'Students'), h('div', { class: 'row' }, h('a', { class: 'btn', href: `#/reports/${classId}`, 'data-feature': 'reports' }, '📄 Reports'), h('a', { class: 'btn', href: `#/attendance/${classId}`, 'data-feature': 'attendance' }, '🗓 Attendance'), h('button', { class: 'btn', 'data-feature': 'email', title: 'Email every student, or some, with their own marks filled in', onclick: () => openEmailDialog({ backend, classId, me }) }, '✉ Email students'), zipBtn)),
+    h('div', { class: 'row spread roster-head' }, h('h3', {}, 'Students'), h('div', { class: 'row' }, h('a', { class: 'btn', href: `#/gallery/${classId}`, 'data-feature': 'publish' }, '🌐 Gallery'), h('a', { class: 'btn', href: `#/certificates/${classId}`, 'data-feature': 'certificates' }, '🎓 Certificates'), h('a', { class: 'btn', href: `#/reports/${classId}`, 'data-feature': 'reports' }, '📄 Reports'), h('a', { class: 'btn', href: `#/attendance/${classId}`, 'data-feature': 'attendance' }, '🗓 Attendance'), h('button', { class: 'btn', 'data-feature': 'email', title: 'Email every student, or some, with their own marks filled in', onclick: () => openEmailDialog({ backend, classId, me }) }, '✉ Email students'), zipBtn)),
     h('table', {}, h('thead', {}, h('tr', {}, h('th', {}, 'Student'), h('th', {}, 'Workspace'), h('th', {}, ''))), body),
     empty,
   );
@@ -1115,6 +1118,7 @@ function render() {
     if ((m = /^#\/materials\/([\w-]+)$/.exec(hash))) view = studentMaterials(m[1]);
     else if ((m = /^#\/work\/([\w-]+)$/.exec(hash))) view = studentWork({ backend, page, classId: m[1], workspaceUrl });
     else if ((m = /^#\/progress\/([\w-]+)$/.exec(hash))) view = studentProgress({ backend, page, classId: m[1] });
+    else if ((m = /^#\/gallery\/([\w-]+)$/.exec(hash))) view = galleryView({ backend, page, classId: m[1], me });
     else if ((m = /^#\/docs\/([\w-]+)$/.exec(hash))) view = studentDocuments({ backend, page, classId: m[1] });
     else if ((m = /^#\/sign\/([\w-]+)$/.exec(hash))) view = signView({ backend, page, id: m[1], me });
     else if ((m = /^#\/assignment\/([\w-]+)$/.exec(hash))) view = studentAssignment({ backend, page, id: m[1], workspaceUrl });
@@ -1124,6 +1128,7 @@ function render() {
   else if (isAdminRole(me) && location.hash === '#/admin') view = adminView();
   else if (me.role === 'owner' && location.hash === '#/orgs') view = orgsView({ backend, page });
   else if (isAdminRole(me) && location.hash === '#/setup') view = setupView({ backend, page, me });
+  else if (isAdminRole(me) && location.hash === '#/stats') view = statsView({ backend, page });
   else if (isAdminRole(me) && /^#\/school-settings(\/[\w-]+)?$/.test(location.hash))
     view = schoolSettingsView({ backend, page, me, orgId: me.role === 'owner' ? location.hash.split('/')[2] || school?.id || null : me.orgId });
   else {
@@ -1132,6 +1137,8 @@ function render() {
     if ((m = /^#\/class\/([\w-]+)$/.exec(hash))) view = teacherClass(m[1]);
     else if ((m = /^#\/doc-edit\/([\w-]+)\/([\w-]+)$/.exec(hash))) view = documentEditor({ backend, page, classId: m[1], id: m[2], me });
     else if ((m = /^#\/doc\/([\w-]+)\/([\w-]+)$/.exec(hash))) view = documentStatus({ backend, page, classId: m[1], docId: m[2] });
+    else if ((m = /^#\/gallery\/([\w-]+)$/.exec(hash))) view = galleryView({ backend, page, classId: m[1], me });
+    else if ((m = /^#\/certificates\/([\w-]+)$/.exec(hash))) view = certificatesView({ backend, page, classId: m[1], me });
     else if ((m = /^#\/reports\/([\w-]+)$/.exec(hash))) view = reportsView({ backend, page, classId: m[1], me });
     else if ((m = /^#\/exercises\/([\w-]+)$/.exec(hash))) view = exerciseLibrary({ backend, page, classId: m[1] });
     else if ((m = /^#\/attendance\/([\w-]+)$/.exec(hash))) view = attendanceView({ backend, page, classId: m[1] });

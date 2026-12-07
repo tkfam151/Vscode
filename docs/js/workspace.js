@@ -744,6 +744,94 @@ async function main() {
     load();
   }
 
+  // ------------------------------------------------------ publish a website --
+  // A snapshot of the student's web page (and the pages next to it) goes to its
+  // own link; publishing again updates it.
+  function setupPublish() {
+    $('publishBtn').hidden = false;
+    const siteLink = (slug) =>
+      /(^|\.)classcode\.net$/i.test(location.hostname) ? `${location.origin}/show/${slug}` : new URL(`show.html?site=${slug}`, location.href).href;
+    const slugOf = (t) => t.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40);
+    $('publishBtn').onclick = async () => {
+      const pagesList = vfs.paths().filter((p) => /\.html?$/i.test(p));
+      if (!pagesList.length) return alert('Make a web page first (for example index.html), then publish it.');
+      const box = document.createElement('div');
+      box.className = 'overlay light';
+      box.innerHTML = `<form class="card publish-card">
+        <div class="row spread"><h2>🌐 Publish your web page</h2><button type="button" class="icon close" title="Close">✕</button></div>
+        <p class="muted small">Anyone with the link can see the page, so don't put personal information (like your full name, address or phone number) on it. Publishing makes a copy: after you change your page, publish again to update it.</p>
+        <label>Page<select name="entry"></select></label>
+        <label>Title<input name="title" maxlength="80" required></label>
+        <label>Link<span class="slug-line"><span class="muted small prefix"></span><input name="slug" maxlength="40" required pattern="[a-z0-9]([a-z0-9-]{1,38}[a-z0-9])" title="lowercase letters, numbers and dashes"></span></label>
+        <label class="inline"><input type="checkbox" name="gallery" checked> Show it in my class's gallery</label>
+        <p class="error" hidden></p>
+        <div class="row"><button class="btn primary" type="submit">Publish</button><span class="mine muted small"></span></div>
+        <div class="result" hidden></div></form>`;
+      document.body.append(box);
+      const f = box.querySelector('form');
+      const err = box.querySelector('.error');
+      box.querySelector('.close').onclick = () => box.remove();
+      box.addEventListener('click', (e) => e.target === box && box.remove());
+      const pick = f.entry;
+      for (const p of pagesList) pick.append(new Option(p, p));
+      pick.value = active && /\.html?$/i.test(active) ? active : pagesList.find((p) => /(^|\/)index\.html?$/i.test(p)) || pagesList[0];
+      box.querySelector('.prefix').textContent = siteLink('').replace(/^https?:\/\//, '');
+      const fillTitle = () => {
+        const t = new DOMParser().parseFromString(vfs.get(pick.value) || '', 'text/html').title.trim();
+        f.title.value = t || pick.value.replace(/(^|.*\/)([^/]+)\.html?$/i, '$2');
+        if (!f.slug.dataset.touched) f.slug.value = slugOf(`${f.title.value}-${shellIdentity.user}`);
+      };
+      pick.onchange = fillTitle;
+      f.slug.oninput = () => (f.slug.dataset.touched = '1');
+      fillTitle();
+      // pages published before: pick one to update it
+      backend.classGallery(info.classId).then((list) => {
+        const mine = list.filter((x) => x.mine);
+        if (!mine.length) return;
+        const m = box.querySelector('.mine');
+        m.append('Update: ');
+        for (const x of mine) {
+          const a = document.createElement('a');
+          a.href = '#';
+          a.textContent = x.slug;
+          a.onclick = (e) => {
+            e.preventDefault();
+            f.slug.value = x.slug;
+            f.slug.dataset.touched = '1';
+            f.title.value = x.title;
+          };
+          m.append(a, ' ');
+        }
+      }).catch(() => {});
+      f.onsubmit = async (e) => {
+        e.preventDefault();
+        err.hidden = true;
+        const btn = f.querySelector('button[type=submit]');
+        btn.disabled = true;
+        try {
+          // the chosen page and every page in its folder (so links between them work)
+          const folder = pick.value.includes('/') ? pick.value.slice(0, pick.value.lastIndexOf('/') + 1) : '';
+          const pages = {};
+          for (const p of pagesList.filter((x) => x.startsWith(folder))) pages[p] = pageHtml(p);
+          const size = JSON.stringify(pages).length;
+          if (size > 3_800_000) throw new Error('These pages are too big to publish (about 3.5 MB at most). Use smaller pictures.');
+          const r = await backend.publishSite({ workspaceId: wsId, slug: f.slug.value, title: f.title.value, entry: pick.value, pages, gallery: f.gallery.checked });
+          const link = siteLink(r.slug);
+          const res = box.querySelector('.result');
+          res.hidden = false;
+          res.innerHTML = '<strong>Published ✓</strong> <a target="_blank" rel="noopener"></a> <button type="button" class="btn small">Copy link</button>';
+          res.querySelector('a').href = link;
+          res.querySelector('a').textContent = link.replace(/^https?:\/\//, '');
+          res.querySelector('button').onclick = () => navigator.clipboard?.writeText(link);
+        } catch (x) {
+          err.textContent = x.message;
+          err.hidden = false;
+        }
+        btn.disabled = false;
+      };
+    };
+  }
+
   // -------------------------------------------------------- show my screen --
   // A teacher, in their own workspace for the class, shows their editor live on
   // every student's screen (read-only, in a window students can shrink).
@@ -1222,12 +1310,32 @@ async function main() {
       finishPreview(mdDoc, fileDir);
       return;
     }
+    const built = pageDoc(path);
+    if (built.html) {
+      $('previewFrame').srcdoc = built.html;
+      return;
+    }
+    finishPreview(built.doc, built.dir);
+  }
+
+  /** The finished HTML of a web page, as the preview shows it (for publishing). */
+  function pageHtml(path) {
+    const built = pageDoc(path);
+    if (built.html) return built.html;
+    for (const b of built.doc.querySelectorAll('base')) b.remove();
+    inlineImages(built.doc, built.dir);
+    isolate(built.doc, built.dir);
+    return '<!doctype html>' + built.doc.documentElement.outerHTML;
+  }
+
+  // A web page with its own CSS and JS put inside it, ready for a sealed frame.
+  function pageDoc(path) {
+    const fileDir = path.includes('/') ? path.slice(0, path.lastIndexOf('/') + 1) : '';
     const doc = new DOMParser().parseFromString(vfs.get(path), 'text/html');
     // A page with its own <base href="https://..."> loads relative files from there, not the workspace.
     const authorBase = doc.querySelector('base[href]')?.getAttribute('href') || '';
     if (/^([a-z][a-z0-9+.-]*:|\/\/)/i.test(authorBase)) {
-      $('previewFrame').srcdoc = '<!doctype html>' + doc.documentElement.outerHTML;
-      return;
+      return { html: '<!doctype html>' + doc.documentElement.outerHTML };
     }
     const dir = authorBase ? resolve(authorBase.replace(/[^/]*$/, '') + 'x', fileDir).replace(/x$/, '') : fileDir;
     // Inline the page's own CSS/JS files so it can run in a sandboxed frame with no access to this site.
@@ -1253,7 +1361,7 @@ async function main() {
         script.textContent = js;
       }
     }
-    finishPreview(doc, dir);
+    return { doc, dir };
   }
 
   function finishPreview(doc, dir) {
@@ -1715,6 +1823,7 @@ async function main() {
       });
     if (!isStarter) setupClassState();
     if (!isStarter && on('screen')) setupScreenShare();
+    if (!isStarter && info.role === 'student' && on('publish')) setupPublish();
     if (!isStarter && on('history')) $('historyBtn').hidden = false;
     $('newBlocks').hidden = !on('blocks');
     $('historyBtn').onclick = () => showHistory();
