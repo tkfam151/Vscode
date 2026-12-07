@@ -387,7 +387,7 @@ export function create({ tryDemo = false } = {}) {
       const name = (id) => db.users.find((u) => u.id === id)?.displayName || '';
       const coTeachers = (db.classTeachers || []).filter((t) => t.classId === c.id).map((t) => ({ id: t.teacherId, displayName: name(t.teacherId) }));
       return {
-        class: { id: c.id, name: c.name, joinCode: c.joinCode, teacherId: c.teacherId, teacherName: name(c.teacherId), orgId: c.orgId || null, orgName: (db.orgs || []).find((o) => o.id === c.orgId)?.name || '', features: (db.orgs || []).find((o) => o.id === c.orgId)?.features || {}, coTeachers },
+        class: { id: c.id, name: c.name, joinCode: c.joinCode, teacherId: c.teacherId, teacherName: name(c.teacherId), orgId: c.orgId || null, orgName: (db.orgs || []).find((o) => o.id === c.orgId)?.name || '', orgLogo: (db.orgs || []).find((o) => o.id === c.orgId)?.logo || null, features: (db.orgs || []).find((o) => o.id === c.orgId)?.features || {}, coTeachers },
         students,
       };
     },
@@ -497,6 +497,7 @@ export function create({ tryDemo = false } = {}) {
           return {
             ...rest,
             questions: quiz.length,
+            peerReview: (db.peerRounds || {})[a.id]?.open ?? null,
             turnedIn: teacher ? (db.submissions || []).filter((s) => s.assignmentId === a.id && s.status !== 'working').length : null,
             mine: mine ? (({ files, answers, ...m }) => m)(subView(mine, false)) : null,
           };
@@ -863,11 +864,21 @@ export function create({ tryDemo = false } = {}) {
       return { id: o.id };
     },
 
+    async setOrgLogo(orgId, logo) {
+      need('admin');
+      const db = load();
+      const o = (db.orgs || []).find((x) => x.id === orgId);
+      if (!o || !(me.role === 'owner' || me.orgId === orgId)) throw new Error("Only this school's admins can change its settings");
+      if (logo && (!/^data:image\/(png|jpeg|webp|svg\+xml);base64,/.test(logo) || logo.length > 400000)) throw new Error('Use a PNG, JPG, WebP or SVG picture of about 300 KB or less');
+      o.logo = logo || null;
+      save(db);
+    },
+
     async getOrg(id) {
       need('teacher');
       const o = (load().orgs || []).find((x) => x.id === id);
       if (!o || !(me.role === 'owner' || me.orgId === id)) throw new Error('School or CCA not found');
-      return { id: o.id, name: o.name, kind: o.kind, slug: o.slug || null, features: o.features || {} };
+      return { id: o.id, name: o.name, kind: o.kind, slug: o.slug || null, features: o.features || {}, logo: o.logo || null };
     },
 
     async setOrgFeatures(orgId, features) {
@@ -880,7 +891,7 @@ export function create({ tryDemo = false } = {}) {
 
     async orgBySlug(slug) {
       const o = (load().orgs || []).find((x) => x.slug && x.slug === String(slug || '').trim().toLowerCase());
-      return o ? { id: o.id, name: o.name, kind: o.kind, slug: o.slug } : null;
+      return o ? { id: o.id, name: o.name, kind: o.kind, slug: o.slug, logo: o.logo || null } : null;
     },
 
     async updateOrg(id, { name, kind, slug }) {
@@ -911,6 +922,277 @@ export function create({ tryDemo = false } = {}) {
       if (orgId && !(db.orgs || []).some((o) => o.id === orgId)) throw new Error('School or CCA not found');
       u.orgId = orgId || null;
       for (const c of db.classes.filter((x) => x.teacherId === userId)) c.orgId = orgId || null;
+      save(db);
+    },
+
+    // ---- step-by-step lessons ----
+    async listLessons(classId) {
+      need();
+      const db = load();
+      const c = db.classes.find((x) => x.id === classId);
+      if (!c) return [];
+      const teacher = teaches(c, db);
+      if (!teacher && !db.enrollments.some((e) => e.classId === classId && e.studentId === me.id)) return [];
+      return (db.lessons || [])
+        .filter((l) => l.classId === classId && (teacher || l.published))
+        .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
+        .map((l) => ({ ...l, done: (db.lessonProgress || {})[`${l.id}:${me.id}`]?.done || 0 }));
+    },
+
+    async saveLesson(classId, l) {
+      need();
+      const db = load();
+      ownClass(db, classId);
+      const title = String(l.title || '').trim();
+      if (!title || title.length > 120) throw new Error('Give the lesson a title (up to 120 characters)');
+      if (!Array.isArray(l.steps) || l.steps.length > 60) throw new Error('A lesson can have up to 60 steps');
+      db.lessons ||= [];
+      const now = new Date().toISOString();
+      let x = l.id && db.lessons.find((y) => y.id === l.id && y.classId === classId);
+      if (!x) db.lessons.push((x = { id: uid(), classId, createdAt: now }));
+      Object.assign(x, { title, steps: l.steps, published: !!l.published, updatedAt: now });
+      save(db);
+      return { id: x.id };
+    },
+
+    async deleteLesson(id) {
+      need();
+      const db = load();
+      const l = (db.lessons || []).find((x) => x.id === id);
+      if (!l) return;
+      ownClass(db, l.classId);
+      db.lessons = db.lessons.filter((x) => x.id !== id);
+      save(db);
+    },
+
+    async setLessonDone(id, done) {
+      need();
+      const db = load();
+      const l = (db.lessons || []).find((x) => x.id === id);
+      if (!l || !l.published || !db.enrollments.some((e) => e.classId === l.classId && e.studentId === me.id && (e.kind || 'student') === 'student')) throw new Error('Lesson not found');
+      db.lessonProgress ||= {};
+      const k = `${id}:${me.id}`;
+      const n = Math.max(db.lessonProgress[k]?.done || 0, Math.min(Math.max(Number(done) || 0, 0), l.steps.length));
+      db.lessonProgress[k] = { done: n, at: new Date().toISOString() };
+      save(db);
+      return n;
+    },
+
+    async lessonProgress(id) {
+      need();
+      const db = load();
+      const l = (db.lessons || []).find((x) => x.id === id);
+      if (!l) return [];
+      ownClass(db, l.classId);
+      return db.enrollments
+        .filter((e) => e.classId === l.classId && (e.kind || 'student') === 'student')
+        .map((e) => {
+          const p = (db.lessonProgress || {})[`${id}:${e.studentId}`];
+          return { studentId: e.studentId, name: db.users.find((u) => u.id === e.studentId)?.displayName || '', done: p?.done || 0, at: p?.at || null };
+        })
+        .sort((a, b) => a.name.localeCompare(b.name));
+    },
+
+    // ---- peer review ----
+    async startPeerReview(assignmentId, perStudent = 2) {
+      need();
+      const db = load();
+      const a = (db.assignments || []).find((x) => x.id === assignmentId);
+      if (!a) throw new Error('Assignment not found');
+      ownClass(db, a.classId);
+      db.peerRounds ||= {};
+      db.peerRounds[assignmentId] = { open: true, perStudent: Math.min(5, Math.max(1, perStudent)), startedAt: new Date().toISOString() };
+      save(db);
+    },
+
+    async setPeerReviewOpen(assignmentId, open) {
+      need();
+      const db = load();
+      const a = (db.assignments || []).find((x) => x.id === assignmentId);
+      if (!a || !(db.peerRounds || {})[assignmentId]) throw new Error('Peer review not found');
+      ownClass(db, a.classId);
+      db.peerRounds[assignmentId].open = !!open;
+      save(db);
+    },
+
+    async myPeerReviews(assignmentId) {
+      need();
+      const db = load();
+      const a = (db.assignments || []).find((x) => x.id === assignmentId);
+      if (!a || !db.enrollments.some((e) => e.classId === a.classId && e.studentId === me.id && (e.kind || 'student') === 'student')) throw new Error('Assignment not found');
+      const r = (db.peerRounds || {})[assignmentId];
+      const handedIn = (s) => s && (s.status === 'turned_in' || s.status === 'returned');
+      const subs = (db.submissions || []).filter((s) => s.assignmentId === assignmentId);
+      const mine = subs.find((s) => s.studentId === me.id);
+      db.peerReviews ||= [];
+      const reviews = db.peerReviews.filter((p) => p.assignmentId === assignmentId);
+      if (r?.open && handedIn(mine)) {
+        let have = reviews.filter((p) => p.reviewerId === me.id).length;
+        while (have < r.perStudent) {
+          const pick = subs
+            .filter((s) => handedIn(s) && s.studentId !== me.id && db.enrollments.some((e) => e.classId === a.classId && e.studentId === s.studentId) && !db.peerReviews.some((p) => p.assignmentId === assignmentId && p.reviewerId === me.id && p.authorId === s.studentId))
+            .map((s) => ({ s, n: db.peerReviews.filter((p) => p.assignmentId === assignmentId && p.authorId === s.studentId).length + Math.random() / 2 }))
+            .sort((x, y) => x.n - y.n)[0];
+          if (!pick) break;
+          db.peerReviews.push({ id: uid(), assignmentId, reviewerId: me.id, authorId: pick.s.studentId, good: null, better: null, hidden: false, createdAt: new Date().toISOString(), submittedAt: null });
+          have++;
+        }
+        save(db);
+      }
+      return {
+        open: !!r?.open,
+        started: !!r,
+        handedIn: handedIn(mine),
+        toReview: db.peerReviews
+          .filter((p) => p.assignmentId === assignmentId && p.reviewerId === me.id)
+          .map((p) => {
+            const s = subs.find((x) => x.studentId === p.authorId);
+            return { id: p.id, good: p.good, better: p.better, submittedAt: p.submittedAt, files: s?.files || [], answers: a.kind === 'quiz' ? s?.answers : null };
+          }),
+        aboutMe: db.peerReviews.filter((p) => p.assignmentId === assignmentId && p.authorId === me.id && p.submittedAt && !p.hidden).map((p) => ({ good: p.good, better: p.better, at: p.submittedAt })),
+      };
+    },
+
+    async submitPeerReview(id, good, better) {
+      need();
+      const db = load();
+      const p = (db.peerReviews || []).find((x) => x.id === id && x.reviewerId === me.id);
+      if (!String(good || '').trim() || !String(better || '').trim()) throw new Error('Write something good about the work and one idea to make it better');
+      if (!p || !(db.peerRounds || {})[p.assignmentId]?.open) throw new Error('This review is closed');
+      Object.assign(p, { good: String(good).trim().slice(0, 2000), better: String(better).trim().slice(0, 2000), submittedAt: new Date().toISOString() });
+      save(db);
+    },
+
+    async peerReviewsFor(assignmentId) {
+      need();
+      const db = load();
+      const a = (db.assignments || []).find((x) => x.id === assignmentId);
+      if (!a) return [];
+      ownClass(db, a.classId);
+      const name = (id) => db.users.find((u) => u.id === id)?.displayName || '';
+      return (db.peerReviews || [])
+        .filter((p) => p.assignmentId === assignmentId)
+        .map((p) => ({ id: p.id, reviewer: name(p.reviewerId), author: name(p.authorId), good: p.good, better: p.better, hidden: p.hidden, submittedAt: p.submittedAt }))
+        .sort((x, y) => x.author.localeCompare(y.author));
+    },
+
+    async hidePeerReview(id, hidden) {
+      need();
+      const db = load();
+      const p = (db.peerReviews || []).find((x) => x.id === id);
+      if (!p) return;
+      ownClass(db, (db.assignments || []).find((a) => a.id === p.assignmentId)?.classId);
+      p.hidden = !!hidden;
+      save(db);
+    },
+
+    // ---- hackathons ----
+    async currentHackathon(classId) {
+      need();
+      const db = load();
+      const c = db.classes.find((x) => x.id === classId);
+      if (!c) return null;
+      const teacher = teaches(c, db);
+      if (!teacher && !db.enrollments.some((e) => e.classId === classId && e.studentId === me.id)) return null;
+      const x = (db.hackathons || []).filter((h) => h.classId === classId).sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
+      if (!x) return null;
+      const teams = (db.hackTeams || []).filter((t) => t.hackathonId === x.id);
+      const votes = (db.hackVotes || []).filter((v) => v.hackathonId === x.id);
+      return {
+        id: x.id, title: x.title, theme: x.theme, startsAt: x.startsAt, endsAt: x.endsAt, stage: x.stage,
+        myTeam: teams.find((t) => t.members.includes(me.id))?.id || null,
+        myVote: votes.find((v) => v.voterId === me.id)?.teamId || null,
+        votes: votes.length,
+        teams: teams
+          .map((t) => ({ id: t.id, name: t.name, members: t.members, memberNames: t.members.map((m) => db.users.find((u) => u.id === m)?.displayName || '').sort(), entry: (db.hackEntries || {})[t.id] || null, votes: x.stage === 'results' || teacher ? votes.filter((v) => v.teamId === t.id).length : null }))
+          .sort((a, b) => a.name.localeCompare(b.name)),
+      };
+    },
+
+    async createHackathon(classId, { title, theme = '', startsAt, endsAt }) {
+      need();
+      const db = load();
+      ownClass(db, classId);
+      title = String(title || '').trim();
+      if (!title || title.length > 120) throw new Error('Give the hackathon a name');
+      startsAt ||= new Date().toISOString();
+      if (!(new Date(endsAt) > new Date(startsAt))) throw new Error('The hackathon must end after it starts');
+      db.hackathons ||= [];
+      const x = { id: uid(), classId, title, theme: String(theme).slice(0, 2000), startsAt, endsAt, stage: 'building', createdAt: new Date().toISOString() };
+      db.hackathons.push(x);
+      save(db);
+      return { id: x.id };
+    },
+
+    async updateHackathon(id, changes) {
+      need();
+      const db = load();
+      const x = (db.hackathons || []).find((h) => h.id === id);
+      if (!x) throw new Error('Hackathon not found');
+      ownClass(db, x.classId);
+      for (const k of ['title', 'theme', 'startsAt', 'endsAt', 'stage']) if (changes[k] !== undefined) x[k] = changes[k];
+      save(db);
+    },
+
+    async deleteHackathon(id) {
+      need();
+      const db = load();
+      const x = (db.hackathons || []).find((h) => h.id === id);
+      if (!x) return;
+      ownClass(db, x.classId);
+      const teams = new Set((db.hackTeams || []).filter((t) => t.hackathonId === id).map((t) => t.id));
+      db.hackathons = db.hackathons.filter((h) => h.id !== id);
+      db.hackTeams = (db.hackTeams || []).filter((t) => !teams.has(t.id));
+      db.hackVotes = (db.hackVotes || []).filter((v) => v.hackathonId !== id);
+      for (const t of teams) delete (db.hackEntries || {})[t];
+      save(db);
+    },
+
+    async setHackTeams(hackathonId, teams) {
+      need();
+      const db = load();
+      const x = (db.hackathons || []).find((h) => h.id === hackathonId);
+      if (!x) throw new Error('Hackathon not found');
+      ownClass(db, x.classId);
+      db.hackTeams ||= [];
+      const keep = new Set(teams.filter((t) => t.id).map((t) => t.id));
+      const gone = db.hackTeams.filter((t) => t.hackathonId === hackathonId && !keep.has(t.id)).map((t) => t.id);
+      db.hackTeams = db.hackTeams.filter((t) => !gone.includes(t.id));
+      db.hackVotes = (db.hackVotes || []).filter((v) => !gone.includes(v.teamId));
+      for (const t of gone) delete (db.hackEntries || {})[t];
+      for (const t of teams) {
+        const old = t.id && db.hackTeams.find((y) => y.id === t.id);
+        if (old) Object.assign(old, { name: t.name, members: t.members });
+        else db.hackTeams.push({ id: uid(), hackathonId, name: t.name, members: t.members });
+      }
+      save(db);
+    },
+
+    async saveHackEntry(teamId, { title, description = '', link = '' }) {
+      need();
+      const db = load();
+      const t = (db.hackTeams || []).find((y) => y.id === teamId && y.members.includes(me.id));
+      if (!t) throw new Error('You are not in this team');
+      const x = db.hackathons.find((h) => h.id === t.hackathonId);
+      if (x.stage !== 'building' || new Date(x.startsAt) > Date.now()) throw new Error('Projects can only be handed in while the hackathon is running');
+      title = String(title || '').trim();
+      if (!title) throw new Error('Give your project a name');
+      link = String(link || '').trim();
+      if (link && !/^https:\/\//.test(link)) throw new Error('The link must start with https://');
+      (db.hackEntries ||= {})[teamId] = { title: title.slice(0, 120), description: String(description).slice(0, 3000), link: link || null, updatedAt: new Date().toISOString() };
+      save(db);
+    },
+
+    async voteHack(hackathonId, teamId) {
+      need();
+      const db = load();
+      const x = (db.hackathons || []).find((h) => h.id === hackathonId);
+      if (!x || !db.enrollments.some((e) => e.classId === x.classId && e.studentId === me.id && (e.kind || 'student') === 'student')) throw new Error('Hackathon not found');
+      if (x.stage !== 'voting') throw new Error('Voting is not open');
+      const t = (db.hackTeams || []).find((y) => y.id === teamId && y.hackathonId === hackathonId);
+      if (!t) throw new Error('Team not found');
+      if (t.members.includes(me.id)) throw new Error("Vote for another team's project");
+      db.hackVotes = (db.hackVotes || []).filter((v) => !(v.hackathonId === hackathonId && v.voterId === me.id)).concat({ hackathonId, voterId: me.id, teamId });
       save(db);
     },
 

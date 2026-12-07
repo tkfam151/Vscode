@@ -1,6 +1,7 @@
 // Schools and CCAs (owners), each school's own link, and the setup checklist.
 
 import { exportButton } from './live.js';
+import { applyBrand } from './brand.js';
 import * as config from '../config.js';
 import { h } from './assignments.js';
 import { FEATURES, featureOn } from './features.js';
@@ -191,7 +192,7 @@ export function orgsView({ backend, page }) {
 
 // ------------------------------------------------------------ setup checklist --
 
-export const SCHEMA_VERSION = 25; // classcode_schema_version() in supabase/schema.sql
+export const SCHEMA_VERSION = 26; // classcode_schema_version() in supabase/schema.sql
 
 export function setupView({ backend, page, me }) {
   const list = h('ul', { class: 'checklist' }, h('li', { class: 'muted' }, 'Checking…'));
@@ -227,6 +228,91 @@ export function setupView({ backend, page, me }) {
 // ------------------------------------------------------ school settings --
 
 /** A school's or CCA's on/off switches for features. orgId: the admin's own school, or one an owner picked. */
+/** Reads a picture and makes it small enough to keep: PNG/JPG/WebP are resized, SVG is kept as it is. */
+async function logoDataUrl(file) {
+  if (!/^image\/(png|jpeg|webp|svg\+xml)$/.test(file.type)) throw new Error('Pick a PNG, JPG, WebP or SVG picture');
+  const raw = await new Promise((ok, fail) => {
+    const r = new FileReader();
+    r.onload = () => ok(r.result);
+    r.onerror = () => fail(new Error('Could not read the picture'));
+    r.readAsDataURL(file);
+  });
+  if (file.type === 'image/svg+xml') {
+    if (raw.length > 400000) throw new Error('That SVG is too big. Use one under 300 KB.');
+    return raw;
+  }
+  const img = await new Promise((ok, fail) => {
+    const i = new Image();
+    i.onload = () => ok(i);
+    i.onerror = () => fail(new Error('Could not open the picture'));
+    i.src = raw;
+  });
+  const scale = Math.min(1, 800 / img.width, 400 / img.height);
+  const c = document.createElement('canvas');
+  c.width = Math.max(1, Math.round(img.width * scale));
+  c.height = Math.max(1, Math.round(img.height * scale));
+  c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+  let out = c.toDataURL('image/png');
+  if (out.length > 400000) out = c.toDataURL('image/webp', 0.9);
+  if (out.length > 400000) throw new Error('That picture is too big even after shrinking it. Try a simpler logo.');
+  return out;
+}
+
+/** The school's logo: shown next to ClassCode on certificates and the school's own page. */
+function logoCard({ backend, org }) {
+  const err = errorBox();
+  const preview = h('div', { class: 'logo-preview' });
+  const status = h('span', { class: 'muted small' });
+  const input = h('input', { type: 'file', accept: 'image/png,image/jpeg,image/webp,image/svg+xml', hidden: true });
+  const removeBtn = h('button', { class: 'btn small danger', type: 'button' }, 'Remove logo');
+  const pickBtn = h('button', { class: 'btn', type: 'button', onclick: () => input.click() });
+  const draw = () => {
+    pickBtn.textContent = org.logo ? 'Change logo' : 'Upload logo';
+    preview.replaceChildren(
+      h('span', { class: 'brand' }, 'ClassCode'),
+      h('span', { class: 'logo-x' }, '×'),
+      org.logo ? h('img', { src: org.logo, alt: `${org.name} logo` }) : h('span', { class: 'muted small' }, 'No logo yet'),
+    );
+    applyBrand(preview);
+    removeBtn.hidden = !org.logo;
+  };
+  const set = async (logo) => {
+    err.hidden = true;
+    status.textContent = 'Saving…';
+    try {
+      await backend.setOrgLogo(org.id, logo);
+      org.logo = logo;
+      status.textContent = 'Saved ✓';
+      draw();
+    } catch (e) {
+      status.textContent = '';
+      showError(err, e);
+    }
+  };
+  input.onchange = async () => {
+    const f = input.files[0];
+    input.value = '';
+    if (!f) return;
+    try {
+      await set(await logoDataUrl(f));
+    } catch (e) {
+      showError(err, e);
+    }
+  };
+  removeBtn.onclick = () => confirm('Remove the school logo?') && set(null);
+  draw();
+  return h(
+    'div',
+    { class: 'card' },
+    h('h3', {}, '🏫 School logo'),
+    h('p', { class: 'muted' }, `Shown next to the ClassCode logo on certificates and on ${org.name}'s own page. A logo on a clear or white background works best.`),
+    preview,
+    h('div', { class: 'row' }, pickBtn, removeBtn, status),
+    input,
+    err,
+  );
+}
+
 export function schoolSettingsView({ backend, page, orgId, me }) {
   const err = errorBox();
   const title = h('h2', {}, 'School settings');
@@ -269,6 +355,7 @@ export function schoolSettingsView({ backend, page, orgId, me }) {
           }),
         ),
         saved,
+        logoCard({ backend, org }),
         exportButton({ backend, orgId, name: org.name }),
       );
     })

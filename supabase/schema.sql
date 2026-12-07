@@ -34,6 +34,9 @@ create table if not exists public.organizations (
 alter table public.profiles add column if not exists org_id uuid references public.organizations (id) on delete set null;
 -- features the school or CCA has switched off, e.g. {"documents": false}; missing = on
 alter table public.organizations add column if not exists features jsonb not null default '{}' check (jsonb_typeof(features) = 'object');
+-- the school's own logo (a small picture), shown next to ClassCode on certificates and the school's page
+alter table public.organizations add column if not exists logo text
+  check (logo is null or (logo ~ '^data:image/(png|jpeg|webp|svg\+xml);base64,[A-Za-z0-9+/=]+$' and octet_length(logo) <= 400000));
 -- the school's own link: classcode.net/<slug> (or <slug>.classcode.net on a host with wildcard subdomains)
 alter table public.organizations add column if not exists slug text unique
   check (slug is null or (slug ~ '^[a-z0-9]([a-z0-9-]{0,38}[a-z0-9])?$'));
@@ -474,6 +477,7 @@ language sql stable security definer set search_path = '' as $$
     'class', json_build_object('id', c.id, 'name', c.name, 'joinCode', c.join_code, 'teacherId', c.teacher_id,
                                'teacherName', (select t.display_name from public.profiles t where t.id = c.teacher_id),
                                'orgId', c.org_id, 'orgName', (select o.name from public.organizations o where o.id = c.org_id),
+                               'orgLogo', (select o.logo from public.organizations o where o.id = c.org_id),
                                'features', coalesce((select o.features from public.organizations o where o.id = c.org_id), '{}'::jsonb),
                                'coTeachers', (select coalesce(json_agg(json_build_object('id', p.id, 'displayName', p.display_name) order by lower(p.display_name)), '[]'::json)
                                               from public.class_teachers x join public.profiles p on p.id = x.teacher_id where x.class_id = c.id)),
@@ -809,12 +813,21 @@ language sql stable security definer set search_path = '' as $$
 $$;
 
 -- Assignments in a class with, for a student, their own progress.
+-- peer review rounds (see "peer review" below)
+create table if not exists public.peer_review_rounds (
+  assignment_id uuid primary key references public.assignments (id) on delete cascade,
+  open boolean not null default true,
+  per_student int not null default 2 check (per_student between 1 and 5),
+  started_at timestamptz not null default now()
+);
+
 create or replace function public.class_assignments(p_class uuid) returns json
 language sql stable security definer set search_path = '' as $$
   select coalesce(json_agg(json_build_object(
            'id', a.id, 'classId', a.class_id, 'title', a.title, 'kind', a.kind, 'dueAt', a.due_at, 'points', a.points,
            'folder', a.folder, 'published', a.published, 'position', a.position, 'createdAt', a.created_at,
            'questions', jsonb_array_length(a.quiz),
+           'peerReview', (select r.open from public.peer_review_rounds r where r.assignment_id = a.id),
            'turnedIn', case when public.is_class_teacher(p_class) then (select count(*) from public.submissions s where s.assignment_id = a.id and s.status <> 'working') end,
            'mine', (select public.submission_json(s, false)::jsonb - 'files' - 'answers' from public.submissions s where s.assignment_id = a.id and s.student_id = (select auth.uid())))
          order by a.position, a.created_at), '[]'::json)
@@ -1249,7 +1262,7 @@ end $$;
 -- A school's public name for its own link (anyone, even before signing in).
 create or replace function public.org_by_slug(p_slug text) returns json
 language sql stable security definer set search_path = '' as $$
-  select json_build_object('id', o.id, 'name', o.name, 'kind', o.kind, 'slug', o.slug)
+  select json_build_object('id', o.id, 'name', o.name, 'kind', o.kind, 'slug', o.slug, 'logo', o.logo)
   from public.organizations o where o.slug = lower(btrim(coalesce(p_slug, '')));
 $$;
 
@@ -1357,9 +1370,19 @@ begin
   if not found then raise exception 'School or CCA not found'; end if;
 end $$;
 
+create or replace function public.set_org_logo(p_org uuid, p_logo text) returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  if p_org is null or not public.can_admin_org(p_org) then raise exception 'Only this school''s admins can change its settings'; end if;
+  update public.organizations set logo = nullif(p_logo, '') where id = p_org;
+  if not found then raise exception 'School or CCA not found'; end if;
+exception when check_violation then
+  raise exception 'Use a PNG, JPG, WebP or SVG picture of about 300 KB or less';
+end $$;
+
 -- The version of this file, so the site's setup checklist can tell when it needs running again.
 create or replace function public.classcode_schema_version() returns int
-language sql immutable as $$ select 25 $$;
+language sql immutable as $$ select 26 $$;
 
 -- ---------------------------------------------------- published websites --
 
@@ -1584,6 +1607,277 @@ begin
                      from public.attendance t join enr e on e.id = t.workspace_id join cls c on c.id = e.class_id)));
 end $$;
 
+-- ---------------------------------------------------- step-by-step lessons --
+-- A lesson is a list of steps: instructions, optional starter code, and an
+-- optional output to check against. Students move through it in their
+-- workspace; their teacher sees how far each one got.
+
+create table if not exists public.lessons (
+  id uuid primary key default gen_random_uuid(),
+  class_id uuid not null references public.classes (id) on delete cascade,
+  title text not null check (char_length(title) between 1 and 120),
+  steps jsonb not null default '[]' check (jsonb_typeof(steps) = 'array' and jsonb_array_length(steps) <= 60 and octet_length(steps::text) <= 600000),
+  published boolean not null default false,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+create index if not exists lessons_by_class on public.lessons (class_id, created_at);
+create table if not exists public.lesson_progress (
+  lesson_id uuid not null references public.lessons (id) on delete cascade,
+  student_id uuid not null references public.profiles (id) on delete cascade,
+  done int not null default 0 check (done >= 0),
+  updated_at timestamptz not null default now(),
+  primary key (lesson_id, student_id)
+);
+alter table public.lessons enable row level security;
+alter table public.lesson_progress enable row level security;
+drop policy if exists "read lessons" on public.lessons;
+create policy "read lessons" on public.lessons for select to authenticated
+  using (public.is_class_teacher(class_id) or (published and public.is_class_member(class_id)));
+drop policy if exists "teacher writes lessons" on public.lessons;
+create policy "teacher writes lessons" on public.lessons for all to authenticated
+  using (public.is_class_teacher(class_id)) with check (public.is_class_teacher(class_id));
+drop policy if exists "read lesson progress" on public.lesson_progress;
+create policy "read lesson progress" on public.lesson_progress for select to authenticated
+  using (student_id = (select auth.uid()) or public.is_class_teacher((select l.class_id from public.lessons l where l.id = lesson_id)));
+
+-- A student marks how many steps they've finished (it only goes up).
+create or replace function public.set_lesson_done(p_lesson uuid, p_done int) returns int
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_l public.lessons;
+  v_done int;
+begin
+  select * into v_l from public.lessons l where l.id = p_lesson;
+  if not found or not v_l.published or not exists (select 1 from public.enrollments e where e.class_id = v_l.class_id and e.student_id = (select auth.uid()) and e.kind = 'student') then
+    raise exception 'Lesson not found';
+  end if;
+  v_done := least(greatest(coalesce(p_done, 0), 0), jsonb_array_length(v_l.steps));
+  insert into public.lesson_progress (lesson_id, student_id, done) values (p_lesson, (select auth.uid()), v_done)
+  on conflict (lesson_id, student_id) do update set done = greatest(public.lesson_progress.done, excluded.done), updated_at = now()
+  returning done into v_done;
+  return v_done;
+end $$;
+
+-- How far each student in the class has got, for the teacher.
+create or replace function public.lesson_progress_for(p_lesson uuid) returns json
+language sql stable security definer set search_path = '' as $$
+  select coalesce(json_agg(json_build_object('studentId', e.student_id, 'name', pr.display_name, 'done', coalesce(lp.done, 0), 'at', lp.updated_at) order by pr.display_name), '[]'::json)
+  from public.lessons l join public.enrollments e on e.class_id = l.class_id and e.kind = 'student'
+  join public.profiles pr on pr.id = e.student_id
+  left join public.lesson_progress lp on lp.lesson_id = l.id and lp.student_id = e.student_id
+  where l.id = p_lesson and public.is_class_teacher(l.class_id);
+$$;
+
+-- ------------------------------------------------------------ peer review --
+-- When the teacher opens peer review for an assignment, students who handed
+-- it in are given classmates' work to review (without names): what's good,
+-- and one idea to make it better. Teachers see everything and can hide a review.
+
+create table if not exists public.peer_reviews (
+  id uuid primary key default gen_random_uuid(),
+  assignment_id uuid not null references public.assignments (id) on delete cascade,
+  reviewer_id uuid not null references public.profiles (id) on delete cascade,
+  author_id uuid not null references public.profiles (id) on delete cascade,
+  good text check (good is null or char_length(good) <= 2000),
+  better text check (better is null or char_length(better) <= 2000),
+  hidden boolean not null default false,
+  created_at timestamptz not null default now(),
+  submitted_at timestamptz,
+  unique (assignment_id, reviewer_id, author_id),
+  check (reviewer_id <> author_id)
+);
+create index if not exists peer_reviews_by_author on public.peer_reviews (assignment_id, author_id);
+alter table public.peer_review_rounds enable row level security;
+alter table public.peer_reviews enable row level security;
+drop policy if exists "read peer rounds" on public.peer_review_rounds;
+create policy "read peer rounds" on public.peer_review_rounds for select to authenticated
+  using (public.is_class_member((select a.class_id from public.assignments a where a.id = assignment_id)));
+drop policy if exists "teacher runs peer rounds" on public.peer_review_rounds;
+create policy "teacher runs peer rounds" on public.peer_review_rounds for all to authenticated
+  using (public.is_class_teacher((select a.class_id from public.assignments a where a.id = assignment_id)))
+  with check (public.is_class_teacher((select a.class_id from public.assignments a where a.id = assignment_id)));
+drop policy if exists "teacher reads peer reviews" on public.peer_reviews;
+create policy "teacher reads peer reviews" on public.peer_reviews for select to authenticated
+  using (public.is_class_teacher((select a.class_id from public.assignments a where a.id = assignment_id)));
+drop policy if exists "teacher hides peer reviews" on public.peer_reviews;
+create policy "teacher hides peer reviews" on public.peer_reviews for update to authenticated
+  using (public.is_class_teacher((select a.class_id from public.assignments a where a.id = assignment_id)))
+  with check (public.is_class_teacher((select a.class_id from public.assignments a where a.id = assignment_id)));
+drop policy if exists "teacher deletes peer reviews" on public.peer_reviews;
+create policy "teacher deletes peer reviews" on public.peer_reviews for delete to authenticated
+  using (public.is_class_teacher((select a.class_id from public.assignments a where a.id = assignment_id)));
+
+-- The student's peer review page for one assignment: the reviews they still
+-- have to write (with the classmate's files, no name), and what classmates said about their work.
+create or replace function public.my_peer_reviews(p_assignment uuid) returns json
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_me uuid := (select auth.uid());
+  v_a public.assignments;
+  v_r public.peer_review_rounds;
+  v_mine public.submissions;
+  v_have int;
+  v_pick uuid;
+begin
+  select * into v_a from public.assignments a where a.id = p_assignment;
+  if not found or not exists (select 1 from public.enrollments e where e.class_id = v_a.class_id and e.student_id = v_me and e.kind = 'student') then
+    raise exception 'Assignment not found';
+  end if;
+  select * into v_r from public.peer_review_rounds r where r.assignment_id = p_assignment;
+  select * into v_mine from public.submissions s where s.assignment_id = p_assignment and s.student_id = v_me;
+  -- give out more work to review, up to per_student, while the round is open
+  if v_r.open and v_mine.status in ('turned_in', 'returned') then
+    select count(*) into v_have from public.peer_reviews p where p.assignment_id = p_assignment and p.reviewer_id = v_me;
+    while v_have < v_r.per_student loop
+      select s.student_id into v_pick from public.submissions s
+        join public.enrollments e on e.class_id = v_a.class_id and e.student_id = s.student_id and e.kind = 'student'
+        where s.assignment_id = p_assignment and s.status in ('turned_in', 'returned') and s.student_id <> v_me
+          and not exists (select 1 from public.peer_reviews p where p.assignment_id = p_assignment and p.reviewer_id = v_me and p.author_id = s.student_id)
+        order by (select count(*) from public.peer_reviews p where p.assignment_id = p_assignment and p.author_id = s.student_id), random()
+        limit 1;
+      exit when v_pick is null;
+      insert into public.peer_reviews (assignment_id, reviewer_id, author_id) values (p_assignment, v_me, v_pick) on conflict do nothing;
+      v_have := v_have + 1;
+      v_pick := null;
+    end loop;
+  end if;
+  return json_build_object(
+    'open', coalesce(v_r.open, false),
+    'started', v_r.assignment_id is not null,
+    'handedIn', coalesce(v_mine.status in ('turned_in', 'returned'), false),
+    'toReview', (select coalesce(json_agg(json_build_object('id', p.id, 'good', p.good, 'better', p.better, 'submittedAt', p.submitted_at,
+                    'files', s.files, 'answers', case when v_a.kind = 'quiz' then s.answers end) order by p.created_at), '[]'::json)
+                 from public.peer_reviews p join public.submissions s on s.assignment_id = p.assignment_id and s.student_id = p.author_id
+                 where p.assignment_id = p_assignment and p.reviewer_id = v_me),
+    'aboutMe', (select coalesce(json_agg(json_build_object('good', p.good, 'better', p.better, 'at', p.submitted_at) order by p.submitted_at), '[]'::json)
+                from public.peer_reviews p where p.assignment_id = p_assignment and p.author_id = v_me and p.submitted_at is not null and not p.hidden));
+end $$;
+
+create or replace function public.submit_peer_review(p_review uuid, p_good text, p_better text) returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  if char_length(btrim(coalesce(p_good, ''))) = 0 or char_length(btrim(coalesce(p_better, ''))) = 0 then
+    raise exception 'Write something good about the work and one idea to make it better';
+  end if;
+  update public.peer_reviews p set good = left(btrim(p_good), 2000), better = left(btrim(p_better), 2000), submitted_at = now()
+  where p.id = p_review and p.reviewer_id = (select auth.uid())
+    and exists (select 1 from public.peer_review_rounds r where r.assignment_id = p.assignment_id and r.open);
+  if not found then raise exception 'This review is closed'; end if;
+end $$;
+
+create or replace function public.peer_reviews_for(p_assignment uuid) returns json
+language sql stable security definer set search_path = '' as $$
+  select coalesce(json_agg(json_build_object('id', p.id, 'reviewer', r.display_name, 'author', au.display_name, 'good', p.good, 'better', p.better,
+           'hidden', p.hidden, 'submittedAt', p.submitted_at) order by au.display_name, p.created_at), '[]'::json)
+  from public.peer_reviews p join public.assignments a on a.id = p.assignment_id
+  join public.profiles r on r.id = p.reviewer_id join public.profiles au on au.id = p.author_id
+  where p.assignment_id = p_assignment and public.is_class_teacher(a.class_id);
+$$;
+
+-- -------------------------------------------------------------- hackathons --
+-- A timed challenge: the teacher sets a theme and teams, each team hands in
+-- its project (a title, what it does and a link), then the class votes.
+
+create table if not exists public.hackathons (
+  id uuid primary key default gen_random_uuid(),
+  class_id uuid not null references public.classes (id) on delete cascade,
+  title text not null check (char_length(title) between 1 and 120),
+  theme text not null default '' check (char_length(theme) <= 2000),
+  starts_at timestamptz not null default now(),
+  ends_at timestamptz not null,
+  stage text not null default 'building' check (stage in ('building', 'voting', 'results')),
+  created_at timestamptz not null default now(),
+  check (ends_at > starts_at)
+);
+create index if not exists hackathons_by_class on public.hackathons (class_id, created_at desc);
+create table if not exists public.hack_teams (
+  id uuid primary key default gen_random_uuid(),
+  hackathon_id uuid not null references public.hackathons (id) on delete cascade,
+  name text not null check (char_length(name) between 1 and 60),
+  members uuid[] not null default '{}' check (cardinality(members) <= 10)
+);
+create table if not exists public.hack_entries (
+  team_id uuid primary key references public.hack_teams (id) on delete cascade,
+  title text not null check (char_length(title) between 1 and 120),
+  description text not null default '' check (char_length(description) <= 3000),
+  link text check (link is null or (link ~ '^https://' and char_length(link) <= 500)),
+  updated_at timestamptz not null default now()
+);
+create table if not exists public.hack_votes (
+  hackathon_id uuid not null references public.hackathons (id) on delete cascade,
+  voter_id uuid not null references public.profiles (id) on delete cascade,
+  team_id uuid not null references public.hack_teams (id) on delete cascade,
+  primary key (hackathon_id, voter_id)
+);
+alter table public.hackathons enable row level security;
+alter table public.hack_teams enable row level security;
+alter table public.hack_entries enable row level security;
+alter table public.hack_votes enable row level security;
+drop policy if exists "teacher runs hackathons" on public.hackathons;
+create policy "teacher runs hackathons" on public.hackathons for all to authenticated
+  using (public.is_class_teacher(class_id)) with check (public.is_class_teacher(class_id));
+drop policy if exists "teacher runs hack teams" on public.hack_teams;
+create policy "teacher runs hack teams" on public.hack_teams for all to authenticated
+  using (public.is_class_teacher((select x.class_id from public.hackathons x where x.id = hackathon_id)))
+  with check (public.is_class_teacher((select x.class_id from public.hackathons x where x.id = hackathon_id)));
+drop policy if exists "teacher manages hack entries" on public.hack_entries;
+create policy "teacher manages hack entries" on public.hack_entries for all to authenticated
+  using (public.is_class_teacher((select x.class_id from public.hack_teams t join public.hackathons x on x.id = t.hackathon_id where t.id = team_id)))
+  with check (public.is_class_teacher((select x.class_id from public.hack_teams t join public.hackathons x on x.id = t.hackathon_id where t.id = team_id)));
+-- students read everything through class_hackathon(); votes are only counted there
+
+-- The class's latest hackathon: teams with names, entries, the caller's team
+-- and vote, and the vote counts once the teacher shows the results.
+create or replace function public.class_hackathon(p_class uuid) returns json
+language sql stable security definer set search_path = '' as $$
+  select json_build_object('id', x.id, 'title', x.title, 'theme', x.theme, 'startsAt', x.starts_at, 'endsAt', x.ends_at, 'stage', x.stage,
+    'myTeam', (select t.id from public.hack_teams t where t.hackathon_id = x.id and (select auth.uid()) = any (t.members) limit 1),
+    'myVote', (select v.team_id from public.hack_votes v where v.hackathon_id = x.id and v.voter_id = (select auth.uid())),
+    'votes', (select count(*) from public.hack_votes v where v.hackathon_id = x.id),
+    'teams', (select coalesce(json_agg(json_build_object('id', t.id, 'name', t.name, 'members', t.members,
+                'memberNames', (select coalesce(json_agg(pr.display_name order by pr.display_name), '[]'::json) from public.profiles pr where pr.id = any (t.members)),
+                'entry', (select json_build_object('title', en.title, 'description', en.description, 'link', en.link, 'updatedAt', en.updated_at) from public.hack_entries en where en.team_id = t.id),
+                'votes', case when x.stage = 'results' or public.is_class_teacher(x.class_id) then (select count(*) from public.hack_votes v where v.team_id = t.id) end)
+              order by t.name), '[]'::json) from public.hack_teams t where t.hackathon_id = x.id))
+  from public.hackathons x
+  where x.class_id = p_class and public.is_class_member(p_class)
+  order by x.created_at desc limit 1;
+$$;
+
+-- A team member hands in (or updates) the team's project, while building.
+create or replace function public.save_hack_entry(p_team uuid, p_title text, p_description text, p_link text) returns void
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_x public.hackathons;
+begin
+  select x.* into v_x from public.hack_teams t join public.hackathons x on x.id = t.hackathon_id
+  where t.id = p_team and (select auth.uid()) = any (t.members);
+  if not found then raise exception 'You are not in this team'; end if;
+  if v_x.stage <> 'building' or now() < v_x.starts_at then raise exception 'Projects can only be handed in while the hackathon is running'; end if;
+  if char_length(btrim(coalesce(p_title, ''))) = 0 then raise exception 'Give your project a name'; end if;
+  if nullif(btrim(p_link), '') is not null and btrim(p_link) !~ '^https://' then raise exception 'The link must start with https://'; end if;
+  insert into public.hack_entries (team_id, title, description, link) values (p_team, left(btrim(p_title), 120), left(coalesce(p_description, ''), 3000), nullif(btrim(p_link), ''))
+  on conflict (team_id) do update set title = excluded.title, description = excluded.description, link = excluded.link, updated_at = now();
+end $$;
+
+-- One vote per student, not for their own team, while voting is open.
+create or replace function public.vote_hack(p_hack uuid, p_team uuid) returns void
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_x public.hackathons;
+begin
+  select * into v_x from public.hackathons x where x.id = p_hack;
+  if not found or not exists (select 1 from public.enrollments e where e.class_id = v_x.class_id and e.student_id = (select auth.uid()) and e.kind = 'student') then
+    raise exception 'Hackathon not found';
+  end if;
+  if v_x.stage <> 'voting' then raise exception 'Voting is not open'; end if;
+  if not exists (select 1 from public.hack_teams t where t.id = p_team and t.hackathon_id = p_hack) then raise exception 'Team not found'; end if;
+  if exists (select 1 from public.hack_teams t where t.id = p_team and (select auth.uid()) = any (t.members)) then raise exception 'Vote for another team''s project'; end if;
+  insert into public.hack_votes (hackathon_id, voter_id, team_id) values (p_hack, (select auth.uid()), p_team)
+  on conflict (hackathon_id, voter_id) do update set team_id = excluded.team_id;
+end $$;
+
 -- ---------------------------------------------------------------- grants --
 
 grant select on public.profiles to authenticated;
@@ -1731,3 +2025,26 @@ grant execute on function public.current_poll(uuid) to authenticated;
 grant execute on function public.poll_answers_for(uuid) to authenticated;
 revoke all on function public.school_export(uuid) from public, anon;
 grant execute on function public.school_export(uuid) to authenticated;
+grant select, insert, update, delete on public.lessons to authenticated;
+grant select on public.lesson_progress to authenticated;
+grant select, insert, update, delete on public.peer_review_rounds to authenticated;
+grant select, update, delete on public.peer_reviews to authenticated;
+grant select, insert, update, delete on public.hackathons, public.hack_teams, public.hack_entries to authenticated;
+revoke all on function public.set_lesson_done(uuid, int) from public, anon;
+revoke all on function public.lesson_progress_for(uuid) from public, anon;
+revoke all on function public.my_peer_reviews(uuid) from public, anon;
+revoke all on function public.submit_peer_review(uuid, text, text) from public, anon;
+revoke all on function public.peer_reviews_for(uuid) from public, anon;
+revoke all on function public.class_hackathon(uuid) from public, anon;
+revoke all on function public.save_hack_entry(uuid, text, text, text) from public, anon;
+revoke all on function public.vote_hack(uuid, uuid) from public, anon;
+grant execute on function public.set_lesson_done(uuid, int) to authenticated;
+grant execute on function public.lesson_progress_for(uuid) to authenticated;
+grant execute on function public.my_peer_reviews(uuid) to authenticated;
+grant execute on function public.submit_peer_review(uuid, text, text) to authenticated;
+grant execute on function public.peer_reviews_for(uuid) to authenticated;
+grant execute on function public.class_hackathon(uuid) to authenticated;
+grant execute on function public.save_hack_entry(uuid, text, text, text) to authenticated;
+grant execute on function public.vote_hack(uuid, uuid) to authenticated;
+revoke all on function public.set_org_logo(uuid, text) from public, anon;
+grant execute on function public.set_org_logo(uuid, text) to authenticated;

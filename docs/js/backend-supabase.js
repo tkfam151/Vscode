@@ -421,9 +421,13 @@ export function create(url, anonKey) {
     },
 
     async getOrg(id) {
-      const o = ok(await sb.from('organizations').select('id, name, kind, slug, features').eq('id', id).maybeSingle());
+      const o = ok(await sb.from('organizations').select('id, name, kind, slug, features, logo').eq('id', id).maybeSingle());
       if (!o) throw new Error('School or CCA not found');
       return o;
+    },
+
+    async setOrgLogo(orgId, logo) {
+      ok(await sb.rpc('set_org_logo', { p_org: orgId, p_logo: logo || null }));
     },
 
     async setOrgFeatures(orgId, features) {
@@ -440,6 +444,96 @@ export function create(url, anonKey) {
 
     async setUserOrg(userId, orgId) {
       ok(await sb.rpc('set_user_org', { p_user: userId, p_org: orgId || null }));
+    },
+
+    // ---- step-by-step lessons ----
+    async listLessons(classId) {
+      const rows = ok(await sb.from('lessons').select('*').eq('class_id', classId).order('created_at')) || [];
+      const prog = rows.length ? ok(await sb.from('lesson_progress').select('lesson_id, done').eq('student_id', (await sb.auth.getUser()).data.user?.id).in('lesson_id', rows.map((r) => r.id))) || [] : [];
+      return rows.map((r) => ({ id: r.id, classId: r.class_id, title: r.title, steps: r.steps, published: r.published, createdAt: r.created_at, updatedAt: r.updated_at, done: prog.find((p) => p.lesson_id === r.id)?.done || 0 }));
+    },
+
+    async saveLesson(classId, l) {
+      const row = { class_id: classId, title: String(l.title || '').trim(), steps: l.steps || [], published: !!l.published, updated_at: new Date().toISOString() };
+      if (l.id) row.id = l.id;
+      const saved = ok(await sb.from('lessons').upsert(row).select('id').single());
+      return { id: saved.id };
+    },
+
+    async deleteLesson(id) {
+      ok(await sb.from('lessons').delete().eq('id', id));
+    },
+
+    async setLessonDone(id, done) {
+      return ok(await sb.rpc('set_lesson_done', { p_lesson: id, p_done: done }));
+    },
+
+    async lessonProgress(id) {
+      return ok(await sb.rpc('lesson_progress_for', { p_lesson: id })) || [];
+    },
+
+    // ---- peer review ----
+    async startPeerReview(assignmentId, perStudent = 2) {
+      ok(await sb.from('peer_review_rounds').upsert({ assignment_id: assignmentId, open: true, per_student: perStudent }));
+    },
+
+    async setPeerReviewOpen(assignmentId, open) {
+      ok(await sb.from('peer_review_rounds').update({ open: !!open }).eq('assignment_id', assignmentId));
+    },
+
+    async myPeerReviews(assignmentId) {
+      return ok(await sb.rpc('my_peer_reviews', { p_assignment: assignmentId }));
+    },
+
+    async submitPeerReview(id, good, better) {
+      ok(await sb.rpc('submit_peer_review', { p_review: id, p_good: good, p_better: better }));
+    },
+
+    async peerReviewsFor(assignmentId) {
+      return ok(await sb.rpc('peer_reviews_for', { p_assignment: assignmentId })) || [];
+    },
+
+    async hidePeerReview(id, hidden) {
+      ok(await sb.from('peer_reviews').update({ hidden: !!hidden }).eq('id', id));
+    },
+
+    // ---- hackathons ----
+    async currentHackathon(classId) {
+      return ok(await sb.rpc('class_hackathon', { p_class: classId }));
+    },
+
+    async createHackathon(classId, { title, theme = '', startsAt, endsAt }) {
+      const row = ok(await sb.from('hackathons').insert({ class_id: classId, title: String(title || '').trim(), theme, starts_at: startsAt || new Date().toISOString(), ends_at: endsAt }).select('id').single());
+      return { id: row.id };
+    },
+
+    async updateHackathon(id, changes) {
+      const map = { title: 'title', theme: 'theme', startsAt: 'starts_at', endsAt: 'ends_at', stage: 'stage' };
+      const row = {};
+      for (const [k, col] of Object.entries(map)) if (changes[k] !== undefined) row[col] = changes[k];
+      ok(await sb.from('hackathons').update(row).eq('id', id));
+    },
+
+    async deleteHackathon(id) {
+      ok(await sb.from('hackathons').delete().eq('id', id));
+    },
+
+    async setHackTeams(hackathonId, teams) {
+      const old = ok(await sb.from('hack_teams').select('id').eq('hackathon_id', hackathonId)) || [];
+      const keep = new Set(teams.filter((t) => t.id).map((t) => t.id));
+      const gone = old.map((t) => t.id).filter((id) => !keep.has(id));
+      if (gone.length) ok(await sb.from('hack_teams').delete().in('id', gone));
+      for (const t of teams.filter((x) => x.id)) ok(await sb.from('hack_teams').update({ name: t.name, members: t.members }).eq('id', t.id));
+      const add = teams.filter((x) => !x.id).map((t) => ({ hackathon_id: hackathonId, name: t.name, members: t.members }));
+      if (add.length) ok(await sb.from('hack_teams').insert(add));
+    },
+
+    async saveHackEntry(teamId, { title, description = '', link = '' }) {
+      ok(await sb.rpc('save_hack_entry', { p_team: teamId, p_title: title, p_description: description, p_link: link }));
+    },
+
+    async voteHack(hackathonId, teamId) {
+      ok(await sb.rpc('vote_hack', { p_hack: hackathonId, p_team: teamId }));
     },
 
     // ---- live polls ----

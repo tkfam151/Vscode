@@ -722,3 +722,12 @@ table.code-lines { border: 0; border-radius: 0; font: 13px/1.5 ui-monospace, Men
 .session.past { opacity: .6; }
 .next-session { margin: 4px 0; font-size: 14px; color: #3a4459; }
 .next-session.today { color: #157a3c; font-weight: 600; }
+
+/* school logo next to ClassCode */
+.logo-preview { display: flex; align-items: center; gap: 14px; padding: 14px; margin: 8px 0 10px; border: 1px dashed var(--line); border-radius: 10px; background: #fff; flex-wrap: wrap; }
+.logo-preview img { max-height: 48px; max-width: 200px; object-fit: contain; }
+.logo-x { color: var(--muted); font-size: 22px; font-weight: 300; }
+.cobrand { display: flex; align-items: center; justify-content: center; gap: 18px; flex-wrap: wrap; margin: 0 auto 10px; }
+.cobrand .hero-logo { margin: 0; }
+.cobrand .school-logo { max-height: 88px; max-width: 240px; object-fit: contain; }
+@media (max-width: 600px) { .cobrand .school-logo { max-height: 60px; } }

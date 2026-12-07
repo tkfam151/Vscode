@@ -95,7 +95,9 @@ function schoolLanding(school, onSignIn) {
     h(
       'section',
       { class: 'hero' },
-      h('div', { class: 'brand-title hero-logo' }, 'ClassCode'),
+      school.logo
+        ? h('div', { class: 'cobrand' }, h('div', { class: 'brand-title hero-logo' }, 'ClassCode'), h('span', { class: 'logo-x' }, '×'), h('img', { class: 'school-logo', src: school.logo, alt: `${school.name} logo` }))
+        : h('div', { class: 'brand-title hero-logo' }, 'ClassCode'),
       h('h1', {}, school.name),
       h('p', { class: 'lead' }, `${school.kind === 'cca' ? 'This CCA' : 'This school'} uses ClassCode: write and run code in your browser, together with your class.`),
       h('div', { class: 'row hero-btns' }, h('button', { class: 'btn primary big', onclick: () => onSignIn('login') }, 'Sign in'), h('button', { class: 'btn big', onclick: () => onSignIn('signup') }, 'Create a student account')),

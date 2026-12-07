@@ -147,72 +147,78 @@ export function certificatesView({ backend, page, classId, me }) {
         const when = date.value ? new Date(date.value + 'T12:00').toLocaleDateString([], { day: 'numeric', month: 'long', year: 'numeric' }) : '';
         const logo = new URL('logo.png', location.href).href;
         const org = roster.class.orgName || '';
+        const schoolLogo = roster.class.orgLogo || '';
+        const year = date.value ? date.value.slice(0, 4) : String(new Date().getFullYear());
+        const brandRow = `<div class="brands"><span class="cc"><img src="${logo}" alt="">ClassCode</span>${
+          schoolLogo ? `<span class="x">×</span><span class="school"><img src="${schoolLogo}" alt="">${esc(org)}</span>` : ''
+        }</div>`;
         const pages = chosen.map(({ st }) => {
           const p = prog.students.find((x) => x.studentId === st.studentId);
           const b = showBadges.checked && p ? badgesOf(p) : [];
-          return `<section><div class="paper"><div class="border"><div class="inner">
-            <span class="corner tl"></span><span class="corner tr"></span><span class="corner bl"></span><span class="corner br"></span>
-            <div class="top"><img src="${logo}" alt="" class="logo"><span class="brand">ClassCode${org ? ` · ${esc(org)}` : ''}</span></div>
-            <div class="main"><h1>${esc(heading.value)}</h1>
-            <div class="rule"><span></span><i>◆</i><span></span></div>
-            <p class="pre">This is proudly presented to</p>
-            <div class="name">${esc(st.displayName)}</div>
-            <p class="text">${esc(text.value)}</p>
-            ${b.length ? `<p class="badges">${b.map((x) => `<span>${x.icon} ${esc(x.name)}</span>`).join('')}</p>` : ''}</div>
-            <div class="foot">
+          return `<section><div class="card"><div class="accent"></div><div class="glyph">&lt;/&gt;</div>
+            <div class="code" aria-hidden="true">for step in learning:<br>&nbsp;&nbsp;&nbsp;&nbsp;practice(step)<br>&nbsp;&nbsp;&nbsp;&nbsp;build(something_new)<br>print("Well done!")</div>
+            <header>${brandRow}<div class="class">${esc(roster.class.name)}</div></header>
+            <main>
+              <div class="eyebrow">${esc(heading.value)}</div>
+              <p class="pre">This certifies that</p>
+              <div class="name">${esc(st.displayName)}</div>
+              <div class="bar"></div>
+              <p class="text">${esc(text.value)}</p>
+              ${b.length ? `<div class="awards">${b.map((x) => `<span>${x.icon} ${esc(x.name)}</span>`).join('')}</div>` : ''}
+            </main>
+            <footer>
               <div class="sig"><div class="script">${esc(signer.value)}</div><div class="line"></div><span>Teacher</span></div>
-              <div class="seal"><div class="seal-in"><img src="${logo}" alt=""><b>ClassCode</b><small>${esc(when.split(' ').slice(-1)[0] || '')}</small></div></div>
               <div class="sig"><div class="date">${esc(when)}</div><div class="line"></div><span>Date</span></div>
-            </div>
-          </div></div></div></section>`;
+              <div class="seal"><img src="${logo}" alt=""><b>ClassCode</b><small>${esc(year)}</small></div>
+            </footer>
+          </div></section>`;
         });
         const html = `<!doctype html><meta charset="utf-8"><title>${esc(roster.class.name)} – certificates</title>
         <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-        <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;700&family=Cormorant+Garamond:ital,wght@0,500;1,500&family=Great+Vibes&display=swap" rel="stylesheet">
+        <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Caveat:wght@600&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
         <style>
           @page{size:A4 landscape;margin:0}
           *{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}
-          body{margin:0;background:#e9e6df;color:#1d2b4f;font-family:"Cormorant Garamond",Georgia,serif}
-          section{width:297mm;height:210mm;page-break-after:always;break-after:page;display:flex;margin:0 auto}
-          .paper{flex:1;padding:8mm;background:#fdfbf5 radial-gradient(ellipse at center,#fffefa 0%,#fbf6e9 70%,#f3ead3 100%)}
-          .border{height:100%;padding:2.2mm;border:2.4mm solid #1d2b4f;background:linear-gradient(#fdfbf5,#fdfbf5) padding-box}
-          .inner{position:relative;height:100%;border:.6mm solid #b8923a;outline:.3mm solid #b8923a;outline-offset:-2.2mm;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:8mm 22mm}
-          .corner{position:absolute;width:16mm;height:16mm;border:.9mm solid #b8923a}
-          .corner::after{content:"";position:absolute;width:4mm;height:4mm;background:#b8923a;transform:rotate(45deg)}
-          .tl{top:4mm;left:4mm;border-right:0;border-bottom:0}.tl::after{top:-2.4mm;left:-2.4mm}
-          .tr{top:4mm;right:4mm;border-left:0;border-bottom:0}.tr::after{top:-2.4mm;right:-2.4mm}
-          .bl{bottom:4mm;left:4mm;border-right:0;border-top:0}.bl::after{bottom:-2.4mm;left:-2.4mm}
-          .br{bottom:4mm;right:4mm;border-left:0;border-top:0}.br::after{bottom:-2.4mm;right:-2.4mm}
-          .top{display:flex;align-items:center;gap:3mm}
-          .main{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;width:100%}
-          .logo{height:11mm}
-          .brand{font:700 13px "Cinzel",serif;letter-spacing:.28em;text-transform:uppercase;color:#1d2b4f}
-          h1{font:700 40px/1.1 "Cinzel",serif;letter-spacing:.12em;text-transform:uppercase;margin:0;color:#1d2b4f}
-          .rule{display:flex;align-items:center;gap:3mm;width:110mm;margin:4mm 0 5mm;color:#b8923a;font-size:11px}
-          .rule span{flex:1;height:.4mm;background:linear-gradient(90deg,transparent,#b8923a,transparent)}
-          .rule i{font-style:normal}
-          .pre{margin:0;font-size:22px;font-style:italic;color:#5b6478}
-          .name{font:72px/1.25 "Great Vibes",cursive;color:#1d2b4f;margin:2mm 0 1mm;padding:0 16mm 1mm;border-bottom:.4mm solid #b8923a;min-width:140mm}
-          .text{font-size:24px;max-width:200mm;margin:6mm 0 0;line-height:1.35}
-          .badges{display:flex;flex-wrap:wrap;justify-content:center;gap:2mm;margin:4mm 0 0;font:12px system-ui,sans-serif}
-          .badges span{border:.3mm solid #d9c48f;background:#fbf3dc;border-radius:99px;padding:1mm 3mm;color:#6b5524}
-          .foot{display:flex;align-items:flex-end;justify-content:space-between;width:100%;max-width:230mm;padding-top:2mm}
-          .sig{width:66mm;text-align:center}
-          .sig .script{font:30px/1 "Great Vibes",cursive;color:#1d2b4f;min-height:9mm}
-          .sig .date{font-size:19px;min-height:9mm;display:flex;align-items:flex-end;justify-content:center;padding-bottom:1mm}
-          .sig .line{height:.35mm;background:#1d2b4f;margin:1mm 0 1.5mm}
-          .sig span{font:600 10px "Cinzel",serif;letter-spacing:.25em;text-transform:uppercase;color:#5b6478}
-          .seal{width:30mm;height:30mm;border-radius:50%;background:radial-gradient(circle at 35% 30%,#f2d98b,#c9a14a 55%,#9c7426);display:flex;align-items:center;justify-content:center;box-shadow:0 1mm 2mm rgba(80,60,20,.35);position:relative}
-          .seal::before{content:"";position:absolute;inset:1.6mm;border-radius:50%;border:.4mm dashed rgba(255,255,255,.75)}
-          .seal-in{display:flex;flex-direction:column;align-items:center;color:#fff;text-shadow:0 .2mm .4mm rgba(0,0,0,.3)}
-          .seal-in img{height:7mm;filter:brightness(0) invert(1)}
-          .seal-in b{font:700 9px "Cinzel",serif;letter-spacing:.12em;text-transform:uppercase;margin-top:.6mm}
-          .seal-in small{font:600 9px "Cinzel",serif;letter-spacing:.1em}
-          .bar{position:fixed;top:0;left:0;right:0;background:#1d2b4f;color:#fff;padding:8px;text-align:center;font:600 14px system-ui;z-index:2}
-          @media screen{body{padding:44px 0 20px}section{box-shadow:0 4px 24px rgba(0,0,0,.18);margin-bottom:20px}}
-          @media print{.bar{display:none}body{background:none}}
-        </style><div class="bar">${chosen.length} certificate${chosen.length === 1 ? '' : 's'} · print on A4 landscape, or choose "Save as PDF"</div>${pages.join('')}
-        <script>(document.fonts ? document.fonts.ready : Promise.resolve()).then(() => setTimeout(() => print(), 400));<\/script>`;
+          html,body{margin:0;background:#f4f6fb;color:#1c2333;font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+          section{width:297mm;height:210mm;padding:9mm;overflow:hidden;page-break-after:always;break-after:page;background:#f4f6fb;margin:0 auto}
+          section:last-child{page-break-after:auto;break-after:auto}
+          .card{position:relative;height:100%;background:#fff;border:.35mm solid #dde2ee;border-radius:6mm;overflow:hidden;display:flex;flex-direction:column;padding:15mm 20mm 12mm 22mm}
+          .accent{position:absolute;left:0;top:0;bottom:0;width:5mm;background:linear-gradient(180deg,#2563eb,#60a5fa)}
+          .glyph{position:absolute;right:-6mm;bottom:-22mm;font:800 120mm/1 "JetBrains Mono",monospace;color:#eef4ff;letter-spacing:-8mm;z-index:0}
+          .code{position:absolute;right:16mm;top:42mm;font:500 11px/1.7 "JetBrains Mono",monospace;color:#c7d6f5;text-align:left;z-index:0}
+          header,main,footer{position:relative;z-index:1}
+          header{display:flex;justify-content:space-between;align-items:center;gap:8mm}
+          .brands{display:flex;align-items:center;gap:4mm;font-weight:700;font-size:17px;color:#1c2333}
+          .brands span{display:inline-flex;align-items:center;gap:2.5mm}
+          .brands img{height:10mm;width:auto;max-width:40mm;object-fit:contain}
+          .brands .x{color:#9aa3b8;font-weight:400;font-size:20px}
+          .class{font-size:13px;font-weight:600;color:#2563eb;background:#eef4ff;border-radius:99px;padding:1.5mm 4mm;white-space:nowrap}
+          main{flex:1;display:flex;flex-direction:column;justify-content:center;max-width:185mm}
+          .eyebrow{font-size:14px;font-weight:700;letter-spacing:.22em;text-transform:uppercase;color:#2563eb}
+          .pre{margin:5mm 0 0;font-size:17px;color:#667089}
+          .name{font-size:58px;line-height:1.1;font-weight:800;letter-spacing:-.02em;margin-top:2mm;color:#1c2333}
+          .bar{width:38mm;height:2mm;border-radius:2mm;background:linear-gradient(90deg,#2563eb,#60a5fa);margin:6mm 0 5mm}
+          .text{margin:0;font-size:19px;line-height:1.45;color:#3a4459}
+          .awards{display:flex;flex-wrap:wrap;gap:2mm;margin-top:5mm}
+          .awards span{font-size:12px;font-weight:600;color:#1e40af;background:#eef4ff;border:.3mm solid #c7d6f5;border-radius:99px;padding:1.2mm 3.5mm}
+          footer{display:flex;align-items:flex-end;gap:14mm}
+          .sig{width:62mm}
+          .sig .script{font:600 30px/1 Caveat,cursive;color:#1c2333;min-height:9mm;display:flex;align-items:flex-end}
+          .sig .date{font-size:16px;font-weight:600;min-height:9mm;display:flex;align-items:flex-end;padding-bottom:.5mm}
+          .sig .line{height:.35mm;background:#1c2333;margin:1.5mm 0}
+          .sig span{font-size:10px;font-weight:600;letter-spacing:.18em;text-transform:uppercase;color:#667089}
+          .seal{margin-left:auto;width:30mm;height:30mm;border-radius:50%;background:linear-gradient(145deg,#3b82f6,#1d4ed8);color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;box-shadow:0 0 0 1.4mm #fff,0 0 0 1.8mm #bfd3fb}
+          .seal img{height:8mm;filter:brightness(0) invert(1)}
+          .seal b{font-size:10px;letter-spacing:.06em;margin-top:.8mm}
+          .seal small{font-size:9px;opacity:.85}
+          .tip{position:fixed;top:0;left:0;right:0;background:#2563eb;color:#fff;padding:9px 12px;text-align:center;font:600 14px Inter,system-ui,sans-serif;z-index:2}
+          .tip button{margin-left:10px;font:inherit;background:#fff;color:#2563eb;border:0;border-radius:6px;padding:4px 12px;cursor:pointer}
+          @media screen{body{padding:54px 0 20px}section{box-shadow:0 6px 30px rgba(28,35,51,.16);margin-bottom:22px;border-radius:2mm}}
+          @media print{.tip{display:none}body{padding:0;background:none}}
+        </style>
+        <div class="tip">${chosen.length} certificate${chosen.length === 1 ? '' : 's'} · A4 landscape. In the print window, choose "Save as PDF" or your printer and turn on "Background graphics". <button onclick="print()">Print</button></div>
+        ${pages.join('')}
+        <script>(document.fonts ? document.fonts.ready : Promise.resolve()).then(() => Promise.all([...document.images].map((i) => i.complete || new Promise((r) => (i.onload = i.onerror = r))))).then(() => setTimeout(() => print(), 400));<\/script>`;
         const w = window.open(URL.createObjectURL(new Blob([html], { type: 'text/html' })), '_blank');
         if (!w) showError(err, new Error('Allow pop-ups for this site to print the certificates.'));
       };

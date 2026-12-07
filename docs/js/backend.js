@@ -34,6 +34,14 @@
 //   Session calendar: listSessions(classId) -> [{ id, startsAt, endsAt, title, location }]
 //     saveSessions(classId, [{ startsAt, endsAt, title, location }])   deleteSession(id)   teachers
 //   schoolExport(orgId) -> { school, exportedAt, classes, students, marks, attendance }   the school's admins, owners
+//   Lessons: listLessons(classId) -> [{ id, title, steps: [{ title, body, code, file, expected }], published, done }]
+//     saveLesson(classId, { id?, title, steps, published }) -> { id }   deleteLesson(id)   lessonProgress(id) -> [{ name, done }]  teachers
+//     setLessonDone(id, n) -> n   students (only goes up)
+//   Peer review: startPeerReview(assignmentId, perStudent)  setPeerReviewOpen(assignmentId, open)  peerReviewsFor(assignmentId)  hidePeerReview(id, hidden)  teachers
+//     myPeerReviews(assignmentId) -> { open, started, handedIn, toReview: [{ id, files, good, better }], aboutMe: [{ good, better }] }   submitPeerReview(id, good, better)  students
+//   Hackathons: currentHackathon(classId) -> { id, title, theme, startsAt, endsAt, stage: 'building'|'voting'|'results', myTeam, myVote, teams: [{ id, name, memberNames, entry, votes }] }
+//     createHackathon(classId, {...}) updateHackathon(id, {...}) deleteHackathon(id) setHackTeams(id, [{ id?, name, members }])  teachers
+//     saveHackEntry(teamId, { title, description, link })  voteHack(hackathonId, teamId)  students
 //   setupStatus() -> { demo, schemaVersion, adminFunction: 'ok'|'old'|'missing'|'error', googleProvider }   setup checklist
 //   setClassTeacher(classId, teacherId)                 admin only: give the class to another teacher
 //   deleteClass(id)
