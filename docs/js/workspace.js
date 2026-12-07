@@ -44,6 +44,7 @@ import { materialsPanel, noteHtml } from './materials.js';
 import { chatBox, requestView } from './help.js';
 import { answer, STUDENT_TOPICS } from './faq.js';
 import { studentPoll } from './live.js';
+import { lessonPlayer } from './lessons.js';
 
 applyBrand();
 
@@ -568,7 +569,7 @@ async function main() {
       const test = !!st.testMode;
       testPill.hidden = !test;
       if (isStudent) {
-        $('viewLearn').hidden = test || !$('learnView').childElementCount;
+        $('viewLearn').hidden = test || ![...$('learnView').children].some((c) => c.childElementCount);
         if (test && !$('learnView').hidden) sideView('files');
       }
       clearInterval(tick);
@@ -1822,6 +1823,47 @@ async function main() {
           openFile(path);
         },
       });
+    // ---- sidebar: step-by-step lessons (students), above the learning materials ----
+    if (!isStarter && info.role === 'student' && !ownTeacherSpace && on('lessons')) {
+      // runs a file in a copy of the workspace and returns what it printed
+      const runOutput = async (file) => {
+        if (!vfs.has(file)) throw new Error(`There is no ${file} yet. Make it first, or use the button above to put the code in.`);
+        const how = commandFor(file);
+        if (how instanceof Error || how === 'preview') throw new Error(`${file} can't be checked automatically.`);
+        const copy = new VFS();
+        copy.load(vfs.entries().map(([path, content]) => ({ path, content })));
+        let printed = '';
+        const s = new Session({ write: (d) => (printed += d), vfs: copy, onPreview() {}, compileTs, ...shellIdentity });
+        const dir = file.includes('/') ? file.slice(0, file.lastIndexOf('/')) : '';
+        s.cwd = dir;
+        s.sink = (d) => (printed += d);
+        const timer = setTimeout(() => s.running?.kill(), 60000); // the first Python run also loads Python
+        try {
+          await s.runCommandArgs([...how.split(' '), dir ? file.slice(dir.length + 1) : file], '');
+        } finally {
+          clearTimeout(timer);
+          s.sink = null;
+          s.dispose();
+        }
+        return printed.replace(/\x1b\[2mStarting Python\.\.\.\x1b\[0m\n?/g, '').replace(/\x1b\[[0-9;?]*[A-Za-z]/g, '');
+      };
+      const putCode = (file, code) => {
+        if (badName(file)) return alert(`${file}: that name is not allowed`);
+        if (vfs.has(file) && vfs.get(file) !== code && !confirm(`Replace what's in ${file} with the lesson's code?`)) return;
+        vfs.set(file, code);
+        showView('files');
+        openFile(file);
+      };
+      const lessons = lessonPlayer({ backend, classId: info.classId, putCode, runOutput });
+      $('learnView').prepend(lessons.el);
+      lessons
+        .reload()
+        .then(() => {
+          if (lessons.count()) $('viewLearn').hidden = false;
+        })
+        .catch(() => {});
+      classChannel.on('lessons', () => lessons.reload().then(() => lessons.count() && ($('viewLearn').hidden = false)).catch(() => {}));
+    }
     if (!isStarter) setupClassState();
     if (!isStarter && on('screen')) setupScreenShare();
     if (!isStarter && info.role === 'student' && on('publish')) setupPublish();

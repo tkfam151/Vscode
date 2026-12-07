@@ -21,6 +21,9 @@ export const FEATURES = [
   ['publish', '🌐 Publish websites', 'Students publishing web pages to their own link, and the class gallery.'],
   ['polls', '📊 Live polls', 'Quick questions that pop up on students\' screens during a lesson.'],
   ['calendar', '🗓 Session calendar', 'The dates and times each class meets, shown to students.'],
+  ['lessons', '🪜 Step-by-step lessons', 'Lessons students follow one step at a time in their workspace, with code checks.'],
+  ['peerreview', '🤝 Peer review', "Students giving kind, useful feedback on classmates' handed-in work."],
+  ['hackathon', '🏁 Hackathons', 'Timed team challenges with projects and class voting.'],
   ['certificates', '🎓 Certificates', 'Printable certificates of completion.'],
 ];
 

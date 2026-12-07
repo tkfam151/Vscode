@@ -22,6 +22,9 @@ import { documentsCard, documentEditor, documentStatus, studentDocuments, signVi
 import { applyBrand } from './brand.js';
 import { makeZip } from './zip.js';
 import { pollCard, calendarCard, studentCalendar, nextSessionLine } from './live.js';
+import { lessonsCard, lessonEditor } from './lessons.js';
+import { peerCard, peerReviewsView, studentPeerView } from './peer.js';
+import { hackathonCard, hackathonView } from './hackathon.js';
 import { materialsPanel } from './materials.js';
 import { assignmentsCard, assignmentEditor, gradebookView, gradeView, studentWork, studentAssignment } from './assignments.js';
 
@@ -304,6 +307,7 @@ function studentHome() {
         c.latest = (await backend.listAnnouncements(c.id, 1).catch(() => []))[0];
         c.docs = await backend.listDocuments(c.id).catch(() => []);
         c.sessions = featureOn(c.features, 'calendar') ? await backend.listSessions(c.id).catch(() => []) : [];
+        c.hack = featureOn(c.features, 'hackathon') ? await backend.currentHackathon(c.id).catch(() => null) : null;
       }),
     );
     list.replaceChildren(
@@ -325,6 +329,7 @@ function studentHome() {
                 featureOn(c.features, 'badges') && h('a', { class: 'btn', href: `#/progress/${c.id}` }, '🏅 Badges'),
                 featureOn(c.features, 'publish') && h('a', { class: 'btn', href: `#/gallery/${c.id}` }, '🌐 Gallery'),
                 c.sessions.length > 0 && h('a', { class: 'btn', href: `#/calendar/${c.id}` }, '🗓 Sessions'),
+                c.hack && Date.now() - new Date(c.hack.endsAt) < 14 * 86400000 && h('a', { class: c.hack.stage === 'results' ? 'btn' : 'btn sign-btn', href: `#/hackathon/${c.id}` }, `🏁 ${c.hack.stage === 'voting' ? 'Vote now' : 'Hackathon'}`),
                 featureOn(c.features, 'documents') &&
                   c.docs.length > 0 &&
                   (() => {
@@ -833,12 +838,14 @@ function teacherClass(classId) {
   const assignments = assignmentsCard({ backend, classId });
   const controls = classControlsCard({ backend, classId, channel });
   const poll = pollCard({ backend, classId, channel });
+  const hack = hackathonCard({ backend, classId, channel });
   const help = helpRequestsCard({ backend, classId, channel, workspaceUrl });
   const stopOther = cleanup;
   cleanup = () => {
     stopOther();
     controls.stop();
     poll.stop();
+    hack.stop();
     help.stop();
   };
   const view = page(
@@ -922,6 +929,9 @@ function teacherClass(classId) {
     poll.el,
     feat('assignments', assignments.el),
     calendarCard({ backend, classId, className: () => title.textContent.split(' · ')[0] }),
+    lessonsCard({ backend, classId }),
+    peerCard({ backend, classId }),
+    hack.el,
     feat('documents', documentsCard({ backend, classId })),
     badgesCard({ backend, classId }),
     h(
@@ -1133,6 +1143,8 @@ function render() {
     else if ((m = /^#\/progress\/([\w-]+)$/.exec(hash))) view = studentProgress({ backend, page, classId: m[1] });
     else if ((m = /^#\/gallery\/([\w-]+)$/.exec(hash))) view = galleryView({ backend, page, classId: m[1], me });
     else if ((m = /^#\/calendar\/([\w-]+)$/.exec(hash))) view = studentCalendar({ backend, page, classId: m[1] });
+    else if ((m = /^#\/peer\/([\w-]+)$/.exec(hash))) view = studentPeerView({ backend, page, assignmentId: m[1] });
+    else if ((m = /^#\/hackathon\/([\w-]+)$/.exec(hash))) view = hackathonView({ backend, page, classId: m[1], me });
     else if ((m = /^#\/docs\/([\w-]+)$/.exec(hash))) view = studentDocuments({ backend, page, classId: m[1] });
     else if ((m = /^#\/sign\/([\w-]+)$/.exec(hash))) view = signView({ backend, page, id: m[1], me });
     else if ((m = /^#\/assignment\/([\w-]+)$/.exec(hash))) view = studentAssignment({ backend, page, id: m[1], workspaceUrl });
@@ -1152,6 +1164,9 @@ function render() {
     else if ((m = /^#\/doc-edit\/([\w-]+)\/([\w-]+)$/.exec(hash))) view = documentEditor({ backend, page, classId: m[1], id: m[2], me });
     else if ((m = /^#\/doc\/([\w-]+)\/([\w-]+)$/.exec(hash))) view = documentStatus({ backend, page, classId: m[1], docId: m[2] });
     else if ((m = /^#\/gallery\/([\w-]+)$/.exec(hash))) view = galleryView({ backend, page, classId: m[1], me });
+    else if ((m = /^#\/lesson-edit\/([\w-]+)\/([\w-]+)$/.exec(hash))) view = lessonEditor({ backend, page, classId: m[1], id: m[2] });
+    else if ((m = /^#\/peer-reviews\/([\w-]+)\/([\w-]+)$/.exec(hash))) view = peerReviewsView({ backend, page, classId: m[1], assignmentId: m[2] });
+    else if ((m = /^#\/hackathon\/([\w-]+)$/.exec(hash))) view = hackathonView({ backend, page, classId: m[1], me });
     else if ((m = /^#\/certificates\/([\w-]+)$/.exec(hash))) view = certificatesView({ backend, page, classId: m[1], me });
     else if ((m = /^#\/reports\/([\w-]+)$/.exec(hash))) view = reportsView({ backend, page, classId: m[1], me });
     else if ((m = /^#\/exercises\/([\w-]+)$/.exec(hash))) view = exerciseLibrary({ backend, page, classId: m[1] });

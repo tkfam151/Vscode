@@ -44,7 +44,7 @@ export function noteFrame(md) {
   frame.srcdoc = noteHtml(md);
   const fit = () => {
     try {
-      frame.style.height = Math.min(Math.max(frame.contentDocument.documentElement.scrollHeight + 4, 60), 4000) + 'px';
+      frame.style.height = Math.min(Math.max(frame.contentDocument.body.scrollHeight + 4, 30), 4000) + 'px'; // the body, not the page: the page is never shorter than the frame
     } catch {}
   };
   frame.addEventListener('load', () => {

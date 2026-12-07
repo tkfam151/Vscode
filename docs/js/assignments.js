@@ -928,6 +928,7 @@ export function studentWork({ backend, page, classId, workspaceUrl }) {
               h('div', { class: 'row spread' }, h('strong', {}, `${a.kind === 'quiz' ? '❓' : '💻'} ${a.title}`), pill(st)),
               h('div', { class: 'muted small' }, a.dueAt ? `Due ${when(a.dueAt)}` : 'No due date'),
               a.mine?.score != null && h('div', {}, `Mark: `, h('strong', {}, `${fmtNum(a.mine.score)} / ${fmtNum(a.points)}`)),
+              a.peerReview != null && h('div', { class: 'small peer-note' }, a.peerReview ? '🤝 Peer review is open' : '🤝 Peer review'),
             );
           })
         : [h('p', { class: 'muted' }, 'No assignments yet.')]),
@@ -949,6 +950,7 @@ export function studentAssignment({ backend, page, id, workspaceUrl }) {
   const load = async () => {
     a = await backend.getAssignment(id);
     ws = (await backend.listClasses()).find((c) => c.id === a.classId)?.workspaceId;
+    a.peerReview = (await backend.listAssignments(a.classId).catch(() => [])).find((x) => x.id === id)?.peerReview ?? null;
     back.href = `#/work/${a.classId}`;
     back.textContent = `← ${a.className} assignments`;
     heading.textContent = `${a.kind === 'quiz' ? '❓' : '💻'} ${a.title}`;
@@ -962,6 +964,7 @@ export function studentAssignment({ backend, page, id, workspaceUrl }) {
       h('div', { class: 'row' }, pill(st), h('span', { class: 'muted' }, a.dueAt ? `Due ${when(a.dueAt)}` : 'No due date'), h('span', { class: 'muted' }, `· ${fmtNum(a.points)} points`)),
     ];
     if (s?.status === 'returned') parts.push(resultCard(a, s));
+    if (a.peerReview != null) parts.push(h('div', { class: 'card peer-cta' }, h('p', {}, a.peerReview ? "🤝 Peer review is open: read classmates' work and give them kind, useful feedback." : '🤝 Peer review has closed. You can still read what classmates said about your work.'), h('a', { class: 'btn primary', href: `#/peer/${a.id}` }, a.peerReview ? 'Review classmates’ work' : 'See the feedback')));
     if (a.instructions.trim()) parts.push(h('div', { class: 'card' }, noteFrame(a.instructions)));
     if (a.kind === 'quiz') parts.push(quizForm());
     else {
