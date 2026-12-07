@@ -1,6 +1,10 @@
 # ClassCode
 
-A coding classroom that runs on **GitHub Pages + Supabase**. No server to rent or look after.
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE) [![PRs welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](CONTRIBUTING.md)
+
+**A free, open-source coding classroom for CCAs and classes.** It runs on **GitHub Pages + Supabase**, with no server to rent or look after. Live at [classcode.net](https://classcode.net).
+
+Anyone can use it, run their own copy for their school or club, and help improve it: see [Contributing](#contributing).
 
 - **Admins** create teacher accounts. The teacher gets an email with a link and chooses their own password. Nobody can sign up as a teacher on the website.
 - **Teachers** create classes and get a join code for each class.
@@ -225,3 +229,17 @@ node tools/stamp-version.mjs
 | `supabase/schema.sql` | Tables, access rules and functions |
 | `supabase/functions/admin-users/` | Edge Function: invite, resend and remove teacher accounts |
 | `server.js`, `src/`, `public/`, `test/` | The separate server version ([SERVER.md](SERVER.md)) |
+
+## Contributing
+
+ClassCode is open source and contributions are welcome, from teachers and students as well as developers:
+
+- **Report bugs and suggest ideas** in [Issues](../../issues).
+- **Improve the help robot's answers** in [`docs/js/faq.js`](docs/js/faq.js), or add a **document template** in [`docs/js/doc-templates.js`](docs/js/doc-templates.js). Both are good first contributions.
+- **Fix bugs and build features:** see [CONTRIBUTING.md](CONTRIBUTING.md) for how to run ClassCode locally in demo mode and how to open a pull request.
+
+Please follow the [Code of Conduct](CODE_OF_CONDUCT.md), and report security problems privately as described in [SECURITY.md](SECURITY.md).
+
+## License
+
+ClassCode is released under the [MIT License](LICENSE): you can use, copy, change and share it freely, including for your own school or club. The libraries in [`docs/vendor/`](docs/vendor/README.md) keep their own licenses (MIT, and MPL-2.0 for Pyodide).

@@ -2,8 +2,13 @@
   "name": "classcode",
   "version": "1.0.0",
   "description": "Classroom platform that gives every student their own browser-based VS Code workspace",
-  "type": "module",
+  "license": "MIT",
   "private": true,
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/tkfam151/Vscode"
+  },
+  "type": "module",
   "engines": {
     "node": ">=22.13"
   },
