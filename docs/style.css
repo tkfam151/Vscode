@@ -920,3 +920,27 @@ textarea.mono { font-family: ui-monospace, Menlo, Consolas, monospace; font-size
 .quiet-screen { z-index: 1000; background: linear-gradient(160deg, #1e293b, #312e81); align-items: center; padding-top: 0; }
 .quiet-screen .card { max-width: 420px; text-align: center; }
 .quiet-moon { font-size: 56px; line-height: 1; }
+
+/* ---- school admin ---- */
+.stat-grid { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+.school-table td.warn, .grid-table td.warn { color: #92400e; font-weight: 600; }
+.school-table tr.archived { opacity: .6; }
+.school-table .pill { margin-left: 6px; }
+.bar-cell { display: inline-flex; align-items: center; gap: 6px; min-width: 80px; }
+.bar-cell .bar { display: inline-block; height: 8px; max-width: 60px; background: var(--primary); border-radius: 4px; }
+.table-wrap { overflow-x: auto; }
+.past-classes { margin-top: 20px; }
+.past-classes summary { cursor: pointer; font-weight: 600; color: var(--muted); margin-bottom: 10px; }
+.term-line, .holiday-line { color: var(--muted); }
+.holiday-line { color: #b45309; }
+.guide-card { border-color: var(--primary); }
+.guide-steps { list-style: none; padding: 0; margin: 8px 0; display: flex; flex-direction: column; gap: 6px; }
+.guide-steps li { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+.guide-steps .tick { display: inline-flex; width: 20px; height: 20px; border-radius: 50%; border: 2px solid var(--line); align-items: center; justify-content: center; font-size: 12px; flex: none; }
+.guide-steps li.done .tick { background: var(--ok-bg); border-color: var(--ok-text); color: var(--ok-text); }
+.guide-steps li.done strong { text-decoration: line-through; color: var(--muted); }
+.cal-list { display: flex; flex-direction: column; gap: 6px; margin-bottom: 6px; }
+.look-card h4 { margin: 14px 0 4px; }
+.bulk-log ul { padding-left: 18px; }
+textarea.mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; width: 100%; }
+.archived-bar { background: #fef3c7; color: #92400e; padding: 6px 12px; font-size: 14px; text-align: center; }

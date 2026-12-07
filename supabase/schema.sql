@@ -461,37 +461,12 @@ begin
   return json_build_object('id', v_class.id, 'name', v_class.name);
 end $$;
 
-create or replace function public.my_classes() returns json
-language sql stable security definer set search_path = '' as $$
-  select case
-    when public.is_staff() then (
-      select coalesce(json_agg(json_build_object(
-               'id', c.id, 'name', c.name, 'joinCode', c.join_code,
-               'studentCount', (select count(*) from public.enrollments e where e.class_id = c.id and e.kind = 'student'),
-               'teacherName', t.display_name, 'teacherId', c.teacher_id,
-               'orgId', c.org_id, 'orgName', (select o.name from public.organizations o where o.id = c.org_id),
-               'features', coalesce((select o.features from public.organizations o where o.id = c.org_id), '{}'::jsonb),
-               'coTeacher', c.teacher_id <> (select auth.uid()) and exists (select 1 from public.class_teachers x where x.class_id = c.id and x.teacher_id = (select auth.uid())),
-               'mine', c.teacher_id = (select auth.uid()) or exists (select 1 from public.class_teachers x where x.class_id = c.id and x.teacher_id = (select auth.uid())))
-             order by (c.teacher_id = (select auth.uid())) desc, c.created_at desc), '[]'::json)
-      from public.classes c join public.profiles t on t.id = c.teacher_id
-      where public.is_class_teacher(c.id))
-    else (
-      select coalesce(json_agg(json_build_object(
-               'id', c.id, 'name', c.name, 'teacherName', t.display_name, 'workspaceId', e.id, 'orgId', c.org_id,
-               'features', coalesce((select o.features from public.organizations o where o.id = c.org_id), '{}'::jsonb))
-             order by e.created_at desc), '[]'::json)
-      from public.enrollments e
-      join public.classes c on c.id = e.class_id
-      join public.profiles t on t.id = c.teacher_id
-      where e.student_id = (select auth.uid()) and e.kind = 'student')
-  end;
-$$;
+-- my_classes() is further down, with the school admin tools.
 
 create or replace function public.class_roster(p_class uuid) returns json
 language sql stable security definer set search_path = '' as $$
   select json_build_object(
-    'class', json_build_object('id', c.id, 'name', c.name, 'joinCode', c.join_code, 'teacherId', c.teacher_id,
+    'class', json_build_object('id', c.id, 'name', c.name, 'joinCode', c.join_code, 'teacherId', c.teacher_id, 'archivedAt', c.archived_at,
                                'teacherName', (select t.display_name from public.profiles t where t.id = c.teacher_id),
                                'orgId', c.org_id, 'orgName', (select o.name from public.organizations o where o.id = c.org_id),
                                'orgLogo', (select o.logo from public.organizations o where o.id = c.org_id),
@@ -1266,11 +1241,7 @@ begin
 end $$;
 
 -- A school's public name for its own link (anyone, even before signing in).
-create or replace function public.org_by_slug(p_slug text) returns json
-language sql stable security definer set search_path = '' as $$
-  select json_build_object('id', o.id, 'name', o.name, 'kind', o.kind, 'slug', o.slug, 'logo', o.logo)
-  from public.organizations o where o.slug = lower(btrim(coalesce(p_slug, '')));
-$$;
+-- org_by_slug(p_slug) is further down, with the school admin tools.
 
 create or replace function public.delete_org(p_id uuid) returns void
 language plpgsql security definer set search_path = '' as $$
@@ -1388,7 +1359,7 @@ end $$;
 
 -- The version of this file, so the site's setup checklist can tell when it needs running again.
 create or replace function public.classcode_schema_version() returns int
-language sql immutable as $$ select 30 $$;
+language sql immutable as $$ select 31 $$;
 
 -- ---------------------------------------------------- published websites --
 
@@ -2418,11 +2389,253 @@ language sql stable security definer set search_path = '' as $$
     'studentId', s.id, 'studentName', s.display_name,
     'role', public.workspace_role(e.id), 'kind', e.kind,
     'features', coalesce((select o.features from public.organizations o where o.id = c.org_id), '{}'::jsonb),
-    'quiet', case when public.feature_on(c.org_id, 'quiethours') then (select o.safety -> 'quiet' from public.organizations o where o.id = c.org_id) end)
+    'quiet', case when public.feature_on(c.org_id, 'quiethours') then (select o.safety -> 'quiet' from public.organizations o where o.id = c.org_id) end,
+    'archived', c.archived_at is not null)
   from public.enrollments e
   join public.classes c on c.id = e.class_id
   join public.profiles s on s.id = e.student_id
   where e.id = p_ws and public.workspace_role(e.id) is not null;
+$$;
+
+-- ------------------------------------------------------- school admin --
+
+-- End of term: an archived class is read-only for students and can't be joined.
+alter table public.classes add column if not exists archived_at timestamptz;
+-- The school's colour (buttons and links) and its calendar:
+-- {"terms": [{"name": "Term 1", "start": "2026-05-11", "end": "2026-09-25"}], "holidays": [{"date": "2026-12-10", "name": "Constitution Day"}]}
+alter table public.organizations add column if not exists color text check (color is null or color ~ '^#[0-9a-f]{6}$');
+alter table public.organizations add column if not exists calendar jsonb not null default '{}'
+  check (jsonb_typeof(calendar) = 'object' and octet_length(calendar::text) <= 20000);
+
+-- What admins and teachers changed, for the school's activity log.
+create table if not exists public.audit_log (
+  id bigint generated always as identity primary key,
+  org_id uuid references public.organizations (id) on delete cascade,
+  actor_id uuid references public.profiles (id) on delete set null,
+  actor_name text not null default '',
+  action text not null check (char_length(action) <= 200),
+  detail text not null default '' check (char_length(detail) <= 2000),
+  created_at timestamptz not null default now()
+);
+create index if not exists audit_log_by_org on public.audit_log (org_id, created_at desc);
+alter table public.audit_log enable row level security;
+drop policy if exists "admins read the log" on public.audit_log;
+create policy "admins read the log" on public.audit_log for select to authenticated using (public.can_admin_org(org_id));
+
+create or replace function public.cc_log(p_org uuid, p_action text, p_detail text default '') returns void
+language sql security definer set search_path = '' as $$
+  insert into public.audit_log (org_id, actor_id, actor_name, action, detail)
+  values (p_org, (select auth.uid()), coalesce((select p.display_name from public.profiles p where p.id = (select auth.uid())), 'ClassCode (admin tools)'),
+          left(p_action, 200), left(coalesce(p_detail, ''), 2000));
+$$;
+
+-- Log changes to schools, classes, roles, reports and data requests as they happen.
+create or replace function public.cc_audit() returns trigger
+language plpgsql security definer set search_path = '' as $$
+declare
+  k text;
+  v_list text[] := '{}';
+  v_org uuid;
+begin
+  if tg_table_name = 'organizations' then
+    if new.features is distinct from old.features then
+      for k in select x from jsonb_object_keys(new.features || old.features) x loop
+        if (new.features ->> k) is distinct from (old.features ->> k) then
+          v_list := v_list || (k || case when new.features ->> k = 'false' then ' off' else ' on' end);
+        end if;
+      end loop;
+      perform public.cc_log(new.id, 'Changed feature switches', array_to_string(v_list, ', '));
+    end if;
+    if new.safety is distinct from old.safety then perform public.cc_log(new.id, 'Changed safety settings'); end if;
+    if new.logo is distinct from old.logo then perform public.cc_log(new.id, 'Changed the school logo'); end if;
+    if new.color is distinct from old.color then perform public.cc_log(new.id, 'Changed the school colour', coalesce(new.color, 'default')); end if;
+    if new.calendar is distinct from old.calendar then perform public.cc_log(new.id, 'Changed term dates and holidays'); end if;
+    if new.name is distinct from old.name or new.slug is distinct from old.slug then perform public.cc_log(new.id, 'Renamed the school', new.name); end if;
+  elsif tg_table_name = 'classes' then
+    if tg_op = 'INSERT' then
+      perform public.cc_log(new.org_id, 'Created a class', new.name);
+    elsif tg_op = 'DELETE' then
+      perform public.cc_log(old.org_id, 'Deleted a class', old.name);
+      return old;
+    else
+      if new.archived_at is distinct from old.archived_at then
+        perform public.cc_log(new.org_id, case when new.archived_at is null then 'Restored a class' else 'Archived a class (end of term)' end, new.name);
+      end if;
+      if new.teacher_id is distinct from old.teacher_id then
+        perform public.cc_log(new.org_id, 'Changed a class''s teacher', new.name || ' → ' || coalesce((select p.display_name from public.profiles p where p.id = new.teacher_id), '?'));
+      end if;
+      if new.org_id is distinct from old.org_id then perform public.cc_log(new.org_id, 'Moved a class into this school', new.name); end if;
+    end if;
+  elsif tg_table_name = 'profiles' then
+    if tg_op = 'DELETE' then
+      for v_org in select distinct c.org_id from public.enrollments e join public.classes c on c.id = e.class_id where e.student_id = old.id
+                   union select old.org_id where old.role <> 'student' loop
+        perform public.cc_log(v_org, case when old.role = 'student' then 'Deleted a student account' else 'Removed a staff account' end, old.display_name);
+      end loop;
+      return old;
+    end if;
+    if new.role is distinct from old.role then perform public.cc_log(new.org_id, 'Changed a role', new.display_name || ': ' || old.role || ' → ' || new.role); end if;
+    if new.org_id is distinct from old.org_id and new.role <> 'student' then perform public.cc_log(new.org_id, 'Added staff to the school', new.display_name); end if;
+  elsif tg_table_name = 'content_reports' then
+    if new.status is distinct from old.status then
+      perform public.cc_log(new.org_id, 'Safety report: ' || case new.status when 'resolved' then 'dealt with' when 'dismissed' then 'no action' else 'opened again' end,
+                            coalesce((select k2.name from public.classes k2 where k2.id = new.class_id), '') || coalesce(': ' || nullif(new.action, ''), ''));
+    end if;
+  elsif tg_table_name = 'data_requests' then
+    if new.status is distinct from old.status then
+      perform public.cc_log((select p.org_id from public.profiles p where p.id = (select auth.uid())), 'Data request ' || new.status, new.kind || coalesce(' from ' || nullif(new.requester_name, ''), ''));
+    end if;
+  end if;
+  return new;
+end $$;
+
+drop trigger if exists classcode_audit on public.organizations;
+create trigger classcode_audit after update on public.organizations for each row execute function public.cc_audit();
+drop trigger if exists classcode_audit on public.classes;
+create trigger classcode_audit after insert or update or delete on public.classes for each row execute function public.cc_audit();
+drop trigger if exists classcode_audit on public.profiles;
+create trigger classcode_audit after update of role, org_id on public.profiles for each row execute function public.cc_audit();
+drop trigger if exists classcode_audit_delete on public.profiles;
+create trigger classcode_audit_delete before delete on public.profiles for each row execute function public.cc_audit();
+drop trigger if exists classcode_audit on public.content_reports;
+create trigger classcode_audit after update of status on public.content_reports for each row execute function public.cc_audit();
+drop trigger if exists classcode_audit on public.data_requests;
+create trigger classcode_audit after update of status on public.data_requests for each row execute function public.cc_audit();
+
+create or replace function public.activity_log(p_org uuid, p_limit int default 300) returns json
+language plpgsql stable security definer set search_path = '' as $$
+begin
+  if not public.can_admin_org(p_org) then raise exception 'Only the school''s admins can see this'; end if;
+  return (select coalesce(json_agg(json_build_object('id', l.id, 'actor', l.actor_name, 'action', l.action, 'detail', l.detail, 'at', l.created_at) order by l.id desc), '[]'::json)
+    from (select * from public.audit_log a where a.org_id is not distinct from p_org order by a.id desc limit least(greatest(p_limit, 1), 2000)) l);
+end $$;
+
+-- Archive (or restore) classes at the end of term.
+create or replace function public.set_classes_archived(p_classes uuid[], p_archived boolean) returns int
+language plpgsql security definer set search_path = '' as $$
+declare
+  c uuid;
+  n int := 0;
+begin
+  foreach c in array coalesce(p_classes, '{}') loop
+    if not public.can_manage_class(c) then raise exception 'Only the class''s teacher or an admin can archive it'; end if;
+    update public.classes set archived_at = case when p_archived then coalesce(archived_at, now()) end where id = c;
+    n := n + 1;
+  end loop;
+  return n;
+end $$;
+
+-- Students can't save in an archived class, or during quiet hours.
+create or replace function public.quiet_hours_files() returns trigger
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_class public.classes;
+begin
+  select c.* into v_class from public.enrollments e join public.classes c on c.id = e.class_id
+  where e.id = new.workspace_id and e.kind = 'student' and e.student_id = (select auth.uid());
+  if not found then return new; end if;
+  if v_class.archived_at is not null then raise exception 'This class has ended, so its workspace is read-only. Download your files to keep them.'; end if;
+  if public.cc_quiet_now(v_class.org_id) then
+    raise exception 'Quiet hours: your school has ClassCode resting right now. Your work is safe; try again later.';
+  end if;
+  return new;
+end $$;
+
+-- Archived classes can't be joined.
+create or replace function public.no_join_archived() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  if exists (select 1 from public.classes c where c.id = new.class_id and c.archived_at is not null) and new.kind = 'student' then
+    raise exception 'This class has ended. Ask your teacher for the code of this term''s class.';
+  end if;
+  return new;
+end $$;
+drop trigger if exists classcode_no_join_archived on public.enrollments;
+create trigger classcode_no_join_archived before insert on public.enrollments for each row execute function public.no_join_archived();
+
+-- The school dashboard: every class with this week's numbers.
+create or replace function public.school_dashboard(p_org uuid) returns json
+language plpgsql stable security definer set search_path = '' as $$
+begin
+  if not public.can_admin_org(p_org) then raise exception 'Only the school''s admins can see this'; end if;
+  return (select coalesce(json_agg(json_build_object(
+      'id', c.id, 'name', c.name, 'teacherName', t.display_name, 'archivedAt', c.archived_at, 'createdAt', c.created_at,
+      'students', (select count(*) from public.enrollments e where e.class_id = c.id and e.kind = 'student'),
+      'active7', (select count(distinct e.student_id) from public.attendance a join public.enrollments e on e.id = a.workspace_id
+                  where e.class_id = c.id and e.kind = 'student' and a.day >= current_date - 6),
+      'minutes7', (select coalesce(sum(a.minutes), 0) from public.attendance a join public.enrollments e on e.id = a.workspace_id
+                   where e.class_id = c.id and e.kind = 'student' and a.day >= current_date - 6),
+      'handIns7', (select count(*) from public.submissions s where s.class_id = c.id and s.turned_in_at >= now() - interval '7 days'),
+      'toMark', (select count(*) from public.submissions s where s.class_id = c.id and s.status = 'turned_in'),
+      'openHelp', (select count(*) from public.help_requests r where r.class_id = c.id and r.status = 'open'),
+      'openReports', (select count(*) from public.content_reports r where r.class_id = c.id and r.status = 'open'))
+      order by (c.archived_at is not null), lower(c.name)), '[]'::json)
+    from public.classes c join public.profiles t on t.id = c.teacher_id
+    where c.org_id is not distinct from p_org);
+end $$;
+
+-- A message to every (current) class in the school.
+create or replace function public.school_announce(p_org uuid, p_body text) returns int
+language plpgsql security definer set search_path = '' as $$
+declare
+  n int;
+begin
+  if not public.can_admin_org(p_org) then raise exception 'Only the school''s admins can do this'; end if;
+  if char_length(btrim(coalesce(p_body, ''))) = 0 or char_length(p_body) > 2000 then raise exception 'Write a message of up to 2000 characters'; end if;
+  insert into public.announcements (class_id, author_id, body)
+  select c.id, (select auth.uid()), btrim(p_body) from public.classes c where c.org_id is not distinct from p_org and c.archived_at is null;
+  get diagnostics n = row_count;
+  perform public.cc_log(p_org, 'Sent a message to the whole school', left(btrim(p_body), 300));
+  return n;
+end $$;
+
+create or replace function public.set_org_look(p_org uuid, p_color text, p_calendar jsonb) returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  if p_org is null or not public.can_admin_org(p_org) then raise exception 'Only this school''s admins can change its settings'; end if;
+  if p_calendar is not null and (jsonb_typeof(p_calendar) <> 'object'
+      or exists (select 1 from jsonb_array_elements(coalesce(p_calendar -> 'terms', '[]')) x where not (x ->> 'start' ~ '^\d{4}-\d{2}-\d{2}$' and x ->> 'end' ~ '^\d{4}-\d{2}-\d{2}$' and x ->> 'start' <= x ->> 'end'))
+      or exists (select 1 from jsonb_array_elements(coalesce(p_calendar -> 'holidays', '[]')) x where not (x ->> 'date' ~ '^\d{4}-\d{2}-\d{2}$'))) then
+    raise exception 'Check the dates: each term needs a start and an end, and each holiday a date';
+  end if;
+  update public.organizations set color = nullif(lower(p_color), ''), calendar = coalesce(p_calendar, calendar) where id = p_org;
+exception when check_violation then
+  raise exception 'Pick a colour like #2563eb';
+end $$;
+
+create or replace function public.org_by_slug(p_slug text) returns json
+language sql stable security definer set search_path = '' as $$
+  select json_build_object('id', o.id, 'name', o.name, 'kind', o.kind, 'slug', o.slug, 'logo', o.logo, 'color', o.color)
+  from public.organizations o where o.slug = lower(btrim(coalesce(p_slug, '')));
+$$;
+
+-- Classes for the signed-in user (staff: the classes they teach or manage; students: the ones they joined).
+create or replace function public.my_classes() returns json
+language sql stable security definer set search_path = '' as $$
+  select case
+    when public.is_staff() then (
+      select coalesce(json_agg(json_build_object(
+               'id', c.id, 'name', c.name, 'joinCode', c.join_code, 'archivedAt', c.archived_at,
+               'studentCount', (select count(*) from public.enrollments e where e.class_id = c.id and e.kind = 'student'),
+               'teacherName', t.display_name, 'teacherId', c.teacher_id,
+               'orgId', c.org_id, 'orgName', (select o.name from public.organizations o where o.id = c.org_id),
+               'features', coalesce((select o.features from public.organizations o where o.id = c.org_id), '{}'::jsonb),
+               'coTeacher', c.teacher_id <> (select auth.uid()) and exists (select 1 from public.class_teachers x where x.class_id = c.id and x.teacher_id = (select auth.uid())),
+               'mine', c.teacher_id = (select auth.uid()) or exists (select 1 from public.class_teachers x where x.class_id = c.id and x.teacher_id = (select auth.uid())))
+             order by (c.teacher_id = (select auth.uid())) desc, c.created_at desc), '[]'::json)
+      from public.classes c join public.profiles t on t.id = c.teacher_id
+      where public.is_class_teacher(c.id))
+    else (
+      select coalesce(json_agg(json_build_object(
+               'id', c.id, 'name', c.name, 'teacherName', t.display_name, 'workspaceId', e.id, 'orgId', c.org_id, 'archivedAt', c.archived_at,
+               'features', coalesce(o.features, '{}'::jsonb), 'orgColor', o.color, 'holidays', o.calendar -> 'holidays')
+             order by (c.archived_at is not null), e.created_at desc), '[]'::json)
+      from public.enrollments e
+      join public.classes c on c.id = e.class_id
+      join public.profiles t on t.id = c.teacher_id
+      left join public.organizations o on o.id = c.org_id
+      where e.student_id = (select auth.uid()) and e.kind = 'student')
+  end;
 $$;
 
 -- ---------------------------------------------------------------- grants --
@@ -2638,3 +2851,15 @@ grant execute on function public.report_content(uuid, text, text, text, text, te
 grant execute on function public.reports_for(uuid, uuid, boolean) to authenticated;
 grant execute on function public.handle_report(uuid, text, text) to authenticated;
 grant execute on function public.set_org_safety(uuid, jsonb) to authenticated;
+grant select on public.audit_log to authenticated;
+revoke all on function public.cc_log(uuid, text, text) from public, anon, authenticated;
+revoke all on function public.activity_log(uuid, int) from public, anon;
+revoke all on function public.set_classes_archived(uuid[], boolean) from public, anon;
+revoke all on function public.school_dashboard(uuid) from public, anon;
+revoke all on function public.school_announce(uuid, text) from public, anon;
+revoke all on function public.set_org_look(uuid, text, jsonb) from public, anon;
+grant execute on function public.activity_log(uuid, int) to authenticated;
+grant execute on function public.set_classes_archived(uuid[], boolean) to authenticated;
+grant execute on function public.school_dashboard(uuid) to authenticated;
+grant execute on function public.school_announce(uuid, text) to authenticated;
+grant execute on function public.set_org_look(uuid, text, jsonb) to authenticated;

@@ -423,7 +423,7 @@ export function create(url, anonKey) {
     },
 
     async getOrg(id) {
-      const o = ok(await sb.from('organizations').select('id, name, kind, slug, features, logo, safety').eq('id', id).maybeSingle());
+      const o = ok(await sb.from('organizations').select('id, name, kind, slug, features, logo, safety, color, calendar').eq('id', id).maybeSingle());
       if (!o) throw new Error('School or CCA not found');
       return o;
     },
@@ -434,6 +434,27 @@ export function create(url, anonKey) {
 
     async setOrgFeatures(orgId, features) {
       ok(await sb.rpc('set_org_features', { p_org: orgId, p_features: features }));
+    },
+
+    // ---- school admin ----
+    async schoolDashboard(orgId) {
+      return ok(await sb.rpc('school_dashboard', { p_org: orgId })) || [];
+    },
+
+    async schoolAnnounce(orgId, body) {
+      return ok(await sb.rpc('school_announce', { p_org: orgId, p_body: body }));
+    },
+
+    async setClassesArchived(classIds, archived) {
+      return ok(await sb.rpc('set_classes_archived', { p_classes: classIds, p_archived: archived }));
+    },
+
+    async activityLog(orgId, limit = 300) {
+      return ok(await sb.rpc('activity_log', { p_org: orgId, p_limit: limit })) || [];
+    },
+
+    async setOrgLook(orgId, { color = null, calendar = null }) {
+      ok(await sb.rpc('set_org_look', { p_org: orgId, p_color: color, p_calendar: calendar }));
     },
 
     // ---- safety ----

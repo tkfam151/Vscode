@@ -616,6 +616,15 @@ async function main() {
 
   // ------------------------------------------------- class controls (teacher) --
   let readOnlyView = false; // the workspace has closed
+  // an archived class (the term has ended): students can look and download, not change
+  if (info.archived && info.role === 'student') {
+    readOnlyView = true;
+    editor.updateOptions({ readOnly: true });
+    const note = document.createElement('div');
+    note.className = 'archived-bar';
+    note.textContent = '📦 This class has ended, so this workspace is read-only. You can still open, run and download your files.';
+    document.body.prepend(note);
+  }
   const stateListeners = []; // other parts that follow lock / test mode / timer
   let raiseHand = null; // set in student mode
   // Lock screens, test mode and a countdown, set on the teacher's class page.

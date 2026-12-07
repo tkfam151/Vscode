@@ -142,6 +142,11 @@ export function create({ tryDemo = false } = {}) {
     if (!c) throw new Error('Class not found');
     return c;
   };
+  // the activity log, like the database's cc_audit()
+  const logAct = (db, orgId, action, detail = '') => {
+    (db.auditLog ||= []).unshift({ id: Date.now() + Math.random(), orgId: orgId || null, actor: me?.displayName || 'ClassCode', action, detail: String(detail).slice(0, 2000), at: new Date().toISOString() });
+    if (db.auditLog.length > 2000) db.auditLog.length = 2000;
+  };
   // the word filter, like the database's cc_filter_text(): hides blocked words and tells the teacher
   const filter = (db, classId, text, where) => {
     const o = orgOf(db, classId);
@@ -356,6 +361,7 @@ export function create({ tryDemo = false } = {}) {
             teacherName: db.users.find((u) => u.id === c.teacherId)?.displayName || '',
             teacherId: c.teacherId,
             mine: c.teacherId === me.id || (db.classTeachers || []).some((t) => t.classId === c.id && t.teacherId === me.id),
+            archivedAt: c.archivedAt || null,
           }))
           .sort((a, b) => Number(b.mine) - Number(a.mine));
       }
@@ -364,8 +370,10 @@ export function create({ tryDemo = false } = {}) {
         .map((e) => {
           const c = db.classes.find((x) => x.id === e.classId);
           const t = db.users.find((u) => u.id === c.teacherId);
-          return { id: c.id, name: c.name, teacherName: t?.displayName || '', workspaceId: e.id, orgId: c.orgId || null, features: (db.orgs || []).find((o) => o.id === c.orgId)?.features || {} };
-        });
+          const o = (db.orgs || []).find((x) => x.id === c.orgId);
+          return { id: c.id, name: c.name, teacherName: t?.displayName || '', workspaceId: e.id, orgId: c.orgId || null, features: o?.features || {}, archivedAt: c.archivedAt || null, orgColor: o?.color || null, holidays: o?.calendar?.holidays || null };
+        })
+        .sort((a, b) => !!a.archivedAt - !!b.archivedAt);
     },
 
     async createClass(name, teacherId) {
@@ -383,6 +391,7 @@ export function create({ tryDemo = false } = {}) {
       } while (db.classes.some((c) => c.joinCode === joinCode));
       const c = { id: uid(), teacherId: owner, name: name.trim(), joinCode, orgId: teacher?.orgId || null };
       db.classes.push(c);
+      logAct(db, c.orgId, 'Created a class', c.name);
       save(db);
       return { id: c.id };
     },
@@ -390,7 +399,9 @@ export function create({ tryDemo = false } = {}) {
     async deleteClass(id) {
       need('teacher');
       const db = load();
-      if (!db.classes.some((c) => c.id === id && teaches(c, db))) throw new Error('Class not found');
+      const gone = db.classes.find((c) => c.id === id && teaches(c, db));
+      if (!gone) throw new Error('Class not found');
+      logAct(db, gone.orgId, 'Deleted a class', gone.name);
       for (const e of db.enrollments.filter((x) => x.classId === id)) delete db.files[e.id];
       db.enrollments = db.enrollments.filter((e) => e.classId !== id);
       db.classes = db.classes.filter((c) => c.id !== id);
@@ -413,7 +424,7 @@ export function create({ tryDemo = false } = {}) {
       const name = (id) => db.users.find((u) => u.id === id)?.displayName || '';
       const coTeachers = (db.classTeachers || []).filter((t) => t.classId === c.id).map((t) => ({ id: t.teacherId, displayName: name(t.teacherId) }));
       return {
-        class: { id: c.id, name: c.name, joinCode: c.joinCode, teacherId: c.teacherId, teacherName: name(c.teacherId), orgId: c.orgId || null, orgName: (db.orgs || []).find((o) => o.id === c.orgId)?.name || '', orgLogo: (db.orgs || []).find((o) => o.id === c.orgId)?.logo || null, features: (db.orgs || []).find((o) => o.id === c.orgId)?.features || {}, coTeachers },
+        class: { id: c.id, name: c.name, joinCode: c.joinCode, archivedAt: c.archivedAt || null, teacherId: c.teacherId, teacherName: name(c.teacherId), orgId: c.orgId || null, orgName: (db.orgs || []).find((o) => o.id === c.orgId)?.name || '', orgLogo: (db.orgs || []).find((o) => o.id === c.orgId)?.logo || null, features: (db.orgs || []).find((o) => o.id === c.orgId)?.features || {}, coTeachers },
         students,
       };
     },
@@ -904,14 +915,16 @@ export function create({ tryDemo = false } = {}) {
       need('teacher');
       const o = (load().orgs || []).find((x) => x.id === id);
       if (!o || !(me.role === 'owner' || me.orgId === id)) throw new Error('School or CCA not found');
-      return { id: o.id, name: o.name, kind: o.kind, slug: o.slug || null, features: o.features || {}, logo: o.logo || null, safety: o.safety || {} };
+      return { id: o.id, name: o.name, kind: o.kind, slug: o.slug || null, features: o.features || {}, logo: o.logo || null, safety: o.safety || {}, color: o.color || null, calendar: o.calendar || {} };
     },
 
     async setOrgFeatures(orgId, features) {
       const db = load();
       const o = (db.orgs || []).find((x) => x.id === orgId);
       if (!o || !adminOf(orgId)) throw new Error("Only this school's admins can change its settings");
+      const changed = [...new Set([...Object.keys(o.features || {}), ...Object.keys(features)])].filter((k) => (o.features || {})[k] !== features[k]).map((k) => `${k} ${features[k] === false ? 'off' : 'on'}`);
       o.features = { ...features };
+      logAct(db, orgId, 'Changed feature switches', changed.join(', '));
       save(db);
     },
 
@@ -924,6 +937,7 @@ export function create({ tryDemo = false } = {}) {
       if (safety.quiet && !(t.test(safety.quiet.from) && t.test(safety.quiet.to))) throw new Error('Quiet hours need a start and end time like 21:00');
       if ((safety.words || []).length > 300) throw new Error('Up to 300 blocked words');
       o.safety = structuredClone(safety);
+      logAct(db, orgId, 'Changed safety settings');
       save(db);
     },
 
@@ -968,6 +982,78 @@ export function create({ tryDemo = false } = {}) {
       if (!r || !((c && teaches(c, db)) || adminOf(r.orgId))) throw new Error('Report not found');
       if (!['open', 'resolved', 'dismissed'].includes(status)) throw new Error('Unknown status');
       Object.assign(r, { status, action: String(action || '').trim().slice(0, 1000), handledBy: status === 'open' ? null : me.id, handledAt: status === 'open' ? null : new Date().toISOString() });
+      logAct(db, r.orgId, `Safety report: ${{ resolved: 'dealt with', dismissed: 'no action', open: 'opened again' }[status]}`, `${c?.name || ''}${r.action ? `: ${r.action}` : ''}`);
+      save(db);
+    },
+
+    // ---- school admin ----
+    async schoolDashboard(orgId) {
+      const db = load();
+      if (!adminOf(orgId)) throw new Error("Only the school's admins can see this");
+      const week = Date.now() - 7 * 86400000;
+      const dayAgo = localDay(new Date(Date.now() - 6 * 86400000));
+      return db.classes
+        .filter((c) => (c.orgId || null) === (orgId || null))
+        .map((c) => {
+          const ws = db.enrollments.filter((e) => e.classId === c.id && (e.kind || 'student') === 'student');
+          const ids = new Set(ws.map((e) => e.id));
+          const att = (db.attendance || []).filter((a) => ids.has(a.workspaceId) && a.day >= dayAgo);
+          const subs = (db.submissions || []).filter((x) => x.classId === c.id);
+          return {
+            id: c.id, name: c.name, teacherName: db.users.find((u) => u.id === c.teacherId)?.displayName || '', archivedAt: c.archivedAt || null, createdAt: c.createdAt,
+            students: ws.length,
+            active7: new Set(att.map((a) => ws.find((e) => e.id === a.workspaceId)?.studentId)).size,
+            minutes7: att.reduce((n, a) => n + (a.minutes || 0), 0),
+            handIns7: subs.filter((x) => x.turnedInAt && new Date(x.turnedInAt) >= week).length,
+            toMark: subs.filter((x) => x.status === 'turned_in').length,
+            openHelp: (db.help || []).filter((r) => r.classId === c.id && r.status === 'open').length,
+            openReports: (db.reports || []).filter((r) => r.classId === c.id && r.status === 'open').length,
+          };
+        })
+        .sort((a, b) => !!a.archivedAt - !!b.archivedAt || a.name.toLowerCase().localeCompare(b.name.toLowerCase()));
+    },
+
+    async schoolAnnounce(orgId, body) {
+      const db = load();
+      if (!adminOf(orgId)) throw new Error("Only the school's admins can do this");
+      body = String(body || '').trim();
+      if (!body || body.length > 2000) throw new Error('Write a message of up to 2000 characters');
+      const list = db.classes.filter((c) => (c.orgId || null) === (orgId || null) && !c.archivedAt);
+      for (const c of list) (db.announcements ||= []).push({ id: uid(), classId: c.id, authorId: me.id, body, createdAt: new Date().toISOString() });
+      logAct(db, orgId, 'Sent a message to the whole school', body.slice(0, 300));
+      save(db);
+      return list.length;
+    },
+
+    async setClassesArchived(classIds, archived) {
+      const db = load();
+      for (const id of classIds) {
+        const c = db.classes.find((x) => x.id === id);
+        if (!c || !(c.teacherId === me?.id || adminOf(c.orgId))) throw new Error("Only the class's teacher or an admin can archive it");
+        c.archivedAt = archived ? c.archivedAt || new Date().toISOString() : null;
+        logAct(db, c.orgId, archived ? 'Archived a class (end of term)' : 'Restored a class', c.name);
+      }
+      save(db);
+      return classIds.length;
+    },
+
+    async activityLog(orgId, limit = 300) {
+      const db = load();
+      if (!adminOf(orgId)) throw new Error("Only the school's admins can see this");
+      return (db.auditLog || []).filter((l) => (l.orgId || null) === (orgId || null)).slice(0, limit);
+    },
+
+    async setOrgLook(orgId, { color = null, calendar = null }) {
+      const db = load();
+      const o = (db.orgs || []).find((x) => x.id === orgId);
+      if (!o || !adminOf(orgId)) throw new Error("Only this school's admins can change its settings");
+      if (color && !/^#[0-9a-f]{6}$/i.test(color)) throw new Error('Pick a colour like #2563eb');
+      const d = /^\d{4}-\d{2}-\d{2}$/;
+      if (calendar && ((calendar.terms || []).some((t) => !d.test(t.start) || !d.test(t.end) || t.start > t.end) || (calendar.holidays || []).some((x) => !d.test(x.date)))) throw new Error('Check the dates: each term needs a start and an end, and each holiday a date');
+      if ((o.color || null) !== (color ? color.toLowerCase() : null)) logAct(db, orgId, 'Changed the school colour', color || 'default');
+      if (calendar && JSON.stringify(calendar) !== JSON.stringify(o.calendar || {})) logAct(db, orgId, 'Changed term dates and holidays');
+      o.color = color ? color.toLowerCase() : null;
+      if (calendar) o.calendar = structuredClone(calendar);
       save(db);
     },
 
@@ -1820,6 +1906,7 @@ export function create({ tryDemo = false } = {}) {
       const db = load();
       const c = db.classes.find((x) => x.joinCode === code.toUpperCase().replace(/[^A-Z0-9]/g, '') && (!orgId || x.orgId === orgId));
       if (!c) throw new Error('No class found with that code');
+      if (c.archivedAt && !db.enrollments.some((e) => e.classId === c.id && e.studentId === me.id)) throw new Error("This class has ended. Ask your teacher for the code of this term's class.");
       if (!db.enrollments.some((e) => e.classId === c.id && e.studentId === me.id)) {
         const e = { id: uid(), classId: c.id, studentId: me.id };
         db.enrollments.push(e);
@@ -1852,6 +1939,7 @@ export function create({ tryDemo = false } = {}) {
         kind: a.e.kind || 'student',
         features: (db.orgs || []).find((o) => o.id === a.c.orgId)?.features || {},
         quiet: featOn(orgOf(db, a.c.id), 'quiethours') ? orgOf(db, a.c.id)?.safety?.quiet || null : null,
+        archived: !!a.c.archivedAt,
       };
     },
 
@@ -1865,6 +1953,7 @@ export function create({ tryDemo = false } = {}) {
       const db = load();
       const acc = access(db, workspaceId);
       if (!acc) throw new Error('Not allowed');
+      if (acc.role === 'student' && (acc.e.kind || 'student') === 'student' && acc.c.archivedAt) throw new Error('This class has ended, so its workspace is read-only. Download your files to keep them.');
       if (acc.role === 'student' && (acc.e.kind || 'student') === 'student' && featOn(orgOf(db, acc.c.id), 'quiethours') && quietNow(orgOf(db, acc.c.id)?.safety?.quiet)) {
         throw new Error('Quiet hours: your school has ClassCode resting right now. Your work is safe; try again later.');
       }

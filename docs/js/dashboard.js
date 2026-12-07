@@ -17,6 +17,7 @@ import { IDLE_MINUTES, GOOGLE_SIGN_IN } from '../config.js';
 const APPLE_SIGN_IN = config.APPLE_SIGN_IN ?? false; // older config.js files don't have it
 import { openEmailDialog } from './email.js';
 import { openReport, reportsCard, safetyReportsView } from './safety.js';
+import { schoolDashboardView, bulkSetupView, activityView, applySchoolColor, holidayToday, termNow, teacherGuideCard } from './school.js';
 import { classControlsCard, invitesCard, attendanceView } from './controls.js';
 import { guideWidget, helpRequestsCard } from './help.js';
 import { documentsCard, documentEditor, documentStatus, studentDocuments, signView } from './sign.js';
@@ -264,7 +265,7 @@ function page(...content) {
       me.role === 'owner' && h('a', { class: 'navlink', href: '#/orgs' }, 'Schools & CCAs'),
       isAdminRole(me) && h('a', { class: 'navlink', href: '#/admin' }, me.role === 'owner' ? 'Staff' : 'Manage teachers'),
       me.role === 'admin' && me.orgId && h('a', { class: 'navlink', href: '#/school-settings' }, 'School settings'),
-      isAdminRole(me) && h('a', { class: 'navlink', href: '#/stats' }, 'Usage'),
+      isAdminRole(me) && h('a', { class: 'navlink', href: '#/school' }, 'Dashboard'),
       isAdminRole(me) && h('a', { class: 'navlink', href: '#/setup' }, 'Setup'),
       isAdminRole(me) && h('a', { class: 'navlink', href: '#/safety' }, 'Safety'),
       isAdminRole(me) && h('a', { class: 'navlink', href: '#/data-protection' }, 'Data protection'),
@@ -305,12 +306,16 @@ function page(...content) {
 
 function studentHome() {
   const list = h('div', { class: 'grid' });
+  const pastWrap = h('div', {});
   const err = errorBox();
   const input = h('input', { name: 'code', placeholder: 'Class code', required: true, autocomplete: 'off', autocapitalize: 'characters', class: 'code-input' });
 
   const familyBtn = h('a', { class: 'btn small', href: '#/family', hidden: true, title: 'A private page for your parents or carers' }, '👪 Family view');
   const load = async () => {
-    const classes = await backend.listClasses();
+    const everything = await backend.listClasses();
+    const classes = everything.filter((c) => !c.archivedAt);
+    const past = everything.filter((c) => c.archivedAt);
+    applySchoolColor(classes.find((c) => c.orgColor)?.orgColor || null);
     familyBtn.hidden = !classes.some((c) => featureOn(c.features, 'family'));
     // each class card shows the teacher's latest message
     await Promise.all(
@@ -330,6 +335,7 @@ function studentHome() {
               { class: 'card' },
               h('h3', {}, c.name),
               h('p', { class: 'muted' }, `Teacher: ${c.teacherName}`),
+              holidayToday(c.holidays) ? h('p', { class: 'holiday-line small' }, `🏖 Today is a holiday: ${holidayToday(c.holidays).name || 'school holiday'}`) : '',
               nextSessionLine(c.sessions),
               c.latest && featureOn(c.features, 'messages') && h('div', { class: 'latest' }, h('span', { class: 'small muted' }, `📢 ${c.latest.authorName} · ${when(c.latest.createdAt)}`), h('div', { class: 'msg-body' }, c.latest.body)),
               h(
@@ -353,7 +359,17 @@ function studentHome() {
               ),
             ),
           )
-        : [h('p', { class: 'muted' }, 'You have not joined a class yet. Ask your teacher for the class code.')]),
+        : [h('p', { class: 'muted' }, past.length ? 'No classes this term yet. Ask your teacher for the new class code.' : 'You have not joined a class yet. Ask your teacher for the class code.')]),
+    );
+    pastWrap.replaceChildren(
+      past.length
+        ? h(
+            'details',
+            { class: 'past-classes' },
+            h('summary', {}, `📦 Past classes (${past.length})`),
+            h('div', { class: 'grid' }, past.map((c) => h('div', { class: 'card' }, h('h3', {}, c.name), h('p', { class: 'muted small' }, `Teacher: ${c.teacherName} · this class has ended`), h('a', { class: 'btn', href: workspaceUrl(c.workspaceId) }, '📂 Open my work (read-only)')))),
+          )
+        : '',
     );
   };
 
@@ -384,6 +400,7 @@ function studentHome() {
     form,
     err,
     list,
+    pastWrap,
   );
 }
 
@@ -431,15 +448,20 @@ function teacherHome() {
       { class: 'card link', href: `#/class/${c.id}` },
       h('h3', {}, c.name),
       h('p', { class: 'muted' }, `${c.studentCount} student${c.studentCount === 1 ? '' : 's'}`, c.coTeacher ? ` · co-teaching with ${c.teacherName}` : c.mine === false && !isAdmin ? ` · ${c.teacherName}` : ''),
-      h('p', {}, 'Join code ', h('code', { class: 'code' }, c.joinCode)),
+      c.archivedAt ? h('p', { class: 'small muted' }, '📦 Archived') : h('p', {}, 'Join code ', h('code', { class: 'code' }, c.joinCode)),
     );
 
+  // archived classes (past terms) go in a fold at the bottom
+  const pastFold = (past) =>
+    past.length ? h('details', { class: 'past-classes' }, h('summary', {}, `📦 Past classes (${past.length})`), h('div', { class: 'grid' }, past.map(card))) : '';
   const draw = () => {
     const q = (search?.value || '').trim().toLowerCase();
-    const shown = q ? classes.filter((c) => c.name.toLowerCase().includes(q) || (c.teacherName || '').toLowerCase().includes(q) || c.joinCode.toLowerCase() === q) : classes;
+    const all = q ? classes.filter((c) => c.name.toLowerCase().includes(q) || (c.teacherName || '').toLowerCase().includes(q) || c.joinCode.toLowerCase() === q) : classes;
     if (!classes.length) return list.replaceChildren(h('p', { class: 'muted' }, 'No classes yet. Create one, then give students its join code.'));
-    if (!shown.length) return list.replaceChildren(h('p', { class: 'muted' }, 'No classes match your search.'));
-    if (!isAdmin) return list.replaceChildren(h('div', { class: 'grid' }, shown.map(card)));
+    if (!all.length) return list.replaceChildren(h('p', { class: 'muted' }, 'No classes match your search.'));
+    const shown = all.filter((c) => !c.archivedAt);
+    const past = all.filter((c) => c.archivedAt);
+    if (!isAdmin) return list.replaceChildren(h('div', { class: 'grid' }, shown.map(card)), pastFold(past));
     // admins: grouped by teacher, their own classes first
     const groups = new Map();
     for (const c of shown) {
@@ -457,14 +479,25 @@ function teacherHome() {
           h('div', { class: 'grid' }, groups.get(k).map(card)),
         ),
       ),
+      pastFold(past),
     );
   };
 
+  const guide = h('div', {});
   const load = async () => {
     classes = await backend.listClasses();
     draw();
+    if (!guide.firstChild && !tryDemo && classes.filter((c) => c.mine !== false).length < 3) guide.replaceChildren(teacherGuideCard({ backend, classes }));
   };
   if (search) search.oninput = draw;
+  // the school's term and today's holiday, from School settings
+  const org = school || homeOrg;
+  const term = termNow(org?.calendar);
+  const holiday = holidayToday(org?.calendar?.holidays);
+  const termLine =
+    term || holiday
+      ? h('p', { class: 'term-line small' }, holiday ? `🏖 Today is a holiday: ${holiday.name || 'school holiday'}. ` : '', term ? (term.now ? `🗓 ${term.term.name || 'This term'}: ${term.daysLeft} day${term.daysLeft === 1 ? '' : 's'} left (ends ${term.term.end}).` : `🗓 ${term.term.name || 'Next term'} starts in ${term.daysLeft} day${term.daysLeft === 1 ? '' : 's'} (${term.term.start}).`) : '')
+      : '';
 
   if (isAdmin) {
     backend
@@ -498,6 +531,8 @@ function teacherHome() {
   load().catch((e) => showError(err, e));
   return page(
     h('div', { class: 'row spread' }, h('h2', {}, isAdmin ? 'All classes' : 'My classes'), search),
+    termLine,
+    guide,
     isAdmin && h('p', { class: 'muted' }, me.role === 'owner' ? (school ? `As the owner you can manage every class at ${school.name}.` : 'As the owner you can open and manage every class at every school and CCA.') : 'As an admin you can open and manage every class in your school or CCA.'),
     form,
     err,
@@ -506,6 +541,21 @@ function teacherHome() {
 }
 
 function teacherClass(classId) {
+  let archived = false;
+  const archivedBanner = h('p', { class: 'notice-box', hidden: true }, "📦 This class is archived (the term has ended). Students can open their work but can't change it, and nobody can join. Restore it to use it again.");
+  const archiveBtn = h('button', {
+    class: 'btn',
+    title: "End of term: students keep read-only access to their work, and nobody can join. Nothing is deleted.",
+    onclick: async () => {
+      if (!archived && !confirm("Archive this class?\n\nStudents can still open and download their work but can't change it, and nobody can join. You can restore it at any time.")) return;
+      try {
+        await backend.setClassesArchived([classId], !archived);
+        render();
+      } catch (e) {
+        showError(err, e);
+      }
+    },
+  }, '📦 Archive');
   const starterInfo = h('p', { class: 'small' });
   const copyBtn = h(
     'button',
@@ -783,6 +833,9 @@ function teacherClass(classId) {
   const load = async () => {
     const data = await backend.getRoster(classId);
     title.textContent = data.class.name;
+    archived = !!data.class.archivedAt;
+    archiveBtn.textContent = archived ? '↩ Restore class' : '📦 Archive';
+    archivedBanner.hidden = !archived;
     code.textContent = data.class.joinCode;
     showTeacher(data.class);
     applyFeatures(view, data.class.features);
@@ -918,6 +971,7 @@ function teacherClass(classId) {
           },
           '🧑‍🏫 My workspace',
         ),
+      archiveBtn,
       h(
         'button',
         {
@@ -936,6 +990,7 @@ function teacherClass(classId) {
       ),
       ),
     ),
+    archivedBanner,
     teacherLine,
     coLine,
     err,
@@ -1205,6 +1260,7 @@ async function findConsentNeeded() {
   return consentNeeded;
 }
 function render() {
+  if (me && (me.role !== 'student' || school)) applySchoolColor((school || homeOrg)?.color || null);
   cleanup();
   cleanup = () => {};
   let view;
@@ -1252,6 +1308,11 @@ function render() {
   else if (isAdminRole(me) && location.hash === '#/setup') view = setupView({ backend, page, me });
   else if (isAdminRole(me) && location.hash === '#/data-protection')
     view = dataProtectionView({ backend, page, me, orgId: me.role === 'owner' ? school?.id || null : me.orgId || null, orgName: (school || homeOrg)?.name || '' });
+  else if (isAdminRole(me) && location.hash === '#/school')
+    view = schoolDashboardView({ backend, page, orgId: me.role === 'owner' ? school?.id || null : me.orgId || null, pickOrg: me.role === 'owner' && !school, orgName: (school || homeOrg)?.name || '' });
+  else if (isAdminRole(me) && location.hash === '#/bulk') view = bulkSetupView({ backend, page });
+  else if (isAdminRole(me) && location.hash === '#/activity')
+    view = activityView({ backend, page, orgId: me.role === 'owner' ? school?.id || null : me.orgId || null, pickOrg: me.role === 'owner' && !school });
   else if (isAdminRole(me) && location.hash === '#/safety')
     view = safetyReportsView({ backend, page, orgId: me.role === 'owner' ? school?.id || null : me.orgId || null, pickOrg: me.role === 'owner' && !school, heading: `🚩 Safety reports${(school || homeOrg)?.name ? ` · ${(school || homeOrg).name}` : ''}` });
   else if (isAdminRole(me) && location.hash === '#/stats') view = statsView({ backend, page });
