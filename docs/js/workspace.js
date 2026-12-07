@@ -255,11 +255,14 @@ async function main() {
     // make sure the file is visible in the tree
     for (let i = path ? path.indexOf('/') : -1; i > 0; i = path.indexOf('/', i + 1)) collapsed.delete(path.slice(0, i));
     const picture = path && isDataUrl(vfs.get(path));
-    editor.setModel(path && !picture ? modelFor(path) : null);
-    $('editor').hidden = !!picture || !path;
+    const blocks = path && isBlocks(path);
+    editor.setModel(path && !picture && !blocks ? modelFor(path) : null);
+    $('editor').hidden = !!picture || !!blocks || !path;
     $('imageView').hidden = !picture;
+    $('blocksView').hidden = !blocks;
     $('emptyState').hidden = !!path;
     if (picture) showImage(path);
+    if (blocks) showBlocks(path);
     if (path && !openTabs.includes(path)) openTabs.push(path);
     renderTabs();
     updateStatus();
@@ -267,6 +270,111 @@ async function main() {
     if (announce && !isTeacher) channel.send('active', { path });
     if (!$('preview').hidden && path && /\.(html?|md|markdown)$/i.test(path)) showPreview(path);
   }
+
+  // ---- block coding: a .blocks file is drag-and-drop blocks; its Python goes in the .py file next to it ----
+  const isBlocks = (p) => /\.blocks$/i.test(p || '');
+  const pyFor = (p) => p.replace(/\.blocks$/i, '.py');
+  let blocklyReady = null;
+  let bw = null; // the Blockly workspace
+  let blocksPath = null;
+  let loadingBlocks = false;
+  // Blockly's files check for an AMD `define` (Monaco's loader adds one), so hide it while they load.
+  const loadBlockly = () =>
+    (blocklyReady ||= (async () => {
+      const amd = window.define;
+      window.define = undefined;
+      try {
+        for (const f of ['blockly_compressed.js', 'blocks_compressed.js', 'python_compressed.js', 'msg/en.js']) {
+          await new Promise((ok, fail) => {
+            const s = document.createElement('script');
+            s.src = `vendor/blockly/${f}`;
+            s.onload = ok;
+            s.onerror = () => fail(new Error(`Couldn't load the blocks (${f})`));
+            document.head.append(s);
+          });
+        }
+      } finally {
+        window.define = amd;
+      }
+    })());
+  const shadow = (type, field, value) => ({ shadow: { type, fields: { [field]: value } } });
+  const BLOCKS_TOOLBOX = {
+    kind: 'categoryToolbox',
+    contents: [
+      { kind: 'category', name: 'Text', colour: '160', contents: [
+        { kind: 'block', type: 'text_print', inputs: { TEXT: shadow('text', 'TEXT', 'Hello!') } },
+        { kind: 'block', type: 'text' },
+        { kind: 'block', type: 'text_join' },
+        { kind: 'block', type: 'text_prompt_ext', inputs: { TEXT: shadow('text', 'TEXT', 'What is your name?') } },
+        { kind: 'block', type: 'text_length', inputs: { VALUE: shadow('text', 'TEXT', 'abc') } },
+      ] },
+      { kind: 'category', name: 'Logic', colour: '210', contents: ['controls_if', 'logic_compare', 'logic_operation', 'logic_negate', 'logic_boolean'].map((type) => ({ kind: 'block', type })) },
+      { kind: 'category', name: 'Loops', colour: '120', contents: [
+        { kind: 'block', type: 'controls_repeat_ext', inputs: { TIMES: shadow('math_number', 'NUM', 10) } },
+        { kind: 'block', type: 'controls_whileUntil' },
+        { kind: 'block', type: 'controls_for', inputs: { FROM: shadow('math_number', 'NUM', 1), TO: shadow('math_number', 'NUM', 10), BY: shadow('math_number', 'NUM', 1) } },
+        { kind: 'block', type: 'controls_forEach' },
+        { kind: 'block', type: 'controls_flow_statements' },
+      ] },
+      { kind: 'category', name: 'Math', colour: '230', contents: [
+        { kind: 'block', type: 'math_number' },
+        { kind: 'block', type: 'math_arithmetic', inputs: { A: shadow('math_number', 'NUM', 1), B: shadow('math_number', 'NUM', 1) } },
+        { kind: 'block', type: 'math_random_int', inputs: { FROM: shadow('math_number', 'NUM', 1), TO: shadow('math_number', 'NUM', 10) } },
+        { kind: 'block', type: 'math_modulo', inputs: { DIVIDEND: shadow('math_number', 'NUM', 10), DIVISOR: shadow('math_number', 'NUM', 3) } },
+        { kind: 'block', type: 'math_round' },
+      ] },
+      { kind: 'category', name: 'Lists', colour: '260', contents: ['lists_create_with', 'lists_getIndex', 'lists_length'].map((type) => ({ kind: 'block', type })) },
+      { kind: 'category', name: 'Variables', colour: '330', custom: 'VARIABLE' },
+      { kind: 'category', name: 'Functions', colour: '290', custom: 'PROCEDURE' },
+    ],
+  };
+  // Save the blocks, and write the Python they make next to them.
+  const saveBlocks = () => {
+    if (!bw || !blocksPath || loadingBlocks || editor.getOption(monaco.editor.EditorOption.readOnly)) return;
+    const json = JSON.stringify(Blockly.serialization.workspaces.save(bw));
+    let code = '';
+    try {
+      code = python.pythonGenerator.workspaceToCode(bw);
+    } catch (e) {
+      code = `# (couldn't turn these blocks into Python: ${e.message})\n`;
+    }
+    $('blocksPy').textContent = code || '# Drag blocks in from the left to start.';
+    if (vfs.get(blocksPath) !== json) vfs.set(blocksPath, json, 'editor');
+    const py = `# Made from ${blocksPath.split('/').pop()}: change the blocks, not this file.\n${code}`;
+    if (vfs.get(pyFor(blocksPath)) !== py) vfs.set(pyFor(blocksPath), py, 'editor');
+  };
+  async function showBlocks(path) {
+    try {
+      await loadBlockly();
+    } catch (e) {
+      $('blocksPy').textContent = e.message;
+      return;
+    }
+    if (active !== path) return;
+    if (!bw) {
+      bw = Blockly.inject($('blocksArea'), { toolbox: BLOCKS_TOOLBOX, media: 'vendor/blockly/media/', trashcan: true, zoom: { controls: true, wheel: true, startScale: 1 }, grid: { spacing: 24, length: 3, colour: '#e3e7f0', snap: true }, move: { scrollbars: true, drag: true, wheel: false } });
+      bw.addChangeListener((ev) => !ev.isUiEvent && saveBlocks());
+    }
+    blocksPath = path;
+    loadingBlocks = true;
+    try {
+      bw.clear();
+      const content = vfs.get(path) || '';
+      if (content.trim()) Blockly.serialization.workspaces.load(JSON.parse(content), bw);
+    } catch {
+      $('blocksPy').textContent = "# This .blocks file couldn't be read.";
+    } finally {
+      loadingBlocks = false;
+    }
+    Blockly.svgResize(bw);
+    saveBlocks();
+    if (!$('blocksPy').textContent) $('blocksPy').textContent = '# Drag blocks in from the left to start.';
+  }
+  // someone else (the teacher, or the student, live) changed the blocks being shown
+  vfs.onChange((path, content, source) => {
+    if (source !== 'editor' && path === blocksPath && path === active && content != null && bw && !loadingBlocks) showBlocks(path);
+  });
+  new ResizeObserver(() => bw && !$('blocksView').hidden && Blockly.svgResize(bw)).observe($('blocksView'));
 
   // Uploaded pictures open in a viewer instead of the code editor.
   function showImage(path) {
@@ -632,6 +740,112 @@ async function main() {
     setInterval(() => !document.hidden && !$('helpView').hidden && !askPane.hidden && load(), 20000);
     $('viewHelp').addEventListener('click', () => !askPane.hidden && unread(false));
     load();
+  }
+
+  // -------------------------------------------------------- show my screen --
+  // A teacher, in their own workspace for the class, shows their editor live on
+  // every student's screen (read-only, in a window students can shrink).
+  function setupScreenShare() {
+    const isStudent = info.role === 'student' && !ownTeacherSpace;
+    if (ownTeacherSpace) {
+      const btn = document.createElement('button');
+      btn.className = 'btn small share-btn';
+      btn.title = "Show your editor live on every student's screen";
+      btn.textContent = '📺 Show my screen';
+      $('idle').after(btn);
+      let sharing = false;
+      let timer = null;
+      let beat = null;
+      const snapshot = () => {
+        const content = active && vfs.has(active) ? vfs.get(active) : '';
+        const pos = editor.getPosition();
+        return {
+          teacher: user.displayName,
+          path: active || '',
+          content: isDataUrl(content) ? '' : content.slice(0, 60000),
+          picture: isDataUrl(content),
+          line: pos?.lineNumber || 1,
+          top: editor.getScrollTop(),
+        };
+      };
+      const send = () => {
+        clearTimeout(timer);
+        timer = setTimeout(() => sharing && classChannel.send('screen', snapshot()), 200);
+      };
+      const stop = () => {
+        sharing = false;
+        clearInterval(beat);
+        classChannel.send('screen-stop', {});
+        btn.textContent = '📺 Show my screen';
+        btn.classList.remove('on');
+      };
+      btn.onclick = () => {
+        if (sharing) return stop();
+        sharing = true;
+        btn.textContent = '⏹ Stop showing';
+        btn.classList.add('on');
+        send();
+        beat = setInterval(() => classChannel.send('screen', snapshot()), 4000); // for students who open their workspace later
+      };
+      editor.onDidChangeModelContent(send);
+      editor.onDidChangeCursorPosition(send);
+      editor.onDidScrollChange(send);
+      editor.onDidChangeModel(send);
+      window.addEventListener('pagehide', () => sharing && classChannel.send('screen-stop', {}));
+      return;
+    }
+    if (!isStudent) return;
+    let panel = null;
+    let viewer = null;
+    let model = null;
+    let hidden = false;
+    let lastSeen = 0;
+    const el = (tag, cls, text) => Object.assign(document.createElement(tag), { className: cls || '', textContent: text || '' });
+    const build = () => {
+      panel = el('div', 'screen-panel');
+      const head = el('div', 'screen-head');
+      const title = el('strong', 'screen-title');
+      const copy = el('button', 'icon', '⧉');
+      copy.title = 'Copy the code';
+      copy.onclick = () => navigator.clipboard?.writeText(model?.getValue() || '');
+      const min = el('button', 'icon', '–');
+      min.title = 'Make smaller / bigger';
+      min.onclick = () => panel.classList.toggle('mini');
+      const close = el('button', 'icon', '✕');
+      close.title = 'Hide (it comes back when your teacher shows something new)';
+      close.onclick = () => {
+        hidden = true;
+        panel.hidden = true;
+      };
+      head.append(title, el('span', 'spacer'), copy, min, close);
+      const body = el('div', 'screen-body');
+      panel.append(head, body);
+      document.body.append(panel);
+      model = monaco.editor.createModel('', 'plaintext');
+      viewer = monaco.editor.create(body, { model, readOnly: true, theme: 'vs', minimap: { enabled: false }, automaticLayout: true, fontSize: 14, scrollBeyondLastLine: false, lineNumbers: 'on', renderLineHighlight: 'all', domReadOnly: true });
+    };
+    let lastPath = '';
+    classChannel.on('screen', (s) => {
+      if (!s || typeof s.content !== 'string') return;
+      if (!panel) build();
+      if (Date.now() - lastSeen > 6000) hidden = false; // a new showing after a pause
+      lastSeen = Date.now();
+      panel.hidden = hidden;
+      panel.querySelector('.screen-title').textContent = `📺 ${s.teacher || 'Teacher'}'s screen${s.path ? ` · ${s.path}` : ''}`;
+      if (s.path !== lastPath) {
+        lastPath = s.path;
+        const lang = monaco.languages.getLanguages().find((l) => (l.extensions || []).some((e) => s.path.toLowerCase().endsWith(e)));
+        monaco.editor.setModelLanguage(model, lang?.id || 'plaintext');
+      }
+      if (model.getValue() !== s.content) model.setValue(s.picture ? '(a picture)' : s.content);
+      viewer.setPosition({ lineNumber: s.line || 1, column: 1 });
+      viewer.setScrollTop(s.top || 0);
+    });
+    classChannel.on('screen-stop', () => {
+      if (panel) panel.hidden = true;
+      hidden = false;
+      lastSeen = 0;
+    });
   }
 
   // ----------------------------------------------------------- code history --
@@ -1251,6 +1465,7 @@ async function main() {
         return;
       }
     }
+    if (isBlocks(file)) file = pyFor(file); // blocks run as the Python they make
     const how = commandFor(file);
     if (how instanceof Error) session.print(`\r\n${how.message}\r\n`);
     else if (how === 'preview') showPreview(/\.css$/i.test(file) ? undefined : file);
@@ -1297,6 +1512,16 @@ async function main() {
     if (!vfs.has(path)) vfs.set(path, '');
     openFile(path);
     editor.focus();
+  };
+  $('newBlocks').onclick = () => {
+    const base = baseDir();
+    const name = prompt('Name of the block program (for example game):', base ? base + '/' : '');
+    if (!name) return;
+    const path = clean(name.replace(/\.(blocks|py)$/i, '')) + '.blocks';
+    if (badName(path)) return alert('That name is not allowed.');
+    if (vfs.isDir(path)) return alert('A folder with that name already exists.');
+    if (!vfs.has(path)) vfs.set(path, '');
+    openFile(path);
   };
   $('newFolder').onclick = () => {
     const base = baseDir();
@@ -1486,6 +1711,7 @@ async function main() {
         },
       });
     if (!isStarter) setupClassState();
+    if (!isStarter) setupScreenShare();
     if (!isStarter) $('historyBtn').hidden = false;
     $('historyBtn').onclick = () => showHistory();
 

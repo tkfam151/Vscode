@@ -115,6 +115,7 @@ export function assignmentsCard({ backend, classId }) {
         'div',
         { class: 'row' },
         h('a', { class: 'btn primary', href: `#/assignment-edit/${classId}/new` }, '＋ New assignment'),
+        h('a', { class: 'btn', href: `#/exercises/${classId}` }, '📚 Exercise library'),
         h('a', { class: 'btn', href: `#/grades/${classId}` }, '📊 Gradebook'),
       ),
     ),

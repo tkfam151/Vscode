@@ -592,3 +592,25 @@ table.code-lines { border: 0; border-radius: 0; font: 13px/1.5 ui-monospace, Men
 .check.bad { border-color: #fca5a5; background: #fff5f5; }
 .check .mark { font-size: 18px; }
 @media (max-width: 600px) { .school-name { display: none; } }
+
+/* ---- show my screen ---- */
+.share-btn.on { background: #fee2e2; border-color: #fca5a5; color: #b91c1c; }
+.screen-panel { position: fixed; right: 16px; bottom: 16px; width: min(640px, calc(100vw - 32px)); height: min(420px, 60vh); z-index: 60; background: var(--card); border: 2px solid var(--primary); border-radius: 12px; box-shadow: 0 12px 30px rgba(20, 30, 60, .25); display: flex; flex-direction: column; overflow: hidden; resize: both; }
+.screen-panel.mini { height: 44px; width: 320px; resize: none; }
+.screen-panel.mini .screen-body { display: none; }
+.screen-head { display: flex; align-items: center; gap: 4px; padding: 8px 10px; background: #eef4ff; border-bottom: 1px solid var(--line); }
+.screen-title { font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.screen-body { flex: 1; min-height: 0; }
+
+/* ---- block coding ---- */
+#blocksView { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(200px, 32%); }
+#blocksView[hidden] { display: none !important; }
+#blocksArea { position: relative; min-height: 0; height: 100%; }
+#blocksCode { border-left: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0; background: #fbfcff; }
+.blocks-code-head { padding: 6px 10px; border-bottom: 1px solid var(--line); }
+#blocksPy { flex: 1; margin: 0; padding: 8px 10px; overflow: auto; font: 13px/1.5 ui-monospace, Menlo, Consolas, monospace; white-space: pre; }
+@media (max-width: 700px) { #blocksView { grid-template-columns: 1fr; grid-template-rows: 1fr 30%; } #blocksCode { border-left: 0; border-top: 1px solid var(--line); } }
+.ex { display: flex; flex-direction: column; gap: 6px; }
+.ex-text { margin: 0; flex: 1; }
+.ex .btn { align-self: flex-start; }
+.side-tab { font-size: 11px; letter-spacing: 0; min-width: 0; }
