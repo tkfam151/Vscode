@@ -680,6 +680,68 @@ export function create({ tryDemo = false } = {}) {
       return this.myDaily(day);
     },
 
+    // ---- coding contest ----
+    async startContest(classId, { title, minutes, problems }) {
+      const db = load();
+      ownClass(db, classId);
+      const mins = Math.max(5, Math.min(180, Math.round(Number(minutes) || 30)));
+      if (!problems?.length || problems.length > 12) throw new Error('Pick 1 to 12 problems');
+      const now = new Date();
+      const c = { id: uid(), classId, title: String(title || 'Coding contest').slice(0, 120), problems, startsAt: now.toISOString(), endsAt: new Date(+now + mins * 60000).toISOString(), createdAt: now.toISOString(), solves: [] };
+      (db.contests ||= []).push(c);
+      save(db);
+      return { id: c.id };
+    },
+
+    async endContest(id) {
+      const db = load();
+      const c = (db.contests || []).find((x) => x.id === id);
+      if (!c) throw new Error('Contest not found');
+      ownClass(db, c.classId);
+      c.endsAt = new Date().toISOString();
+      save(db);
+    },
+
+    async currentContest(classId) {
+      need();
+      const db = load();
+      const cls = db.classes.find((x) => x.id === classId);
+      if (!cls) return null;
+      const teacher = teaches(cls, db);
+      if (!teacher && !db.enrollments.some((e) => e.classId === classId && e.studentId === me.id)) return null;
+      const c = (db.contests || []).filter((x) => x.classId === classId && Date.parse(x.endsAt) > Date.now() - 7 * 86400000).sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
+      if (!c) return null;
+      const now = Date.now();
+      const board = db.enrollments
+        .filter((e) => e.classId === classId && (e.kind || 'student') === 'student')
+        .map((e) => {
+          const full = db.users.find((u) => u.id === e.studentId)?.displayName || '';
+          const mine = c.solves.filter((s) => s.studentId === e.studentId && s.solvedAt);
+          return { name: teacher ? full : full.split(' ')[0], me: e.studentId === me.id, solved: mine.length, penalty: mine.reduce((n, s) => n + Math.floor((Date.parse(s.solvedAt) - Date.parse(c.startsAt)) / 60000) + 5 * (s.tries - 1), 0) };
+        })
+        .sort((a, b) => b.solved - a.solved || a.penalty - b.penalty || a.name.localeCompare(b.name));
+      const mine = {};
+      for (const s of c.solves.filter((x) => x.studentId === me.id)) mine[s.problemId] = { tries: s.tries, solvedAt: s.solvedAt };
+      return { id: c.id, title: c.title, problems: c.problems, startsAt: c.startsAt, endsAt: c.endsAt, running: now >= Date.parse(c.startsAt) && now <= Date.parse(c.endsAt), mine, board };
+    },
+
+    async contestAttempt(id, problemId, passed) {
+      need('student');
+      const db = load();
+      const c = (db.contests || []).find((x) => x.id === id);
+      if (!c || !db.enrollments.some((e) => e.classId === c.classId && e.studentId === me.id && (e.kind || 'student') === 'student')) throw new Error('Contest not found');
+      if (Date.now() < Date.parse(c.startsAt) || Date.now() > Date.parse(c.endsAt)) throw new Error('The contest is not running');
+      if (!c.problems.some((p) => p.id === problemId)) throw new Error('Problem not found');
+      let s = c.solves.find((x) => x.studentId === me.id && x.problemId === problemId);
+      if (!s) c.solves.push((s = { studentId: me.id, problemId, tries: 0, solvedAt: null }));
+      if (!s.solvedAt) {
+        s.tries++;
+        if (passed) s.solvedAt = new Date().toISOString();
+      }
+      save(db);
+      return this.currentContest(c.classId);
+    },
+
     // ---- kudos ----
     async giveKudos(classId, toId, reason) {
       need('student');

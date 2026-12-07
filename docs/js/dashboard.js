@@ -8,6 +8,8 @@ import { studentProgress, badgesCard, reportsView } from './progress.js';
 import { installButton } from './install.js';
 import { galleryView, statsView, certificatesView } from './extras.js';
 import { dailyCard } from './daily.js';
+import { contestCard, contestView } from './contest.js';
+import { clearSnapshots } from './offline.js';
 import { journalView, classJournalsView, kudosView, kudosCard, spotlightLine, portfolioView } from './student.js';
 import { featureOn, applyFeatures } from './features.js';
 import { schoolSettingsView } from './orgs.js';
@@ -279,6 +281,7 @@ function page(...content) {
           class: 'btn',
           onclick: async () => {
             await backend.signOut().catch(() => {});
+            await clearSnapshots();
             if (tryDemo) return exitTryDemo();
             me = null;
             location.hash = '';
@@ -331,6 +334,7 @@ function studentHome() {
         c.sessions = featureOn(c.features, 'calendar') ? await backend.listSessions(c.id).catch(() => []) : [];
         c.hack = featureOn(c.features, 'hackathon') ? await backend.currentHackathon(c.id).catch(() => null) : null;
         c.partner = featureOn(c.features, 'pairs') ? await backend.myPartner(c.id).catch(() => null) : null;
+        c.contest = featureOn(c.features, 'contest') ? await backend.currentContest(c.id).catch(() => null) : null;
         c.spot = featureOn(c.features, 'spotlight') && featureOn(c.features, 'publish') ? await backend.classSpotlight(c.id).catch(() => null) : null;
       }),
     );
@@ -354,6 +358,7 @@ function studentHome() {
                 featureOn(c.features, 'assignments') && h('a', { class: 'btn', href: `#/work/${c.id}` }, '📝 Assignments'),
                 featureOn(c.features, 'materials') && h('a', { class: 'btn', href: `#/materials/${c.id}` }, '📚 Materials'),
                 featureOn(c.features, 'badges') && h('a', { class: 'btn', href: `#/progress/${c.id}` }, '🏅 Badges'),
+                c.contest && h('a', { class: c.contest.running ? 'btn sign-btn' : 'btn', href: `#/contest/${c.id}` }, c.contest.running ? '🏆 Contest is on!' : '🏆 Contest results'),
                 featureOn(c.features, 'journal') && h('a', { class: 'btn', href: `#/journal/${c.id}` }, '📓 Journal'),
                 featureOn(c.features, 'kudos') && h('a', { class: 'btn', href: `#/kudos/${c.id}` }, '🙌 Kudos'),
                 featureOn(c.features, 'publish') && h('a', { class: 'btn', href: `#/gallery/${c.id}` }, '🌐 Gallery'),
@@ -918,6 +923,7 @@ function teacherClass(classId) {
   const controls = classControlsCard({ backend, classId, channel });
   const poll = pollCard({ backend, classId, channel });
   const hack = hackathonCard({ backend, classId, channel });
+  const contest = contestCard({ backend, classId });
   const help = helpRequestsCard({ backend, classId, channel, workspaceUrl });
   const stopOther = cleanup;
   cleanup = () => {
@@ -925,6 +931,7 @@ function teacherClass(classId) {
     controls.stop();
     poll.stop();
     hack.stop();
+    contest.stop();
     help.stop();
   };
   // The class page is split into tabs so it isn't one long page; the last tab used is remembered.
@@ -1054,6 +1061,7 @@ function teacherClass(classId) {
       peerCard({ backend, classId }),
       feat('documents', documentsCard({ backend, classId })),
       hack.el,
+      contest.el,
     ),
     tabPanel('content',
       h(
@@ -1289,7 +1297,8 @@ function render() {
     (consentCheck ||= checkConsent()
       .catch(() => ((consentNeeded = false), (consentFor = me?.id)))
       .finally(() => (consentCheck = null))).then(() => me && render());
-  } else if (consentNeeded) view = consentView({ backend, page, me, onDone: () => ((consentNeeded = false), (location.hash = ''), render()) });
+  } else if (consentNeeded) view = consentView({ backend, page, me, onDone: () => { consentNeeded = false; // a hash change renders by itself; render now only when it won't change
+    if (location.hash && location.hash !== '#') location.hash = ''; else render(); } });
   else if (me.role === 'student') {
     // students a teacher added by email join those classes now
     if (!claimedInvites) {
@@ -1310,6 +1319,7 @@ function render() {
     else if (hash === '#/portfolio') view = portfolioView({ backend, page, me });
     else if ((m = /^#\/journal\/([\w-]+)$/.exec(hash))) view = journalView({ backend, page, classId: m[1] });
     else if ((m = /^#\/kudos\/([\w-]+)$/.exec(hash))) view = kudosView({ backend, page, classId: m[1] });
+    else if ((m = /^#\/contest\/([\w-]+)$/.exec(hash))) view = contestView({ backend, page, classId: m[1] });
     else if ((m = /^#\/peer\/([\w-]+)$/.exec(hash))) view = studentPeerView({ backend, page, assignmentId: m[1] });
     else if ((m = /^#\/hackathon\/([\w-]+)$/.exec(hash))) view = hackathonView({ backend, page, classId: m[1], me });
     else if ((m = /^#\/docs\/([\w-]+)$/.exec(hash))) view = studentDocuments({ backend, page, classId: m[1] });

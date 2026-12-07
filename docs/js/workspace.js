@@ -51,6 +51,7 @@ import { robotPanel, defineVexBlocks, vexBlocksToCode, VEX_CATEGORIES, robotBloc
 import { picoPanel } from './pico.js';
 import { turtlePanel } from './turtle.js';
 import { uiPanel, playSound } from './apppanel.js';
+import { offlineStore, isNetworkError, saveSnapshot, loadSnapshot } from './offline.js';
 import { pythonHints } from './codehints.js';
 
 applyBrand();
@@ -72,10 +73,37 @@ function overlay(title, msg, button, action) {
   $('overlay').hidden = false;
 }
 
+// is the workspace offline, and how many changes wait to upload
+let netState = { offline: false, waiting: 0 };
+let showSaved = () => {};
+
+/** A short banner across the top of the workspace. */
+function overlayNote(text) {
+  const bar = document.createElement('div');
+  bar.className = 'offline-bar';
+  bar.setAttribute('role', 'status');
+  bar.textContent = text;
+  document.body.prepend(bar);
+  addEventListener('online', () => (bar.textContent = '✅ Back online. Reload the page to see the latest from your class.'));
+}
+
 const fatal = (msg) => overlay('Could not open this workspace', msg, 'Try again', () => location.reload());
 
 async function main() {
-  const user = await backend.init();
+  // no internet: open the last copy kept on this device (see offline.js)
+  let snap = null;
+  const fromSnapshot = async (e) => {
+    if (!wsId || !isNetworkError(e)) throw e;
+    snap ||= await loadSnapshot(wsId);
+    if (!snap) throw e;
+    return snap;
+  };
+  let user;
+  try {
+    user = await backend.init();
+  } catch (e) {
+    user = (await fromSnapshot(e)).user;
+  }
   if (!user || !(wsId || starterClass)) return location.replace('./');
 
   // Where this page's files are stored.
@@ -89,12 +117,34 @@ async function main() {
       remove: (path) => backend.deleteStarterFile(starterClass, path),
     };
   } else {
-    info = await backend.getWorkspace(wsId);
-    store = {
-      list: () => backend.listFiles(wsId),
+    try {
+      info = snap ? snap.info : await backend.getWorkspace(wsId);
+    } catch (e) {
+      info = (await fromSnapshot(e)).info;
+    }
+    const online = {
+      list: async () => {
+        try {
+          return snap ? snap.files : await backend.listFiles(wsId);
+        } catch (e) {
+          return (await fromSnapshot(e)).files;
+        }
+      },
       save: (path, content) => backend.saveFile(wsId, path, content),
       remove: (path) => backend.deleteFile(wsId, path),
     };
+    // saves that can't reach the server wait on this device and upload later
+    let signedIn = !snap;
+    store = offlineStore(
+      wsId,
+      online,
+      (st) => {
+        netState = st;
+        showSaved();
+      },
+      // opened offline: sign in properly before uploading what waited
+      { before: async () => signedIn || ((await backend.init()), (signedIn = true)) },
+    );
   }
   // teachers and paired partners both join the owner's live workspace
   const isPartner = info.role === 'partner';
@@ -233,8 +283,34 @@ async function main() {
 
   // ---------------------------------------------------------------- files --
   const vfs = new VFS();
-  const stored = await store.list();
+  let stored = await store.list();
+  // changes made offline that haven't uploaded yet are newer than the server's copy
+  if (store.pending) {
+    const waiting = await store.pending();
+    if (Object.keys(waiting).length) {
+      const byPath = new Map(stored.map((f) => [f.path, f]));
+      for (const [path, content] of Object.entries(waiting)) content === null ? byPath.delete(path) : byPath.set(path, { path, content });
+      stored = [...byPath.values()];
+      netState = { offline: !navigator.onLine, waiting: Object.keys(waiting).length };
+      store.flush();
+    }
+  }
   vfs.load(stored);
+  if (wsId && !snap) {
+    // keep a copy on this device so the workspace can open without internet
+    const keep = () => saveSnapshot(wsId, { user, info, files: [...[...vfs.dirs].map((d) => ({ path: `${d}/`, content: '' })), ...[...vfs.files].map(([path, content]) => ({ path, content }))] });
+    keep();
+    let keepTimer = null;
+    vfs.onChange(() => {
+      clearTimeout(keepTimer);
+      keepTimer = setTimeout(keep, 1000);
+    });
+    addEventListener('pagehide', keep);
+  }
+  if (snap) {
+    netState = { offline: true, waiting: netState.waiting };
+    overlayNote('📡 No internet: this is the copy saved on this device. Your changes are kept here and upload when you are back online.');
+  }
   if (info.role === 'student' && !stored.length) {
     vfs.files.set('main.py', STARTER);
     store.save('main.py', STARTER).catch(() => {});
@@ -578,9 +654,15 @@ async function main() {
   const saveTimers = new Map();
   const sendTimers = new Map();
   let pendingSaves = 0;
-  const showSaved = () => {
-    $('saved').className = '';
-    $('saved').textContent = pendingSaves ? 'Saving…' : '✓ All changes saved';
+  showSaved = () => {
+    $('saved').className = netState.error ? 'error' : netState.waiting ? 'offline' : '';
+    $('saved').textContent = pendingSaves
+      ? 'Saving…'
+      : netState.error
+        ? `Not uploaded yet (kept on this device): ${netState.error}`
+        : netState.waiting
+        ? `📡 Offline: ${netState.waiting} change${netState.waiting === 1 ? '' : 's'} kept on this device, uploading when back online`
+        : '✓ All changes saved';
   };
 
   // Apply someone else's version of a file while keeping this person's cursor:

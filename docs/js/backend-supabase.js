@@ -271,6 +271,26 @@ export function create(url, anonKey) {
       return ok(await sb.rpc('answer_daily', { p_day: day, p_item: item, p_correct: correct }));
     },
 
+    // ---- coding contest ----
+    async startContest(classId, { title, minutes, problems }) {
+      const mins = Math.max(5, Math.min(180, Math.round(Number(minutes) || 30)));
+      const now = Date.now();
+      const row = ok(await sb.from('contests').insert({ class_id: classId, title: String(title || 'Coding contest').slice(0, 120), problems, starts_at: new Date(now).toISOString(), ends_at: new Date(now + mins * 60000).toISOString() }).select('id').single());
+      return { id: row.id };
+    },
+
+    async endContest(id) {
+      ok(await sb.from('contests').update({ ends_at: new Date().toISOString() }).eq('id', id));
+    },
+
+    async currentContest(classId) {
+      return ok(await sb.rpc('current_contest', { p_class: classId }));
+    },
+
+    async contestAttempt(id, problemId, passed) {
+      return ok(await sb.rpc('contest_attempt', { p_contest: id, p_problem: problemId, p_passed: passed }));
+    },
+
     // ---- kudos ----
     async giveKudos(classId, toId, reason) {
       ok(await sb.rpc('give_kudos', { p_class: classId, p_to: toId, p_reason: reason }));

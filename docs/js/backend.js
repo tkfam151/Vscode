@@ -78,6 +78,8 @@
 //   giveKudos(classId, toId, reason) / classKudos(classId) -> { mates, received, givenToday, all }   kudos (reasons: helped idea kind teamwork effort)
 //   listJournal(classId, studentId?) / saveJournal(classId, { id?, kind: 'entry'|'goal', body, mood, done, due }) / deleteJournal(id) / journalNote(id, note)
 //   setSpotlight(classId, slug|null, note) / classSpotlight(classId) -> { slug, title, author, note, at } | null
+//   Coding contest: startContest(classId, { title, minutes, problems }) / endContest(id) teachers;
+//     currentContest(classId) -> { id, title, problems, startsAt, endsAt, running, mine, board } / contestAttempt(id, problemId, passed)
 //   startQuiz(id) -> startedAt   starts a timed quiz's clock (once)                          student
 //   myDaily(day) / answerDaily(day, item, correct) -> { today, streak, solved, tried }   daily challenge
 //   gradebook(classId) -> { students: [{ studentId, workspaceId, displayName, email }], assignments, submissions }

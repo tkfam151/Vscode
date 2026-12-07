@@ -1002,3 +1002,21 @@ textarea.mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; fon
 .ui-app label.ui-slider { display: flex; flex-direction: row; align-items: center; justify-content: flex-start; gap: 8px; }
 .ui-app .ui-slider input { flex: 0 1 300px; margin: 0; }
 .ui-num { font-variant-numeric: tabular-nums; min-width: 3ch; }
+
+/* ---- offline ---- */
+#saved.offline { color: var(--wait-text); font-weight: 600; }
+.offline-bar { position: fixed; top: 0; left: 50%; transform: translateX(-50%); z-index: 1000; background: var(--wait-bg); color: var(--wait-text); border: 1px solid #fcd34d; border-radius: 0 0 10px 10px; padding: 6px 14px; font: 600 13px system-ui, sans-serif; max-width: calc(100vw - 32px); text-align: center; }
+
+/* ---- coding contest ---- */
+.contest-picks { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 4px 12px; margin-bottom: 8px; }
+.contest-form { display: grid; gap: 6px; }
+.contest-board { width: 100%; border-collapse: collapse; }
+.contest-board th, .contest-board td { text-align: left; padding: 4px 8px; border-bottom: 1px solid var(--line); }
+.contest-board tr.me td { background: #eff6ff; font-weight: 600; }
+.contest-layout { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 14px; align-items: start; }
+@media (max-width: 860px) { .contest-layout { grid-template-columns: 1fr; } }
+.contest-clock { font-weight: 700; font-variant-numeric: tabular-nums; font-size: 18px; }
+.contest-problem.solved summary strong { color: var(--ok-text); }
+.contest-code { width: 100%; font: 14px/1.5 ui-monospace, Menlo, Consolas, monospace; tab-size: 4; background: #0f172a; color: #e2e8f0; border-radius: 8px; padding: 10px; }
+.contest-diff { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 8px; margin: 6px 0; }
+.contest-diff pre { margin: 2px 0 0; background: var(--pill-bg); padding: 6px 8px; border-radius: 6px; white-space: pre-wrap; max-height: 160px; overflow: auto; }

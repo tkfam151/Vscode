@@ -1498,7 +1498,7 @@ end $$;
 
 -- The version of this file, so the site's setup checklist can tell when it needs running again.
 create or replace function public.classcode_schema_version() returns int
-language sql immutable as $$ select 33 $$;
+language sql immutable as $$ select 34 $$;
 
 -- ---------------------------------------------------- published websites --
 
@@ -3168,3 +3168,83 @@ revoke all on function public.set_spotlight(uuid, text, text) from public, anon;
 grant execute on function public.set_spotlight(uuid, text, text) to authenticated;
 revoke all on function public.class_spotlight(uuid) from public, anon;
 grant execute on function public.class_spotlight(uuid) to authenticated;
+
+-- ============================================ coding contest (v34) ==
+-- A timed contest: a few short problems with example checks. Students' code is
+-- checked in their own browser, then they report a pass; the class sees a live
+-- board (first names) ranked by problems solved, then by time plus 5 minutes a
+-- wrong try. It is a classroom game, not an exam: checks run on the student's side.
+create table if not exists public.contests (
+  id uuid primary key default gen_random_uuid(),
+  class_id uuid not null references public.classes (id) on delete cascade,
+  title text not null check (char_length(title) between 1 and 120),
+  problems jsonb not null check (jsonb_typeof(problems) = 'array' and jsonb_array_length(problems) between 1 and 12 and octet_length(problems::text) <= 100000),
+  starts_at timestamptz not null default now(),
+  ends_at timestamptz not null,
+  created_at timestamptz not null default now(),
+  check (ends_at > starts_at and ends_at <= starts_at + interval '1 day')
+);
+create index if not exists contests_by_class on public.contests (class_id, created_at desc);
+create table if not exists public.contest_solves (
+  contest_id uuid not null references public.contests (id) on delete cascade,
+  student_id uuid not null references public.profiles (id) on delete cascade,
+  problem_id text not null check (char_length(problem_id) <= 60),
+  tries int not null default 0,
+  solved_at timestamptz,
+  primary key (contest_id, student_id, problem_id)
+);
+alter table public.contests enable row level security;
+alter table public.contest_solves enable row level security;
+drop policy if exists "class reads contests" on public.contests;
+create policy "class reads contests" on public.contests for select to authenticated using (public.is_class_member(class_id));
+drop policy if exists "teacher runs contests" on public.contests;
+create policy "teacher runs contests" on public.contests for all to authenticated
+  using (public.is_class_teacher(class_id)) with check (public.is_class_teacher(class_id));
+
+create or replace function public.contest_attempt(p_contest uuid, p_problem text, p_passed boolean) returns json
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_c public.contests;
+begin
+  select * into v_c from public.contests c where c.id = p_contest;
+  if not found or not exists (select 1 from public.enrollments e where e.class_id = v_c.class_id and e.student_id = (select auth.uid()) and e.kind = 'student') then
+    raise exception 'Contest not found';
+  end if;
+  if now() < v_c.starts_at or now() > v_c.ends_at then raise exception 'The contest is not running'; end if;
+  if not exists (select 1 from jsonb_array_elements(v_c.problems) p where p ->> 'id' = p_problem) then raise exception 'Problem not found'; end if;
+  insert into public.contest_solves as s (contest_id, student_id, problem_id, tries, solved_at)
+  values (p_contest, (select auth.uid()), p_problem, 1, case when p_passed then now() end)
+  on conflict (contest_id, student_id, problem_id) do update
+    set tries = case when s.solved_at is null then s.tries + 1 else s.tries end,
+        solved_at = coalesce(s.solved_at, case when p_passed then now() end);
+  return public.current_contest(v_c.class_id);
+end $$;
+
+-- The class's latest contest (up to a week after it ends), with the board.
+create or replace function public.current_contest(p_class uuid) returns json
+language sql stable security definer set search_path = '' as $$
+  select json_build_object('id', c.id, 'title', c.title, 'problems', c.problems, 'startsAt', c.starts_at, 'endsAt', c.ends_at,
+    'running', now() between c.starts_at and c.ends_at,
+    'mine', (select coalesce(json_object_agg(s.problem_id, json_build_object('tries', s.tries, 'solvedAt', s.solved_at)), '{}'::json)
+             from public.contest_solves s where s.contest_id = c.id and s.student_id = (select auth.uid())),
+    'board', (select coalesce(json_agg(r order by r.solved desc, r.penalty, r.name), '[]'::json) from (
+        select case when public.is_class_teacher(c.class_id) then p.display_name else split_part(p.display_name, ' ', 1) end as name,
+               e.student_id = (select auth.uid()) as me,
+               count(s.solved_at) as solved,
+               coalesce(sum(case when s.solved_at is not null then
+                 floor(extract(epoch from s.solved_at - c.starts_at) / 60) + 5 * (s.tries - 1) end), 0)::int as penalty
+        from public.enrollments e join public.profiles p on p.id = e.student_id
+        left join public.contest_solves s on s.contest_id = c.id and s.student_id = e.student_id
+        where e.class_id = c.class_id and e.kind = 'student'
+        group by e.student_id, p.display_name) r))
+  from public.contests c
+  where c.class_id = p_class and public.is_class_member(p_class) and c.ends_at > now() - interval '7 days'
+  order by c.created_at desc limit 1;
+$$;
+
+grant select, insert, update, delete on public.contests to authenticated;
+grant select on public.contest_solves to authenticated;
+revoke all on function public.contest_attempt(uuid, text, boolean) from public, anon;
+grant execute on function public.contest_attempt(uuid, text, boolean) to authenticated;
+revoke all on function public.current_contest(uuid) from public, anon;
+grant execute on function public.current_contest(uuid) to authenticated;

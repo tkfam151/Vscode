@@ -194,7 +194,7 @@ export function orgsView({ backend, page }) {
 
 // ------------------------------------------------------------ setup checklist --
 
-export const SCHEMA_VERSION = 33; // classcode_schema_version() in supabase/schema.sql
+export const SCHEMA_VERSION = 34; // classcode_schema_version() in supabase/schema.sql
 
 export function setupView({ backend, page, me }) {
   const list = h('ul', { class: 'checklist' }, h('li', { class: 'muted' }, 'Checking…'));
