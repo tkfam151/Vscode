@@ -1,11 +1,13 @@
 -- ClassCode database setup for Supabase.
 -- Paste this whole file into the Supabase SQL Editor and press Run. Safe to run more than once.
 --
--- After your own account exists (sign up on the site like a student), make it
--- the first admin by running this once, with your email:
+-- After your own account exists (sign up on the site like a student, or use
+-- "Continue with Google"), make it an OWNER (runs the whole site, every school
+-- and CCA) by running this once, with your email. It only works once the email
+-- address has been confirmed:
 --
---   update public.profiles set role = 'admin'
---   where id = (select id from auth.users where email = 'you@yourschool.org');
+--   update public.profiles set role = 'owner'
+--   where id = (select id from auth.users where email = 'you@example.org' and email_confirmed_at is not null);
 
 -- ---------------------------------------------------------------- tables --
 
@@ -17,7 +19,22 @@ create table if not exists public.profiles (
 );
 -- Projects set up with an earlier version of this file only allowed teacher/student.
 alter table public.profiles drop constraint if exists profiles_role_check;
-alter table public.profiles add constraint profiles_role_check check (role in ('admin', 'teacher', 'student'));
+alter table public.profiles add constraint profiles_role_check check (role in ('owner', 'admin', 'teacher', 'student'));
+-- owner: runs the whole ClassCode site (every school and CCA). admin: runs one
+-- school or CCA. Owners are made by running SQL (see README), never by the website.
+
+-- Schools and CCAs. Staff (and their classes) belong to one; an admin manages
+-- only their own. Staff and classes without one are managed by admins without one.
+create table if not exists public.organizations (
+  id uuid primary key default gen_random_uuid(),
+  name text not null check (char_length(name) between 1 and 120),
+  kind text not null default 'school' check (kind in ('school', 'cca')),
+  created_at timestamptz not null default now()
+);
+alter table public.profiles add column if not exists org_id uuid references public.organizations (id) on delete set null;
+-- the school's own link: classcode.net/<slug> (or <slug>.classcode.net on a host with wildcard subdomains)
+alter table public.organizations add column if not exists slug text unique
+  check (slug is null or (slug ~ '^[a-z0-9]([a-z0-9-]{0,38}[a-z0-9])?$'));
 
 create table if not exists public.classes (
   id uuid primary key default gen_random_uuid(),
@@ -25,6 +42,15 @@ create table if not exists public.classes (
   name text not null check (char_length(name) between 1 and 80),
   join_code text not null unique,
   created_at timestamptz not null default now()
+);
+
+alter table public.classes add column if not exists org_id uuid references public.organizations (id) on delete set null;
+
+-- Co-teachers: other teachers who share a class with its main teacher.
+create table if not exists public.class_teachers (
+  class_id uuid not null references public.classes (id) on delete cascade,
+  teacher_id uuid not null references public.profiles (id) on delete cascade,
+  primary key (class_id, teacher_id)
 );
 
 -- One enrollment = one student workspace. The enrollment id is the workspace id.
@@ -129,19 +155,40 @@ create trigger classcode_on_auth_user_created after insert on auth.users
 -- Teachers and admins can run classes.
 create or replace function public.is_staff() returns boolean
 language sql stable security definer set search_path = '' as $$
-  select exists (select 1 from public.profiles p where p.id = (select auth.uid()) and p.role in ('teacher', 'admin'));
+  select exists (select 1 from public.profiles p where p.id = (select auth.uid()) and p.role in ('teacher', 'admin', 'owner'));
+$$;
+
+create or replace function public.is_owner() returns boolean
+language sql stable security definer set search_path = '' as $$
+  select exists (select 1 from public.profiles p where p.id = (select auth.uid()) and p.role = 'owner');
+$$;
+
+-- An owner, or an admin of that school/CCA (admins without one manage what has none).
+create or replace function public.can_admin_org(p_org uuid) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select exists (select 1 from public.profiles p where p.id = (select auth.uid())
+                 and (p.role = 'owner' or (p.role = 'admin' and p.org_id is not distinct from p_org)));
 $$;
 
 create or replace function public.is_admin() returns boolean
 language sql stable security definer set search_path = '' as $$
-  select exists (select 1 from public.profiles p where p.id = (select auth.uid()) and p.role = 'admin');
+  select exists (select 1 from public.profiles p where p.id = (select auth.uid()) and p.role in ('admin', 'owner'));
 $$;
 
--- The class's teacher, or any admin (admins can open every class).
+-- The class's teacher, a co-teacher, or an admin over its school/CCA (owners: every class).
 create or replace function public.is_class_teacher(p_class uuid) returns boolean
 language sql stable security definer set search_path = '' as $$
-  select exists (select 1 from public.classes c where c.id = p_class and c.teacher_id = (select auth.uid()))
-      or public.is_admin();
+  select exists (select 1 from public.classes c where c.id = p_class
+                 and (c.teacher_id = (select auth.uid())
+                      or exists (select 1 from public.class_teachers t where t.class_id = c.id and t.teacher_id = (select auth.uid()))
+                      or public.can_admin_org(c.org_id)));
+$$;
+
+-- Deleting a class or changing its co-teachers: its main teacher or an admin over it.
+create or replace function public.can_manage_class(p_class uuid) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select exists (select 1 from public.classes c where c.id = p_class
+                 and (c.teacher_id = (select auth.uid()) or public.can_admin_org(c.org_id)));
 $$;
 
 -- 'student' if the workspace is the caller's own, 'teacher' if it is in one of
@@ -150,7 +197,7 @@ create or replace function public.workspace_role(p_ws uuid) returns text
 language sql stable security definer set search_path = '' as $$
   select case
            when e.student_id = (select auth.uid()) then 'student'
-           when c.teacher_id = (select auth.uid()) or public.is_admin() then 'teacher'
+           when public.is_class_teacher(c.id) then 'teacher'
          end
   from public.enrollments e join public.classes c on c.id = e.class_id
   where e.id = p_ws;
@@ -188,7 +235,7 @@ create policy "teacher reads own classes" on public.classes for select to authen
 
 drop policy if exists "teacher deletes own classes" on public.classes;
 create policy "teacher deletes own classes" on public.classes for delete to authenticated
-  using (public.is_class_teacher(id));
+  using (public.can_manage_class(id));
 
 drop policy if exists "read own or class enrollments" on public.enrollments;
 create policy "read own or class enrollments" on public.enrollments for select to authenticated
@@ -338,7 +385,7 @@ begin
     if not public.is_admin() then
       raise exception 'Only admins can create classes for other teachers';
     end if;
-    if not exists (select 1 from public.profiles p where p.id = v_teacher and p.role in ('teacher', 'admin')) then
+    if not exists (select 1 from public.profiles p where p.id = v_teacher and p.role in ('teacher', 'admin', 'owner') and public.can_admin_org(p.org_id)) then
       raise exception 'That person is not a teacher';
     end if;
   end if;
@@ -353,7 +400,8 @@ begin
       into v_code
       from (select extensions.gen_random_bytes(8) as b) r, generate_series(0, 7) i;
     begin
-      insert into public.classes (teacher_id, name, join_code) values (v_teacher, v_name, v_code)
+      insert into public.classes (teacher_id, name, join_code, org_id)
+      values (v_teacher, v_name, v_code, (select p.org_id from public.profiles p where p.id = v_teacher))
       returning id into v_id;
       exit;
     exception when unique_violation then
@@ -363,7 +411,9 @@ begin
   return json_build_object('id', v_id);
 end $$;
 
-create or replace function public.join_class(p_code text) returns json
+-- p_org: on a school's own link (classcode.net/<school>), only that school's classes can be joined.
+drop function if exists public.join_class(text);
+create or replace function public.join_class(p_code text, p_org uuid default null) returns json
 language plpgsql security definer set search_path = '' as $$
 declare
   v_class public.classes;
@@ -373,7 +423,8 @@ begin
     raise exception 'Only students can join classes';
   end if;
   select * into v_class from public.classes c
-   where c.join_code = regexp_replace(upper(coalesce(p_code, '')), '[^A-Z0-9]', '', 'g');
+   where c.join_code = regexp_replace(upper(coalesce(p_code, '')), '[^A-Z0-9]', '', 'g')
+     and (p_org is null or c.org_id = p_org);
   if not found then
     raise exception 'No class found with that code';
   end if;
@@ -395,13 +446,16 @@ language sql stable security definer set search_path = '' as $$
       select coalesce(json_agg(json_build_object(
                'id', c.id, 'name', c.name, 'joinCode', c.join_code,
                'studentCount', (select count(*) from public.enrollments e where e.class_id = c.id and e.kind = 'student'),
-               'teacherName', t.display_name, 'teacherId', c.teacher_id, 'mine', c.teacher_id = (select auth.uid()))
+               'teacherName', t.display_name, 'teacherId', c.teacher_id,
+               'orgId', c.org_id, 'orgName', (select o.name from public.organizations o where o.id = c.org_id),
+               'coTeacher', c.teacher_id <> (select auth.uid()) and exists (select 1 from public.class_teachers x where x.class_id = c.id and x.teacher_id = (select auth.uid())),
+               'mine', c.teacher_id = (select auth.uid()) or exists (select 1 from public.class_teachers x where x.class_id = c.id and x.teacher_id = (select auth.uid())))
              order by (c.teacher_id = (select auth.uid())) desc, c.created_at desc), '[]'::json)
       from public.classes c join public.profiles t on t.id = c.teacher_id
-      where c.teacher_id = (select auth.uid()) or public.is_admin())
+      where public.is_class_teacher(c.id))
     else (
       select coalesce(json_agg(json_build_object(
-               'id', c.id, 'name', c.name, 'teacherName', t.display_name, 'workspaceId', e.id)
+               'id', c.id, 'name', c.name, 'teacherName', t.display_name, 'workspaceId', e.id, 'orgId', c.org_id)
              order by e.created_at desc), '[]'::json)
       from public.enrollments e
       join public.classes c on c.id = e.class_id
@@ -414,7 +468,10 @@ create or replace function public.class_roster(p_class uuid) returns json
 language sql stable security definer set search_path = '' as $$
   select json_build_object(
     'class', json_build_object('id', c.id, 'name', c.name, 'joinCode', c.join_code, 'teacherId', c.teacher_id,
-                               'teacherName', (select t.display_name from public.profiles t where t.id = c.teacher_id)),
+                               'teacherName', (select t.display_name from public.profiles t where t.id = c.teacher_id),
+                               'orgId', c.org_id, 'orgName', (select o.name from public.organizations o where o.id = c.org_id),
+                               'coTeachers', (select coalesce(json_agg(json_build_object('id', p.id, 'displayName', p.display_name) order by lower(p.display_name)), '[]'::json)
+                                              from public.class_teachers x join public.profiles p on p.id = x.teacher_id where x.class_id = c.id)),
     'students', (
       select coalesce(json_agg(json_build_object(
                'workspaceId', e.id, 'studentId', s.id, 'displayName', s.display_name, 'email', u.email)
@@ -463,7 +520,7 @@ language plpgsql security definer set search_path = '' as $$
 declare
   v_code text := regexp_replace(upper(coalesce(p_code, '')), '[^A-Z0-9]', '', 'g');
 begin
-  if not public.is_admin() then
+  if not exists (select 1 from public.classes c where c.id = p_class and public.can_admin_org(c.org_id)) then
     raise exception 'Only admins can change join codes';
   end if;
   if char_length(v_code) not between 4 and 20 then
@@ -483,12 +540,13 @@ end $$;
 create or replace function public.admin_set_class_teacher(p_class uuid, p_teacher uuid) returns json
 language plpgsql security definer set search_path = '' as $$
 begin
-  if not public.is_admin() then
+  if not exists (select 1 from public.classes c where c.id = p_class and public.can_admin_org(c.org_id)) then
     raise exception 'Only admins can change a class''s teacher';
   end if;
-  if not exists (select 1 from public.profiles p where p.id = p_teacher and p.role in ('teacher', 'admin')) then
+  if not exists (select 1 from public.profiles p where p.id = p_teacher and p.role in ('teacher', 'admin', 'owner') and public.can_admin_org(p.org_id)) then
     raise exception 'That person is not a teacher';
   end if;
+  delete from public.class_teachers where class_id = p_class and teacher_id = p_teacher;
   update public.classes set teacher_id = p_teacher where id = p_class;
   if not found then
     raise exception 'Class not found';
@@ -557,10 +615,12 @@ begin
     select coalesce(json_agg(json_build_object(
              'id', p.id, 'displayName', p.display_name, 'role', p.role, 'email', u.email,
              'status', case when coalesce(u.encrypted_password, '') = '' then 'invited' else 'active' end,
-             'classCount', (select count(*) from public.classes c where c.teacher_id = p.id))
-           order by p.role, lower(p.display_name)), '[]'::json)
+             'classCount', (select count(*) from public.classes c where c.teacher_id = p.id),
+             'orgId', p.org_id, 'orgName', (select o.name from public.organizations o where o.id = p.org_id))
+           order by case p.role when 'owner' then 0 when 'admin' then 1 else 2 end, lower(p.display_name)), '[]'::json)
     from public.profiles p join auth.users u on u.id = p.id
-    where p.role in ('teacher', 'admin'));
+    where p.role in ('teacher', 'admin', 'owner')
+      and (public.is_owner() or (p.role <> 'owner' and public.can_admin_org(p.org_id))));
 end $$;
 
 -- ------------------------------------------------- assignments and grades --
@@ -1126,6 +1186,121 @@ language sql stable security definer set search_path = '' as $$
   where d.class_id = p_class and (public.is_class_teacher(p_class) or (d.published and public.is_class_member(p_class)));
 $$;
 
+-- --------------------------------------------- schools, CCAs, co-teachers --
+
+alter table public.organizations enable row level security;
+alter table public.class_teachers enable row level security;
+-- staff see their own school/CCA; owners see all (changes go through the functions below)
+drop policy if exists "read organizations" on public.organizations;
+create policy "read organizations" on public.organizations for select to authenticated
+  using (public.is_owner() or id = (select p.org_id from public.profiles p where p.id = (select auth.uid())));
+drop policy if exists "read class teachers" on public.class_teachers;
+create policy "read class teachers" on public.class_teachers for select to authenticated
+  using (public.is_class_teacher(class_id));
+
+create or replace function public.list_orgs() returns json
+language plpgsql stable security definer set search_path = '' as $$
+begin
+  if not public.is_owner() then raise exception 'Only owners can see this'; end if;
+  return (select coalesce(json_agg(json_build_object(
+            'id', o.id, 'name', o.name, 'kind', o.kind, 'slug', o.slug, 'createdAt', o.created_at,
+            'admins', (select coalesce(json_agg(json_build_object('id', p.id, 'displayName', p.display_name, 'email', u.email,
+                                       'status', case when coalesce(u.encrypted_password, '') = '' then 'invited' else 'active' end) order by lower(p.display_name)), '[]'::json)
+                       from public.profiles p join auth.users u on u.id = p.id where p.org_id = o.id and p.role = 'admin'),
+            'teacherCount', (select count(*) from public.profiles p where p.org_id = o.id and p.role = 'teacher'),
+            'classCount', (select count(*) from public.classes c where c.org_id = o.id))
+          order by lower(o.name)), '[]'::json) from public.organizations o);
+end $$;
+
+drop function if exists public.save_org(uuid, text, text);
+create or replace function public.save_org(p_id uuid, p_name text, p_kind text, p_slug text default null) returns uuid
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_id uuid;
+  v_slug text := nullif(lower(btrim(coalesce(p_slug, ''))), '');
+begin
+  if not public.is_owner() then raise exception 'Only owners can do this'; end if;
+  if char_length(btrim(coalesce(p_name, ''))) not between 1 and 120 then raise exception 'A name must be 1 to 120 characters'; end if;
+  if v_slug is not null and (v_slug !~ '^[a-z0-9]([a-z0-9-]{0,38}[a-z0-9])?$'
+      or v_slug in ('www', 'app', 'api', 'admin', 'docs', 'js', 'vendor', 'screenshots', 'demo', 'mail', 'classcode')) then
+    raise exception 'The link name can use lowercase letters, numbers and dashes (2 to 40), and can''t be a reserved word';
+  end if;
+  if v_slug is not null and exists (select 1 from public.organizations o where o.slug = v_slug and o.id is distinct from p_id) then
+    raise exception 'Another school or CCA already uses classcode.net/%', v_slug;
+  end if;
+  if p_id is null then
+    insert into public.organizations (name, kind, slug) values (btrim(p_name), case when p_kind = 'cca' then 'cca' else 'school' end, v_slug) returning id into v_id;
+  else
+    update public.organizations set name = btrim(p_name), kind = case when p_kind = 'cca' then 'cca' else 'school' end, slug = v_slug where id = p_id returning id into v_id;
+    if v_id is null then raise exception 'School or CCA not found'; end if;
+  end if;
+  return v_id;
+end $$;
+
+-- A school's public name for its own link (anyone, even before signing in).
+create or replace function public.org_by_slug(p_slug text) returns json
+language sql stable security definer set search_path = '' as $$
+  select json_build_object('id', o.id, 'name', o.name, 'kind', o.kind, 'slug', o.slug)
+  from public.organizations o where o.slug = lower(btrim(coalesce(p_slug, '')));
+$$;
+
+create or replace function public.delete_org(p_id uuid) returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  if not public.is_owner() then raise exception 'Only owners can do this'; end if;
+  if exists (select 1 from public.classes c where c.org_id = p_id) or exists (select 1 from public.profiles p where p.org_id = p_id) then
+    raise exception 'Move or remove its teachers and classes first';
+  end if;
+  delete from public.organizations where id = p_id;
+end $$;
+
+-- Owners: move a teacher or admin (and the classes they teach) to another school/CCA.
+create or replace function public.set_user_org(p_user uuid, p_org uuid) returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  if not public.is_owner() then raise exception 'Only owners can do this'; end if;
+  if p_org is not null and not exists (select 1 from public.organizations o where o.id = p_org) then raise exception 'School or CCA not found'; end if;
+  update public.profiles set org_id = p_org where id = p_user and role in ('teacher', 'admin');
+  if not found then raise exception 'Teacher account not found'; end if;
+  update public.classes set org_id = p_org where teacher_id = p_user;
+end $$;
+
+create or replace function public.add_co_teacher(p_class uuid, p_teacher uuid) returns void
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_c public.classes;
+begin
+  select * into v_c from public.classes c where c.id = p_class;
+  if not found or not public.can_manage_class(p_class) then raise exception 'Class not found'; end if;
+  if p_teacher = v_c.teacher_id then raise exception 'They already teach this class'; end if;
+  if not exists (select 1 from public.profiles p where p.id = p_teacher and p.role in ('teacher', 'admin', 'owner')
+                 and (public.is_owner() or p.org_id is not distinct from v_c.org_id)) then
+    raise exception 'That person is not a teacher at this school or CCA';
+  end if;
+  insert into public.class_teachers (class_id, teacher_id) values (p_class, p_teacher) on conflict do nothing;
+end $$;
+
+create or replace function public.remove_co_teacher(p_class uuid, p_teacher uuid) returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  if not public.can_manage_class(p_class) then raise exception 'Class not found'; end if;
+  delete from public.class_teachers where class_id = p_class and teacher_id = p_teacher;
+end $$;
+
+-- Teachers who could be added to a class as co-teachers (the class's school/CCA).
+create or replace function public.class_teacher_choices(p_class uuid) returns json
+language sql stable security definer set search_path = '' as $$
+  select coalesce(json_agg(json_build_object('id', p.id, 'displayName', p.display_name) order by lower(p.display_name)), '[]'::json)
+  from public.profiles p, public.classes c
+  where c.id = p_class and public.can_manage_class(p_class)
+    and p.role in ('teacher', 'admin', 'owner') and p.id <> c.teacher_id
+    and (public.is_owner() or p.org_id is not distinct from c.org_id);
+$$;
+
+-- The version of this file, so the site's setup checklist can tell when it needs running again.
+create or replace function public.classcode_schema_version() returns int
+language sql immutable as $$ select 21 $$;
+
 -- ---------------------------------------------------------------- grants --
 
 grant select on public.profiles to authenticated;
@@ -1155,7 +1330,7 @@ revoke all on function public.admin_set_class_teacher(uuid, uuid) from public, a
 grant execute on function public.admin_set_class_teacher(uuid, uuid) to authenticated;
 revoke all on function public.admin_set_join_code(uuid, text) from public, anon;
 grant execute on function public.admin_set_join_code(uuid, text) to authenticated;
-revoke all on function public.join_class(text) from public, anon;
+revoke all on function public.join_class(text, uuid) from public, anon;
 revoke all on function public.my_classes() from public, anon;
 revoke all on function public.class_roster(uuid) from public, anon;
 revoke all on function public.workspace_info(uuid) from public, anon;
@@ -1166,7 +1341,7 @@ grant execute on function public.admin_list_staff() to authenticated;
 grant execute on function public.is_staff() to authenticated;
 grant execute on function public.is_admin() to authenticated;
 grant execute on function public.create_class(text, uuid) to authenticated;
-grant execute on function public.join_class(text) to authenticated;
+grant execute on function public.join_class(text, uuid) to authenticated;
 grant execute on function public.my_classes() to authenticated;
 grant execute on function public.class_roster(uuid) to authenticated;
 grant execute on function public.workspace_info(uuid) to authenticated;
@@ -1224,3 +1399,28 @@ revoke all on function public.sign_document(uuid, text, text, text, text) from p
 revoke all on function public.class_documents(uuid) from public, anon;
 grant execute on function public.sign_document(uuid, text, text, text, text) to authenticated;
 grant execute on function public.class_documents(uuid) to authenticated;
+grant select on public.organizations to authenticated;
+grant select on public.class_teachers to authenticated;
+revoke all on function public.is_owner() from public, anon;
+revoke all on function public.can_admin_org(uuid) from public, anon;
+revoke all on function public.can_manage_class(uuid) from public, anon;
+revoke all on function public.list_orgs() from public, anon;
+revoke all on function public.save_org(uuid, text, text, text) from public, anon;
+revoke all on function public.org_by_slug(text) from public;
+revoke all on function public.delete_org(uuid) from public, anon;
+revoke all on function public.set_user_org(uuid, uuid) from public, anon;
+revoke all on function public.add_co_teacher(uuid, uuid) from public, anon;
+revoke all on function public.remove_co_teacher(uuid, uuid) from public, anon;
+revoke all on function public.class_teacher_choices(uuid) from public, anon;
+grant execute on function public.is_owner() to authenticated;
+grant execute on function public.can_admin_org(uuid) to authenticated;
+grant execute on function public.can_manage_class(uuid) to authenticated;
+grant execute on function public.list_orgs() to authenticated;
+grant execute on function public.save_org(uuid, text, text, text) to authenticated;
+grant execute on function public.org_by_slug(text) to anon, authenticated;
+grant execute on function public.delete_org(uuid) to authenticated;
+grant execute on function public.set_user_org(uuid, uuid) to authenticated;
+grant execute on function public.add_co_teacher(uuid, uuid) to authenticated;
+grant execute on function public.remove_co_teacher(uuid, uuid) to authenticated;
+grant execute on function public.class_teacher_choices(uuid) to authenticated;
+grant execute on function public.classcode_schema_version() to anon, authenticated;

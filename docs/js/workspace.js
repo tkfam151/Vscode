@@ -94,7 +94,7 @@ async function main() {
     user:
       (user.role === 'student' ? (user.displayName || '').split(/\s+/)[0] : user.displayName || '').toLowerCase().replace(/[^a-z0-9._-]/g, '') ||
       (user.role === 'student' ? 'student' : 'teacher'),
-    host: (SCHOOL_NAME || 'classcode').replace(/\s+/g, '-') + (user.role === 'teacher' || user.role === 'admin' ? 'ADMIN' : ''),
+    host: (SCHOOL_NAME || 'classcode').replace(/\s+/g, '-') + (user.role === 'teacher' || user.role === 'admin' || user.role === 'owner' ? 'ADMIN' : ''),
     onOpen: (p) => {
       if (isTeacher) $('follow').checked = false;
       openFile(p);

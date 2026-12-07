@@ -25,6 +25,9 @@ Anyone can use it, run their own copy for their school or club, and help improve
 - **Add students by email** (or upload a CSV class list): they're put in the class automatically the first time they sign in, with Google or with an account made with that email, so no join code is needed.
 - **Attendance**: a page per class showing which days each student had their workspace open, from when to when, and about how many minutes they were active. It exports to CSV.
 - **Code history**: the **🕘** button shows earlier versions of a file (one is kept about every minute, the last 60, including deleted files), side by side with the file now. **▶ Replay** steps through how the code was written, and any version can be restored. Teachers can use it on a student's workspace too.
+- **Schools and CCAs**: one ClassCode can serve many schools and CCAs, each with its own admins, teachers, classes and link (`classcode.net/<name>`). An **owner** runs the whole site; **school admins** run their own school. See step 5 of the setup.
+- **Co-teachers**: a class's teacher (or an admin) can add other teachers from the same school or CCA to share the class. They can do everything a teacher can, except delete the class or change its co-teachers.
+- **Setup checklist** (**Setup**, for owners and admins): checks the database version, the `admin-users` function and Google sign-in, and lists what's left to do.
 - **Students raise a hand (✋)** when they need help: the teacher's class page shows who, sorted to the top (and counted in the browser tab), and the teacher can lower it, which tells the student they've been seen.
 - **Teachers download everyone's work** for a class as one `.zip`, with a folder per student, for marking.
 - **"Forgot password?"** on the sign-in page emails a link to choose a new password (needs the email setup below).
@@ -134,17 +137,34 @@ Creating teacher accounts and sending invites needs Supabase's secret service-ro
 
 The function reads the project URL and secret key that Supabase provides to every function; there is nothing else to configure. It checks for itself that the caller is an admin, so in the function's **Details** you can turn **Verify JWT with legacy secret** off. Do that if the admin page reports "Invalid JWT" or "Unauthorized" (projects using the newer `sb_publishable_…` keys need it off).
 
-### 5. Make yourself the first admin
+### 5. Make yourself the owner
 
-1. Open the site and create an account with your own email (it starts as a student account).
-2. In Supabase's **SQL Editor**, run this with your email:
+1. Open the site and create an account with your own email, or use **Continue with Google**. It starts as a student account.
+2. In Supabase's **SQL Editor**, run this with your email. It only works once the email address has been confirmed:
 
 ```sql
-update public.profiles set role = 'admin'
-where id = (select id from auth.users where email = 'you@yourschool.org');
+update public.profiles set role = 'owner'
+where id = (select id from auth.users where email = 'you@example.org' and email_confirmed_at is not null);
 ```
 
-3. Sign out and back in. You'll see **Manage teachers**, where you invite your teachers (and, if you want, other admins).
+3. Sign out and back in. As the **owner** you run the whole site:
+   - **Schools & CCAs**: add each school or CCA, give it a link (`classcode.net/<name>`), and add its **school admins**.
+   - **Staff**: every teacher and admin, and which school or CCA they belong to.
+   - **Setup**: a checklist of what's set up and what to fix.
+
+**Roles:**
+- An **owner** sees and manages everything.
+- A **school admin** manages only their own school or CCA: its teachers (**Manage teachers**) and its classes.
+- A **teacher** manages their own classes, plus any class where they've been added as a **co-teacher**.
+- Admins who don't belong to a school or CCA manage the classes that don't belong to one either, as before.
+
+**School links:** `classcode.net/<name>` opens ClassCode for just that school or CCA.
+- The page shows its name.
+- Join codes only work for its classes.
+- Teachers and admins from other schools are turned away.
+- **Owners can sign in on any school's link, or on the main link.**
+
+This works on GitHub Pages through `docs/404.html`. If you later move the domain to a host with wildcard subdomains, such as Cloudflare, `<name>.classcode.net` works too, with no code change.
 
 ### 6. Google sign-in and emailing students (optional)
 

@@ -2,6 +2,7 @@
 
 import { backend, demoMode, tryDemo, exitTryDemo } from './backend.js';
 import { landingView, OSS, GITHUB } from './landing.js';
+import { orgsView, setupView, schoolSlug, limitToSchool, leaveSchool, schoolLink } from './orgs.js';
 import * as config from '../config.js';
 import { IDLE_MINUTES, GOOGLE_SIGN_IN } from '../config.js';
 
@@ -17,6 +18,9 @@ import { assignmentsCard, assignmentEditor, gradebookView, gradeView, studentWor
 
 const root = document.getElementById('app');
 let me = null;
+let school = null; // set when the page was opened from a school's own link (classcode.net/<school>)
+const isAdminRole = (u) => u?.role === 'admin' || u?.role === 'owner';
+const ROLE_NAME = { owner: 'Owner', admin: 'Admin', teacher: 'Teacher', student: 'Student' };
 let cleanup = () => {};
 
 function h(tag, attrs = {}, ...children) {
@@ -118,6 +122,7 @@ function authView(startMode = 'login') {
         },
       },
       h('h1', { class: 'brand-title' }, 'ClassCode'),
+      school && h('h2', { class: 'school-title' }, school.name),
       h('p', { class: 'muted' }, signup ? 'Create a student account.' : 'Write and run code in your browser, together with your class.'),
       OSS && !signup && h('p', { class: 'oss-line small' }, '💚 Free and open source'),
       signup && h('label', {}, 'Your name', h('input', { name: 'displayName', required: true, maxlength: 60, autocomplete: 'name' })),
@@ -221,10 +226,13 @@ function page(...content) {
       'header',
       { class: 'top' },
       h('a', { class: 'brand', href: '#' }, 'ClassCode'),
-      me.role === 'admin' && h('a', { class: 'navlink', href: '#' }, 'All classes'),
-      me.role === 'admin' && h('a', { class: 'navlink', href: '#/admin' }, 'Manage teachers'),
+      school && h('span', { class: 'school-name' }, school.name),
+      isAdminRole(me) && h('a', { class: 'navlink', href: '#' }, 'All classes'),
+      me.role === 'owner' && h('a', { class: 'navlink', href: '#/orgs' }, 'Schools & CCAs'),
+      isAdminRole(me) && h('a', { class: 'navlink', href: '#/admin' }, me.role === 'owner' ? 'Staff' : 'Manage teachers'),
+      isAdminRole(me) && h('a', { class: 'navlink', href: '#/setup' }, 'Setup'),
       h('span', { class: 'spacer' }),
-      h('span', { class: 'muted' }, `${me.displayName} · ${me.role}`),
+      h('span', { class: 'muted' }, `${me.displayName} · ${ROLE_NAME[me.role] || me.role}`),
       h(
         'button',
         {
@@ -241,7 +249,14 @@ function page(...content) {
       ),
     ),
     h('main', {}, content),
-    h('footer', { class: 'site-foot' }, h('a', { href: 'privacy.html' }, 'Privacy Policy'), ' · ', h('a', { href: 'terms.html' }, 'Terms of Service')),
+    h(
+      'footer',
+      { class: 'site-foot' },
+      h('a', { href: 'privacy.html' }, 'Privacy Policy'),
+      ' · ',
+      h('a', { href: 'terms.html' }, 'Terms of Service'),
+      school && me.role === 'owner' && [' · ', h('a', { href: '#', onclick: (ev) => (ev.preventDefault(), leaveSchool()) }, "Leave this school's link")],
+    ),
   );
 }
 
@@ -346,7 +361,8 @@ function studentMaterials(classId) {
 // --------------------------------------------------------------- teacher --
 
 function teacherHome() {
-  const isAdmin = me.role === 'admin';
+  const isAdmin = isAdminRole(me);
+  const isOwner = me.role === 'owner' && !school; // owners on the main link: grouped by school
   const list = h('div', {});
   const err = errorBox();
   const input = h('input', { name: 'name', placeholder: 'New class name, e.g. Period 3 Python', required: true, maxlength: 80 });
@@ -360,7 +376,7 @@ function teacherHome() {
       'a',
       { class: 'card link', href: `#/class/${c.id}` },
       h('h3', {}, c.name),
-      h('p', { class: 'muted' }, `${c.studentCount} student${c.studentCount === 1 ? '' : 's'}`, c.mine === false && !isAdmin ? ` · ${c.teacherName}` : ''),
+      h('p', { class: 'muted' }, `${c.studentCount} student${c.studentCount === 1 ? '' : 's'}`, c.coTeacher ? ` · co-teaching with ${c.teacherName}` : c.mine === false && !isAdmin ? ` · ${c.teacherName}` : ''),
       h('p', {}, 'Join code ', h('code', { class: 'code' }, c.joinCode)),
     );
 
@@ -373,7 +389,7 @@ function teacherHome() {
     // admins: grouped by teacher, their own classes first
     const groups = new Map();
     for (const c of shown) {
-      const key = c.mine ? '' : c.teacherName || 'Unknown teacher';
+      const key = c.mine ? '' : isOwner ? `${c.orgName || 'No school or CCA'} · ${c.teacherName || 'Unknown teacher'}` : c.teacherName || 'Unknown teacher';
       if (!groups.has(key)) groups.set(key, []);
       groups.get(key).push(c);
     }
@@ -428,7 +444,7 @@ function teacherHome() {
   load().catch((e) => showError(err, e));
   return page(
     h('div', { class: 'row spread' }, h('h2', {}, isAdmin ? 'All classes' : 'My classes'), search),
-    isAdmin && h('p', { class: 'muted' }, 'As an admin you can open and manage every class in the school.'),
+    isAdmin && h('p', { class: 'muted' }, me.role === 'owner' ? (school ? `As the owner you can manage every class at ${school.name}.` : 'As the owner you can open and manage every class at every school and CCA.') : 'As an admin you can open and manage every class in your school or CCA.'),
     form,
     err,
     list,
@@ -572,8 +588,54 @@ function teacherClass(classId) {
   const title = h('h2', {}, 'Class');
   const code = h('code', { class: 'code big' });
   const teacherLine = h('p', { class: 'muted teacher-line' });
-  const isAdmin = me.role === 'admin';
+  const isAdmin = isAdminRole(me);
   const changeBox = isAdmin && h('span', { class: 'change-teacher' });
+  const coLine = h('p', { class: 'muted teacher-line co-line' });
+  // co-teachers: other teachers who share this class
+  const showCoTeachers = (cls) => {
+    const canManage = cls.teacherId === me.id || isAdmin;
+    const chips = (cls.coTeachers || []).map((t) =>
+      h(
+        'span',
+        { class: 'co-chip' },
+        t.displayName,
+        canManage &&
+          h(
+            'button',
+            {
+              class: 'icon',
+              title: `Remove ${t.displayName} as a co-teacher`,
+              onclick: async () => {
+                if (!confirm(`Remove ${t.displayName} as a co-teacher of this class?`)) return;
+                await backend.removeCoTeacher(classId, t.id).catch((e) => showError(err, e));
+                load();
+              },
+            },
+            '✕',
+          ),
+      ),
+    );
+    coLine.replaceChildren('Co-teachers: ', ...(chips.length ? chips : [h('span', {}, 'none')]));
+    if (!canManage) return;
+    const add = h('button', { class: 'btn small', type: 'button' }, '＋ Add co-teacher');
+    add.onclick = async () => {
+      const choices = (await backend.classTeacherChoices(classId).catch(() => [])).filter((t) => !(cls.coTeachers || []).some((x) => x.id === t.id));
+      if (!choices.length) return alert('There are no other teachers at this school or CCA to add. An admin can invite more under Manage teachers.');
+      const pick = h('select', {}, choices.map((t) => h('option', { value: t.id }, t.displayName)));
+      const ok = h('button', { class: 'btn small primary', type: 'button' }, 'Add');
+      ok.onclick = async () => {
+        try {
+          await backend.addCoTeacher(classId, pick.value);
+          pick.remove(); // lets the line redraw with the new co-teacher
+          await load();
+        } catch (e) {
+          showError(err, e);
+        }
+      };
+      add.replaceWith(pick, ok);
+    };
+    coLine.append(' ', add);
+  };
   let staffLoaded = false;
   const showTeacher = (cls) => {
     teacherLine.replaceChildren(`Teacher: ${cls.teacherName || 'unknown'}${cls.teacherId === me.id ? ' (you)' : ''}`);
@@ -669,6 +731,7 @@ function teacherClass(classId) {
     title.textContent = data.class.name;
     code.textContent = data.class.joinCode;
     showTeacher(data.class);
+    if (!coLine.querySelector('select')) showCoTeachers(data.class);
     students = data.students;
     if (!zipBtn.textContent.startsWith('Collecting')) zipBtn.disabled = !students.length;
     const starter = await backend.listStarterFiles(classId);
@@ -777,6 +840,7 @@ function teacherClass(classId) {
       ),
     ),
     teacherLine,
+    coLine,
     help.el,
     h(
       'div',
@@ -843,7 +907,11 @@ function adminView() {
   const body = h('tbody');
   const name = h('input', { name: 'displayName', placeholder: 'Name', required: true, maxlength: 60, autocomplete: 'off' });
   const email = h('input', { name: 'email', type: 'email', placeholder: 'Email', required: true, autocomplete: 'off' });
-  const role = h('select', { name: 'role' }, h('option', { value: 'teacher' }, 'Teacher'), h('option', { value: 'admin' }, 'Admin'));
+  const role = h('select', { name: 'role' }, h('option', { value: 'teacher' }, 'Teacher'), h('option', { value: 'admin' }, 'School admin'));
+  // owners choose which school or CCA the new account belongs to
+  const isOwner = me.role === 'owner';
+  const orgPick = isOwner && h('select', { name: 'org', title: 'School or CCA' }, h('option', { value: '' }, 'No school or CCA'));
+  let orgs = [];
 
   const tell = (text, link) => {
     notice.replaceChildren(
@@ -867,6 +935,10 @@ function adminView() {
   };
 
   const load = async () => {
+    if (isOwner && !orgs.length) {
+      orgs = await backend.listOrgs().catch(() => []);
+      orgPick.append(...orgs.map((o) => h('option', { value: o.id, selected: school?.id === o.id }, o.name)));
+    }
     const staff = await backend.listStaff();
     body.replaceChildren(
       ...staff.map((s) =>
@@ -874,7 +946,34 @@ function adminView() {
           'tr',
           {},
           h('td', {}, h('strong', {}, s.displayName), h('div', { class: 'muted small' }, s.email)),
-          h('td', {}, s.role === 'admin' ? 'Admin' : 'Teacher', s.classCount != null && h('div', { class: 'muted small' }, `${s.classCount} class${s.classCount === 1 ? '' : 'es'}`)),
+          h(
+            'td',
+            {},
+            ROLE_NAME[s.role] || s.role,
+            s.classCount != null && h('div', { class: 'muted small' }, `${s.classCount} class${s.classCount === 1 ? '' : 'es'}`),
+            isOwner &&
+              s.role !== 'owner' &&
+              h(
+                'select',
+                {
+                  class: 'org-move',
+                  title: 'Move to another school or CCA (their classes move too)',
+                  onchange: async (ev) => {
+                    err.hidden = true;
+                    try {
+                      await backend.setUserOrg(s.id, ev.target.value || null);
+                      tell(`${s.displayName} moved to ${ev.target.selectedOptions[0].textContent}.`);
+                    } catch (e) {
+                      showError(err, e);
+                      await load();
+                    }
+                  },
+                },
+                h('option', { value: '' }, 'No school or CCA'),
+                orgs.map((o) => h('option', { value: o.id, selected: o.id === s.orgId }, o.name)),
+              ),
+            !isOwner && s.orgName && h('div', { class: 'muted small' }, s.orgName),
+          ),
           h('td', {}, h('span', { class: s.status === 'active' ? 'pill on' : 'pill wait' }, s.status === 'active' ? 'Active' : 'Invite sent')),
           h(
             'td',
@@ -920,7 +1019,7 @@ function adminView() {
         const button = form.querySelector('button[type=submit]');
         button.disabled = true;
         try {
-          const r = await backend.inviteStaff({ email: email.value, displayName: name.value, role: role.value });
+          const r = await backend.inviteStaff({ email: email.value, displayName: name.value, role: role.value, orgId: orgPick?.value || null });
           tell(`Invite sent to ${email.value.trim()}. They set their own password from the link in the email.`, r?.demoLink);
           form.reset();
           await load();
@@ -933,17 +1032,34 @@ function adminView() {
     name,
     email,
     role,
+    orgPick,
     h('button', { class: 'btn primary', type: 'submit' }, 'Send invite'),
   );
 
   load().catch((e) => showError(err, e));
   return page(
-    h('h2', {}, 'Teacher accounts'),
+    h('h2', {}, isOwner ? 'Staff (every school and CCA)' : 'Teacher accounts'),
     h('p', { class: 'muted' }, 'Teachers cannot sign up on the website. Add them here: they get an email with a link to set their own password.'),
     form,
     err,
     notice,
     h('table', {}, h('thead', {}, h('tr', {}, h('th', {}, 'Name'), h('th', {}, 'Role'), h('th', {}, 'Status'), h('th', {}, ''))), body),
+  );
+}
+
+// A teacher or admin from another school opened a school's link.
+function wrongSchoolView() {
+  return h(
+    'div',
+    { class: 'center' },
+    h(
+      'div',
+      { class: 'card auth' },
+      h('h1', { class: 'brand-title' }, 'ClassCode'),
+      h('h2', {}, school.name),
+      h('p', {}, `Your account (${me.email}) isn't part of ${school.name}.`),
+      h('div', { class: 'row' }, h('button', { class: 'btn primary', onclick: leaveSchool }, 'Go to classcode.net'), h('button', { class: 'btn', onclick: async () => (await backend.signOut().catch(() => {}), (me = null), render()) }, 'Sign out')),
+    ),
   );
 }
 
@@ -957,7 +1073,7 @@ function render() {
   if (!me) {
     // the homepage first; the sign-in box at #/signin or #/signup
     const m = /^#\/(signin|signup)$/.exec(location.hash);
-    view = m ? authView(m[1] === 'signup' ? 'signup' : 'login') : landingView({ onSignIn: (mode) => (location.hash = mode === 'signup' ? '#/signup' : '#/signin'), onDemo: startDemo });
+    view = m ? authView(m[1] === 'signup' ? 'signup' : 'login') : h('div', {}, landingView({ school, onSignIn: (mode) => (location.hash = mode === 'signup' ? '#/signup' : '#/signin'), onDemo: startDemo }), guideWidget());
   }
   else if (me.role === 'student') {
     // students a teacher added by email join those classes now
@@ -977,7 +1093,10 @@ function render() {
     else if ((m = /^#\/assignment\/([\w-]+)$/.exec(hash))) view = studentAssignment({ backend, page, id: m[1], workspaceUrl });
     else view = studentHome();
   }
-  else if (me.role === 'admin' && location.hash === '#/admin') view = adminView();
+  else if (school && me.role !== 'owner' && (me.orgId || null) !== school.id) view = wrongSchoolView();
+  else if (isAdminRole(me) && location.hash === '#/admin') view = adminView();
+  else if (me.role === 'owner' && location.hash === '#/orgs') view = orgsView({ backend, page });
+  else if (isAdminRole(me) && location.hash === '#/setup') view = setupView({ backend, page, me });
   else {
     const hash = location.hash;
     let m;
@@ -1009,6 +1128,20 @@ if (tryDemo) {
   banner.classList.add('try-banner');
 }
 window.addEventListener('hashchange', render);
+// opened from a school's own link (classcode.net/<school>)?
+const slug = tryDemo ? null : schoolSlug();
+if (slug) {
+  school = await backend.orgBySlug(slug).catch(() => null);
+  if (!school) {
+    root.replaceChildren(
+      h('div', { class: 'center' }, h('div', { class: 'card auth' }, h('h1', { class: 'brand-title' }, 'ClassCode'), h('h2', {}, 'School not found'), h('p', { class: 'muted' }, `There's no school or CCA at classcode.net/${slug}. Check the link with your teacher.`), h('button', { class: 'btn primary', onclick: leaveSchool }, 'Go to classcode.net'))),
+    );
+    applyBrand(root);
+    throw new Error('stop'); // nothing else to show
+  }
+  limitToSchool(backend, school);
+  document.title = `${school.name} · ClassCode`;
+}
 try {
   me = await backend.init();
   const d = tryDemo && /^#\/demo-(teacher|student)$/.exec(location.hash);

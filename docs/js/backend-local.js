@@ -16,7 +16,7 @@ const load = () => {
 };
 const save = (db) => localStorage.setItem(DB_KEY, JSON.stringify(db));
 const uid = () => crypto.randomUUID();
-const publicUser = (u) => ({ id: u.id, displayName: u.displayName, role: u.role, email: u.email });
+const publicUser = (u) => ({ id: u.id, displayName: u.displayName, role: u.role, email: u.email, orgId: u.orgId || null });
 
 // The same limits the database enforces (supabase/schema.sql).
 function checkMaterial(m) {
@@ -80,6 +80,17 @@ function subView(s, full) {
   return v;
 }
 
+// A school's link name, like the database checks it.
+function checkSlug(db, slug, id) {
+  const v = String(slug || '').trim().toLowerCase();
+  if (!v) return null;
+  if (!/^[a-z0-9]([a-z0-9-]{0,38}[a-z0-9])?$/.test(v) || ['www', 'app', 'api', 'admin', 'docs', 'js', 'vendor', 'screenshots', 'demo', 'mail', 'classcode'].includes(v)) {
+    throw new Error("The link name can use lowercase letters, numbers and dashes (2 to 40), and can't be a reserved word");
+  }
+  if ((db.orgs || []).some((o) => o.slug === v && o.id !== id)) throw new Error(`Another school or CCA already uses classcode.net/${v}`);
+  return v;
+}
+
 const localDay = (d) => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
 
 // Code history, like the database's: the old text is kept when it is more than a minute since the last kept version.
@@ -99,15 +110,21 @@ export function create({ tryDemo = false } = {}) {
   }
   let me = null;
 
-  const isStaff = (u) => u && (u.role === 'teacher' || u.role === 'admin');
+  // Roles: owner (everything, every school), admin (one school or CCA), teacher, student.
+  const isStaff = (u) => u && ['teacher', 'admin', 'owner'].includes(u.role);
+  const isAdmin = (u) => u && (u.role === 'admin' || u.role === 'owner');
+  // an owner, or an admin of that school/CCA (admins without one manage the classes without one)
+  const adminOf = (orgId) => !!me && (me.role === 'owner' || (me.role === 'admin' && (me.orgId || null) === (orgId || null)));
+  // the class's teacher, a co-teacher, or an admin over it
+  const teaches = (c, db = load()) => !!me && !!c && (c.teacherId === me.id || (db.classTeachers || []).some((t) => t.classId === c.id && t.teacherId === me.id) || adminOf(c.orgId));
   const need = (role) => {
     if (!me) throw new Error('Please sign in');
-    const ok = !role || (role === 'teacher' ? isStaff(me) : me.role === role);
+    const ok = !role || (role === 'teacher' ? isStaff(me) : role === 'admin' ? isAdmin(me) : me.role === role);
     if (!ok) throw new Error('Not allowed');
   };
   const ownClass = (db, classId) => {
     need('teacher');
-    const c = db.classes.find((x) => x.id === classId && (x.teacherId === me.id || me.role === 'admin'));
+    const c = db.classes.find((x) => x.id === classId && teaches(x, db));
     if (!c) throw new Error('Class not found');
     return c;
   };
@@ -120,7 +137,7 @@ export function create({ tryDemo = false } = {}) {
     const e = db.enrollments.find((x) => x.id === wsId);
     const c = e && db.classes.find((x) => x.id === e.classId);
     if (!e || !c || !me) return null;
-    const role = e.studentId === me.id ? 'student' : c.teacherId === me.id || me.role === 'admin' ? 'teacher' : null;
+    const role = e.studentId === me.id ? 'student' : teaches(c, db) ? 'teacher' : null;
     return role ? { e, c, role } : null;
   };
 
@@ -184,13 +201,13 @@ export function create({ tryDemo = false } = {}) {
       return (me = publicUser(u));
     },
 
-    // Sign-ups are students. Demo only: the first account becomes the admin,
+    // Sign-ups are students. Demo only: the first account becomes the owner,
     // standing in for the SQL step in the real setup.
     async signUp({ email, password, displayName }) {
       const db = load();
       email = email.trim().toLowerCase();
       if (db.users.some((u) => u.email === email)) throw new Error('That email already has an account');
-      const role = db.users.some((u) => u.role === 'admin') ? 'student' : 'admin';
+      const role = db.users.some((u) => isAdmin(u)) ? 'student' : 'owner';
       const u = { id: uid(), email, password, displayName: displayName.trim() || email, role };
       db.users.push(u);
       save(db);
@@ -214,20 +231,28 @@ export function create({ tryDemo = false } = {}) {
     // ---- admin: teacher accounts. No email in demo mode: the page shows the link instead. ----
     async listStaff() {
       need('admin');
-      return load()
-        .users.filter(isStaff)
-        .map((u) => ({ id: u.id, displayName: u.displayName, role: u.role, email: u.email, status: u.pending ? 'invited' : 'active', classCount: load().classes.filter((c) => c.teacherId === u.id).length }))
-        .sort((a, b) => a.role.localeCompare(b.role) || a.displayName.localeCompare(b.displayName));
+      const db = load();
+      const order = { owner: 0, admin: 1, teacher: 2 };
+      return db.users
+        .filter((u) => isStaff(u) && (me.role === 'owner' || (u.role !== 'owner' && adminOf(u.orgId))))
+        .map((u) => ({
+          id: u.id, displayName: u.displayName, role: u.role, email: u.email, status: u.pending ? 'invited' : 'active',
+          classCount: db.classes.filter((c) => c.teacherId === u.id).length, orgId: u.orgId || null, orgName: (db.orgs || []).find((o) => o.id === u.orgId)?.name || '',
+        }))
+        .sort((a, b) => order[a.role] - order[b.role] || a.displayName.localeCompare(b.displayName));
     },
 
-    async inviteStaff({ email, displayName, role }) {
+    async inviteStaff({ email, displayName, role, orgId }) {
       need('admin');
       const db = load();
+      // owners choose the school/CCA; admins always add to their own
+      orgId = me.role === 'owner' ? orgId || null : me.orgId || null;
+      if (orgId && !(db.orgs || []).some((o) => o.id === orgId)) throw new Error('School or CCA not found');
       email = email.trim().toLowerCase();
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error('Enter a valid email address');
       if (!displayName.trim()) throw new Error("Enter the teacher's name");
       if (db.users.some((u) => u.email === email)) throw new Error('That email already has an account');
-      const u = { id: uid(), email, password: null, pending: true, displayName: displayName.trim().slice(0, 60), role: role === 'admin' ? 'admin' : 'teacher' };
+      const u = { id: uid(), email, password: null, pending: true, displayName: displayName.trim().slice(0, 60), role: role === 'admin' ? 'admin' : 'teacher', orgId };
       const demoLink = inviteLink(u);
       db.users.push(u);
       save(db);
@@ -237,7 +262,7 @@ export function create({ tryDemo = false } = {}) {
     async resendInvite(id) {
       need('admin');
       const db = load();
-      const u = db.users.find((x) => x.id === id && isStaff(x));
+      const u = db.users.find((x) => x.id === id && isStaff(x) && x.role !== 'owner' && adminOf(x.orgId));
       if (!u) throw new Error('Teacher account not found');
       const demoLink = inviteLink(u);
       save(db);
@@ -248,7 +273,7 @@ export function create({ tryDemo = false } = {}) {
       need('admin');
       if (id === me.id) throw new Error("You can't remove your own account");
       const db = load();
-      if (!db.users.some((x) => x.id === id && isStaff(x))) throw new Error('Teacher account not found');
+      if (!db.users.some((x) => x.id === id && isStaff(x) && x.role !== 'owner' && adminOf(x.orgId))) throw new Error('Teacher account not found');
       const classIds = new Set(db.classes.filter((c) => c.teacherId === id).map((c) => c.id));
       for (const e of db.enrollments.filter((x) => classIds.has(x.classId))) delete db.files[e.id];
       db.enrollments = db.enrollments.filter((e) => !classIds.has(e.classId));
@@ -292,15 +317,18 @@ export function create({ tryDemo = false } = {}) {
       const db = load();
       if (isStaff(me)) {
         return db.classes
-          .filter((c) => c.teacherId === me.id || me.role === 'admin')
+          .filter((c) => teaches(c, db))
           .map((c) => ({
+            orgId: c.orgId || null,
+            orgName: (db.orgs || []).find((o) => o.id === c.orgId)?.name || '',
+            coTeacher: c.teacherId !== me.id && (db.classTeachers || []).some((t) => t.classId === c.id && t.teacherId === me.id),
             id: c.id,
             name: c.name,
             joinCode: c.joinCode,
             studentCount: db.enrollments.filter((e) => e.classId === c.id && (e.kind || 'student') === 'student').length,
             teacherName: db.users.find((u) => u.id === c.teacherId)?.displayName || '',
             teacherId: c.teacherId,
-            mine: c.teacherId === me.id,
+            mine: c.teacherId === me.id || (db.classTeachers || []).some((t) => t.classId === c.id && t.teacherId === me.id),
           }))
           .sort((a, b) => Number(b.mine) - Number(a.mine));
       }
@@ -309,7 +337,7 @@ export function create({ tryDemo = false } = {}) {
         .map((e) => {
           const c = db.classes.find((x) => x.id === e.classId);
           const t = db.users.find((u) => u.id === c.teacherId);
-          return { id: c.id, name: c.name, teacherName: t?.displayName || '', workspaceId: e.id };
+          return { id: c.id, name: c.name, teacherName: t?.displayName || '', workspaceId: e.id, orgId: c.orgId || null };
         });
     },
 
@@ -317,15 +345,16 @@ export function create({ tryDemo = false } = {}) {
       need('teacher');
       const db = load();
       const owner = teacherId || me.id;
+      const teacher = db.users.find((u) => u.id === owner);
       if (owner !== me.id) {
-        if (me.role !== 'admin') throw new Error('Only admins can create classes for other teachers');
-        if (!db.users.some((u) => u.id === owner && isStaff(u))) throw new Error('That person is not a teacher');
+        if (!isAdmin(me)) throw new Error('Only admins can create classes for other teachers');
+        if (!isStaff(teacher) || !adminOf(teacher.orgId)) throw new Error('That person is not a teacher');
       }
       let joinCode;
       do {
         joinCode = Array.from(crypto.getRandomValues(new Uint8Array(8)), (b) => CODE_ALPHABET[b % CODE_ALPHABET.length]).join('');
       } while (db.classes.some((c) => c.joinCode === joinCode));
-      const c = { id: uid(), teacherId: owner, name: name.trim(), joinCode };
+      const c = { id: uid(), teacherId: owner, name: name.trim(), joinCode, orgId: teacher?.orgId || null };
       db.classes.push(c);
       save(db);
       return { id: c.id };
@@ -334,7 +363,7 @@ export function create({ tryDemo = false } = {}) {
     async deleteClass(id) {
       need('teacher');
       const db = load();
-      if (!db.classes.some((c) => c.id === id && (c.teacherId === me.id || me.role === 'admin'))) throw new Error('Class not found');
+      if (!db.classes.some((c) => c.id === id && teaches(c, db))) throw new Error('Class not found');
       for (const e of db.enrollments.filter((x) => x.classId === id)) delete db.files[e.id];
       db.enrollments = db.enrollments.filter((e) => e.classId !== id);
       db.classes = db.classes.filter((c) => c.id !== id);
@@ -345,7 +374,7 @@ export function create({ tryDemo = false } = {}) {
     async getRoster(classId) {
       need('teacher');
       const db = load();
-      const c = db.classes.find((x) => x.id === classId && (x.teacherId === me.id || me.role === 'admin'));
+      const c = db.classes.find((x) => x.id === classId && teaches(x, db));
       if (!c) throw new Error('Class not found');
       const students = db.enrollments
         .filter((e) => e.classId === classId && (e.kind || 'student') === 'student')
@@ -354,8 +383,12 @@ export function create({ tryDemo = false } = {}) {
           return { workspaceId: e.id, studentId: e.studentId, displayName: u?.displayName || '', email: u?.email || '' };
         })
         .sort((a, b) => a.displayName.localeCompare(b.displayName));
-      const teacherName = db.users.find((u) => u.id === c.teacherId)?.displayName || '';
-      return { class: { id: c.id, name: c.name, joinCode: c.joinCode, teacherId: c.teacherId, teacherName }, students };
+      const name = (id) => db.users.find((u) => u.id === id)?.displayName || '';
+      const coTeachers = (db.classTeachers || []).filter((t) => t.classId === c.id).map((t) => ({ id: t.teacherId, displayName: name(t.teacherId) }));
+      return {
+        class: { id: c.id, name: c.name, joinCode: c.joinCode, teacherId: c.teacherId, teacherName: name(c.teacherId), orgId: c.orgId || null, orgName: (db.orgs || []).find((o) => o.id === c.orgId)?.name || '', coTeachers },
+        students,
+      };
     },
 
     // ---- announcements ----
@@ -363,7 +396,7 @@ export function create({ tryDemo = false } = {}) {
       need();
       const db = load();
       const c = db.classes.find((x) => x.id === classId);
-      const member = c && (c.teacherId === me.id || me.role === 'admin' || db.enrollments.some((e) => e.classId === classId && e.studentId === me.id));
+      const member = c && (teaches(c, db) || db.enrollments.some((e) => e.classId === classId && e.studentId === me.id));
       if (!member) return [];
       return (db.announcements || [])
         .filter((a) => a.classId === classId)
@@ -397,7 +430,7 @@ export function create({ tryDemo = false } = {}) {
       need();
       const db = load();
       const c = db.classes.find((x) => x.id === classId);
-      const member = c && (c.teacherId === me.id || me.role === 'admin' || db.enrollments.some((e) => e.classId === classId && e.studentId === me.id));
+      const member = c && (teaches(c, db) || db.enrollments.some((e) => e.classId === classId && e.studentId === me.id));
       if (!member) return [];
       return (db.materials || [])
         .filter((m) => m.classId === classId)
@@ -452,7 +485,7 @@ export function create({ tryDemo = false } = {}) {
       const db = load();
       const c = db.classes.find((x) => x.id === classId);
       if (!c) return [];
-      const teacher = c.teacherId === me.id || me.role === 'admin';
+      const teacher = teaches(c, db);
       if (!teacher && !db.enrollments.some((e) => e.classId === classId && e.studentId === me.id)) return [];
       return (db.assignments || [])
         .filter((a) => a.classId === classId && (teacher || a.published))
@@ -475,7 +508,7 @@ export function create({ tryDemo = false } = {}) {
       const a = (db.assignments || []).find((x) => x.id === id);
       const c = a && db.classes.find((x) => x.id === a.classId);
       if (!a || !c) throw new Error('Assignment not found');
-      const teacher = c.teacherId === me.id || me.role === 'admin';
+      const teacher = teaches(c, db);
       if (!teacher && !(a.published && db.enrollments.some((e) => e.classId === a.classId && e.studentId === me.id))) throw new Error('Assignment not found');
       const mine = (db.submissions || []).find((s) => s.assignmentId === id && s.studentId === me.id);
       return { ...structuredClone(a), className: c.name, key: teacher ? structuredClone(db.keys?.[id] || {}) : null, mine: mine ? subView(mine, false) : null };
@@ -592,7 +625,7 @@ export function create({ tryDemo = false } = {}) {
       const db = load();
       const c = db.classes.find((x) => x.id === classId);
       if (!c) return [];
-      const teacher = c.teacherId === me.id || me.role === 'admin';
+      const teacher = teaches(c, db);
       if (!teacher && !db.enrollments.some((e) => e.classId === classId && e.studentId === me.id)) return [];
       const sigs = db.signatures || [];
       return (db.documents || [])
@@ -611,7 +644,7 @@ export function create({ tryDemo = false } = {}) {
       const db = load();
       const d = (db.documents || []).find((x) => x.id === id);
       const c = d && db.classes.find((x) => x.id === d.classId);
-      const teacher = c && (c.teacherId === me.id || me.role === 'admin');
+      const teacher = c && teaches(c, db);
       if (!d || !(teacher || (d.published && db.enrollments.some((e) => e.classId === d.classId && e.studentId === me.id)))) throw new Error('Document not found');
       const mine = (db.signatures || []).find((s) => s.documentId === id && s.studentId === me.id) || null;
       return { ...d, mine };
@@ -701,7 +734,7 @@ export function create({ tryDemo = false } = {}) {
       const db = load();
       const c = db.classes.find((x) => x.id === classId);
       if (!c) return [];
-      const teacher = c.teacherId === me.id || me.role === 'admin';
+      const teacher = teaches(c, db);
       const name = (id) => db.users.find((u) => u.id === id)?.displayName || '';
       return (db.help || [])
         .filter((r) => r.classId === classId && (teacher || r.studentId === me.id) && (includeSolved || r.status !== 'solved'))
@@ -714,7 +747,7 @@ export function create({ tryDemo = false } = {}) {
       const db = load();
       const r = (db.help || []).find((x) => x.id === requestId);
       const c = r && db.classes.find((x) => x.id === r.classId);
-      const teacher = c && (c.teacherId === me.id || me.role === 'admin');
+      const teacher = c && teaches(c, db);
       if (!r || !(teacher || r.studentId === me.id)) throw new Error('Request not found');
       body = String(body || '').trim();
       if (!body) throw new Error('Write a reply first');
@@ -730,7 +763,7 @@ export function create({ tryDemo = false } = {}) {
       const db = load();
       const r = (db.help || []).find((x) => x.id === requestId);
       const c = r && db.classes.find((x) => x.id === r.classId);
-      if (!r || !(c.teacherId === me.id || me.role === 'admin' || r.studentId === me.id)) throw new Error('Request not found');
+      if (!r || !(teaches(c, db) || r.studentId === me.id)) throw new Error('Request not found');
       if (!['open', 'solved'].includes(status)) throw new Error('Unknown status');
       r.status = status;
       r.updatedAt = new Date().toISOString();
@@ -777,11 +810,103 @@ export function create({ tryDemo = false } = {}) {
     },
 
     // the teacher's own workspace in a class (made on first use, with the starter files)
+    // ---- co-teachers ----
+    async addCoTeacher(classId, teacherId) {
+      const db = load();
+      const c = ownClass(db, classId);
+      const t = db.users.find((u) => u.id === teacherId);
+      if (!isStaff(t) || (me.role !== 'owner' && (t.orgId || null) !== (c.orgId || null))) throw new Error('That person is not a teacher at this school or CCA');
+      if (t.id === c.teacherId) throw new Error('They already teach this class');
+      db.classTeachers ||= [];
+      if (!db.classTeachers.some((x) => x.classId === classId && x.teacherId === teacherId)) db.classTeachers.push({ classId, teacherId });
+      save(db);
+    },
+
+    async removeCoTeacher(classId, teacherId) {
+      const db = load();
+      ownClass(db, classId);
+      db.classTeachers = (db.classTeachers || []).filter((x) => !(x.classId === classId && x.teacherId === teacherId));
+      save(db);
+    },
+
+    // teachers who could be added to a class: the class's school/CCA
+    async classTeacherChoices(classId) {
+      const db = load();
+      const c = ownClass(db, classId);
+      return db.users
+        .filter((u) => isStaff(u) && u.id !== c.teacherId && (me.role === 'owner' || (u.orgId || null) === (c.orgId || null)))
+        .map((u) => ({ id: u.id, displayName: u.displayName }))
+        .sort((a, b) => a.displayName.localeCompare(b.displayName));
+    },
+
+    // ---- schools and CCAs (owners) ----
+    async listOrgs() {
+      need('owner');
+      const db = load();
+      return (db.orgs || []).map((o) => ({
+        ...o,
+        admins: db.users.filter((u) => u.orgId === o.id && u.role === 'admin').map((u) => ({ id: u.id, displayName: u.displayName, email: u.email, status: u.pending ? 'invited' : 'active' })),
+        teacherCount: db.users.filter((u) => u.orgId === o.id && u.role === 'teacher').length,
+        classCount: db.classes.filter((c) => c.orgId === o.id).length,
+      }));
+    },
+
+    async createOrg({ name, kind, slug }) {
+      need('owner');
+      name = String(name || '').trim();
+      if (!name || name.length > 120) throw new Error('A name must be 1 to 120 characters');
+      const db = load();
+      const o = { id: uid(), name, kind: kind === 'cca' ? 'cca' : 'school', slug: checkSlug(db, slug, null), createdAt: new Date().toISOString() };
+      (db.orgs ||= []).push(o);
+      save(db);
+      return { id: o.id };
+    },
+
+    async orgBySlug(slug) {
+      const o = (load().orgs || []).find((x) => x.slug && x.slug === String(slug || '').trim().toLowerCase());
+      return o ? { id: o.id, name: o.name, kind: o.kind, slug: o.slug } : null;
+    },
+
+    async updateOrg(id, { name, kind, slug }) {
+      need('owner');
+      const db = load();
+      const o = (db.orgs || []).find((x) => x.id === id);
+      if (!o) throw new Error('School or CCA not found');
+      if (name !== undefined) o.name = String(name).trim().slice(0, 120) || o.name;
+      if (kind) o.kind = kind === 'cca' ? 'cca' : 'school';
+      if (slug !== undefined) o.slug = checkSlug(db, slug, id);
+      save(db);
+    },
+
+    async deleteOrg(id) {
+      need('owner');
+      const db = load();
+      if (db.classes.some((c) => c.orgId === id) || db.users.some((u) => u.orgId === id)) throw new Error('Move or remove its teachers and classes first');
+      db.orgs = (db.orgs || []).filter((o) => o.id !== id);
+      save(db);
+    },
+
+    // owners: move a teacher or admin (and their classes) to another school/CCA
+    async setUserOrg(userId, orgId) {
+      need('owner');
+      const db = load();
+      const u = db.users.find((x) => x.id === userId && isStaff(x) && x.role !== 'owner');
+      if (!u) throw new Error('Teacher account not found');
+      if (orgId && !(db.orgs || []).some((o) => o.id === orgId)) throw new Error('School or CCA not found');
+      u.orgId = orgId || null;
+      for (const c of db.classes.filter((x) => x.teacherId === userId)) c.orgId = orgId || null;
+      save(db);
+    },
+
+    async setupStatus() {
+      return { demo: true };
+    },
+
     async setJoinCode(classId, code) {
       need('admin');
       const db = load();
       const c = db.classes.find((x) => x.id === classId);
-      if (!c) throw new Error('Class not found');
+      if (!c || !adminOf(c.orgId)) throw new Error('Class not found');
       const v = String(code || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
       if (v.length < 4 || v.length > 20) throw new Error('A join code must have 4 to 20 letters or numbers');
       if (db.classes.some((x) => x.joinCode === v && x.id !== classId)) throw new Error(`Another class already uses the code ${v}`);
@@ -794,9 +919,11 @@ export function create({ tryDemo = false } = {}) {
       need('admin');
       const db = load();
       const c = db.classes.find((x) => x.id === classId);
-      if (!c) throw new Error('Class not found');
-      if (!db.users.some((u) => u.id === teacherId && isStaff(u))) throw new Error('That person is not a teacher');
+      if (!c || !adminOf(c.orgId)) throw new Error('Class not found');
+      const t = db.users.find((u) => u.id === teacherId);
+      if (!isStaff(t) || !adminOf(t.orgId)) throw new Error('That person is not a teacher');
       c.teacherId = teacherId;
+      db.classTeachers = (db.classTeachers || []).filter((x) => !(x.classId === classId && x.teacherId === teacherId));
       save(db);
       return { id: classId, teacherId };
     },
@@ -814,10 +941,10 @@ export function create({ tryDemo = false } = {}) {
       return e.id;
     },
 
-    async joinClass(code) {
+    async joinClass(code, orgId = null) {
       need('student');
       const db = load();
-      const c = db.classes.find((x) => x.joinCode === code.toUpperCase().replace(/[^A-Z0-9]/g, ''));
+      const c = db.classes.find((x) => x.joinCode === code.toUpperCase().replace(/[^A-Z0-9]/g, '') && (!orgId || x.orgId === orgId));
       if (!c) throw new Error('No class found with that code');
       if (!db.enrollments.some((e) => e.classId === c.id && e.studentId === me.id)) {
         const e = { id: uid(), classId: c.id, studentId: me.id };

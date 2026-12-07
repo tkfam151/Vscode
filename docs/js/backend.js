@@ -1,7 +1,8 @@
 // Picks the data layer: Supabase when configured, otherwise the in-browser demo.
 //
 // Both implementations expose the same async API:
-//   init() -> user | null                user = { id, displayName, email, role: 'admin' | 'teacher' | 'student' }
+//   init() -> user | null                user = { id, displayName, email, role: 'owner' | 'admin' | 'teacher' | 'student', orgId }
+//                                       owner: the whole site; admin: one school or CCA (orgId)
 //   signUp({ email, password, displayName }) -> user   (always a student)
 //   signIn({ email, password }) -> user
 //   signInWith('google' | 'apple')     goes to Google/Apple and comes back signed in (Supabase only)
@@ -17,6 +18,11 @@
 //                        student: [{ id, name, teacherName, workspaceId }]
 //   createClass(name, teacherId?) -> { id }              admins may name another teacher
 //   setJoinCode(classId, code) -> { joinCode }        admin only: any 4-20 letters/numbers, e.g. CCA2026
+//   Schools and CCAs (owners): listOrgs() -> [{ id, name, kind, admins, teacherCount, classCount }],
+//     createOrg({ name, kind: 'school'|'cca' }), updateOrg(id, {...}), deleteOrg(id), setUserOrg(userId, orgId)
+//   inviteStaff takes orgId (owners); admins always invite into their own school/CCA
+//   Co-teachers: addCoTeacher(classId, teacherId), removeCoTeacher(...), classTeacherChoices(classId) -> [{ id, displayName }]
+//   setupStatus() -> { demo, schemaVersion, adminFunction: 'ok'|'old'|'missing'|'error', googleProvider }   setup checklist
 //   setClassTeacher(classId, teacherId)                 admin only: give the class to another teacher
 //   deleteClass(id)
 //   getRoster(classId) -> { class: { id, name, joinCode }, students: [{ workspaceId, studentId, displayName }] }

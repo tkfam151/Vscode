@@ -21,7 +21,8 @@ const FEATURES = [
 ];
 
 /** The homepage. onSignIn(mode) shows the sign-in box ('login' or 'signup'); onDemo(role) starts the demo. */
-export function landingView({ onSignIn, onDemo }) {
+export function landingView({ school, onSignIn, onDemo }) {
+  if (school) return schoolLanding(school, onSignIn);
   const contact = contactForm();
   return h(
     'div',
@@ -79,6 +80,25 @@ export function landingView({ onSignIn, onDemo }) {
       OSS && GITHUB && [' · ', h('a', { href: GITHUB, target: '_blank', rel: 'noopener' }, 'View on GitHub')],
       CONTACT && [' · ', h('a', { href: `mailto:${CONTACT}` }, CONTACT)],
     ),
+  );
+}
+
+/** A school's own link: its name, and signing in. */
+function schoolLanding(school, onSignIn) {
+  return h(
+    'div',
+    { class: 'landing' },
+    h('header', { class: 'top land-top' }, h('a', { class: 'brand', href: '#' }, 'ClassCode'), h('span', { class: 'school-name' }, school.name), h('span', { class: 'spacer' }), h('button', { class: 'btn', onclick: () => onSignIn('login') }, 'Sign in')),
+    h(
+      'section',
+      { class: 'hero' },
+      h('div', { class: 'brand-title hero-logo' }, 'ClassCode'),
+      h('h1', {}, school.name),
+      h('p', { class: 'lead' }, `${school.kind === 'cca' ? 'This CCA' : 'This school'} uses ClassCode: write and run code in your browser, together with your class.`),
+      h('div', { class: 'row hero-btns' }, h('button', { class: 'btn primary big', onclick: () => onSignIn('login') }, 'Sign in'), h('button', { class: 'btn big', onclick: () => onSignIn('signup') }, 'Create a student account')),
+      h('p', { class: 'muted small' }, 'Students: sign in, then type the class code from your teacher.'),
+    ),
+    h('footer', { class: 'site-foot land-foot' }, h('a', { href: 'privacy.html' }, 'Privacy Policy'), ' · ', h('a', { href: 'terms.html' }, 'Terms of Service'), CONTACT && [' · ', h('a', { href: `mailto:${CONTACT}` }, CONTACT)]),
   );
 }
 

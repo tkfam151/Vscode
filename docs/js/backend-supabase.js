@@ -60,8 +60,8 @@ export function create(url, anonKey) {
 
   const profile = async (authUser) => {
     if (!authUser) return null;
-    const row = ok(await sb.from('profiles').select('id, display_name, role').eq('id', authUser.id).maybeSingle());
-    return row ? { id: row.id, displayName: row.display_name, role: row.role, email: authUser.email } : null;
+    const row = ok(await sb.from('profiles').select('id, display_name, role, org_id').eq('id', authUser.id).maybeSingle());
+    return row ? { id: row.id, displayName: row.display_name, role: row.role, email: authUser.email, orgId: row.org_id } : null;
   };
 
   return {
@@ -109,8 +109,8 @@ export function create(url, anonKey) {
       return ok(await sb.rpc('admin_list_staff')) || [];
     },
 
-    async inviteStaff({ email, displayName, role }) {
-      return adminCall({ action: 'invite', email, displayName, role, redirectTo: setPasswordUrl() });
+    async inviteStaff({ email, displayName, role, orgId = null }) {
+      return adminCall({ action: 'invite', email, displayName, role, orgId, redirectTo: setPasswordUrl() });
     },
 
     async resendInvite(id) {
@@ -388,6 +388,67 @@ export function create(url, anonKey) {
       return ok(await sb.rpc('copy_starter_files', { p_class: classId }));
     },
 
+    // ---- co-teachers ----
+    async addCoTeacher(classId, teacherId) {
+      ok(await sb.rpc('add_co_teacher', { p_class: classId, p_teacher: teacherId }));
+    },
+
+    async removeCoTeacher(classId, teacherId) {
+      ok(await sb.rpc('remove_co_teacher', { p_class: classId, p_teacher: teacherId }));
+    },
+
+    async classTeacherChoices(classId) {
+      return ok(await sb.rpc('class_teacher_choices', { p_class: classId })) || [];
+    },
+
+    // ---- schools and CCAs (owners) ----
+    async listOrgs() {
+      return ok(await sb.rpc('list_orgs')) || [];
+    },
+
+    async createOrg({ name, kind, slug = null }) {
+      return { id: ok(await sb.rpc('save_org', { p_id: null, p_name: name, p_kind: kind, p_slug: slug || null })) };
+    },
+
+    async updateOrg(id, { name, kind, slug = null }) {
+      ok(await sb.rpc('save_org', { p_id: id, p_name: name, p_kind: kind, p_slug: slug || null }));
+    },
+
+    async orgBySlug(slug) {
+      return ok(await sb.rpc('org_by_slug', { p_slug: slug }));
+    },
+
+    async deleteOrg(id) {
+      ok(await sb.rpc('delete_org', { p_id: id }));
+    },
+
+    async setUserOrg(userId, orgId) {
+      ok(await sb.rpc('set_user_org', { p_user: userId, p_org: orgId || null }));
+    },
+
+    // ---- setup checklist (admins) ----
+    async setupStatus() {
+      const out = { demo: false };
+      const v = await sb.rpc('classcode_schema_version');
+      out.schemaVersion = v.error ? 0 : Number(v.data) || 0;
+      try {
+        const r = await adminCall({ action: 'ping' });
+        out.adminFunction = r?.version >= 2 ? 'ok' : 'old';
+      } catch (e) {
+        out.adminFunction = /Unknown action/i.test(e.message) ? 'old' : /deployed|reach/i.test(e.message) ? 'missing' : 'error';
+        out.adminFunctionError = e.message;
+      }
+      try {
+        const r = await fetch(`${url}/auth/v1/settings`, { headers: { apikey: anonKey } });
+        const s = await r.json();
+        out.googleProvider = !!s.external?.google;
+        out.emailConfirm = s.mailer_autoconfirm === false;
+      } catch {
+        out.googleProvider = null;
+      }
+      return out;
+    },
+
     async setJoinCode(classId, code) {
       return ok(await sb.rpc('admin_set_join_code', { p_class: classId, p_code: code }));
     },
@@ -400,8 +461,8 @@ export function create(url, anonKey) {
       return ok(await sb.rpc('teacher_workspace', { p_class: classId }));
     },
 
-    async joinClass(code) {
-      ok(await sb.rpc('join_class', { p_code: code }));
+    async joinClass(code, orgId = null) {
+      ok(await sb.rpc('join_class', { p_code: code, p_org: orgId }));
     },
 
     async removeStudent(workspaceId) {
