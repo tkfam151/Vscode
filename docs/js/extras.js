@@ -155,7 +155,7 @@ export function certificatesView({ backend, page, classId, me }) {
         const pages = chosen.map(({ st }) => {
           const p = prog.students.find((x) => x.studentId === st.studentId);
           const b = showBadges.checked && p ? badgesOf(p) : [];
-          return `<section><div class="card"><div class="accent"></div><div class="glyph">&lt;/&gt;</div>
+          return `<section><div class="card"><div class="accent"></div><svg class="glyph" viewBox="0 0 240 160" aria-hidden="true"><path d="M72 32 24 80l48 48M136 22l-32 116M168 32l48 48-48 48"/></svg>
             <div class="code" aria-hidden="true">for step in learning:<br>&nbsp;&nbsp;&nbsp;&nbsp;practice(step)<br>&nbsp;&nbsp;&nbsp;&nbsp;build(something_new)<br>print("Well done!")</div>
             <header>${brandRow}<div class="class">${esc(roster.class.name)}</div></header>
             <main>
@@ -184,7 +184,7 @@ export function certificatesView({ backend, page, classId, me }) {
           section:last-child{page-break-after:auto;break-after:auto}
           .card{position:relative;height:100%;background:#fff;border:.35mm solid #dde2ee;border-radius:6mm;overflow:hidden;display:flex;flex-direction:column;padding:15mm 20mm 12mm 22mm}
           .accent{position:absolute;left:0;top:0;bottom:0;width:5mm;background:linear-gradient(180deg,#2563eb,#60a5fa)}
-          .glyph{position:absolute;right:-6mm;bottom:-22mm;font:800 120mm/1 "JetBrains Mono",monospace;color:#eef4ff;letter-spacing:-8mm;z-index:0}
+          .glyph{position:absolute;right:10mm;bottom:26mm;width:125mm;height:84mm;z-index:0;fill:none;stroke:#eef4ff;stroke-width:16;stroke-linecap:round;stroke-linejoin:round}
           .code{position:absolute;right:16mm;top:42mm;font:500 11px/1.7 "JetBrains Mono",monospace;color:#c7d6f5;text-align:left;z-index:0}
           header,main,footer{position:relative;z-index:1}
           header{display:flex;justify-content:space-between;align-items:center;gap:8mm}
@@ -215,7 +215,7 @@ export function certificatesView({ backend, page, classId, me }) {
           .tip{position:fixed;top:0;left:0;right:0;background:#2563eb;color:#fff;padding:9px 12px;text-align:center;font:600 14px Inter,system-ui,sans-serif;z-index:2}
           .tip button{margin-left:10px;font:inherit;background:#fff;color:#2563eb;border:0;border-radius:6px;padding:4px 12px;cursor:pointer}
           @media screen{body{padding:54px 0 20px}section{box-shadow:0 6px 30px rgba(28,35,51,.16);margin-bottom:22px;border-radius:2mm}}
-          @media print{.tip{display:none}body{padding:0;background:none}}
+          @media print{.tip{display:none}html,body,section{background:#fff}body{padding:0}}
         </style>
         <div class="tip">${chosen.length} certificate${chosen.length === 1 ? '' : 's'} · A4 landscape. In the print window, choose "Save as PDF" or your printer and turn on "Background graphics". <button onclick="print()">Print</button></div>
         ${pages.join('')}
