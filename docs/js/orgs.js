@@ -263,7 +263,7 @@ export function schoolSettingsView({ backend, page, orgId, me }) {
               row.classList.toggle('off', !box.checked);
               save();
             };
-            const row = h('label', { class: 'feature-row' + (featureOn(features, key) ? '' : ' off') }, h('span', { class: 'switch' }, box, h('span', { class: 'knob' })), h('span', {}, h('strong', {}, label), h('span', { class: 'muted small' }, text)));
+            const row = h('label', { class: 'feature-row' + (featureOn(features, key) ? '' : ' off') }, h('span', { class: 'toggle' }, box, h('span', { class: 'knob' })), h('span', {}, h('strong', {}, label), h('span', { class: 'muted small' }, text)));
             return row;
           }),
         ),
