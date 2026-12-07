@@ -547,3 +547,28 @@ table.code-lines { border: 0; border-radius: 0; font: 13px/1.5 ui-monospace, Men
 .btn.sign-btn { border-color: #f5c46b; background: #fffbeb; color: #92400e; font-weight: 600; }
 @media (max-width: 600px) { .sig-box { height: 170px; } .sign-page h2 { font-size: 20px; } }
 .sig, .sig * { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+
+/* ---- homepage, demo ---- */
+.landing { min-height: 100vh; }
+.land-top { position: sticky; top: 0; z-index: 5; }
+.hero { max-width: 820px; margin: 0 auto; padding: 56px 20px 32px; text-align: center; }
+.hero-logo { justify-content: center; margin-bottom: 8px; }
+.hero h1 { font-size: clamp(28px, 5vw, 44px); line-height: 1.15; margin: 10px 0 12px; }
+.hero .lead { font-size: 18px; color: var(--muted); max-width: 640px; margin: 0 auto 20px; }
+.hero-btns { justify-content: center; margin-bottom: 18px; }
+.btn.big { font-size: 16px; padding: 12px 22px; }
+.try { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; align-items: center; }
+.try > div.small { width: 100%; }
+.oss-line { color: #15803d; font-weight: 600; margin: 0 0 14px; }
+.features { max-width: 1040px; margin: 0 auto; padding: 8px 20px 24px; display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; }
+.feature h3 { margin: 6px 0; font-size: 16px; }
+.feature p { margin: 0; font-size: 14px; }
+.f-icon { font-size: 28px; }
+.how, .get { max-width: 760px; margin: 12px auto 18px; }
+.how ol { margin: 0; padding-left: 22px; line-height: 1.9; }
+.contact-form { display: flex; flex-direction: column; gap: 10px; }
+.contact-form input, .contact-form select, .contact-form textarea { width: 100%; }
+.land-foot { padding-top: 12px; padding-bottom: 32px; }
+.try-row { display: flex; gap: 8px; align-items: center; justify-content: center; flex-wrap: wrap; margin-top: 4px; }
+.demo-banner.try-banner { display: flex; gap: 8px; align-items: center; justify-content: center; flex-wrap: wrap; }
+@media (max-width: 600px) { .hero { padding-top: 32px; } .land-top .navlink { display: none; } }

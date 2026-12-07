@@ -18,7 +18,7 @@
 
 /* global Terminal, FitAddon, monaco, require, marked */
 
-import { backend, demoMode } from './backend.js';
+import { backend, demoMode, tryDemo } from './backend.js';
 import { IDLE_MINUTES, SCHOOL_NAME } from '../config.js';
 import { VFS, entryFor } from './vfs.js';
 import { isImage, isDataUrl, imageUrl, readUpload, sizeLabel } from './media.js';
@@ -2088,6 +2088,14 @@ async function main() {
 const quote = (p) => (/[\s"']/.test(p) ? JSON.stringify(p) : p);
 
 if (demoMode) document.body.classList.add('demo');
+if (tryDemo) {
+  const pill = document.createElement('a');
+  pill.className = 'pill wait';
+  pill.href = './';
+  pill.textContent = 'Demo';
+  pill.title = "You're trying ClassCode with made-up data. Nothing is saved online.";
+  document.getElementById('who').after(pill);
+}
 main().catch((e) => {
   console.error(e);
   fatal(e.message || String(e));

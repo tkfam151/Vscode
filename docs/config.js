@@ -26,7 +26,12 @@ export const GOOGLE_CLIENT_ID = '860377142836-1aspuku5bfc48jrohsqv3ear7beceoef.a
 
 // Shown on the Privacy Policy and Terms of Service pages as the address to
 // contact about them. Leave it empty to say "your school's ClassCode admin".
-export const CONTACT_EMAIL = '';
+export const CONTACT_EMAIL = 'tonkla@classcode.net';
+
+// Open source: the GitHub link and "Free and open source" text appear only
+// when OPEN_SOURCE_PUBLIC is true. Turn it on after making the repository public.
+export const OPEN_SOURCE_PUBLIC = false;
+export const GITHUB_URL = 'https://github.com/tkfam151/Vscode';
 
 // A workspace closes after this many minutes without keyboard or mouse input.
 export const IDLE_MINUTES = 60;

@@ -6,6 +6,12 @@
 
 Anyone can use it, run their own copy for their school or club, and help improve it: see [Contributing](#contributing).
 
+| Homepage | Teacher's class page | Student workspace |
+| --- | --- | --- |
+| ![The ClassCode homepage](docs/screenshots/homepage.png) | ![A teacher's class page with a help request](docs/screenshots/class-page.png) | ![A student's workspace running Python](docs/screenshots/workspace.png) |
+
+**Try it:** open [classcode.net](https://classcode.net) and press **Try the demo**. It needs no account and runs on made-up data in your browser only. **Run it yourself:** serve the `docs/` folder with any static web server (for example `python3 -m http.server`) and open `/docs/`. With no Supabase details in `docs/config.js` it runs in demo mode. For a real class, follow [Setup](#setup).
+
 - **Admins** create teacher accounts. The teacher gets an email with a link and chooses their own password. Nobody can sign up as a teacher on the website.
 - **Teachers** create classes and get a join code for each class.
 - **Teachers message the whole class**: a message typed on the class page pops up on every student's screen right away, or the next time they open their workspace, and shows on their dashboard. Teachers can delete a message for everyone.

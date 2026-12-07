@@ -2,8 +2,9 @@
 // channels use BroadcastChannel so two tabs can play teacher and student.
 // Not secure and not shared between computers. For trying the site only.
 
-const DB_KEY = 'classcode_demo_db';
-const SESSION_KEY = 'classcode_demo_user'; // sessionStorage: one signed-in user per tab
+// "Try the demo" on the real site uses its own storage, so it never mixes with anything else.
+let DB_KEY = 'classcode_demo_db';
+let SESSION_KEY = 'classcode_demo_user'; // sessionStorage: one signed-in user per tab
 const CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 
 const load = () => {
@@ -91,7 +92,11 @@ function keepVersion(db, ws, path, old, next, deleted) {
   if (list.length > 60) list.splice(0, list.length - 60);
 }
 
-export function create() {
+export function create({ tryDemo = false } = {}) {
+  if (tryDemo) {
+    DB_KEY = 'classcode_try_db';
+    SESSION_KEY = 'classcode_try_user';
+  }
   let me = null;
 
   const isStaff = (u) => u && (u.role === 'teacher' || u.role === 'admin');
@@ -129,6 +134,54 @@ export function create() {
 
     async signInWith(provider) {
       throw new Error(`${provider === 'apple' ? 'Apple' : 'Google'} sign-in needs the Supabase setup (it is not available in demo mode).`);
+    },
+
+    // "Try the demo": made-up teacher, student and class, created the first time.
+    async demoSignInAs(role) {
+      let db = load();
+      if (!db.seeded) {
+        localStorage.removeItem(DB_KEY);
+        db = load();
+        const teacher = { id: uid(), email: 'teacher@demo.classcode', password: uid(), displayName: 'Ms Demo', role: 'teacher' };
+        const student = { id: uid(), email: 'student@demo.classcode', password: uid(), displayName: 'Alex Demo', role: 'student' };
+        const classmate = { id: uid(), email: 'sam@demo.classcode', password: uid(), displayName: 'Sam Demo', role: 'student' };
+        db.users.push(teacher, student, classmate);
+        save(db);
+        me = publicUser(teacher);
+        const { id: classId } = await this.createClass('Demo Coding CCA');
+        await this.saveStarterFile(classId, 'main.py', 'name = input("What is your name? ")\nprint(f"Hello, {name}! Welcome to ClassCode.")\n');
+        await this.saveStarterFile(classId, 'index.html', '<!doctype html>\n<h1>My first web page</h1>\n<p>Edit me and press Run.</p>\n');
+        await this.addMaterial(classId, { kind: 'note', title: 'Lesson 1: loops', body: '# Loops\n\nA `for` loop repeats code:\n\n```python\nfor i in range(3):\n    print("Hi", i)\n```\n\nTry changing `3` to `10`!' });
+        await this.addMaterial(classId, { kind: 'link', title: 'Python for beginners', body: 'https://docs.python.org/3/tutorial/' });
+        await this.saveAssignment(classId, {
+          title: 'Double it', kind: 'code', points: 10, folder: 'Double-it', dueAt: new Date(Date.now() + 7 * 86400000).toISOString(),
+          instructions: 'Read a whole number and print **double** it.\n\nPress **Start**, finish `main.py`, press **Run checks**, then **Hand in**.',
+          starter: [{ path: 'main.py', content: 'n = int(input())\n# print double n here\n' }],
+          tests: [{ name: '5 gives 10', input: '5', expected: '10', match: 'exact' }, { name: '21 gives 42', input: '21', expected: '42', match: 'exact' }],
+          testFile: 'main.py', rubric: [{ id: 'r1', text: 'Correct output', points: 7 }, { id: 'r2', text: 'Tidy code', points: 3 }],
+        });
+        await this.saveAssignment(classId, {
+          title: 'Quick quiz', kind: 'quiz', points: 2,
+          quiz: [{ id: 'q1', type: 'choice', text: 'What does `print(2 + 3)` show?', options: ['23', '5', '2 + 3'], points: 1 }, { id: 'q2', type: 'short', text: 'Which keyword starts a loop that repeats a set number of times?', options: [], points: 1 }],
+          key: { q1: 1, q2: ['for'] },
+        });
+        await this.postAnnouncement(classId, 'Welcome to the demo class! 👋 Try the "Double it" assignment in the Work tab of your workspace.');
+        await this.saveDocument(classId, { title: 'AI Usage Agreement · Demo Coding CCA', body: '# AI Usage Agreement\n\nI will use AI to **understand and learn**, not to hand in work that isn\'t mine. I will say when I used AI, and I won\'t use it in tests.\n\n---\n\nBy signing, I agree.', requireGuardian: false });
+        const code = load().classes.find((c) => c.id === classId).joinCode;
+        for (const s of [classmate, student]) {
+          me = publicUser(s);
+          await this.joinClass(code);
+        }
+        const ws = load().enrollments.find((e) => e.studentId === classmate.id).id;
+        me = publicUser(classmate);
+        await this.askTeacher({ workspaceId: ws, message: 'My loop never stops, can you help?', filePath: 'main.py', line: 2 });
+        db = load();
+        db.seeded = true;
+        save(db);
+      }
+      const u = load().users.find((x) => x.email === (role === 'teacher' ? 'teacher@demo.classcode' : 'student@demo.classcode'));
+      sessionStorage.setItem(SESSION_KEY, u.id);
+      return (me = publicUser(u));
     },
 
     // Sign-ups are students. Demo only: the first account becomes the admin,

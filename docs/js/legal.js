@@ -3,7 +3,8 @@ import * as config from '../config.js';
 import { applyBrand } from './brand.js';
 
 // read loosely, so an older config.js without CONTACT_EMAIL still works
-const { CONTACT_EMAIL = '', APP_NAME = 'ClassCode', SCHOOL_NAME = '' } = config;
+const { CONTACT_EMAIL = '', APP_NAME = 'ClassCode', SCHOOL_NAME = '', OPEN_SOURCE_PUBLIC = false } = config;
+for (const el of document.querySelectorAll('[data-oss]')) el.hidden = OPEN_SOURCE_PUBLIC !== true;
 
 for (const el of document.querySelectorAll('[data-contact]')) {
   if (CONTACT_EMAIL) {

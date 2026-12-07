@@ -1,6 +1,7 @@
 // Sign-in, classes and rosters.
 
-import { backend, demoMode } from './backend.js';
+import { backend, demoMode, tryDemo, exitTryDemo } from './backend.js';
+import { landingView, OSS, GITHUB } from './landing.js';
 import * as config from '../config.js';
 import { IDLE_MINUTES, GOOGLE_SIGN_IN } from '../config.js';
 
@@ -59,8 +60,18 @@ const workspaceUrl = (id) => `workspace.html?ws=${encodeURIComponent(id)}`;
 
 // ------------------------------------------------------------------ auth --
 
-function authView() {
-  let mode = 'login';
+// Start "Try the demo" (made-up data in this browser only) as a teacher or a student.
+function startDemo(role) {
+  const url = `${location.pathname}?demo=1#/demo-${role}`;
+  // already on the demo page: only the #part would change, so reload to switch person
+  if (tryDemo) {
+    history.replaceState(null, '', url);
+    location.reload();
+  } else location.href = url;
+}
+
+function authView(startMode = 'login') {
+  let mode = startMode;
   const container = h('div', { class: 'center' });
 
   const draw = () => {
@@ -108,6 +119,7 @@ function authView() {
       },
       h('h1', { class: 'brand-title' }, 'ClassCode'),
       h('p', { class: 'muted' }, signup ? 'Create a student account.' : 'Write and run code in your browser, together with your class.'),
+      OSS && !signup && h('p', { class: 'oss-line small' }, '💚 Free and open source'),
       signup && h('label', {}, 'Your name', h('input', { name: 'displayName', required: true, maxlength: 60, autocomplete: 'name' })),
       h('label', {}, 'Email', h('input', { name: 'email', type: 'email', required: true, autocomplete: 'email' })),
       h(
@@ -130,7 +142,23 @@ function authView() {
       ),
       h('p', { class: 'muted small' }, "Teachers: your school's admin creates your account and emails you a link to set your password."),
       signup && demoMode && h('p', { class: 'muted small' }, 'Demo mode: the first account created becomes the admin.'),
-      h('p', { class: 'legal-links' }, signup ? 'By creating an account you agree to the ' : '', h('a', { href: 'terms.html' }, 'Terms of Service'), ' · ', h('a', { href: 'privacy.html' }, 'Privacy Policy')),
+      !tryDemo &&
+        h(
+          'div',
+          { class: 'try-row' },
+          h('button', { type: 'button', class: 'btn small', onclick: () => startDemo('teacher') }, '▶ Try the demo'),
+          h('span', { class: 'muted small' }, 'no account needed, made-up data'),
+        ),
+      h(
+        'p',
+        { class: 'legal-links' },
+        signup ? 'By creating an account you agree to the ' : '',
+        h('a', { href: 'terms.html' }, 'Terms of Service'),
+        ' · ',
+        h('a', { href: 'privacy.html' }, 'Privacy Policy'),
+        OSS && GITHUB && [' · ', h('a', { href: GITHUB, target: '_blank', rel: 'noopener' }, 'View on GitHub')],
+      ),
+      h('p', { class: 'legal-links' }, h('a', { href: '#', onclick: (ev) => (ev.preventDefault(), (location.hash = ''), render()) }, '← About ClassCode')),
     );
     // coming back from Google with a problem (e.g. it was cancelled)
     const back = new URLSearchParams(location.search + '&' + location.hash.slice(1));
@@ -203,6 +231,7 @@ function page(...content) {
           class: 'btn',
           onclick: async () => {
             await backend.signOut().catch(() => {});
+            if (tryDemo) return exitTryDemo();
             me = null;
             location.hash = '';
             render();
@@ -925,7 +954,11 @@ function render() {
   cleanup();
   cleanup = () => {};
   let view;
-  if (!me) view = authView();
+  if (!me) {
+    // the homepage first; the sign-in box at #/signin or #/signup
+    const m = /^#\/(signin|signup)$/.exec(location.hash);
+    view = m ? authView(m[1] === 'signup' ? 'signup' : 'login') : landingView({ onSignIn: (mode) => (location.hash = mode === 'signup' ? '#/signup' : '#/signin'), onDemo: startDemo });
+  }
   else if (me.role === 'student') {
     // students a teacher added by email join those classes now
     if (!claimedInvites) {
@@ -964,10 +997,25 @@ function render() {
   applyBrand(root);
 }
 
-document.getElementById('demo').hidden = !demoMode;
+const banner = document.getElementById('demo');
+banner.hidden = !demoMode;
+if (tryDemo) {
+  banner.replaceChildren(
+    "You're trying ClassCode with made-up data. Nothing is saved online. ",
+    h('button', { class: 'btn small', onclick: () => backend.signOut().then(() => startDemo(me?.role === 'teacher' ? 'student' : 'teacher')) }, 'Switch to the other view'),
+    ' ',
+    h('button', { class: 'btn small', onclick: exitTryDemo }, 'Exit demo'),
+  );
+  banner.classList.add('try-banner');
+}
 window.addEventListener('hashchange', render);
 try {
   me = await backend.init();
+  const d = tryDemo && /^#\/demo-(teacher|student)$/.exec(location.hash);
+  if (d) {
+    me = await backend.demoSignInAs(d[1]);
+    history.replaceState(null, '', location.pathname + location.search);
+  }
 } catch (e) {
   console.error(e);
 }

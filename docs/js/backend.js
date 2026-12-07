@@ -92,7 +92,27 @@
 
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from '../config.js';
 
-export const demoMode = !SUPABASE_URL || !SUPABASE_ANON_KEY;
+// "Try the demo" (?demo=1, remembered for this tab) runs on made-up data in this
+// browser only, even when Supabase is set up: it never reaches the real database.
+export const tryDemo = (() => {
+  try {
+    if (new URLSearchParams(location.search).has('demo')) sessionStorage.setItem('classcode_try_demo', '1');
+    return sessionStorage.getItem('classcode_try_demo') === '1';
+  } catch {
+    return false;
+  }
+})();
+
+export const demoMode = tryDemo || !SUPABASE_URL || !SUPABASE_ANON_KEY;
 
 const mod = demoMode ? await import('./backend-local.js') : await import('./backend-supabase.js');
-export const backend = demoMode ? mod.create() : mod.create(SUPABASE_URL, SUPABASE_ANON_KEY);
+export const backend = demoMode ? mod.create({ tryDemo }) : mod.create(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+/** Leave "Try the demo" and go back to the real sign-in page. */
+export function exitTryDemo() {
+  try {
+    sessionStorage.removeItem('classcode_try_demo');
+    sessionStorage.removeItem('classcode_try_user');
+  } catch {}
+  location.href = location.pathname.replace(/[^/]*$/, '');
+}
