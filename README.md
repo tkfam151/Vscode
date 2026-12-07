@@ -277,6 +277,10 @@ Browser        runs the student's code
 - **When a teacher and student type in the same file at once**, both edits are kept, but if they type on the same line at the same moment the result can be jumbled. In practice, take turns on a line.
 - **Supabase free plan limits** apply (database size, simultaneous live connections, messages per month). A typical single class is well inside them; check Supabase's pricing page if you plan to run many classes at once.
 
+## Running it for a school
+
+[OPERATIONS.md](OPERATIONS.md) has a 15-minute check to run after every update, load test results (2,000 students on one project), how to keep and test backups, a pilot checklist for a new school, and what to do when something goes wrong. Re-run the load test with `tools/load-test/run.sh` (needs Docker).
+
 ## Updating the site
 
 Every page loads its files with a version tag (`?v=...`), so after an update browsers fetch the new files instead of reusing old copies. If you change files in `docs/` yourself, run this before committing so the tag changes:
@@ -297,6 +301,7 @@ node tools/stamp-version.mjs
 | `docs/js/` | Dashboard, workspace page, terminal (`shell.js`), program runners (`py-worker.js`, `node-worker.js`, `lua-worker.js`), data layers |
 | `docs/vendor/` | Bundled libraries: Monaco editor, xterm.js, Pyodide, supabase-js, marked, sql.js, Fengari (see `docs/vendor/README.md`) |
 | `tools/stamp-version.mjs` | Adds version tags to the site's files (run after changing `docs/`) |
+| `tools/load-test/` | Load test: a pretend school of 2,000 students on a throwaway database (see OPERATIONS.md) |
 | `supabase/schema.sql` | Tables, access rules and functions |
 | `supabase/functions/admin-users/` | Edge Function: invite, resend and remove teacher accounts |
 | `server.js`, `src/`, `public/`, `test/` | The separate server version ([SERVER.md](SERVER.md)) |

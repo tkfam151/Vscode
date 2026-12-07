@@ -206,7 +206,7 @@ export function kudosView({ backend, page, classId }) {
     const c = classes.find((x) => x.id === classId);
     if (c) title.textContent = `🙌 ${c.name} · Kudos`;
     if (!k?.mates) return body.replaceChildren(h('p', { class: 'muted' }, 'Kudos are for students in this class.'));
-    const who = h('select', { required: true }, h('option', { value: '' }, 'Pick a classmate…'), k.mates.map((m) => h('option', { value: m.id }, m.name)));
+    const who = h('select', { required: true, 'aria-label': 'Classmate to thank' }, h('option', { value: '' }, 'Pick a classmate…'), k.mates.map((m) => h('option', { value: m.id }, m.name)));
     let reason = '';
     const reasons = h(
       'div',

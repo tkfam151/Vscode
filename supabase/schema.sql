@@ -50,6 +50,8 @@ create table if not exists public.classes (
 );
 
 alter table public.classes add column if not exists org_id uuid references public.organizations (id) on delete set null;
+-- end of term: archived classes are read-only (see the archive section below)
+alter table public.classes add column if not exists archived_at timestamptz;
 
 -- Co-teachers: other teachers who share a class with its main teacher.
 create table if not exists public.class_teachers (

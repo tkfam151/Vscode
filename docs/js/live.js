@@ -56,7 +56,7 @@ function resultBars(poll) {
 export function pollCard({ backend, classId, channel }) {
   const err = errorBox();
   const question = h('input', { placeholder: 'Ask the class, e.g. "Did your loop work?"', maxlength: 300 });
-  const kind = h('select', {}, h('option', { value: 'choice' }, 'Pick an answer'), h('option', { value: 'text' }, 'Type an answer'));
+  const kind = h('select', { 'aria-label': 'Answer type' }, h('option', { value: 'choice' }, 'Pick an answer'), h('option', { value: 'text' }, 'Type an answer'));
   const options = h('textarea', { rows: 3, placeholder: 'One answer per line' });
   options.value = 'Yes\nNo';
   const presets = h(

@@ -403,9 +403,13 @@ async function main() {
       ...openTabs.map((p) => {
         const tab = document.createElement('div');
         tab.className = 'tab' + (p === active ? ' active' : '');
-        tab.setAttribute('role', 'tab');
         tab.title = p;
+        // the name is the keyboard target; the tab itself holds two controls, so it isn't one
         const name = document.createElement('span');
+        name.setAttribute('role', 'button');
+        name.tabIndex = 0;
+        if (p === active) name.setAttribute('aria-current', 'page');
+        name.onkeydown = (ev) => (ev.key === 'Enter' || ev.key === ' ') && (ev.preventDefault(), p !== active && openFile(p));
         name.textContent = p.split('/').pop();
         // show the folder when two open files share a name
         if (openTabs.filter((q) => q.split('/').pop() === name.textContent).length > 1 && p.includes('/')) {
@@ -417,6 +421,7 @@ async function main() {
         const x = document.createElement('button');
         x.className = 'x';
         x.title = 'Close (Ctrl+W)';
+        x.setAttribute('aria-label', `Close ${p.split('/').pop()}`);
         x.textContent = '×';
         x.onclick = (ev) => {
           ev.stopPropagation();

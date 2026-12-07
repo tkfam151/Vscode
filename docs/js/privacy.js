@@ -45,7 +45,7 @@ export function consentView({ backend, page, me, onDone }) {
   const agree = h('input', { type: 'checkbox', required: true });
   const guardianOk = h('input', { type: 'checkbox', required: student });
   const gName = h('input', { placeholder: 'Parent or guardian\'s full name', maxlength: 100, required: student, autocomplete: 'off' });
-  const gRel = h('select', { required: student }, ['', 'Mother', 'Father', 'Guardian', 'Other family member', 'I am 20 or older'].map((x) => h('option', { value: x }, x || 'Relationship…')));
+  const gRel = h('select', { required: student, 'aria-label': 'Relationship to the student' }, ['', 'Mother', 'Father', 'Guardian', 'Other family member', 'I am 20 or older'].map((x) => h('option', { value: x }, x || 'Relationship…')));
   gRel.onchange = () => {
     const adult = gRel.value === 'I am 20 or older';
     gName.required = guardianOk.required = !adult;
