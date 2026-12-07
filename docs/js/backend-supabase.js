@@ -271,6 +271,49 @@ export function create(url, anonKey) {
       return ok(await sb.rpc('answer_daily', { p_day: day, p_item: item, p_correct: correct }));
     },
 
+    // ---- kudos ----
+    async giveKudos(classId, toId, reason) {
+      ok(await sb.rpc('give_kudos', { p_class: classId, p_to: toId, p_reason: reason }));
+    },
+
+    async classKudos(classId) {
+      return ok(await sb.rpc('class_kudos', { p_class: classId }));
+    },
+
+    // ---- journal and goals ----
+    async listJournal(classId, studentId = null) {
+      let q = sb.from('journal_entries').select('*, student:profiles(display_name)').eq('class_id', classId).order('created_at', { ascending: false });
+      if (studentId) q = q.eq('student_id', studentId);
+      return (ok(await q) || []).map((j) => ({
+        id: j.id, classId: j.class_id, studentId: j.student_id, studentName: j.student?.display_name || '', kind: j.kind, body: j.body, mood: j.mood,
+        done: j.done, due: j.due, teacherNote: j.teacher_note, createdAt: j.created_at, updatedAt: j.updated_at,
+      }));
+    },
+
+    async saveJournal(classId, x) {
+      const { data } = await sb.auth.getUser();
+      const row = { class_id: classId, student_id: data.user.id, kind: x.kind === 'goal' ? 'goal' : 'entry', body: String(x.body || '').trim(), mood: x.mood || null, done: !!x.done, due: x.due || null };
+      if (x.id) ok(await sb.from('journal_entries').update(row).eq('id', x.id));
+      else ok(await sb.from('journal_entries').insert(row));
+    },
+
+    async deleteJournal(id) {
+      ok(await sb.from('journal_entries').delete().eq('id', id));
+    },
+
+    async journalNote(id, note) {
+      ok(await sb.rpc('journal_note', { p_id: id, p_note: note }));
+    },
+
+    // ---- spotlight ----
+    async setSpotlight(classId, slug, note = '') {
+      ok(await sb.rpc('set_spotlight', { p_class: classId, p_slug: slug || null, p_note: note }));
+    },
+
+    async classSpotlight(classId) {
+      return ok(await sb.rpc('class_spotlight', { p_class: classId }));
+    },
+
     async unsubmit(id) {
       ok(await sb.rpc('unsubmit', { p_assignment: id }));
     },

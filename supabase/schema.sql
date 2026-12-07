@@ -1378,6 +1378,23 @@ alter table public.daily_answers enable row level security;
 drop policy if exists "own daily answers" on public.daily_answers;
 create policy "own daily answers" on public.daily_answers for select to authenticated using (student_id = (select auth.uid()));
 
+-- ----------------------------------------------------------------- kudos --
+-- Students thank a classmate for a reason from a fixed list (no free text).
+-- The person thanked sees the reason, not who sent it; teachers see both.
+create table if not exists public.kudos (
+  id uuid primary key default gen_random_uuid(),
+  class_id uuid not null references public.classes (id) on delete cascade,
+  from_id uuid not null references public.profiles (id) on delete cascade,
+  to_id uuid not null references public.profiles (id) on delete cascade,
+  reason text not null check (reason in ('helped', 'idea', 'kind', 'teamwork', 'effort')),
+  created_at timestamptz not null default now(),
+  check (from_id <> to_id)
+);
+create index if not exists kudos_by_class on public.kudos (class_id, created_at desc);
+alter table public.kudos enable row level security;
+drop policy if exists "teacher reads kudos" on public.kudos;
+create policy "teacher reads kudos" on public.kudos for select to authenticated using (public.is_class_teacher(class_id));
+
 -- Days in a row with a right answer. Weekends don't break a streak.
 create or replace function public.cc_streak(p_student uuid, p_today date) returns int
 language plpgsql stable security definer set search_path = '' as $$
@@ -1436,19 +1453,21 @@ language sql stable security definer set search_path = '' as $$
     select a.workspace_id, count(*) as days from public.attendance a join st on st.ws = a.workspace_id group by a.workspace_id),
   dly as (
     select d.student_id, count(*) filter (where d.correct) as solved from public.daily_answers d join st on st.student_id = d.student_id group by d.student_id),
+  kd as (
+    select k.to_id, count(*) as kudos, count(*) filter (where k.reason = 'helped') as helped from public.kudos k where k.class_id = p_class group by k.to_id),
   rows as (
     select st.student_id, st.display_name,
            coalesce(sub.hand_ins, 0) as hand_ins, coalesce(sub.on_time, 0) as on_time, coalesce(sub.perfect, 0) as perfect,
            coalesce(sub.quizzes, 0) as quizzes, coalesce(att.days, 0) as days, coalesce(dly.solved, 0) as daily,
-           public.cc_streak(st.student_id, current_date) as streak,
-           (10 * coalesce(sub.hand_ins, 0) + 5 * coalesce(sub.on_time, 0) + coalesce(sub.mark_points, 0) + 2 * coalesce(att.days, 0) + coalesce(dly.solved, 0))::int as points
-    from st left join sub on sub.student_id = st.student_id left join att on att.workspace_id = st.ws left join dly on dly.student_id = st.student_id)
+           public.cc_streak(st.student_id, current_date) as streak, coalesce(kd.kudos, 0) as kudos, coalesce(kd.helped, 0) as helped,
+           (10 * coalesce(sub.hand_ins, 0) + 5 * coalesce(sub.on_time, 0) + coalesce(sub.mark_points, 0) + 2 * coalesce(att.days, 0) + coalesce(dly.solved, 0) + 2 * coalesce(kd.kudos, 0))::int as points
+    from st left join sub on sub.student_id = st.student_id left join att on att.workspace_id = st.ws left join dly on dly.student_id = st.student_id left join kd on kd.to_id = st.student_id)
   select json_build_object(
     'showLeaderboard', (select c.show_leaderboard from public.classes c where c.id = p_class),
     'students', coalesce((select json_agg(case
         when public.is_class_teacher(p_class) or r.student_id = (select auth.uid())
           then json_build_object('studentId', r.student_id, 'displayName', r.display_name, 'points', r.points, 'handIns', r.hand_ins,
-                                 'onTime', r.on_time, 'perfect', r.perfect, 'quizzes', r.quizzes, 'days', r.days, 'daily', r.daily, 'streak', r.streak, 'me', r.student_id = (select auth.uid()))
+                                 'onTime', r.on_time, 'perfect', r.perfect, 'quizzes', r.quizzes, 'days', r.days, 'daily', r.daily, 'streak', r.streak, 'kudos', r.kudos, 'helped', r.helped, 'me', r.student_id = (select auth.uid()))
           else json_build_object('displayName', r.display_name, 'points', r.points)
         end order by r.points desc, lower(r.display_name))
       from rows r
@@ -1479,7 +1498,7 @@ end $$;
 
 -- The version of this file, so the site's setup checklist can tell when it needs running again.
 create or replace function public.classcode_schema_version() returns int
-language sql immutable as $$ select 32 $$;
+language sql immutable as $$ select 33 $$;
 
 -- ---------------------------------------------------- published websites --
 
@@ -2266,6 +2285,10 @@ begin
       from public.poll_answers pa join public.polls q on q.id = pa.poll_id where pa.student_id = v),
     'dailyChallenge', (select coalesce(json_agg(json_build_object('day', d.day, 'correct', d.correct) order by d.day), '[]'::json)
       from public.daily_answers d where d.student_id = v),
+    'journal', (select coalesce(json_agg(json_build_object('kind', j.kind, 'body', j.body, 'mood', j.mood, 'done', j.done, 'due', j.due, 'teacherNote', j.teacher_note, 'createdAt', j.created_at) order by j.created_at), '[]'::json)
+      from public.journal_entries j where j.student_id = v),
+    'kudosReceived', (select coalesce(json_agg(json_build_object('reason', k.reason, 'at', k.created_at) order by k.created_at), '[]'::json)
+      from public.kudos k where k.to_id = v),
     'peerReviewsWritten', (select coalesce(json_agg(json_build_object('good', r.good, 'better', r.better, 'submittedAt', r.submitted_at)), '[]'::json)
       from public.peer_reviews r where r.reviewer_id = v),
     'signatures', (select coalesce(json_agg(json_build_object('title', g.signed_title, 'name', g.signer_name, 'guardian', g.guardian_name, 'signedAt', g.signed_at)), '[]'::json)
@@ -3013,3 +3036,135 @@ grant execute on function public.set_classes_archived(uuid[], boolean) to authen
 grant execute on function public.school_dashboard(uuid) to authenticated;
 grant execute on function public.school_announce(uuid, text) to authenticated;
 grant execute on function public.set_org_look(uuid, text, jsonb) to authenticated;
+
+-- ============================================ student features (v33) ==
+
+-- Kudos: give one (3 a day, one per classmate a day), read your own, teachers read all.
+create or replace function public.give_kudos(p_class uuid, p_to uuid, p_reason text) returns void
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_me uuid := (select auth.uid());
+begin
+  if not exists (select 1 from public.enrollments e where e.class_id = p_class and e.student_id = v_me and e.kind = 'student')
+     or not exists (select 1 from public.enrollments e where e.class_id = p_class and e.student_id = p_to and e.kind = 'student') then
+    raise exception 'Pick a classmate from this class';
+  end if;
+  if p_to = v_me then raise exception 'Give kudos to a classmate, not yourself'; end if;
+  if not public.feature_on((select c.org_id from public.classes c where c.id = p_class), 'kudos') then raise exception 'Kudos are switched off for this class'; end if;
+  if (select count(*) from public.kudos k where k.from_id = v_me and k.created_at > now() - interval '1 day') >= 3 then
+    raise exception 'You can give 3 kudos a day. Try again tomorrow!';
+  end if;
+  if exists (select 1 from public.kudos k where k.from_id = v_me and k.to_id = p_to and k.class_id = p_class and k.created_at > now() - interval '1 day') then
+    raise exception 'You already thanked them today';
+  end if;
+  insert into public.kudos (class_id, from_id, to_id, reason) values (p_class, v_me, p_to, p_reason);
+end $$;
+
+create or replace function public.class_kudos(p_class uuid) returns json
+language sql stable security definer set search_path = '' as $$
+  select json_build_object(
+    'mates', case when exists (select 1 from public.enrollments e where e.class_id = p_class and e.student_id = (select auth.uid()) and e.kind = 'student') then
+      (select coalesce(json_agg(json_build_object('id', p.id, 'name', p.display_name) order by lower(p.display_name)), '[]'::json)
+       from public.enrollments e join public.profiles p on p.id = e.student_id
+       where e.class_id = p_class and e.kind = 'student' and e.student_id <> (select auth.uid())) end,
+    'received', (select coalesce(json_agg(json_build_object('reason', k.reason, 'at', k.created_at) order by k.created_at desc), '[]'::json)
+       from public.kudos k where k.class_id = p_class and k.to_id = (select auth.uid())),
+    'givenToday', (select count(*) from public.kudos k where k.from_id = (select auth.uid()) and k.created_at > now() - interval '1 day'),
+    'all', case when public.is_class_teacher(p_class) then
+      (select coalesce(json_agg(json_build_object('from', f.display_name, 'to', t.display_name, 'reason', k.reason, 'at', k.created_at) order by k.created_at desc), '[]'::json)
+       from (select * from public.kudos k0 where k0.class_id = p_class order by k0.created_at desc limit 300) k
+       join public.profiles f on f.id = k.from_id join public.profiles t on t.id = k.to_id) end)
+  where public.is_class_member(p_class);
+$$;
+
+-- Journal and goals: a student's own reflections and goals for a class, which
+-- only they and the class's teachers can read.
+create table if not exists public.journal_entries (
+  id uuid primary key default gen_random_uuid(),
+  class_id uuid not null references public.classes (id) on delete cascade,
+  student_id uuid not null references public.profiles (id) on delete cascade,
+  kind text not null default 'entry' check (kind in ('entry', 'goal')),
+  body text not null check (char_length(body) between 1 and 2000),
+  mood smallint check (mood is null or mood between 1 and 5),
+  done boolean not null default false,
+  due date,
+  teacher_note text not null default '' check (char_length(teacher_note) <= 1000),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+create index if not exists journal_by_class on public.journal_entries (class_id, student_id, created_at desc);
+alter table public.journal_entries enable row level security;
+drop policy if exists "own journal" on public.journal_entries;
+create policy "own journal" on public.journal_entries for all to authenticated
+  using (student_id = (select auth.uid()))
+  with check (student_id = (select auth.uid()) and exists (select 1 from public.enrollments e where e.class_id = journal_entries.class_id and e.student_id = (select auth.uid()) and e.kind = 'student'));
+drop policy if exists "teacher reads journals" on public.journal_entries;
+create policy "teacher reads journals" on public.journal_entries for select to authenticated using (public.is_class_teacher(class_id));
+
+create or replace function public.journal_rules() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  if tg_op = 'INSERT' and (select count(*) from public.journal_entries j where j.class_id = new.class_id and j.student_id = new.student_id) >= 500 then
+    raise exception 'A journal can have at most 500 entries and goals';
+  end if;
+  if tg_op = 'UPDATE' then
+    new.created_at := old.created_at;
+    new.class_id := old.class_id;
+    new.student_id := old.student_id;
+    -- students can't write the teacher's note; teachers can only write that
+    if (select auth.uid()) = old.student_id then new.teacher_note := old.teacher_note; end if;
+  end if;
+  new.updated_at := now();
+  return new;
+end $$;
+drop trigger if exists classcode_journal_rules on public.journal_entries;
+create trigger classcode_journal_rules before insert or update on public.journal_entries for each row execute function public.journal_rules();
+
+-- A teacher's reply to a journal entry or goal.
+create or replace function public.journal_note(p_id uuid, p_note text) returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  update public.journal_entries j set teacher_note = left(coalesce(p_note, ''), 1000)
+  where j.id = p_id and public.is_class_teacher(j.class_id);
+  if not found then raise exception 'Entry not found'; end if;
+end $$;
+
+-- Spotlight: the teacher shows off one published project on every student's class card.
+alter table public.classes add column if not exists spotlight jsonb;
+create or replace function public.set_spotlight(p_class uuid, p_slug text, p_note text) returns void
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_site public.published_sites;
+begin
+  if not public.is_class_teacher(p_class) then raise exception 'Class not found'; end if;
+  if p_slug is null or p_slug = '' then
+    update public.classes set spotlight = null where id = p_class;
+    return;
+  end if;
+  select * into v_site from public.published_sites s where s.slug = p_slug and s.class_id = p_class;
+  if not found then raise exception 'That page is not in this class'; end if;
+  update public.classes set spotlight = jsonb_build_object('slug', v_site.slug, 'title', v_site.title,
+    'author', (select split_part(p.display_name, ' ', 1) from public.profiles p where p.id = v_site.author_id),
+    'note', left(coalesce(p_note, ''), 300), 'at', now())
+  where id = p_class;
+end $$;
+
+create or replace function public.class_spotlight(p_class uuid) returns json
+language sql stable security definer set search_path = '' as $$
+  select c.spotlight::json from public.classes c
+  where c.id = p_class and public.is_class_member(p_class)
+    and (c.spotlight is null or exists (select 1 from public.published_sites s where s.slug = c.spotlight ->> 'slug' and s.class_id = p_class));
+$$;
+
+grant select on public.kudos to authenticated;
+grant select, insert, update, delete on public.journal_entries to authenticated;
+revoke all on function public.give_kudos(uuid, uuid, text) from public, anon;
+grant execute on function public.give_kudos(uuid, uuid, text) to authenticated;
+revoke all on function public.class_kudos(uuid) from public, anon;
+grant execute on function public.class_kudos(uuid) to authenticated;
+revoke all on function public.journal_note(uuid, text) from public, anon;
+grant execute on function public.journal_note(uuid, text) to authenticated;
+revoke all on function public.set_spotlight(uuid, text, text) from public, anon;
+grant execute on function public.set_spotlight(uuid, text, text) to authenticated;
+revoke all on function public.class_spotlight(uuid) from public, anon;
+grant execute on function public.class_spotlight(uuid) to authenticated;

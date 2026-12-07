@@ -96,6 +96,8 @@ function quizScore(a, key, answers) {
   return total;
 }
 
+export const KUDOS_REASONS = ['helped', 'idea', 'kind', 'teamwork', 'effort'];
+
 const blankSubmission = (a, studentId) => ({
   id: crypto.randomUUID(), assignmentId: a.id, classId: a.classId, studentId, status: 'working', files: [], answers: {},
   turnedInAt: null, autoScore: null, checkResults: null, score: null, feedback: '', rubricScores: {}, comments: [], gradedAt: null, returnedAt: null,
@@ -676,6 +678,113 @@ export function create({ tryDemo = false } = {}) {
       if (!db.daily.some((x) => x.studentId === me.id && x.day === day)) db.daily.push({ studentId: me.id, day, item, correct: !!correct, at: new Date().toISOString() });
       save(db);
       return this.myDaily(day);
+    },
+
+    // ---- kudos ----
+    async giveKudos(classId, toId, reason) {
+      need('student');
+      const db = load();
+      const inClass = (id) => db.enrollments.some((e) => e.classId === classId && e.studentId === id && (e.kind || 'student') === 'student');
+      if (!inClass(me.id) || !inClass(toId)) throw new Error('Pick a classmate from this class');
+      if (toId === me.id) throw new Error('Give kudos to a classmate, not yourself');
+      if (!KUDOS_REASONS.includes(reason)) throw new Error('Pick a reason');
+      if (!featOn(orgOf(db, classId), 'kudos')) throw new Error('Kudos are switched off for this class');
+      const dayAgo = new Date(Date.now() - 86400000).toISOString();
+      const mine = (db.kudos || []).filter((k) => k.fromId === me.id && k.at > dayAgo);
+      if (mine.length >= 3) throw new Error('You can give 3 kudos a day. Try again tomorrow!');
+      if (mine.some((k) => k.toId === toId && k.classId === classId)) throw new Error('You already thanked them today');
+      (db.kudos ||= []).push({ id: uid(), classId, fromId: me.id, toId, reason, at: new Date().toISOString() });
+      save(db);
+    },
+
+    async classKudos(classId) {
+      need();
+      const db = load();
+      const c = db.classes.find((x) => x.id === classId);
+      if (!c) return null;
+      const teacher = teaches(c, db);
+      const student = db.enrollments.some((e) => e.classId === classId && e.studentId === me.id && (e.kind || 'student') === 'student');
+      if (!teacher && !student) return null;
+      const name = (id) => db.users.find((u) => u.id === id)?.displayName || '';
+      const list = (db.kudos || []).filter((k) => k.classId === classId).sort((a, b) => b.at.localeCompare(a.at));
+      const dayAgo = new Date(Date.now() - 86400000).toISOString();
+      return {
+        mates: student ? db.enrollments.filter((e) => e.classId === classId && (e.kind || 'student') === 'student' && e.studentId !== me.id).map((e) => ({ id: e.studentId, name: name(e.studentId) })).sort((a, b) => a.name.localeCompare(b.name)) : null,
+        received: list.filter((k) => k.toId === me.id).map((k) => ({ reason: k.reason, at: k.at })),
+        givenToday: (db.kudos || []).filter((k) => k.fromId === me.id && k.at > dayAgo).length,
+        all: teacher ? list.slice(0, 300).map((k) => ({ from: name(k.fromId), to: name(k.toId), reason: k.reason, at: k.at })) : null,
+      };
+    },
+
+    // ---- journal and goals ----
+    async listJournal(classId, studentId = null) {
+      need();
+      const db = load();
+      const c = db.classes.find((x) => x.id === classId);
+      if (!c) return [];
+      const teacher = teaches(c, db);
+      const name = (id) => db.users.find((u) => u.id === id)?.displayName || '';
+      return (db.journal || [])
+        .filter((j) => j.classId === classId && (teacher ? !studentId || j.studentId === studentId : j.studentId === me.id))
+        .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+        .map((j) => ({ ...structuredClone(j), studentName: name(j.studentId) }));
+    },
+
+    async saveJournal(classId, x) {
+      need('student');
+      const db = load();
+      if (!db.enrollments.some((e) => e.classId === classId && e.studentId === me.id && (e.kind || 'student') === 'student')) throw new Error('Class not found');
+      const body = String(x.body || '').trim();
+      if (!body || body.length > 2000) throw new Error('Write 1 to 2000 characters');
+      db.journal ||= [];
+      const now = new Date().toISOString();
+      const fields = { kind: x.kind === 'goal' ? 'goal' : 'entry', body, mood: [1, 2, 3, 4, 5].includes(Number(x.mood)) ? Number(x.mood) : null, done: !!x.done, due: x.due || null, updatedAt: now };
+      const old = x.id && db.journal.find((j) => j.id === x.id && j.studentId === me.id);
+      if (old) Object.assign(old, fields);
+      else {
+        if (db.journal.filter((j) => j.classId === classId && j.studentId === me.id).length >= 500) throw new Error('A journal can have at most 500 entries and goals');
+        db.journal.push({ id: uid(), classId, studentId: me.id, teacherNote: '', createdAt: now, ...fields });
+      }
+      save(db);
+    },
+
+    async deleteJournal(id) {
+      need();
+      const db = load();
+      db.journal = (db.journal || []).filter((j) => !(j.id === id && j.studentId === me.id));
+      save(db);
+    },
+
+    async journalNote(id, note) {
+      need();
+      const db = load();
+      const j = (db.journal || []).find((x) => x.id === id);
+      const c = j && db.classes.find((x) => x.id === j.classId);
+      if (!c || !teaches(c, db)) throw new Error('Entry not found');
+      j.teacherNote = String(note || '').slice(0, 1000);
+      save(db);
+    },
+
+    // ---- spotlight ----
+    async setSpotlight(classId, slug, note = '') {
+      const db = load();
+      ownClass(db, classId);
+      const c = db.classes.find((x) => x.id === classId);
+      if (!slug) c.spotlight = null;
+      else {
+        const site = (db.sites || []).find((x) => x.slug === slug && x.classId === classId);
+        if (!site) throw new Error('That page is not in this class');
+        c.spotlight = { slug, title: site.title, author: (db.users.find((u) => u.id === site.authorId)?.displayName || '').split(' ')[0], note: String(note || '').slice(0, 300), at: new Date().toISOString() };
+      }
+      save(db);
+    },
+
+    async classSpotlight(classId) {
+      need();
+      const db = load();
+      const c = db.classes.find((x) => x.id === classId);
+      if (!c || (!teaches(c, db) && !db.enrollments.some((e) => e.classId === classId && e.studentId === me.id))) return null;
+      return c.spotlight && (db.sites || []).some((x) => x.slug === c.spotlight.slug) ? structuredClone(c.spotlight) : null;
     },
 
     async unsubmit(id) {
@@ -1280,6 +1389,8 @@ export function create({ tryDemo = false } = {}) {
         submissions: (db.submissions || []).filter((x) => x.studentId === me.id).map((x) => ({ assignment: (db.assignments || []).find((a) => a.id === x.assignmentId)?.title, status: x.status, files: x.files, answers: x.answers, score: x.status === 'returned' ? x.score : null })),
         helpRequests: (db.help || []).filter((r) => r.studentId === me.id),
         dailyChallenge: (db.daily || []).filter((x) => x.studentId === me.id).map(({ day, correct }) => ({ day, correct })),
+        journal: (db.journal || []).filter((j) => j.studentId === me.id),
+        kudosReceived: (db.kudos || []).filter((k) => k.toId === me.id).map(({ reason, at }) => ({ reason, at })),
         familyLinks: (db.familyLinks || []).filter((f) => f.studentId === me.id).map(({ createdAt, lastViewed }) => ({ createdAt, lastViewed })),
         dataRequests: (db.dataRequests || []).filter((r) => r.userId === me.id),
       };
@@ -1942,11 +2053,12 @@ export function create({ tryDemo = false } = {}) {
           const days = (db.attendance || []).filter((x) => x.workspaceId === e.id).length;
           const dl = (db.daily || []).filter((x) => x.studentId === e.studentId);
           const daily = dl.filter((x) => x.correct).length;
+          const kd = (db.kudos || []).filter((k) => k.classId === classId && k.toId === e.studentId);
           return {
             studentId: e.studentId, displayName: db.users.find((u) => u.id === e.studentId)?.displayName || '',
             handIns: handed.length, onTime, perfect: returned.filter((s) => s.score >= a(s.assignmentId).points).length,
-            quizzes: handed.filter((s) => a(s.assignmentId).kind === 'quiz').length, days, daily, streak: streakOf(dl, localDay(new Date())),
-            points: 10 * handed.length + 5 * onTime + markPoints + 2 * days + daily,
+            quizzes: handed.filter((s) => a(s.assignmentId).kind === 'quiz').length, days, daily, streak: streakOf(dl, localDay(new Date())), kudos: kd.length, helped: kd.filter((k) => k.reason === 'helped').length,
+            points: 10 * handed.length + 5 * onTime + markPoints + 2 * days + daily + 2 * kd.length,
           };
         })
         .sort((x, y) => y.points - x.points || x.displayName.localeCompare(y.displayName));

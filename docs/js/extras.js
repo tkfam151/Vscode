@@ -4,6 +4,8 @@
 import { h } from './assignments.js';
 import { reportButton } from './safety.js';
 import { BADGES, badgesOf } from './progress.js';
+import { spotlightButton } from './student.js';
+import { featureOn } from './features.js';
 
 const errorBox = () => h('p', { class: 'error', role: 'alert', hidden: true });
 const showError = (box, e) => {
@@ -20,8 +22,9 @@ export function galleryView({ backend, page, classId, me }) {
   const grid = h('div', { class: 'grid gallery-grid' }, h('p', { class: 'muted' }, 'Loading…'));
   const staff = me.role !== 'student';
   const load = async () => {
-    const [items, classes] = await Promise.all([backend.classGallery(classId), backend.listClasses()]);
+    const [items, classes, spot] = await Promise.all([backend.classGallery(classId), backend.listClasses(), backend.classSpotlight(classId).catch(() => null)]);
     const c = classes.find((x) => x.id === classId);
+    const spotOn = staff && featureOn(c?.features, 'spotlight');
     if (c) title.textContent = `🌐 ${c.name} · Gallery`;
     grid.replaceChildren(
       ...(items.length
@@ -35,6 +38,7 @@ export function galleryView({ backend, page, classId, me }) {
                 'div',
                 { class: 'row' },
                 h('a', { class: 'btn small primary', href: siteLink(x.slug), target: '_blank', rel: 'noopener' }, 'Open ↗'),
+                spotOn && x.inGallery && spotlightButton({ backend, classId, item: x, current: spot, onDone: () => load().catch((e) => showError(err, e)) }),
                 !x.mine && !staff && reportButton({ backend, classId, kind: 'site', target: x.slug, excerpt: x.title, features: c?.features }),
                 (x.mine || staff) &&
                   h(

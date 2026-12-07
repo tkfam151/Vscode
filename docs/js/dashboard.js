@@ -8,6 +8,7 @@ import { studentProgress, badgesCard, reportsView } from './progress.js';
 import { installButton } from './install.js';
 import { galleryView, statsView, certificatesView } from './extras.js';
 import { dailyCard } from './daily.js';
+import { journalView, classJournalsView, kudosView, kudosCard, spotlightLine, portfolioView } from './student.js';
 import { featureOn, applyFeatures } from './features.js';
 import { schoolSettingsView } from './orgs.js';
 // mark an element as part of a feature a school can switch off
@@ -313,6 +314,7 @@ function studentHome() {
 
   const familyBtn = h('a', { class: 'btn small', href: '#/family', hidden: true, title: 'A private page for your parents or carers' }, '👪 Family view');
   const dailyWrap = h('div', {});
+  const portfolioBtn = h('a', { class: 'btn small', href: '#/portfolio', hidden: true, title: 'Everything you have made and earned, ready to print' }, '🗂 My portfolio');
   const load = async () => {
     const everything = await backend.listClasses();
     const classes = everything.filter((c) => !c.archivedAt);
@@ -320,6 +322,7 @@ function studentHome() {
     const past = everything.filter((c) => c.archivedAt);
     applySchoolColor(classes.find((c) => c.orgColor)?.orgColor || null);
     familyBtn.hidden = !classes.some((c) => featureOn(c.features, 'family'));
+    portfolioBtn.hidden = !everything.some((c) => featureOn(c.features, 'portfolio'));
     // each class card shows the teacher's latest message
     await Promise.all(
       classes.map(async (c) => {
@@ -328,6 +331,7 @@ function studentHome() {
         c.sessions = featureOn(c.features, 'calendar') ? await backend.listSessions(c.id).catch(() => []) : [];
         c.hack = featureOn(c.features, 'hackathon') ? await backend.currentHackathon(c.id).catch(() => null) : null;
         c.partner = featureOn(c.features, 'pairs') ? await backend.myPartner(c.id).catch(() => null) : null;
+        c.spot = featureOn(c.features, 'spotlight') && featureOn(c.features, 'publish') ? await backend.classSpotlight(c.id).catch(() => null) : null;
       }),
     );
     list.replaceChildren(
@@ -340,6 +344,7 @@ function studentHome() {
               h('p', { class: 'muted' }, `Teacher: ${c.teacherName}`),
               holidayToday(c.holidays) ? h('p', { class: 'holiday-line small' }, `🏖 Today is a holiday: ${holidayToday(c.holidays).name || 'school holiday'}`) : '',
               nextSessionLine(c.sessions),
+              spotlightLine(c.spot),
               c.latest && featureOn(c.features, 'messages') && h('div', { class: 'latest' }, h('span', { class: 'small muted' }, `📢 ${c.latest.authorName} · ${when(c.latest.createdAt)}`), h('div', { class: 'msg-body' }, c.latest.body)),
               h(
                 'div',
@@ -349,6 +354,8 @@ function studentHome() {
                 featureOn(c.features, 'assignments') && h('a', { class: 'btn', href: `#/work/${c.id}` }, '📝 Assignments'),
                 featureOn(c.features, 'materials') && h('a', { class: 'btn', href: `#/materials/${c.id}` }, '📚 Materials'),
                 featureOn(c.features, 'badges') && h('a', { class: 'btn', href: `#/progress/${c.id}` }, '🏅 Badges'),
+                featureOn(c.features, 'journal') && h('a', { class: 'btn', href: `#/journal/${c.id}` }, '📓 Journal'),
+                featureOn(c.features, 'kudos') && h('a', { class: 'btn', href: `#/kudos/${c.id}` }, '🙌 Kudos'),
                 featureOn(c.features, 'publish') && h('a', { class: 'btn', href: `#/gallery/${c.id}` }, '🌐 Gallery'),
                 c.sessions.length > 0 && h('a', { class: 'btn', href: `#/calendar/${c.id}` }, '🗓 Sessions'),
                 featureOn(c.features, 'reporting') && h('button', { class: 'btn ghost', type: 'button', title: 'Tell your teacher privately about something unkind or unsafe', onclick: () => openReport({ backend, classId: c.id }) }, '🚩 Tell a teacher'),
@@ -398,7 +405,7 @@ function studentHome() {
 
   load().catch((e) => showError(err, e));
   return page(
-    h('div', { class: 'row spread' }, h('h2', {}, 'My classes'), familyBtn),
+    h('div', { class: 'row spread' }, h('h2', {}, 'My classes'), h('div', { class: 'row' }, portfolioBtn, familyBtn)),
     h('p', { class: 'muted' }, `Your workspace closes after ${IDLE_MINUTES} minutes without activity. Your files are kept — just open it again.`),
     form,
     err,
@@ -1035,10 +1042,11 @@ function teacherClass(classId) {
           ),
       ),
       feat('invites', invitesCard({ backend, classId, onChange: () => load().catch(() => {}) })),
-      h('div', { class: 'row spread roster-head' }, h('h3', {}, 'Students'), h('div', { class: 'row' }, h('a', { class: 'btn', href: `#/gallery/${classId}`, 'data-feature': 'publish' }, '🌐 Gallery'), h('a', { class: 'btn', href: `#/certificates/${classId}`, 'data-feature': 'certificates' }, '🎓 Certificates'), h('a', { class: 'btn', href: `#/reports/${classId}`, 'data-feature': 'reports' }, '📄 Reports'), h('a', { class: 'btn', href: `#/attendance/${classId}`, 'data-feature': 'attendance' }, '🗓 Attendance'), h('button', { class: 'btn', 'data-feature': 'email', title: 'Email every student, or some, with their own marks filled in', onclick: () => openEmailDialog({ backend, classId, me }) }, '✉ Email students'), zipBtn)),
+      h('div', { class: 'row spread roster-head' }, h('h3', {}, 'Students'), h('div', { class: 'row' }, h('a', { class: 'btn', href: `#/gallery/${classId}`, 'data-feature': 'publish' }, '🌐 Gallery'), h('a', { class: 'btn', href: `#/certificates/${classId}`, 'data-feature': 'certificates' }, '🎓 Certificates'), h('a', { class: 'btn', href: `#/reports/${classId}`, 'data-feature': 'reports' }, '📄 Reports'), h('a', { class: 'btn', href: `#/attendance/${classId}`, 'data-feature': 'attendance' }, '🗓 Attendance'), h('a', { class: 'btn', href: `#/journals/${classId}`, 'data-feature': 'journal' }, '📓 Journals'), h('button', { class: 'btn', 'data-feature': 'email', title: 'Email every student, or some, with their own marks filled in', onclick: () => openEmailDialog({ backend, classId, me }) }, '✉ Email students'), zipBtn)),
       h('table', {}, h('thead', {}, h('tr', {}, h('th', {}, 'Student'), h('th', {}, 'Workspace'), h('th', {}, ''))), body),
       empty,
       pairsCard({ backend, classId }),
+      kudosCard({ backend, classId }),
     ),
     tabPanel('work',
       feat('assignments', assignments.el),
@@ -1299,6 +1307,9 @@ function render() {
     else if ((m = /^#\/gallery\/([\w-]+)$/.exec(hash))) view = galleryView({ backend, page, classId: m[1], me });
     else if ((m = /^#\/calendar\/([\w-]+)$/.exec(hash))) view = studentCalendar({ backend, page, classId: m[1] });
     else if (hash === '#/family') view = familyLinksView({ backend, page });
+    else if (hash === '#/portfolio') view = portfolioView({ backend, page, me });
+    else if ((m = /^#\/journal\/([\w-]+)$/.exec(hash))) view = journalView({ backend, page, classId: m[1] });
+    else if ((m = /^#\/kudos\/([\w-]+)$/.exec(hash))) view = kudosView({ backend, page, classId: m[1] });
     else if ((m = /^#\/peer\/([\w-]+)$/.exec(hash))) view = studentPeerView({ backend, page, assignmentId: m[1] });
     else if ((m = /^#\/hackathon\/([\w-]+)$/.exec(hash))) view = hackathonView({ backend, page, classId: m[1], me });
     else if ((m = /^#\/docs\/([\w-]+)$/.exec(hash))) view = studentDocuments({ backend, page, classId: m[1] });
@@ -1327,6 +1338,7 @@ function render() {
     let m;
     if ((m = /^#\/class\/([\w-]+)$/.exec(hash))) view = teacherClass(m[1]);
     else if ((m = /^#\/safety\/([\w-]+)$/.exec(hash))) view = safetyReportsView({ backend, page, classId: m[1] });
+    else if ((m = /^#\/journals\/([\w-]+)$/.exec(hash))) view = classJournalsView({ backend, page, classId: m[1] });
     else if ((m = /^#\/doc-edit\/([\w-]+)\/([\w-]+)$/.exec(hash))) view = documentEditor({ backend, page, classId: m[1], id: m[2], me });
     else if ((m = /^#\/doc\/([\w-]+)\/([\w-]+)$/.exec(hash))) view = documentStatus({ backend, page, classId: m[1], docId: m[2] });
     else if ((m = /^#\/gallery\/([\w-]+)$/.exec(hash))) view = galleryView({ backend, page, classId: m[1], me });

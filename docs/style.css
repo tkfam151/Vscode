@@ -969,3 +969,25 @@ textarea.mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; fon
 .daily-options .btn.right { background: var(--ok-bg); color: var(--ok-text); border-color: var(--ok-text); opacity: 1; }
 .daily-options .btn.wrong { background: #fee2e2; color: #991b1b; border-color: #991b1b; opacity: 1; }
 .daily-result p { margin: 6px 0 0; }
+
+/* ---- journal, goals, kudos, spotlight, portfolio ---- */
+.goal-bar { position: relative; height: 22px; background: var(--pill-bg); border-radius: 999px; overflow: hidden; margin: 6px 0 10px; }
+.goal-bar span { position: absolute; inset: 0 auto 0 0; background: linear-gradient(90deg, #22c55e, #16a34a); }
+.goal-bar em { position: relative; font-style: normal; font-size: 12px; font-weight: 600; padding-left: 10px; line-height: 22px; }
+.goal-list { list-style: none; padding: 0; margin: 0 0 8px; display: grid; gap: 4px; }
+.goal-list li.done label { text-decoration: line-through; color: var(--muted); }
+.teacher-note { background: #eff6ff; border-left: 3px solid var(--primary); padding: 4px 8px; margin-top: 4px; border-radius: 4px; }
+.journal-body { white-space: pre-wrap; margin: 6px 0; }
+.journal-form { display: grid; gap: 8px; }
+.mood-row .mood { font-size: 20px; opacity: .45; }
+.mood-row .mood[aria-pressed="true"] { opacity: 1; outline: 2px solid var(--primary); border-radius: 6px; }
+.kudos-form { display: grid; gap: 8px; }
+.kudos-reasons { display: flex; flex-wrap: wrap; gap: 6px; }
+.kudos-reasons .btn[aria-pressed="true"] { background: var(--primary); color: var(--primary-text); border-color: var(--primary); }
+.kudos-counts { display: flex; flex-wrap: wrap; gap: 6px; }
+.kudos-feed { padding-left: 18px; }
+.ok-line { color: var(--ok-text); font-weight: 500; }
+.spotlight { background: #fffbeb; border: 1px solid #fde68a; border-radius: 8px; padding: 6px 10px; margin: 6px 0; }
+.portfolio-class h4 { margin: 12px 0 4px; }
+.portfolio-badges { display: flex; flex-wrap: wrap; gap: 6px; }
+@media print { .portfolio-class { break-inside: avoid; box-shadow: none; } }

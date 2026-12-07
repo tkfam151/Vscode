@@ -75,6 +75,9 @@
 //   turnIn(id, { files, answers, checks }) -> { status, turnedInAt, late }    student
 //   unsubmit(id)                                                            student
 //   revealHint(id, more) -> { total, used, hints }   hint ladder (more: reveal the next one)  student
+//   giveKudos(classId, toId, reason) / classKudos(classId) -> { mates, received, givenToday, all }   kudos (reasons: helped idea kind teamwork effort)
+//   listJournal(classId, studentId?) / saveJournal(classId, { id?, kind: 'entry'|'goal', body, mood, done, due }) / deleteJournal(id) / journalNote(id, note)
+//   setSpotlight(classId, slug|null, note) / classSpotlight(classId) -> { slug, title, author, note, at } | null
 //   startQuiz(id) -> startedAt   starts a timed quiz's clock (once)                          student
 //   myDaily(day) / answerDaily(day, item, correct) -> { today, streak, solved, tried }   daily challenge
 //   gradebook(classId) -> { students: [{ studentId, workspaceId, displayName, email }], assignments, submissions }
