@@ -35,6 +35,7 @@ export const FEATURES = [
   ['debugging', '🐞 Fix the bug', 'Broken programs for students to debug, in the exercise library.'],
   ['vex', '🤖 VEX robotics', 'VEX robot blocks and Python with a practice field, robot challenges, and downloads for VEXcode.'],
   ['pico', '🍓 Pico & micro:bit', 'Running MicroPython on a Raspberry Pi Pico or micro:bit plugged in by USB.'],
+  ['consent', '🔐 Privacy consent on sign-in', "Everyone agrees to the privacy notice the first time they sign in (students also confirm a parent's or guardian's agreement). Switch off if your school collects consent on its own forms."],
   ['certificates', '🎓 Certificates', 'Printable certificates of completion.'],
 ];
 

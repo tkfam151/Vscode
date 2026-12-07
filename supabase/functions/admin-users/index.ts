@@ -12,6 +12,7 @@
 //   { action: 'ping' }                     for the setup checklist: is this function deployed and current?
 //   { action: 'resend', id, redirectTo }   new invite, or a password-reset email if they already set one
 //   { action: 'remove', id }               delete the account and everything it owns
+//   { action: 'erase_student', id }        delete a student's account and all their data (a PDPA erasure request)
 //
 // Deploy: see "Deploy the admin-users function" in README.md.
 
@@ -67,7 +68,7 @@ Deno.serve(async (req: Request) => {
     const { data: me } = await admin.from('profiles').select('role, org_id').eq('id', caller.user.id).maybeSingle();
     if (me?.role !== 'admin' && me?.role !== 'owner') fail(403, 'Only admins can manage teacher accounts');
     const isOwner = me.role === 'owner';
-    if (body0.action === 'ping') return json(200, { ok: true, version: 2 });
+    if (body0.action === 'ping') return json(200, { ok: true, version: 3 });
 
     const body = body0;
     const redirectTo = typeof body.redirectTo === 'string' && /^https?:\/\//.test(body.redirectTo) ? body.redirectTo : undefined;
@@ -124,6 +125,23 @@ Deno.serve(async (req: Request) => {
       if (body.id === caller.user.id) fail(400, "You can't remove your own account");
       const { user } = await staffAccount(body.id);
       const { error } = await admin.auth.admin.deleteUser(user.id);
+      if (error) fail(400, error.message);
+      return json(200, {});
+    }
+
+    if (body.action === 'erase_student') {
+      const id = body.id;
+      if (typeof id !== 'string' || !id) fail(400, 'Missing account id');
+      const { data: profile } = await admin.from('profiles').select('id, role').eq('id', id).maybeSingle();
+      if (!profile || profile.role !== 'student') fail(404, 'Student account not found');
+      if (!isOwner) {
+        // admins: only students in their own school's or CCA's classes
+        const { data: rows } = await admin.from('enrollments').select('class_id, classes!inner(org_id)').eq('student_id', id);
+        const mine = (rows ?? []).some((r: { classes: { org_id: string | null } | { org_id: string | null }[] }) =>
+          [r.classes].flat().some((c) => (c?.org_id ?? null) === (me.org_id ?? null)));
+        if (!mine) fail(404, 'Student account not found');
+      }
+      const { error } = await admin.auth.admin.deleteUser(id);
       if (error) fail(400, error.message);
       return json(200, {});
     }

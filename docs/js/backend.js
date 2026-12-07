@@ -108,6 +108,16 @@
 //                        each student's most recently changed file, for the "watch the class" grid
 //   getSeating(classId) -> { cols, rows, layout: { studentId: { x, y } } }        teacher
 //   saveSeating(classId, { cols, rows, layout })                                  teacher
+//   Data protection (PDPA): request = { id, userId, requesterName, kind: 'access'|'correct'|'delete'|'object'|'withdraw'|'other',
+//     message, status: 'open'|'done'|'declined', response, createdAt, updatedAt }
+//   myDataExport() -> everything kept about the caller (JSON)
+//   makeDataRequest(kind, message) -> id        myDataRequests() -> [request]
+//   dataRequests() -> [request]                  admins: requests from their school's people
+//   answerDataRequest(id, status, response)     admins
+//   myConsent() -> { version, guardianName, guardianRelation, acceptedAt } | null
+//   giveConsent(version, guardianName?, guardianRelation?)   withdrawConsent(message)
+//   consentStatus(orgId) -> [{ userId, name, version, guardian, relation, acceptedAt, lastActive }]   admins
+//   eraseStudent(id)      admins: delete a student's account and all their data (admin-users function)
 //   getWorkspace(id) -> { id, classId, className, studentId, studentName, role: 'student' | 'teacher', kind: 'student' | 'teacher' }
 //                        role = the viewer's relation to it; kind 'teacher' = a teacher's own workspace
 //   listFiles(workspaceId) -> [{ path, content }]

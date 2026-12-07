@@ -114,6 +114,15 @@ export function create({ tryDemo = false } = {}) {
   const isStaff = (u) => u && ['teacher', 'admin', 'owner'].includes(u.role);
   const isAdmin = (u) => u && (u.role === 'admin' || u.role === 'owner');
   // an owner, or an admin of that school/CCA (admins without one manage the classes without one)
+  // owners: anyone; admins: staff of their school and students in their school's classes
+  const adminOfUser = (db, userId) => {
+    if (!me || !['admin', 'owner'].includes(me.role)) return false;
+    if (me.role === 'owner') return true;
+    const u = db.users.find((x) => x.id === userId);
+    if (!u) return false;
+    if (u.role !== 'student') return u.role !== 'owner' && (u.orgId || null) === (me.orgId || null);
+    return db.enrollments.some((e) => e.studentId === userId && (db.classes.find((c) => c.id === e.classId)?.orgId || null) === (me.orgId || null));
+  };
   const adminOf = (orgId) => !!me && (me.role === 'owner' || (me.role === 'admin' && (me.orgId || null) === (orgId || null)));
   // the class's teacher, a co-teacher, or an admin over it
   const teaches = (c, db = load()) => !!me && !!c && (c.teacherId === me.id || (db.classTeachers || []).some((t) => t.classId === c.id && t.teacherId === me.id) || adminOf(c.orgId));
@@ -1011,6 +1020,112 @@ export function create({ tryDemo = false } = {}) {
       db.familyLinks.push({ token, studentId: me.id, createdAt: new Date().toISOString(), lastViewed: null });
       save(db);
       return token;
+    },
+
+    // ---- data protection (PDPA) ----
+    async myDataExport() {
+      need();
+      const db = load();
+      const mine = db.enrollments.filter((e) => e.studentId === me.id);
+      return {
+        exportedAt: new Date().toISOString(),
+        account: { id: me.id, name: me.displayName, role: me.role, email: db.users.find((u) => u.id === me.id)?.email },
+        consent: (db.consents || {})[me.id] || null,
+        classes: mine.map((e) => ({
+          class: db.classes.find((c) => c.id === e.classId)?.name,
+          files: Object.entries(db.files[e.id] || {}).map(([path, content]) => ({ path, content })),
+          attendance: (db.attendance || []).filter((a) => a.workspaceId === e.id),
+        })),
+        submissions: (db.submissions || []).filter((x) => x.studentId === me.id).map((x) => ({ assignment: (db.assignments || []).find((a) => a.id === x.assignmentId)?.title, status: x.status, files: x.files, answers: x.answers, score: x.status === 'returned' ? x.score : null })),
+        helpRequests: (db.helpRequests || []).filter((r) => r.studentId === me.id),
+        familyLinks: (db.familyLinks || []).filter((f) => f.studentId === me.id).map(({ createdAt, lastViewed }) => ({ createdAt, lastViewed })),
+        dataRequests: (db.dataRequests || []).filter((r) => r.userId === me.id),
+      };
+    },
+
+    async makeDataRequest(kind, message = '') {
+      need();
+      const db = load();
+      if (!['access', 'correct', 'delete', 'object', 'withdraw', 'other'].includes(kind)) throw new Error('Unknown request');
+      if ((db.dataRequests || []).filter((r) => r.userId === me.id && r.status === 'open').length >= 5) throw new Error('You already have 5 open requests. Please wait for an answer.');
+      const r = { id: uid(), userId: me.id, requesterName: me.displayName, kind, message: String(message).slice(0, 2000), status: 'open', response: '', createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() };
+      (db.dataRequests ||= []).push(r);
+      save(db);
+      return r.id;
+    },
+
+    async myDataRequests() {
+      need();
+      return (load().dataRequests || []).filter((r) => r.userId === me.id).reverse();
+    },
+
+    async dataRequests() {
+      need('admin');
+      const db = load();
+      return (db.dataRequests || []).filter((r) => adminOfUser(db, r.userId)).reverse();
+    },
+
+    async answerDataRequest(id, status, response = '') {
+      need('admin');
+      const db = load();
+      const r = (db.dataRequests || []).find((x) => x.id === id);
+      if (!r || !adminOfUser(db, r.userId)) throw new Error('Request not found');
+      Object.assign(r, { status, response: String(response).slice(0, 2000), updatedAt: new Date().toISOString(), handledBy: me.displayName });
+      save(db);
+    },
+
+    async myConsent() {
+      need();
+      return (load().consents || {})[me.id] || null;
+    },
+
+    async giveConsent(version, guardianName = '', guardianRelation = '') {
+      need();
+      const db = load();
+      (db.consents ||= {})[me.id] = { version, guardianName: guardianName.slice(0, 100), guardianRelation: guardianRelation.slice(0, 40), acceptedAt: new Date().toISOString() };
+      save(db);
+    },
+
+    async withdrawConsent(message = '') {
+      need();
+      const db = load();
+      delete (db.consents || {})[me.id];
+      save(db);
+      return this.makeDataRequest('withdraw', message);
+    },
+
+    async consentStatus(orgId) {
+      need('admin');
+      if (!adminOf(orgId)) throw new Error("Only the school's admins can see this");
+      const db = load();
+      const classIds = new Set(db.classes.filter((c) => (c.orgId || null) === (orgId || null)).map((c) => c.id));
+      const ids = [...new Set(db.enrollments.filter((e) => classIds.has(e.classId) && (e.kind || 'student') === 'student').map((e) => e.studentId))];
+      return ids
+        .map((id) => {
+          const u = db.users.find((x) => x.id === id);
+          const c = (db.consents || {})[id];
+          const ws = new Set(db.enrollments.filter((e) => e.studentId === id).map((e) => e.id));
+          const days = (db.attendance || []).filter((a) => ws.has(a.workspaceId)).map((a) => a.day).sort();
+          return { userId: id, name: u?.displayName || 'Student', role: u?.role, version: c?.version ?? null, guardian: c?.guardianName || '', relation: c?.guardianRelation || '', acceptedAt: c?.acceptedAt || null, lastActive: days.pop() || null };
+        })
+        .sort((a, b) => a.name.localeCompare(b.name));
+    },
+
+    async eraseStudent(id) {
+      need('admin');
+      const db = load();
+      const u = db.users.find((x) => x.id === id && x.role === 'student');
+      if (!u || !adminOfUser(db, id)) throw new Error('Student account not found');
+      const ws = new Set(db.enrollments.filter((e) => e.studentId === id).map((e) => e.id));
+      for (const w of ws) delete db.files[w];
+      db.enrollments = db.enrollments.filter((e) => e.studentId !== id);
+      db.users = db.users.filter((x) => x.id !== id);
+      db.submissions = (db.submissions || []).filter((x) => x.studentId !== id);
+      db.helpRequests = (db.helpRequests || []).filter((x) => x.studentId !== id);
+      db.familyLinks = (db.familyLinks || []).filter((x) => x.studentId !== id);
+      delete (db.consents || {})[id];
+      for (const r of db.dataRequests || []) if (r.userId === id) r.userId = null;
+      save(db);
     },
 
     async listFamilyLinks() {

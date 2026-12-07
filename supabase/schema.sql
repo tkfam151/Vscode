@@ -1399,7 +1399,7 @@ end $$;
 
 -- The version of this file, so the site's setup checklist can tell when it needs running again.
 create or replace function public.classcode_schema_version() returns int
-language sql immutable as $$ select 28 $$;
+language sql immutable as $$ select 29 $$;
 
 -- ---------------------------------------------------- published websites --
 
@@ -2035,6 +2035,147 @@ drop policy if exists "teachers manage seating" on public.class_seating;
 create policy "teachers manage seating" on public.class_seating for all to authenticated
   using (public.is_class_teacher(class_id)) with check (public.is_class_teacher(class_id));
 
+-- ------------------------------------------------- data protection (PDPA) --
+-- Thailand's Personal Data Protection Act (and similar laws) give people the
+-- right to get a copy of their data, have it corrected or deleted, object, and
+-- withdraw consent. Requests go to the admins of the person's school or CCA.
+
+-- Can the caller (an admin or owner) act for this person? Owners: anyone.
+-- Admins: staff of their school, and students in their school's classes.
+create or replace function public.admin_of_user(p_user uuid) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select exists (select 1 from public.profiles me where me.id = (select auth.uid()) and (
+    me.role = 'owner'
+    or (me.role = 'admin' and (
+      exists (select 1 from public.profiles u where u.id = p_user and u.role <> 'student' and u.role <> 'owner' and u.org_id is not distinct from me.org_id)
+      or exists (select 1 from public.enrollments e join public.classes c on c.id = e.class_id
+                 where e.student_id = p_user and c.org_id is not distinct from me.org_id)))));
+$$;
+
+create table if not exists public.data_requests (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid references public.profiles (id) on delete set null,
+  requester_name text not null default '',
+  kind text not null check (kind in ('access', 'correct', 'delete', 'object', 'withdraw', 'other')),
+  message text not null default '' check (char_length(message) <= 2000),
+  status text not null default 'open' check (status in ('open', 'done', 'declined')),
+  response text not null default '' check (char_length(response) <= 2000),
+  handled_by uuid references public.profiles (id) on delete set null,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+alter table public.data_requests enable row level security;
+drop policy if exists "own or admin data requests" on public.data_requests;
+create policy "own or admin data requests" on public.data_requests for select to authenticated
+  using (user_id = (select auth.uid()) or public.admin_of_user(user_id) or (user_id is null and public.is_owner()));
+
+create or replace function public.make_data_request(p_kind text, p_message text) returns uuid
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_id uuid;
+begin
+  if (select auth.uid()) is null then raise exception 'Please sign in'; end if;
+  if (select count(*) from public.data_requests r where r.user_id = (select auth.uid()) and r.status = 'open') >= 5 then
+    raise exception 'You already have 5 open requests. Please wait for an answer.';
+  end if;
+  insert into public.data_requests (user_id, requester_name, kind, message)
+  values ((select auth.uid()), (select p.display_name from public.profiles p where p.id = (select auth.uid())), p_kind, left(coalesce(p_message, ''), 2000))
+  returning id into v_id;
+  return v_id;
+end $$;
+
+create or replace function public.answer_data_request(p_id uuid, p_status text, p_response text) returns void
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_user uuid;
+begin
+  select r.user_id into v_user from public.data_requests r where r.id = p_id;
+  if not found then raise exception 'Request not found'; end if;
+  if not (public.admin_of_user(v_user) or (v_user is null and public.is_owner())) then raise exception 'Only the school''s admins can answer this request'; end if;
+  if p_status not in ('open', 'done', 'declined') then raise exception 'Unknown status'; end if;
+  update public.data_requests set status = p_status, response = left(coalesce(p_response, ''), 2000),
+    handled_by = (select auth.uid()), updated_at = now() where id = p_id;
+end $$;
+
+-- Each person's agreement to the privacy notice (and, for students, a parent's or guardian's).
+create table if not exists public.consents (
+  user_id uuid primary key references public.profiles (id) on delete cascade,
+  version int not null,
+  guardian_name text not null default '' check (char_length(guardian_name) <= 100),
+  guardian_relation text not null default '' check (char_length(guardian_relation) <= 40),
+  accepted_at timestamptz not null default now()
+);
+alter table public.consents enable row level security;
+drop policy if exists "own or admin consents" on public.consents;
+create policy "own or admin consents" on public.consents for select to authenticated
+  using (user_id = (select auth.uid()) or public.admin_of_user(user_id));
+
+create or replace function public.give_consent(p_version int, p_guardian text, p_relation text) returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  if (select auth.uid()) is null then raise exception 'Please sign in'; end if;
+  insert into public.consents (user_id, version, guardian_name, guardian_relation)
+  values ((select auth.uid()), p_version, left(coalesce(p_guardian, ''), 100), left(coalesce(p_relation, ''), 40))
+  on conflict (user_id) do update set version = excluded.version, guardian_name = excluded.guardian_name,
+    guardian_relation = excluded.guardian_relation, accepted_at = now();
+end $$;
+
+-- Withdrawing consent: the record goes, and the school is told (a data request).
+create or replace function public.withdraw_consent(p_message text) returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  delete from public.consents where user_id = (select auth.uid());
+  perform public.make_data_request('withdraw', p_message);
+end $$;
+
+-- Students in an admin's school/CCA classes with their consent (for the admin's PDPA page).
+create or replace function public.consent_status(p_org uuid) returns json
+language plpgsql stable security definer set search_path = '' as $$
+begin
+  if not public.can_admin_org(p_org) then raise exception 'Only the school''s admins can see this'; end if;
+  return (select coalesce(json_agg(json_build_object('userId', p.id, 'name', p.display_name, 'role', p.role,
+      'version', c.version, 'guardian', c.guardian_name, 'relation', c.guardian_relation, 'acceptedAt', c.accepted_at,
+      'lastActive', (select max(a.day) from public.attendance a join public.enrollments e2 on e2.id = a.workspace_id where e2.student_id = p.id))
+      order by p.display_name), '[]'::json)
+    from public.profiles p left join public.consents c on c.user_id = p.id
+    where p.id in (select e.student_id from public.enrollments e join public.classes k on k.id = e.class_id where k.org_id is not distinct from p_org and e.kind = 'student'));
+end $$;
+
+-- Everything ClassCode keeps about the caller, as one JSON file (the right to a copy of your data).
+create or replace function public.my_data_export() returns json
+language plpgsql stable security definer set search_path = '' as $$
+declare
+  v uuid := (select auth.uid());
+begin
+  if v is null then raise exception 'Please sign in'; end if;
+  return json_build_object(
+    'exportedAt', now(),
+    'account', (select json_build_object('id', p.id, 'name', p.display_name, 'role', p.role, 'createdAt', p.created_at,
+                 'email', (select u.email from auth.users u where u.id = p.id)) from public.profiles p where p.id = v),
+    'consent', (select to_json(c) from public.consents c where c.user_id = v),
+    'classes', (select coalesce(json_agg(json_build_object('class', k.name, 'joinedAt', e.created_at,
+        'files', (select coalesce(json_agg(json_build_object('path', f.path, 'content', f.content, 'updatedAt', f.updated_at) order by f.path), '[]'::json) from public.files f where f.workspace_id = e.id),
+        'attendance', (select coalesce(json_agg(json_build_object('day', a.day, 'minutes', a.minutes) order by a.day), '[]'::json) from public.attendance a where a.workspace_id = e.id))), '[]'::json)
+      from public.enrollments e join public.classes k on k.id = e.class_id where e.student_id = v),
+    'submissions', (select coalesce(json_agg(json_build_object('assignment', a.title, 'status', s.status, 'turnedInAt', s.turned_in_at,
+        'score', case when s.status = 'returned' then s.score end, 'feedback', case when s.status = 'returned' then s.feedback end,
+        'files', s.files, 'answers', s.answers)), '[]'::json)
+      from public.submissions s join public.assignments a on a.id = s.assignment_id where s.student_id = v),
+    'helpRequests', (select coalesce(json_agg(json_build_object('message', r.message, 'status', r.status, 'createdAt', r.created_at,
+        'replies', (select coalesce(json_agg(json_build_object('body', x.body, 'createdAt', x.created_at) order by x.created_at), '[]'::json) from public.help_replies x where x.request_id = r.id))), '[]'::json)
+      from public.help_requests r where r.student_id = v),
+    'pollAnswers', (select coalesce(json_agg(json_build_object('question', q.question, 'answer', pa.answer)), '[]'::json)
+      from public.poll_answers pa join public.polls q on q.id = pa.poll_id where pa.student_id = v),
+    'peerReviewsWritten', (select coalesce(json_agg(json_build_object('good', r.good, 'better', r.better, 'submittedAt', r.submitted_at)), '[]'::json)
+      from public.peer_reviews r where r.reviewer_id = v),
+    'signatures', (select coalesce(json_agg(json_build_object('title', g.signed_title, 'name', g.signer_name, 'guardian', g.guardian_name, 'signedAt', g.signed_at)), '[]'::json)
+      from public.signatures g where g.student_id = v),
+    'publishedSites', (select coalesce(json_agg(json_build_object('slug', w.slug, 'title', w.title)), '[]'::json) from public.published_sites w where w.author_id = v),
+    'familyLinks', (select coalesce(json_agg(json_build_object('createdAt', fl.created_at, 'lastViewed', fl.last_viewed)), '[]'::json) from public.family_links fl where fl.student_id = v),
+    'dataRequests', (select coalesce(json_agg(json_build_object('kind', d.kind, 'message', d.message, 'status', d.status, 'response', d.response, 'createdAt', d.created_at)), '[]'::json)
+      from public.data_requests d where d.user_id = v));
+end $$;
+
 -- ---------------------------------------------------------------- grants --
 
 grant select on public.profiles to authenticated;
@@ -2218,3 +2359,18 @@ grant execute on function public.family_report(text) to anon, authenticated;
 revoke all on function public.class_snapshot(uuid) from public, anon;
 grant execute on function public.class_snapshot(uuid) to authenticated;
 grant select, insert, update, delete on public.class_seating to authenticated;
+grant select on public.data_requests, public.consents to authenticated;
+revoke all on function public.admin_of_user(uuid) from public, anon;
+revoke all on function public.make_data_request(text, text) from public, anon;
+revoke all on function public.answer_data_request(uuid, text, text) from public, anon;
+revoke all on function public.give_consent(int, text, text) from public, anon;
+revoke all on function public.withdraw_consent(text) from public, anon;
+revoke all on function public.consent_status(uuid) from public, anon;
+revoke all on function public.my_data_export() from public, anon;
+grant execute on function public.admin_of_user(uuid) to authenticated;
+grant execute on function public.make_data_request(text, text) to authenticated;
+grant execute on function public.answer_data_request(uuid, text, text) to authenticated;
+grant execute on function public.give_consent(int, text, text) to authenticated;
+grant execute on function public.withdraw_consent(text) to authenticated;
+grant execute on function public.consent_status(uuid) to authenticated;
+grant execute on function public.my_data_export() to authenticated;

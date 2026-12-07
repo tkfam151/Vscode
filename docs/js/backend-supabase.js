@@ -15,6 +15,8 @@ const fromSubmission = (s) => ({
   feedback: s.feedback, rubricScores: s.rubric_scores, comments: s.comments,
 });
 
+const dataRequestRow = (r) => ({ id: r.id, userId: r.user_id, requesterName: r.requester_name, kind: r.kind, message: r.message, status: r.status, response: r.response, createdAt: r.created_at, updatedAt: r.updated_at });
+
 export function create(url, anonKey) {
   const sb = supabase.createClient(url, anonKey);
 
@@ -474,6 +476,41 @@ export function create(url, anonKey) {
     },
 
     // ---- family view ----
+    // ---- data protection (PDPA) ----
+    async myDataExport() {
+      return ok(await sb.rpc('my_data_export'));
+    },
+    async makeDataRequest(kind, message = '') {
+      return ok(await sb.rpc('make_data_request', { p_kind: kind, p_message: message }));
+    },
+    async myDataRequests() {
+      const { data: u } = await sb.auth.getUser();
+      return (ok(await sb.from('data_requests').select('*').eq('user_id', u.user.id).order('created_at', { ascending: false })) || []).map(dataRequestRow);
+    },
+    async dataRequests() {
+      return (ok(await sb.from('data_requests').select('*').order('created_at', { ascending: false }).limit(500)) || []).map(dataRequestRow);
+    },
+    async answerDataRequest(id, status, response = '') {
+      ok(await sb.rpc('answer_data_request', { p_id: id, p_status: status, p_response: response }));
+    },
+    async myConsent() {
+      const { data: u } = await sb.auth.getUser();
+      const c = ok(await sb.from('consents').select('*').eq('user_id', u.user.id).maybeSingle());
+      return c && { version: c.version, guardianName: c.guardian_name, guardianRelation: c.guardian_relation, acceptedAt: c.accepted_at };
+    },
+    async giveConsent(version, guardianName = '', guardianRelation = '') {
+      ok(await sb.rpc('give_consent', { p_version: version, p_guardian: guardianName, p_relation: guardianRelation }));
+    },
+    async withdrawConsent(message = '') {
+      ok(await sb.rpc('withdraw_consent', { p_message: message }));
+    },
+    async consentStatus(orgId) {
+      return ok(await sb.rpc('consent_status', { p_org: orgId })) || [];
+    },
+    async eraseStudent(id) {
+      return adminCall({ action: 'erase_student', id });
+    },
+
     async createFamilyLink() {
       return ok(await sb.rpc('create_family_link'));
     },
@@ -658,7 +695,7 @@ export function create(url, anonKey) {
       out.schemaVersion = v.error ? 0 : Number(v.data) || 0;
       try {
         const r = await adminCall({ action: 'ping' });
-        out.adminFunction = r?.version >= 2 ? 'ok' : 'old';
+        out.adminFunction = r?.version >= 3 ? 'ok' : 'old';
       } catch (e) {
         out.adminFunction = /Unknown action/i.test(e.message) ? 'old' : /deployed|reach/i.test(e.message) ? 'missing' : 'error';
         out.adminFunctionError = e.message;

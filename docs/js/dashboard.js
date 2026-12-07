@@ -28,6 +28,7 @@ import { hackathonCard, hackathonView } from './hackathon.js';
 import { pairsCard, familyLinksView } from './together.js';
 import { classToolsCard, watchView, similarityView, seatingView } from './classtools.js';
 import { robotCard } from './robot.js';
+import { consentView, myDataView, dataProtectionView, CONSENT_VERSION } from './privacy.js';
 import { materialsPanel } from './materials.js';
 import { assignmentsCard, assignmentEditor, gradebookView, gradeView, studentWork, studentAssignment } from './assignments.js';
 
@@ -264,6 +265,7 @@ function page(...content) {
       me.role === 'admin' && me.orgId && h('a', { class: 'navlink', href: '#/school-settings' }, 'School settings'),
       isAdminRole(me) && h('a', { class: 'navlink', href: '#/stats' }, 'Usage'),
       isAdminRole(me) && h('a', { class: 'navlink', href: '#/setup' }, 'Setup'),
+      isAdminRole(me) && h('a', { class: 'navlink', href: '#/data-protection' }, 'Data protection'),
       h('span', { class: 'spacer' }),
       h('span', { class: 'muted' }, `${me.displayName} · ${ROLE_NAME[me.role] || me.role}`),
       h(
@@ -288,6 +290,8 @@ function page(...content) {
       h('a', { href: 'privacy.html' }, 'Privacy Policy'),
       ' · ',
       h('a', { href: 'terms.html' }, 'Terms of Service'),
+      ' · ',
+      h('a', { href: '#/my-data' }, 'My data & privacy'),
       school && me.role === 'owner' && [' · ', h('a', { href: '#', onclick: (ev) => (ev.preventDefault(), leaveSchool()) }, "Leave this school's link")],
       ' ',
       installButton(),
@@ -1177,6 +1181,25 @@ function wrongSchoolView() {
 // ---------------------------------------------------------------- router --
 
 let claimedInvites = false;
+let consentNeeded; // undefined until checked after sign-in
+let consentFor = null; // whose consent was checked
+let consentCheck = null;
+async function checkConsent() {
+  const who = me.id;
+  await findConsentNeeded();
+  consentFor = who;
+}
+async function findConsentNeeded() {
+  if (tryDemo) return (consentNeeded = false);
+  const c = await backend.myConsent();
+  if (c && c.version >= CONSENT_VERSION) return (consentNeeded = false);
+  // on unless every school this person belongs to switched "Privacy consent on sign-in" off
+  if (me.role === 'student') {
+    const classes = await backend.listClasses().catch(() => []);
+    consentNeeded = !classes.length || classes.some((c) => featureOn(c.features, 'consent'));
+  } else consentNeeded = me.role === 'owner' || featureOn(homeOrg?.features, 'consent');
+  return consentNeeded;
+}
 function render() {
   cleanup();
   cleanup = () => {};
@@ -1187,6 +1210,14 @@ function render() {
     const m = back.get('error_description') || back.get('error') ? ['', 'signin'] : /^#\/(signin|signup)$/.exec(location.hash);
     view = m ? authView(m[1] === 'signup' ? 'signup' : 'login') : h('div', {}, landingView({ school, onSignIn: (mode) => (location.hash = mode === 'signup' ? '#/signup' : '#/signin'), onDemo: startDemo }), guideWidget());
   }
+  else if (location.hash === '#/my-data') view = myDataView({ backend, page, me });
+  else if (consentNeeded === undefined || consentFor !== me.id) {
+    // the privacy notice: once, before anything else (unless the school collects consent itself)
+    view = page(h('p', { class: 'muted' }, 'Loading…'));
+    (consentCheck ||= checkConsent()
+      .catch(() => ((consentNeeded = false), (consentFor = me?.id)))
+      .finally(() => (consentCheck = null))).then(() => me && render());
+  } else if (consentNeeded) view = consentView({ backend, page, me, onDone: () => ((consentNeeded = false), (location.hash = ''), render()) });
   else if (me.role === 'student') {
     // students a teacher added by email join those classes now
     if (!claimedInvites) {
@@ -1215,6 +1246,8 @@ function render() {
   else if (isAdminRole(me) && location.hash === '#/admin') view = adminView();
   else if (me.role === 'owner' && location.hash === '#/orgs') view = orgsView({ backend, page });
   else if (isAdminRole(me) && location.hash === '#/setup') view = setupView({ backend, page, me });
+  else if (isAdminRole(me) && location.hash === '#/data-protection')
+    view = dataProtectionView({ backend, page, me, orgId: me.role === 'owner' ? school?.id || null : me.orgId || null, orgName: (school || homeOrg)?.name || '' });
   else if (isAdminRole(me) && location.hash === '#/stats') view = statsView({ backend, page });
   else if (isAdminRole(me) && /^#\/school-settings(\/[\w-]+)?$/.test(location.hash))
     view = schoolSettingsView({ backend, page, me, orgId: me.role === 'owner' ? location.hash.split('/')[2] || school?.id || null : me.orgId });

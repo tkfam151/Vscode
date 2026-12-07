@@ -883,3 +883,25 @@ textarea.mono { font-family: ui-monospace, Menlo, Consolas, monospace; font-size
 .class-tab[hidden] { display: none; }
 .class-panel > .card + .card, .class-panel > * + .card { margin-top: 14px; }
 @media (max-width: 600px) { .class-tab { padding: 8px 9px; font-size: 14px; } }
+
+/* ---- privacy & data protection ---- */
+.legal-table { border-collapse: collapse; width: 100%; margin: 8px 0 12px; font-size: 14px; }
+.legal-table td, .legal-table th { border: 1px solid var(--line, #dde2ee); padding: 6px 10px; text-align: left; vertical-align: top; }
+.legal-table th { background: #f1f4fa; }
+.consent-card { max-width: 720px; margin: 0 auto; }
+.consent-card .consent-points li { margin: 6px 0; }
+.consent-card .check { display: flex; gap: 8px; align-items: flex-start; margin: 10px 0; font-weight: 500; }
+.consent-card .check input { margin-top: 4px; flex: none; }
+.consent-card fieldset.guardian { border: 1px solid var(--line, #dde2ee); border-radius: 8px; padding: 10px 14px; margin: 10px 0; }
+.consent-card fieldset.guardian legend { font-weight: 600; padding: 0 4px; }
+.consent-card .guardian input { flex: 1 1 220px; }
+.data-request { border-top: 1px solid var(--line, #dde2ee); padding: 10px 0; }
+.card.data-request { border-top: 0; padding: 14px 16px; }
+.data-request p { margin: 4px 0; }
+.data-request textarea { width: 100%; margin: 6px 0; }
+.data-answer { background: #f1f6ff; border-radius: 6px; padding: 6px 10px; }
+.consent-table { width: 100%; margin-top: 10px; }
+.inactive-row { border-bottom: 1px solid var(--line, #dde2ee); padding: 6px 0; margin: 0; }
+.doc-cards { display: grid; gap: 14px; }
+.breach-steps li { margin: 8px 0; }
+.breach-steps p { margin: 2px 0 0; color: var(--muted, #667089); }
