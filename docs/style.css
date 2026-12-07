@@ -731,3 +731,8 @@ table.code-lines { border: 0; border-radius: 0; font: 13px/1.5 ui-monospace, Men
 .cobrand .hero-logo { margin: 0; }
 .cobrand .school-logo { max-height: 88px; max-width: 240px; object-fit: contain; }
 @media (max-width: 600px) { .cobrand .school-logo { max-height: 60px; } }
+.school-name { display: inline-flex; align-items: center; gap: 8px; }
+.school-tag-logo { height: 26px; max-width: 90px; object-fit: contain; }
+.school-name.with-logo { border-left: 0; padding-left: 2px; color: var(--text); }
+.school-name .logo-x { font-size: 18px; }
+@media (max-width: 600px) { .school-name.with-logo { display: inline-flex; } }

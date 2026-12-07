@@ -134,6 +134,7 @@ function authView(startMode = 'login') {
           try {
             me = signup ? await backend.signUp(f) : await backend.signIn(f);
             if (!me) throw new Error('Your account has no profile yet. Ask your teacher to check the Supabase setup.');
+            if (!school && me.orgId && me.role !== 'student') homeOrg = await backend.getOrg(me.orgId).catch(() => null);
             render();
           } catch (e) {
             showError(err, e);
@@ -238,6 +239,10 @@ function authView(startMode = 'login') {
 
 // ---------------------------------------------------------------- layout --
 
+/** "× [logo] School name" next to ClassCode in the header. */
+const schoolTag = (o) => o && h('span', { class: 'school-name' + (o.logo ? ' with-logo' : '') }, o.logo && [h('span', { class: 'logo-x' }, '×'), h('img', { class: 'school-tag-logo', src: o.logo, alt: '' })], o.name);
+let homeOrg = null; // a teacher's or admin's own school/CCA, for the header
+
 function page(...content) {
   return h(
     'div',
@@ -246,7 +251,7 @@ function page(...content) {
       'header',
       { class: 'top' },
       h('a', { class: 'brand', href: '#' }, 'ClassCode'),
-      school && h('span', { class: 'school-name' }, school.name),
+      schoolTag(school || homeOrg),
       isAdminRole(me) && h('a', { class: 'navlink', href: '#' }, 'All classes'),
       me.role === 'owner' && h('a', { class: 'navlink', href: '#/orgs' }, 'Schools & CCAs'),
       isAdminRole(me) && h('a', { class: 'navlink', href: '#/admin' }, me.role === 'owner' ? 'Staff' : 'Manage teachers'),
@@ -1199,4 +1204,5 @@ try {
 } catch (e) {
   console.error(e);
 }
+if (me && !school && me.orgId && me.role !== 'student') homeOrg = await backend.getOrg(me.orgId).catch(() => null);
 render();

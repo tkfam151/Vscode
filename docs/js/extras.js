@@ -167,15 +167,15 @@ export function certificatesView({ backend, page, classId, me }) {
               ${b.length ? `<div class="awards">${b.map((x) => `<span>${x.icon} ${esc(x.name)}</span>`).join('')}</div>` : ''}
             </main>
             <footer>
-              <div class="sig"><div class="script">${esc(signer.value)}</div><div class="line"></div><span>Teacher</span></div>
-              <div class="sig"><div class="date">${esc(when)}</div><div class="line"></div><span>Date</span></div>
+              <div class="sig"><div class="blank"></div><div class="line"></div><div class="who">${esc(signer.value)}</div><span>Teacher's signature</span></div>
+              <div class="sig"><div class="date">${esc(when)}</div><div class="line"></div><div class="who">&nbsp;</div><span>Date</span></div>
               <div class="seal"><img src="${logo}" alt=""><b>ClassCode</b><small>${esc(year)}</small></div>
             </footer>
           </div></section>`;
         });
         const html = `<!doctype html><meta charset="utf-8"><title>${esc(roster.class.name)} – certificates</title>
         <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-        <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Caveat:wght@600&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
+        <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
         <style>
           @page{size:A4 landscape;margin:0}
           *{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}
@@ -203,8 +203,9 @@ export function certificatesView({ backend, page, classId, me }) {
           .awards span{font-size:12px;font-weight:600;color:#1e40af;background:#eef4ff;border:.3mm solid #c7d6f5;border-radius:99px;padding:1.2mm 3.5mm}
           footer{display:flex;align-items:flex-end;gap:14mm}
           .sig{width:62mm}
-          .sig .script{font:600 30px/1 Caveat,cursive;color:#1c2333;min-height:9mm;display:flex;align-items:flex-end}
-          .sig .date{font-size:16px;font-weight:600;min-height:9mm;display:flex;align-items:flex-end;padding-bottom:.5mm}
+          .sig .blank{height:14mm}
+          .sig .who{font-size:14px;font-weight:600;color:#1c2333;margin-bottom:.8mm}
+          .sig .date{font-size:16px;font-weight:600;min-height:14mm;display:flex;align-items:flex-end;padding-bottom:.5mm}
           .sig .line{height:.35mm;background:#1c2333;margin:1.5mm 0}
           .sig span{font-size:10px;font-weight:600;letter-spacing:.18em;text-transform:uppercase;color:#667089}
           .seal{margin-left:auto;width:30mm;height:30mm;border-radius:50%;background:linear-gradient(145deg,#3b82f6,#1d4ed8);color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;box-shadow:0 0 0 1.4mm #fff,0 0 0 1.8mm #bfd3fb}
@@ -223,7 +224,7 @@ export function certificatesView({ backend, page, classId, me }) {
         if (!w) showError(err, new Error('Allow pop-ups for this site to print the certificates.'));
       };
       body.replaceChildren(
-        h('div', { class: 'card cert-form' }, h('label', {}, 'Title', heading), h('label', {}, 'Text (after the student\'s name)', text), h('div', { class: 'two' }, h('label', {}, 'Date', date), h('label', {}, 'Signed by', signer)), h('label', { class: 'inline' }, showBadges, ' Show the badges each student earned')),
+        h('div', { class: 'card cert-form' }, h('label', {}, 'Title', heading), h('label', {}, 'Text (after the student\'s name)', text), h('div', { class: 'two' }, h('label', {}, 'Date', date), h('label', {}, 'Teacher\'s name (printed under the line you sign)', signer)), h('label', { class: 'inline' }, showBadges, ' Show the badges each student earned')),
         h('div', { class: 'row' }, h('button', { class: 'btn small', onclick: () => picks.forEach((p) => (p.box.checked = true)) }, 'Select all'), h('button', { class: 'btn small', onclick: () => picks.forEach((p) => (p.box.checked = false)) }, 'Select none')),
         h('div', { class: 'cert-list' }, picks.length ? picks.map((p) => h('label', { class: 'inline' }, p.box, p.st.displayName)) : h('p', { class: 'muted' }, 'No students yet.')),
         h('div', { class: 'row' }, h('button', { class: 'btn primary', onclick: print, disabled: !picks.length }, '🖨 Print / save as PDF')),

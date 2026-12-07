@@ -91,7 +91,7 @@ function schoolLanding(school, onSignIn) {
   return h(
     'div',
     { class: 'landing' },
-    h('header', { class: 'top land-top' }, h('a', { class: 'brand', href: '#' }, 'ClassCode'), h('span', { class: 'school-name' }, school.name), h('span', { class: 'spacer' }), h('button', { class: 'btn', onclick: () => onSignIn('login') }, 'Sign in')),
+    h('header', { class: 'top land-top' }, h('a', { class: 'brand', href: '#' }, 'ClassCode'), h('span', { class: 'school-name' + (school.logo ? ' with-logo' : '') }, school.logo && [h('span', { class: 'logo-x' }, '×'), h('img', { class: 'school-tag-logo', src: school.logo, alt: '' })], school.name), h('span', { class: 'spacer' }), h('button', { class: 'btn', onclick: () => onSignIn('login') }, 'Sign in')),
     h(
       'section',
       { class: 'hero' },
