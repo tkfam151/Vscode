@@ -27,6 +27,12 @@ export const FEATURES = [
   ['pairs', '👥 Pair programming', "Teachers pair students, who can then code together in each other's workspace."],
   ['family', '👪 Family view', 'Students sharing a private, read-only progress page with their family.'],
   ['github', '🐙 Download for GitHub', 'Downloading a project laid out for GitHub, with a README and steps to upload it.'],
+  ['watch', '👀 Watch the class', "Teachers seeing every student's latest code at once, live."],
+  ['similarity', '🔍 Check for copied work', 'Comparing handed-in work to find pairs that look very alike.'],
+  ['seating', '🪑 Seating plan', 'A classroom map showing who is online and who has a hand up.'],
+  ['picker', '🎲 Name picker & groups', 'Picking a random student and making random groups.'],
+  ['templates', '🧱 Project templates', 'Starter projects (games, websites, quizzes) in the exercise library.'],
+  ['debugging', '🐞 Fix the bug', 'Broken programs for students to debug, in the exercise library.'],
   ['certificates', '🎓 Certificates', 'Printable certificates of completion.'],
 ];
 

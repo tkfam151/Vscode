@@ -48,6 +48,12 @@ Anyone can use it, run their own copy for their school or club, and help improve
 - **👥 Pair programming** (class page): pair students by hand or at random. Each partner gets a button on their dashboard to open the other's workspace and code together live (same files, same terminal), like the teacher's view. Splitting a pair ends the access at once. Class controls (lock screens, test mode) still apply.
 - **👪 Family view**: a student makes a private link (**👪 Family view** on their dashboard) for their parents or carers. The read-only page shows their classes, work, marks once returned, teacher feedback and how often they code, but not their code. Students can have up to 5 links and turn any off; no parent accounts are needed.
 - **🐙 Download for GitHub** (workspace ⬇ menu): downloads the workspace or one folder as a .zip laid out as a GitHub repository, with a README (how to run it) and a .gitignore, plus step-by-step upload instructions. No GitHub sign-in is connected to ClassCode.
+- **🧰 Class tools** (class page):
+  - **👀 Watch the class**: a live grid showing each student's most recently changed file, who has their workspace open, who hasn't changed anything for 5 minutes, and raised hands. Click a tile to open that workspace.
+  - **🔍 Check for copied work**: compares the code handed in for one assignment and lists pairs that look very alike, ignoring renamed variables, comments and the starter code. It is a prompt for a conversation, not proof.
+  - **🪑 Seating plan**: drag students onto a classroom map (rows × columns), seat everyone at random, print it, and see live who is online or has a hand up.
+  - **🎲 Pick a name / make groups**: a random name picker (optionally never the same student twice) and a random group maker with copy-to-clipboard.
+- **🐞 Fix the bug & 🧱 Project templates** (exercise library): broken programs for students to debug (with checks that pass once fixed), and starter projects such as a guessing game, quiz app, adventure story, calculator, personal website, JavaScript catch game and turtle art.
 - **Students raise a hand (✋)** when they need help: the teacher's class page shows who, sorted to the top (and counted in the browser tab), and the teacher can lower it, which tells the student they've been seen.
 - **Teachers download everyone's work** for a class as one `.zip`, with a folder per student, for marking.
 - **"Forgot password?"** on the sign-in page emails a link to choose a new password (needs the email setup below).

@@ -1399,7 +1399,7 @@ end $$;
 
 -- The version of this file, so the site's setup checklist can tell when it needs running again.
 create or replace function public.classcode_schema_version() returns int
-language sql immutable as $$ select 27 $$;
+language sql immutable as $$ select 28 $$;
 
 -- ---------------------------------------------------- published websites --
 
@@ -2001,6 +2001,40 @@ begin
         order by c.name), '[]'::json) from cls c)));
 end $$;
 
+-- --------------------------------------------------- watch grid & seating --
+
+-- Each student's most recently changed file (first 4000 characters), for the
+-- teacher's "watch the class" grid.
+create or replace function public.class_snapshot(p_class uuid) returns json
+language plpgsql stable security definer set search_path = '' as $$
+begin
+  if not public.is_class_teacher(p_class) then raise exception 'Only the class''s teachers can watch the class'; end if;
+  return (select coalesce(json_agg(json_build_object(
+      'workspaceId', e.id, 'studentId', e.student_id, 'name', p.display_name,
+      'path', f.path, 'content', left(f.content, 4000), 'updatedAt', f.updated_at,
+      'files', (select count(*) from public.files x where x.workspace_id = e.id and right(x.path, 1) <> '/'))
+      order by p.display_name), '[]'::json)
+    from public.enrollments e
+    join public.profiles p on p.id = e.student_id
+    left join lateral (select x.path, x.content, x.updated_at from public.files x
+                       where x.workspace_id = e.id and right(x.path, 1) <> '/'
+                       order by x.updated_at desc limit 1) f on true
+    where e.class_id = p_class and e.kind = 'student');
+end $$;
+
+-- Where each student sits: { "<studentId>": { "x": col, "y": row } }.
+create table if not exists public.class_seating (
+  class_id uuid primary key references public.classes (id) on delete cascade,
+  cols int not null default 6 check (cols between 1 and 12),
+  rows int not null default 5 check (rows between 1 and 12),
+  layout jsonb not null default '{}'::jsonb check (octet_length(layout::text) <= 50000),
+  updated_at timestamptz not null default now()
+);
+alter table public.class_seating enable row level security;
+drop policy if exists "teachers manage seating" on public.class_seating;
+create policy "teachers manage seating" on public.class_seating for all to authenticated
+  using (public.is_class_teacher(class_id)) with check (public.is_class_teacher(class_id));
+
 -- ---------------------------------------------------------------- grants --
 
 grant select on public.profiles to authenticated;
@@ -2181,3 +2215,6 @@ grant execute on function public.set_pairs(uuid, jsonb) to authenticated;
 grant execute on function public.my_partner(uuid) to authenticated;
 grant execute on function public.create_family_link() to authenticated;
 grant execute on function public.family_report(text) to anon, authenticated;
+revoke all on function public.class_snapshot(uuid) from public, anon;
+grant execute on function public.class_snapshot(uuid) to authenticated;
+grant select, insert, update, delete on public.class_seating to authenticated;

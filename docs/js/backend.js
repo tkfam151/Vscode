@@ -104,6 +104,10 @@
 //   teacherWorkspace(classId) -> workspaceId          the teacher's own workspace in the class (made on first use)
 //   joinClass(code)      a new student starts with a copy of the starter files
 //   removeStudent(workspaceId)
+//   classSnapshot(classId) -> [{ workspaceId, studentId, name, path, content (first 4000 chars), updatedAt, files }]   teacher:
+//                        each student's most recently changed file, for the "watch the class" grid
+//   getSeating(classId) -> { cols, rows, layout: { studentId: { x, y } } }        teacher
+//   saveSeating(classId, { cols, rows, layout })                                  teacher
 //   getWorkspace(id) -> { id, classId, className, studentId, studentName, role: 'student' | 'teacher', kind: 'student' | 'teacher' }
 //                        role = the viewer's relation to it; kind 'teacher' = a teacher's own workspace
 //   listFiles(workspaceId) -> [{ path, content }]

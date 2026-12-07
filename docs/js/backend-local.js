@@ -951,6 +951,46 @@ export function create({ tryDemo = false } = {}) {
       return (db.pairs || []).filter((p) => p.classId === classId).map((p) => [p.a, p.b]);
     },
 
+    // ---- watch the class & seating ----
+    async classSnapshot(classId) {
+      need();
+      const db = load();
+      ownClass(db, classId);
+      return db.enrollments
+        .filter((e) => e.classId === classId && (e.kind || 'student') === 'student')
+        .map((e) => {
+          const files = Object.entries(db.files[e.id] || {}).filter(([p]) => !p.endsWith('/'));
+          const times = db.fileTimes?.[e.id] || {};
+          const latest = files.reduce((best, f) => (!best || (times[f[0]] || '') > (times[best[0]] || '') ? f : best), null);
+          return {
+            workspaceId: e.id,
+            studentId: e.studentId,
+            name: db.users.find((u) => u.id === e.studentId)?.displayName || 'Student',
+            path: latest?.[0] || null,
+            content: latest ? latest[1].slice(0, 4000) : null,
+            updatedAt: latest ? times[latest[0]] || null : null,
+            files: files.length,
+          };
+        })
+        .sort((a, b) => a.name.localeCompare(b.name));
+    },
+
+    async getSeating(classId) {
+      need();
+      const db = load();
+      ownClass(db, classId);
+      return db.seating?.[classId] || { cols: 6, rows: 5, layout: {} };
+    },
+
+    async saveSeating(classId, { cols, rows, layout }) {
+      need();
+      const db = load();
+      ownClass(db, classId);
+      if (!(cols >= 1 && cols <= 12 && rows >= 1 && rows <= 12)) throw new Error('Rows and columns must be from 1 to 12');
+      (db.seating ||= {})[classId] = { cols, rows, layout };
+      save(db);
+    },
+
     async myPartner(classId) {
       need();
       const db = load();
@@ -1634,6 +1674,7 @@ export function create({ tryDemo = false } = {}) {
       if (!access(db, workspaceId)) throw new Error('Not allowed');
       keepVersion(db, workspaceId, path, db.files[workspaceId]?.[path], content, false);
       (db.files[workspaceId] ||= {})[path] = content;
+      ((db.fileTimes ||= {})[workspaceId] ||= {})[path] = new Date().toISOString();
       save(db);
     },
 

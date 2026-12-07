@@ -31,11 +31,62 @@ export const EXERCISES = [
   ex('largest', 'Largest in a list', 'Intermediate', 'Lists', 'Read one line of whole numbers separated by spaces and print the **largest**.\n\nHint: `input().split()` gives a list of the pieces.', 'numbers = input().split()\n', [t('3 9 2', '3 9 2', '9'), t('-4 -1 -7', '-4 -1 -7', '-1'), t('42', '42', '42')]),
 ];
 
+// "Fix the bug": working programs with one or two mistakes in them. The checks pass once they're fixed.
+const bug = (id, title, level, instructions, starter, tests) => ({ ...ex(id, title, level, 'Fix the bug', instructions, starter, tests), type: 'debug' });
+EXERCISES.push(
+  bug('bug-greet', 'Fix the greeting', 'Beginner', 'This program should read a name and print `Hello, NAME!` but it crashes. Run it, read the error, and fix it.', 'name = input()\nprint("Hello, " + nme + "!")\n', [t('Ana', 'Ana', 'Hello, Ana!'), t('Ben', 'Ben', 'Hello, Ben!')]),
+  bug('bug-add', 'Fix the adding machine', 'Beginner', 'This should read two whole numbers and print their **sum**, but `2` and `3` give `23`. Why?', 'a = input()\nb = input()\nprint(a + b)\n', [t('2 + 3', '2\n3', '5'), t('10 + 20', '10\n20', '30')]),
+  bug('bug-even', 'Fix even or odd', 'Beginner', 'This should print `even` or `odd` but it has a syntax error. Find it.', 'n = int(input())\nif n % 2 = 0:\n    print("even")\nelse:\n    print("odd")\n', [t('4', '4', 'even'), t('7', '7', 'odd')]),
+  bug('bug-sum', 'Fix the sum', 'Beginner', 'This should print `1 + 2 + ... + N`, but for 10 it prints 45 instead of 55.', 'n = int(input())\ntotal = 0\nfor i in range(n):\n    total = total + i\nprint(total)\n', [t('10', '10', '55'), t('3', '3', '6')]),
+  bug('bug-countdown', 'Fix the countdown', 'Beginner', 'This should count down from N and then print `Lift off!`, but it never stops (press ■ Stop). Fix the loop.', 'n = int(input())\nwhile n > 0:\n    print(n)\nprint("Lift off!")\n', [t('3', '3', '3\n2\n1\nLift off!')]),
+  bug('bug-pass', 'Fix pass or fail', 'Beginner', 'Print `pass` for a score of 50 or more, otherwise `fail`. The program has an indentation mistake and a comparison mistake.', 'score = int(input())\nif score > 50:\nprint("pass")\nelse:\n    print("fail")\n', [t('50', '50', 'pass'), t('49', '49', 'fail'), t('90', '90', 'pass')]),
+  bug('bug-last', 'Fix the last word', 'Intermediate', 'Print the **last** word of a line. It crashes with an IndexError.', 'words = input().split()\nprint(words[len(words)])\n', [t('three words', 'red green blue', 'blue'), t('one word', 'hi', 'hi')]),
+  bug('bug-max', 'Fix the biggest number', 'Intermediate', 'Print the largest of a line of numbers. It works for `3 9 2` but not for negative numbers.', 'nums = [int(x) for x in input().split()]\nbiggest = 0\nfor x in nums:\n    if x > biggest:\n        biggest = x\nprint(biggest)\n', [t('3 9 2', '3 9 2', '9'), t('-4 -1 -7', '-4 -1 -7', '-1')]),
+  bug('bug-vowels', 'Fix the vowel counter', 'Intermediate', 'Count vowels (small or capital). `AEIOU` should give 5 but gives 0, and the count is printed too often.', 'word = input()\ncount = 0\nfor ch in word:\n    if ch in "aeiou":\n        count += 1\n    print(count)\n', [t('banana', 'banana', '3'), t('AEIOU', 'AEIOU', '5')]),
+);
+
+// Project templates: starter files for a bigger, open project (no automatic checks).
+const proj = (id, title, level, instructions, files) => ({ id, title, level, topic: 'Project templates', type: 'project', instructions, files, tests: [] });
+EXERCISES.push(
+  proj('proj-guess', 'Number guessing game', 'Beginner', 'Make a game where the computer picks a secret number and the player guesses it, with "too high" and "too low" hints.\n\n**Ideas to add:** count the guesses, a difficulty level, play again.', [
+    { path: 'main.py', content: 'import random\n\nsecret = random.randint(1, 100)\nprint("I am thinking of a number from 1 to 100.")\n\nwhile True:\n    guess = int(input("Your guess: "))\n    # TODO: tell the player if the guess is too high or too low\n    # TODO: stop the loop when they get it right\n    break\n' },
+  ]),
+  proj('proj-quiz', 'Quiz app', 'Beginner', 'Make a quiz about something you like. Ask questions, check the answers and give a score at the end.\n\n**Ideas to add:** shuffle the questions, multiple choice, a high score.', [
+    { path: 'main.py', content: 'questions = [\n    ("What is 7 x 8?", "56"),\n    ("What is the capital of Thailand?", "bangkok"),\n    # TODO: add your own questions\n]\n\nscore = 0\nfor question, answer in questions:\n    reply = input(question + " ")\n    # TODO: check the reply (ignore capitals) and add to the score\n\nprint("You scored", score, "out of", len(questions))\n' },
+  ]),
+  proj('proj-adventure', 'Choose your own adventure', 'Beginner', 'Write an interactive story where the reader makes choices. Each scene is a function.\n\n**Ideas to add:** an inventory, more endings, a secret path.', [
+    { path: 'main.py', content: 'def start():\n    print("You wake up in a dark forest. Paths go LEFT and RIGHT.")\n    choice = input("Which way? ").lower()\n    if choice == "left":\n        river()\n    else:\n        cave()\n\n\ndef river():\n    print("You find a river. A boat is tied to a tree.")\n    # TODO: give the reader a choice\n\n\ndef cave():\n    print("A cave! Something is breathing inside...")\n    # TODO: give the reader a choice\n\n\nstart()\n' },
+  ]),
+  proj('proj-calc', 'Calculator', 'Beginner', 'Make a calculator with a menu: add, subtract, multiply and divide.\n\n**Ideas to add:** powers, square roots, keep a history, don\'t crash when dividing by 0.', [
+    { path: 'main.py', content: 'def add(a, b):\n    return a + b\n\n# TODO: subtract, multiply, divide\n\nwhile True:\n    print("1) add  2) subtract  3) multiply  4) divide  5) quit")\n    choice = input("Choose: ")\n    if choice == "5":\n        break\n    a = float(input("First number: "))\n    b = float(input("Second number: "))\n    if choice == "1":\n        print("=", add(a, b))\n    # TODO: the other choices\n' },
+  ]),
+  proj('proj-website', 'My personal website', 'Beginner', 'Make a website about yourself or a hobby: a home page, an about page and your own style. Press **Preview** to see it, and **🌐 Publish** to share it.\n\n**Ideas to add:** pictures, a table, a favourite-things list, a contact page.', [
+    { path: 'index.html', content: '<!doctype html>\n<html>\n<head>\n  <meta charset="utf-8">\n  <title>My website</title>\n  <link rel="stylesheet" href="style.css">\n</head>\n<body>\n  <nav><a href="index.html">Home</a> · <a href="about.html">About me</a></nav>\n  <h1>Hello! 👋</h1>\n  <p>Welcome to my website. <!-- TODO: write something about your site --></p>\n</body>\n</html>\n' },
+    { path: 'about.html', content: '<!doctype html>\n<html>\n<head>\n  <meta charset="utf-8">\n  <title>About me</title>\n  <link rel="stylesheet" href="style.css">\n</head>\n<body>\n  <nav><a href="index.html">Home</a> · <a href="about.html">About me</a></nav>\n  <h1>About me</h1>\n  <ul>\n    <li>My favourite food: ...</li>\n    <li>My hobby: ...</li>\n  </ul>\n</body>\n</html>\n' },
+    { path: 'style.css', content: 'body {\n  font-family: system-ui, sans-serif;\n  max-width: 700px;\n  margin: 40px auto;\n  padding: 0 16px;\n  background: #f4f6fb;\n  color: #1c2333;\n}\n\nh1 {\n  color: #2563eb; /* TODO: pick your own colour */\n}\n\nnav a {\n  color: #2563eb;\n}\n' },
+  ]),
+  proj('proj-catch', 'Catch game (JavaScript)', 'Intermediate', 'A browser game: move the basket with the arrow keys and catch the falling stars. Press **Preview** to play.\n\n**Ideas to add:** lives, faster stars, a high score, sounds.', [
+    { path: 'index.html', content: '<!doctype html>\n<html>\n<head>\n  <meta charset="utf-8">\n  <title>Catch!</title>\n  <link rel="stylesheet" href="style.css">\n</head>\n<body>\n  <h1>Catch the stars ⭐</h1>\n  <p>Score: <span id="score">0</span></p>\n  <canvas id="game" width="400" height="400"></canvas>\n  <script src="game.js"></script>\n</body>\n</html>\n' },
+    { path: 'game.js', content: "const canvas = document.getElementById('game');\nconst ctx = canvas.getContext('2d');\nlet basket = 180;\nlet star = { x: Math.random() * 380, y: 0 };\nlet score = 0;\n\ndocument.addEventListener('keydown', (e) => {\n  if (e.key === 'ArrowLeft') basket -= 20;\n  if (e.key === 'ArrowRight') basket += 20;\n});\n\nfunction loop() {\n  ctx.clearRect(0, 0, 400, 400);\n  star.y += 3;\n  // TODO: when the star reaches the basket, add 1 to the score and drop a new star\n  if (star.y > 400) star = { x: Math.random() * 380, y: 0 };\n  ctx.font = '24px serif';\n  ctx.fillText('⭐', star.x, star.y);\n  ctx.fillStyle = '#2563eb';\n  ctx.fillRect(basket, 370, 60, 15);\n  document.getElementById('score').textContent = score;\n  requestAnimationFrame(loop);\n}\nloop();\n" },
+    { path: 'style.css', content: 'body { font-family: system-ui, sans-serif; text-align: center; background: #0f172a; color: #fff; }\ncanvas { background: #1e293b; border-radius: 8px; }\n' },
+  ]),
+  proj('proj-turtle', 'Turtle art', 'Beginner', 'Draw a picture with Python\'s turtle: shapes, colours and loops. Press **▶ Run** to watch it draw.\n\n**Ideas to add:** a house, a flower, a spiral, your name.', [
+    { path: 'main.py', content: 'import turtle\n\nt = turtle.Turtle()\nt.speed(6)\nt.color("royalblue")\n\n# a square\nfor i in range(4):\n    t.forward(100)\n    t.left(90)\n\n# TODO: draw a star, a spiral, or anything you like\n' },
+  ]),
+);
+
+const TYPES = [
+  ['exercise', 'Exercises', null],
+  ['debug', 'Fix the bug', 'debugging'],
+  ['project', 'Project templates', 'templates'],
+];
 const LEVELS = ['All levels', 'Beginner', 'Intermediate'];
 
 /** The library page for a class (teachers). */
 export function exerciseLibrary({ backend, page, classId }) {
   const err = h('p', { class: 'error', role: 'alert', hidden: true });
+  const type = h('select', { 'aria-label': 'Kind' }, TYPES.map(([v, label]) => h('option', { value: v }, label)));
+  let features = {};
   const level = h('select', {}, LEVELS.map((l) => h('option', {}, l)));
   const topics = ['All topics', ...new Set(EXERCISES.map((e) => e.topic))];
   const topic = h('select', {}, topics.map((x) => h('option', {}, x)));
@@ -43,12 +94,12 @@ export function exerciseLibrary({ backend, page, classId }) {
   const added = new Set();
   const draw = () =>
     list.replaceChildren(
-      ...EXERCISES.filter((e) => (level.value === 'All levels' || e.level === level.value) && (topic.value === 'All topics' || e.topic === topic.value)).map((e) =>
+      ...EXERCISES.filter((e) => (e.type || 'exercise') === type.value && (level.value === 'All levels' || e.level === level.value) && (type.value !== 'exercise' || topic.value === 'All topics' || e.topic === topic.value)).map((e) =>
         h(
           'div',
           { class: 'card ex' },
           h('div', { class: 'row spread' }, h('strong', {}, e.title), h('span', { class: `pill ${e.level === 'Beginner' ? 'on' : 'blue'}` }, e.level)),
-          h('div', { class: 'muted small' }, `${e.topic} · ${e.tests.length} automatic checks`),
+          h('div', { class: 'muted small' }, e.type === 'project' ? `${e.files.length} file${e.files.length === 1 ? '' : 's'}: ${e.files.map((f) => f.path).join(', ')}` : `${e.topic} · ${e.tests.length} automatic checks`),
           h('p', { class: 'small ex-text' }, e.instructions.split('\n')[0].replace(/[`*]/g, '')),
           h(
             'button',
@@ -60,17 +111,33 @@ export function exerciseLibrary({ backend, page, classId }) {
                 b.disabled = true;
                 err.hidden = true;
                 try {
-                  await backend.saveAssignment(classId, {
-                    title: e.title,
-                    kind: 'code',
-                    instructions: `${e.instructions}\n\nPress **▶ Start**, write your code in \`main.py\`, press **✔ Run checks**, then **⬆ Hand in**.`,
-                    points: 10,
-                    folder: e.title.replace(/[^A-Za-z0-9 ._-]+/g, '').trim().replace(/\s+/g, '-'),
-                    starter: [{ path: 'main.py', content: e.starter }],
-                    tests: e.tests,
-                    testFile: 'main.py',
-                    rubric: [{ id: 'r1', text: 'Passes the checks', points: 7 }, { id: 'r2', text: 'Clear, tidy code', points: 3 }],
-                  });
+                  const folder = e.title.replace(/[^A-Za-z0-9 ._-]+/g, '').trim().replace(/\s+/g, '-');
+                  await backend.saveAssignment(
+                    classId,
+                    e.type === 'project'
+                      ? {
+                          title: e.title,
+                          kind: 'code',
+                          instructions: `${e.instructions}\n\nPress **▶ Start** to get the starter files in the \`${folder}\` folder. Make it your own, then **⬆ Hand in**.`,
+                          points: 20,
+                          folder,
+                          starter: e.files,
+                          tests: [],
+                          testFile: null,
+                          rubric: [{ id: 'r1', text: 'It works', points: 8 }, { id: 'r2', text: 'Your own ideas and creativity', points: 8 }, { id: 'r3', text: 'Clear, tidy code', points: 4 }],
+                        }
+                      : {
+                          title: e.title,
+                          kind: 'code',
+                          instructions: `${e.instructions}\n\nPress **▶ Start**, ${e.type === 'debug' ? 'fix the code' : 'write your code'} in \`main.py\`, press **✔ Run checks**, then **⬆ Hand in**.`,
+                          points: 10,
+                          folder,
+                          starter: [{ path: 'main.py', content: e.starter }],
+                          tests: e.tests,
+                          testFile: 'main.py',
+                          rubric: e.type === 'debug' ? [{ id: 'r1', text: 'Passes the checks', points: 7 }, { id: 'r2', text: 'Explains the bug (comment in the code)', points: 3 }] : [{ id: 'r1', text: 'Passes the checks', points: 7 }, { id: 'r2', text: 'Clear, tidy code', points: 3 }],
+                        },
+                  );
                   added.add(e.id);
                   b.textContent = 'Added ✓';
                 } catch (x) {
@@ -86,11 +153,26 @@ export function exerciseLibrary({ backend, page, classId }) {
       ),
     );
   level.onchange = topic.onchange = draw;
+  type.onchange = () => {
+    topic.hidden = type.value !== 'exercise';
+    draw();
+  };
+  // hide the kinds the school switched off
+  backend
+    .getRoster(classId)
+    .then((r) => {
+      features = r.class.features || {};
+      for (const o of type.options) {
+        const key = TYPES.find(([v]) => v === o.value)[2];
+        o.hidden = o.disabled = !!key && features[key] === false;
+      }
+    })
+    .catch(() => {});
   draw();
   return page(
     h('p', {}, h('a', { href: `#/class/${classId}` }, '← Back to the class')),
-    h('div', { class: 'row spread' }, h('h2', {}, '📚 Exercise library'), h('div', { class: 'row' }, level, topic)),
-    h('p', { class: 'muted' }, 'Ready-made Python challenges with automatic checks. Adding one creates an assignment (worth 10 points, with a short rubric) that you can edit before or after students start.'),
+    h('div', { class: 'row spread' }, h('h2', {}, '📚 Exercise library'), h('div', { class: 'row' }, type, level, topic)),
+    h('p', { class: 'muted' }, 'Ready-made challenges with automatic checks, "fix the bug" puzzles, and starter projects. Adding one creates an assignment with a short rubric that you can edit before or after students start.'),
     err,
     list,
   );

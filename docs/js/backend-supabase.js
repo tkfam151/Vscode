@@ -455,6 +455,20 @@ export function create(url, anonKey) {
       return (ok(await sb.from('pairs').select('a, b').eq('class_id', classId)) || []).map((p) => [p.a, p.b]);
     },
 
+    // ---- watch the class & seating ----
+    async classSnapshot(classId) {
+      return ok(await sb.rpc('class_snapshot', { p_class: classId })) || [];
+    },
+
+    async getSeating(classId) {
+      const row = ok(await sb.from('class_seating').select('cols, rows, layout').eq('class_id', classId).maybeSingle());
+      return row || { cols: 6, rows: 5, layout: {} };
+    },
+
+    async saveSeating(classId, { cols, rows, layout }) {
+      ok(await sb.from('class_seating').upsert({ class_id: classId, cols, rows, layout, updated_at: new Date().toISOString() }));
+    },
+
     async myPartner(classId) {
       return ok(await sb.rpc('my_partner', { p_class: classId }));
     },
