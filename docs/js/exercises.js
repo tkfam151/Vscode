@@ -5,6 +5,7 @@
 // Checks feed the typed input to main.py and compare what it prints, so the
 // starters use input() with no message (a message would be printed too).
 
+import { ROBOT_CHALLENGES, KITS, FIELDS } from './robot.js';
 import { h } from './assignments.js';
 
 const ex = (id, title, level, topic, instructions, starter, tests) => ({ id, title, level, topic, instructions, starter, tests });
@@ -79,27 +80,37 @@ const TYPES = [
   ['exercise', 'Exercises', null],
   ['debug', 'Fix the bug', 'debugging'],
   ['project', 'Project templates', 'templates'],
+  ['robot', '🤖 VEX robotics', 'vex'],
 ];
 const LEVELS = ['All levels', 'Beginner', 'Intermediate'];
 
 /** The library page for a class (teachers). */
-export function exerciseLibrary({ backend, page, classId }) {
+export function exerciseLibrary({ backend, page, classId, kind }) {
   const err = h('p', { class: 'error', role: 'alert', hidden: true });
   const type = h('select', { 'aria-label': 'Kind' }, TYPES.map(([v, label]) => h('option', { value: v }, label)));
   let features = {};
   const level = h('select', {}, LEVELS.map((l) => h('option', {}, l)));
-  const topics = ['All topics', ...new Set(EXERCISES.map((e) => e.topic))];
+  const topics = ['All topics', ...new Set(EXERCISES.filter((e) => !e.type).map((e) => e.topic))];
+  const kit = h('select', { 'aria-label': 'Robot kit', hidden: true }, KITS.map(([v, l]) => h('option', { value: v }, l)));
+  try {
+    kit.value = localStorage.getItem('classcode_robot_kit') || 'V5';
+  } catch {}
+  if (kind && TYPES.some(([v]) => v === kind)) type.value = kind;
+  const items = () =>
+    type.value === 'robot'
+      ? ROBOT_CHALLENGES(kit.value).map((c) => ({ ...c, type: 'robot', topic: 'VEX robotics', tests: [], instructions: `${c.instructions}\n\n**Practice field:** ${FIELDS.find(([v]) => v === c.field)[1]} (choose it above the field). Press **▶ Run** to test, then send it to the real robot with **⬇ Download for VEXcode**.` }))
+      : EXERCISES;
   const topic = h('select', {}, topics.map((x) => h('option', {}, x)));
   const list = h('div', { class: 'grid ex-grid' });
   const added = new Set();
   const draw = () =>
     list.replaceChildren(
-      ...EXERCISES.filter((e) => (e.type || 'exercise') === type.value && (level.value === 'All levels' || e.level === level.value) && (type.value !== 'exercise' || topic.value === 'All topics' || e.topic === topic.value)).map((e) =>
+      ...items().filter((e) => (e.type || 'exercise') === type.value && (level.value === 'All levels' || e.level === level.value) && (type.value !== 'exercise' || topic.value === 'All topics' || e.topic === topic.value)).map((e) =>
         h(
           'div',
           { class: 'card ex' },
           h('div', { class: 'row spread' }, h('strong', {}, e.title), h('span', { class: `pill ${e.level === 'Beginner' ? 'on' : 'blue'}` }, e.level)),
-          h('div', { class: 'muted small' }, e.type === 'project' ? `${e.files.length} file${e.files.length === 1 ? '' : 's'}: ${e.files.map((f) => f.path).join(', ')}` : `${e.topic} · ${e.tests.length} automatic checks`),
+          h('div', { class: 'muted small' }, e.files ? `${e.files.length} file${e.files.length === 1 ? '' : 's'}: ${e.files.map((f) => f.path).join(', ')}` : `${e.topic} · ${e.tests.length} automatic checks`),
           h('p', { class: 'small ex-text' }, e.instructions.split('\n')[0].replace(/[`*]/g, '')),
           h(
             'button',
@@ -114,7 +125,7 @@ export function exerciseLibrary({ backend, page, classId }) {
                   const folder = e.title.replace(/[^A-Za-z0-9 ._-]+/g, '').trim().replace(/\s+/g, '-');
                   await backend.saveAssignment(
                     classId,
-                    e.type === 'project'
+                    e.files
                       ? {
                           title: e.title,
                           kind: 'code',
@@ -153,7 +164,16 @@ export function exerciseLibrary({ backend, page, classId }) {
       ),
     );
   level.onchange = topic.onchange = draw;
+  kit.onchange = () => {
+    try {
+      localStorage.setItem('classcode_robot_kit', kit.value);
+    } catch {}
+    draw();
+  };
+  topic.hidden = type.value !== 'exercise';
+  kit.hidden = type.value !== 'robot';
   type.onchange = () => {
+    kit.hidden = type.value !== 'robot';
     topic.hidden = type.value !== 'exercise';
     draw();
   };
@@ -171,7 +191,7 @@ export function exerciseLibrary({ backend, page, classId }) {
   draw();
   return page(
     h('p', {}, h('a', { href: `#/class/${classId}` }, '← Back to the class')),
-    h('div', { class: 'row spread' }, h('h2', {}, '📚 Exercise library'), h('div', { class: 'row' }, type, level, topic)),
+    h('div', { class: 'row spread' }, h('h2', {}, '📚 Exercise library'), h('div', { class: 'row' }, type, kit, level, topic)),
     h('p', { class: 'muted' }, 'Ready-made challenges with automatic checks, "fix the bug" puzzles, and starter projects. Adding one creates an assignment with a short rubric that you can edit before or after students start.'),
     err,
     list,

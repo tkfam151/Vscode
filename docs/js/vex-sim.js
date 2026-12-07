@@ -222,7 +222,7 @@ class _Screen:
         self.cursor = 0
     def _send(self):
         _emit('screen', lines=self.lines[-self.rows:])
-    def print(self, *args, sep='', precision=2):
+    def print(self, *args, sep=' ', precision=2):
         text = sep.join(('%.*f' % (precision, a)) if isinstance(a, float) else str(a) for a in args)
         while len(self.lines) <= self.cursor:
             self.lines.append('')
@@ -313,7 +313,7 @@ class Motor:
         self._since = _now()
         self._until = None
         self._side = None
-        self._name = 'motor'
+        self._name = ('Motor port %d' % port.n) if hasattr(port, 'n') else 'Motor'
     def _rate(self):
         return self._vel / 100 * 600  # degrees a second at 100%
     def _update(self):

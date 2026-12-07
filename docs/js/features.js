@@ -33,6 +33,8 @@ export const FEATURES = [
   ['picker', '🎲 Name picker & groups', 'Picking a random student and making random groups.'],
   ['templates', '🧱 Project templates', 'Starter projects (games, websites, quizzes) in the exercise library.'],
   ['debugging', '🐞 Fix the bug', 'Broken programs for students to debug, in the exercise library.'],
+  ['vex', '🤖 VEX robotics', 'VEX robot blocks and Python with a practice field, robot challenges, and downloads for VEXcode.'],
+  ['pico', '🍓 Pico & micro:bit', 'Running MicroPython on a Raspberry Pi Pico or micro:bit plugged in by USB.'],
   ['certificates', '🎓 Certificates', 'Printable certificates of completion.'],
 ];
 

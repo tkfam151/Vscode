@@ -854,3 +854,23 @@ textarea.mono { font-family: ui-monospace, Menlo, Consolas, monospace; font-size
   .no-print, .seat-tray { display: none !important; }
   .seat-student { background: none; border: 1px solid #999; }
 }
+
+/* ---- robotics: practice field and Pico ---- */
+#robotHost { flex: 1; min-height: 0; overflow: auto; }
+#robotHost[hidden], #previewFrame[hidden], #previewHead[hidden] { display: none !important; }
+.robot-view, .pico-view { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px 16px; }
+.robot-bar { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.robot-bar select { font-size: 13px; padding: 3px 6px; }
+.robot-bar .spacer { flex: 1; }
+.robot-field { width: 100%; aspect-ratio: 1; border-radius: 8px; outline: none; cursor: pointer; box-shadow: inset 0 0 0 1px var(--line, #dde2ee); }
+.robot-field:focus-visible, .robot-field:focus { box-shadow: 0 0 0 3px rgba(37, 99, 235, .45); }
+.robot-status { font-variant-numeric: tabular-nums; color: var(--muted, #667089); }
+.robot-brain { margin: 0; min-height: 70px; max-height: 180px; overflow: auto; background: #0f172a; color: #e2e8f0; border-radius: 8px; padding: 8px 10px; font: 13px/1.4 'JetBrains Mono', ui-monospace, monospace; border: 3px solid #1e293b; }
+.robot-brain-head { margin-top: 2px; }
+.robot-keys summary { cursor: pointer; }
+.robot-send { border-top: 1px solid var(--line, #dde2ee); padding-top: 8px; }
+.robot-send p { margin: 4px 0 8px; }
+.robot-card .row + .row { margin-top: 8px; }
+.pico-log { margin: 0; min-height: 200px; max-height: 50vh; overflow: auto; background: #0f172a; color: #e2e8f0; border-radius: 8px; padding: 8px 10px; font: 13px/1.4 'JetBrains Mono', ui-monospace, monospace; white-space: pre-wrap; }
+.pico-input { font: 13px 'JetBrains Mono', ui-monospace, monospace; }
+#blocksKit { margin-left: 6px; font-size: 12px; }

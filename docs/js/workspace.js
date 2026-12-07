@@ -46,6 +46,8 @@ import { answer, STUDENT_TOPICS } from './faq.js';
 import { studentPoll } from './live.js';
 import { lessonPlayer } from './lessons.js';
 import { githubZip, GITHUB_STEPS } from './together.js';
+import { robotPanel, defineVexBlocks, vexBlocksToCode, VEX_CATEGORIES, robotBlocksStarter, isVexCode } from './robot.js';
+import { picoPanel } from './pico.js';
 
 applyBrand();
 
@@ -104,6 +106,56 @@ async function main() {
       if (isTeacher) $('follow').checked = false;
       openFile(p);
     },
+    // the VEX practice robot: a program that imports vex shows the field
+    onRobot: (ev, session) => {
+      if (!on('vex')) return;
+      robotSession = session;
+      const panel = showRobot();
+      panel.handle(ev);
+    },
+    robotConfig: () => (on('vex') ? robot()?.config() : {}),
+  };
+  let robotSession = null;
+  let robotUi = null;
+  let picoUi = null;
+  const robot = () =>
+    (robotUi ||= robotPanel({
+      onKeys: (keys) => robotSession?.robotKeys(keys),
+      getCode: () => {
+        const path = active && isBlocks(active) ? pyFor(active) : active;
+        const code = (path && vfs.get(path)) || '';
+        return { code: isVexCode(code) ? code.replace(/^# Made from .*\n/, '') : code, name: path || 'robot.py' };
+      },
+      onClose: () => (($('preview').hidden = true), fit()),
+    }));
+  const showSidePanel = (el) => {
+    $('preview').hidden = false;
+    $('previewHead').hidden = true;
+    $('previewFrame').hidden = true;
+    $('robotHost').hidden = false;
+    if (el.parentNode !== $('robotHost')) $('robotHost').replaceChildren(el);
+    fit();
+  };
+  const showFrame = () => {
+    $('preview').hidden = false;
+    $('previewHead').hidden = false;
+    $('previewFrame').hidden = false;
+    $('robotHost').hidden = true;
+  };
+  const showRobot = () => {
+    const panel = robot();
+    if ($('preview').hidden || $('robotHost').hidden || $('robotHost').firstChild !== panel.el) {
+      showSidePanel(panel.el);
+      requestAnimationFrame(() => panel.draw());
+    }
+    return panel;
+  };
+  const showPico = () => {
+    picoUi ||= picoPanel({
+      getFile: () => (active && /\.py$/i.test(active) ? { path: active, content: vfs.get(active) } : active && isBlocks(active) ? { path: pyFor(active), content: vfs.get(pyFor(active)) || '' } : null),
+      onClose: () => (($('preview').hidden = true), fit()),
+    });
+    showSidePanel(picoUi.el);
   };
   const isStarter = info.role === 'starter';
   // features the school or CCA has switched off (School settings)
@@ -290,6 +342,7 @@ async function main() {
   let bw = null; // the Blockly workspace
   let blocksPath = null;
   let loadingBlocks = false;
+  let blocksKit = null; // 'V5' | 'IQ' for a robot program, else null
   // Blockly's files check for an AMD `define` (Monaco's loader adds one), so hide it while they load.
   const loadBlockly = () =>
     (blocklyReady ||= (async () => {
@@ -343,10 +396,12 @@ async function main() {
   // Save the blocks, and write the Python they make next to them.
   const saveBlocks = () => {
     if (!bw || !blocksPath || loadingBlocks || editor.getOption(monaco.editor.EditorOption.readOnly)) return;
-    const json = JSON.stringify(Blockly.serialization.workspaces.save(bw));
+    const state = Blockly.serialization.workspaces.save(bw);
+    if (blocksKit) state.vex = { kit: blocksKit };
+    const json = JSON.stringify(state);
     let code = '';
     try {
-      code = python.pythonGenerator.workspaceToCode(bw);
+      code = blocksKit ? vexBlocksToCode(python, bw, blocksKit) : python.pythonGenerator.workspaceToCode(bw);
     } catch (e) {
       code = `# (couldn't turn these blocks into Python: ${e.message})\n`;
     }
@@ -363,8 +418,19 @@ async function main() {
       return;
     }
     if (active !== path) return;
+    let saved = null;
+    try {
+      saved = JSON.parse(vfs.get(path) || 'null');
+    } catch {}
+    const kit = saved?.vex ? (saved.vex.kit === 'IQ' ? 'IQ' : 'V5') : null;
+    if (kit) defineVexBlocks(Blockly, python);
+    const toolbox = kit ? { ...BLOCKS_TOOLBOX, contents: [...VEX_CATEGORIES, ...BLOCKS_TOOLBOX.contents] } : BLOCKS_TOOLBOX;
+    $('blocksKit').hidden = !kit;
+    if (kit) $('blocksKit').value = kit;
+    if (bw && kit !== blocksKit) bw.updateToolbox(toolbox);
+    blocksKit = kit;
     if (!bw) {
-      bw = Blockly.inject($('blocksArea'), { toolbox: BLOCKS_TOOLBOX, media: 'vendor/blockly/media/', trashcan: true, zoom: { controls: true, wheel: true, startScale: 1 }, grid: { spacing: 24, length: 3, colour: '#e3e7f0', snap: true }, move: { scrollbars: true, drag: true, wheel: false } });
+      bw = Blockly.inject($('blocksArea'), { toolbox, media: 'vendor/blockly/media/', trashcan: true, zoom: { controls: true, wheel: true, startScale: 1 }, grid: { spacing: 24, length: 3, colour: '#e3e7f0', snap: true }, move: { scrollbars: true, drag: true, wheel: false } });
       bw.addChangeListener((ev) => !ev.isUiEvent && saveBlocks());
     }
     blocksPath = path;
@@ -387,6 +453,11 @@ async function main() {
     if (source !== 'editor' && path === blocksPath && path === active && content != null && bw && !loadingBlocks) showBlocks(path);
   });
   new ResizeObserver(() => bw && !$('blocksView').hidden && Blockly.svgResize(bw)).observe($('blocksView'));
+  $('blocksKit').onchange = () => {
+    blocksKit = $('blocksKit').value;
+    robot().setKit(blocksKit);
+    saveBlocks();
+  };
 
   // Uploaded pictures open in a viewer instead of the code editor.
   function showImage(path) {
@@ -1182,7 +1253,7 @@ async function main() {
             onclick: act(async () => {
               const x = await get(a.id);
               previewPath = null;
-              $('preview').hidden = false;
+              showFrame();
               fit();
               $('previewName').textContent = `📝 ${x.title}`;
               $('previewFrame').srcdoc = noteHtml(`# ${x.title}\n\n${x.dueAt ? `**Due:** ${new Date(x.dueAt).toLocaleString()}  \n` : ''}**Points:** ${x.points}\n\n${x.instructions || ''}`);
@@ -1290,7 +1361,7 @@ async function main() {
   let previewPath = null;
   function showPreview(path) {
     path ||= (active && /\.(html?|md|markdown)$/i.test(active) && active) || vfs.paths().find((p) => /\.html?$/i.test(p));
-    $('preview').hidden = false;
+    showFrame();
     fit();
     if (!path || !vfs.has(path)) {
       previewPath = null;
@@ -1643,6 +1714,18 @@ async function main() {
     if (!vfs.has(path)) vfs.set(path, '');
     openFile(path);
   };
+  $('newRobot').onclick = () => {
+    const base = baseDir();
+    const name = prompt('Name of the robot program (for example robot):', base ? base + '/robot' : 'robot');
+    if (!name) return;
+    const path = clean(name.replace(/\.(blocks|py)$/i, '')) + '.blocks';
+    if (badName(path)) return alert('That name is not allowed.');
+    if (vfs.isDir(path)) return alert('A folder with that name already exists.');
+    if (!vfs.has(path)) vfs.set(path, robotBlocksStarter(robot().config().kit));
+    openFile(path);
+    showRobot();
+  };
+  $('picoBtn').onclick = () => showPico();
   $('newFolder').onclick = () => {
     const base = baseDir();
     const name = prompt('New folder name:', base ? base + '/' : '');
@@ -1816,7 +1899,7 @@ async function main() {
         compact: true,
         onOpenNote: (m) => {
           previewPath = null;
-          $('preview').hidden = false;
+          showFrame();
           fit();
           $('previewName').textContent = `📚 ${m.title}`;
           $('previewFrame').srcdoc = noteHtml(m.body);
@@ -1878,6 +1961,8 @@ async function main() {
     if (!isStarter && info.role === 'student' && !ownTeacherSpace && on('polls')) studentPoll({ backend, classId: info.classId, classChannel });
     if (!isStarter && on('history')) $('historyBtn').hidden = false;
     $('newBlocks').hidden = !on('blocks');
+    $('newRobot').hidden = !on('vex') || !on('blocks');
+    $('picoBtn').hidden = !on('pico');
     $('historyBtn').onclick = () => showHistory();
 
     // ---- sidebar: the help robot and help requests (students) ----

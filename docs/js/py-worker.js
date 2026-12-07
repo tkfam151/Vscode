@@ -17,6 +17,14 @@ const PACKAGE_CDN = `https://cdn.jsdelivr.net/pyodide/v${PYODIDE_VERSION}/full/`
 const MAX_FILE = 256 * 1024;
 const out = (data) => postMessage({ type: 'out', data });
 
+// The practice robot (`import vex`): it reports what it does to the page, and reads the keyboard for the controller.
+let simKeys = '[]';
+self.ccSimConfig = '{}';
+self.ccRobot = (json) => postMessage({ type: 'robot', data: JSON.parse(json) });
+self.ccSimNow = () => performance.now();
+self.ccSimSleep = (ms) => new Promise((r) => setTimeout(r, ms));
+self.ccSimKeys = () => simKeys;
+
 // ---- stdin: lines arrive from the page; Python waits on a promise ----
 const lines = [];
 let waiting = null;
@@ -44,7 +52,13 @@ function boot() {
     py.setStdout(sink);
     py.setStderr(sink);
     py.FS.mkdirTree(ROOT);
+    py.FS.mkdirTree('/ccsim');
+    // same ?v= version tag as this file, so an update isn't stuck in the browser cache
+    const { VEX_SIM } = await import(`./vex-sim.js${new URL(import.meta.url).search}`);
+    py.FS.writeFile('/ccsim/vex.py', VEX_SIM);
     await py.runPythonAsync(`
+import sys as _sys
+_sys.path.append('/ccsim')
 import builtins, sys, os, runpy, traceback, code
 from pyodide.ffi import run_sync, can_run_sync
 from js import ccReadLine
@@ -62,6 +76,7 @@ def _cc_input(prompt=''):
 builtins.input = _cc_input
 
 def _cc_forget_project_modules():
+    sys.modules.pop('vex', None)
     for name, mod in list(sys.modules.items()):
         f = getattr(mod, '__file__', None) or ''
         if f.startswith('${ROOT}/'):
@@ -355,6 +370,11 @@ async function withProject(files, fn, dirs = [], requirements = []) {
 }
 
 self.onmessage = async ({ data }) => {
+  if (data.type === 'keys') {
+    simKeys = JSON.stringify(data.keys || []);
+    return;
+  }
+  if (data.type === 'run' || data.type === 'code' || data.type === 'repl') self.ccSimConfig = JSON.stringify(data.robot || {});
   if (data.type === 'stdin') {
     if (waiting) {
       const w = waiting;

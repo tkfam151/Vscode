@@ -248,7 +248,9 @@ export class Session {
    * @param {string} [o.user]  name in the prompt
    * @param {string} [o.host]
    */
-  constructor({ write, vfs, onPreview, onOpen, compileTs, user = 'student', host = 'classcode' }) {
+  constructor({ write, vfs, onPreview, onOpen, compileTs, onRobot, robotConfig, user = 'student', host = 'classcode' }) {
+    this.onRobot = onRobot;
+    this.robotConfig = robotConfig;
     // remember whether the cursor is at the start of a line (for zsh's missing-newline mark)
     this.atLineStart = true;
     this.write = (d) => {
@@ -718,6 +720,11 @@ export class Session {
     return this.pyWorker;
   }
 
+  /** Keys held down on the practice field, for the robot's controller. */
+  robotKeys(keys) {
+    this.pyWorker?.postMessage({ type: 'keys', keys });
+  }
+
   killPython() {
     this.pyWorker?.terminate();
     this.pyWorker = null;
@@ -735,6 +742,7 @@ export class Session {
       worker,
       (data, end) => {
         if (data.type === 'out') this.print(data.data);
+        else if (data.type === 'robot') this.onRobot?.(data.data, this);
         else if (data.type === 'done') {
           this.applyChanges(data, sent);
           installed = data.installed || [];
@@ -744,7 +752,7 @@ export class Session {
       // a busy Python loop can't be interrupted politely: stop the worker; the next run starts a new one
       () => this.killPython(),
     );
-    worker.postMessage({ ...job, files: sent, dirs: this.vfs.allDirs() });
+    worker.postMessage({ ...job, files: sent, dirs: this.vfs.allDirs(), robot: this.robotConfig?.() || {} });
     this.feed(stdin);
     return done.then((status) => ({ status, installed }));
   }

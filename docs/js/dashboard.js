@@ -27,6 +27,7 @@ import { peerCard, peerReviewsView, studentPeerView } from './peer.js';
 import { hackathonCard, hackathonView } from './hackathon.js';
 import { pairsCard, familyLinksView } from './together.js';
 import { classToolsCard, watchView, similarityView, seatingView } from './classtools.js';
+import { robotCard } from './robot.js';
 import { materialsPanel } from './materials.js';
 import { assignmentsCard, assignmentEditor, gradebookView, gradeView, studentWork, studentAssignment } from './assignments.js';
 
@@ -933,6 +934,7 @@ function teacherClass(classId) {
       ),
     ),
     classToolsCard({ backend, classId }),
+    feat('vex', robotCard({ backend, classId })),
     poll.el,
     feat('assignments', assignments.el),
     calendarCard({ backend, classId, className: () => title.textContent.split(' · ')[0] }),
@@ -1181,7 +1183,7 @@ function render() {
     else if ((m = /^#\/similar\/([\w-]+)(?:\/([\w-]+))?$/.exec(hash))) view = similarityView({ backend, page, classId: m[1], assignmentId: m[2] });
     else if ((m = /^#\/certificates\/([\w-]+)$/.exec(hash))) view = certificatesView({ backend, page, classId: m[1], me });
     else if ((m = /^#\/reports\/([\w-]+)$/.exec(hash))) view = reportsView({ backend, page, classId: m[1], me });
-    else if ((m = /^#\/exercises\/([\w-]+)$/.exec(hash))) view = exerciseLibrary({ backend, page, classId: m[1] });
+    else if ((m = /^#\/exercises\/([\w-]+)(?:\?kind=(\w+))?$/.exec(hash))) view = exerciseLibrary({ backend, page, classId: m[1], kind: m[2] });
     else if ((m = /^#\/attendance\/([\w-]+)$/.exec(hash))) view = attendanceView({ backend, page, classId: m[1] });
     else if ((m = /^#\/assignment-edit\/([\w-]+)\/([\w-]+)$/.exec(hash))) view = assignmentEditor({ backend, page, classId: m[1], id: m[2] });
     else if ((m = /^#\/grades\/([\w-]+)(?:\?a=([\w-]+))?$/.exec(hash))) {
