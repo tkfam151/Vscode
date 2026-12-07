@@ -25,6 +25,15 @@ self.ccSimNow = () => performance.now();
 self.ccSimSleep = (ms) => new Promise((r) => setTimeout(r, ms));
 self.ccSimKeys = () => simKeys;
 
+// ---- ui: clicks and typing in the app window (import ui), as JSON ----
+const uiEvents = [];
+let uiWaiting = null;
+self.ccUiNext = () =>
+  new Promise((resolve) => {
+    if (uiEvents.length) resolve(uiEvents.shift());
+    else uiWaiting = resolve;
+  });
+
 // ---- stdin: lines arrive from the page; Python waits on a promise ----
 const lines = [];
 let waiting = null;
@@ -58,6 +67,9 @@ function boot() {
     py.FS.writeFile('/ccsim/vex.py', VEX_SIM);
     const { TURTLE_SIM } = await import(`./turtle-sim.js${new URL(import.meta.url).search}`);
     py.FS.writeFile('/ccsim/turtle.py', TURTLE_SIM);
+    const { SOUND_SIM, UI_SIM } = await import(`./pyextras-sim.js${new URL(import.meta.url).search}`);
+    py.FS.writeFile('/ccsim/sound.py', SOUND_SIM);
+    py.FS.writeFile('/ccsim/ui.py', UI_SIM);
     await py.runPythonAsync(`
 import sys as _sys
 _sys.path.insert(0, '/ccsim')  # before the standard library: its turtle needs Tk, which a browser doesn't have
@@ -82,6 +94,10 @@ def _cc_forget_project_modules():
     t = sys.modules.pop('turtle', None)
     if t is not None and hasattr(t, '_flush'):
         t.Screen().update()
+    sys.modules.pop('sound', None)
+    u = sys.modules.pop('ui', None)
+    if u is not None and hasattr(u, '_flush'):
+        u._flush()
     for name, mod in list(sys.modules.items()):
         f = getattr(mod, '__file__', None) or ''
         if f.startswith('${ROOT}/'):
@@ -379,6 +395,15 @@ self.onmessage = async ({ data }) => {
     simKeys = JSON.stringify(data.keys || []);
     return;
   }
+  if (data.type === 'ui') {
+    const ev = JSON.stringify(data.ev || {});
+    if (uiWaiting) {
+      const w = uiWaiting;
+      uiWaiting = null;
+      w(ev);
+    } else if (uiEvents.length < 1000) uiEvents.push(ev);
+    return;
+  }
   if (data.type === 'run' || data.type === 'code' || data.type === 'repl') self.ccSimConfig = JSON.stringify(data.robot || {});
   if (data.type === 'stdin') {
     if (waiting) {
@@ -396,6 +421,7 @@ self.onmessage = async ({ data }) => {
   } else if (data.type === 'run' || data.type === 'code' || data.type === 'repl') {
     // fresh input for each program; piped-in lines arrive right after this message
     lines.length = 0;
+    uiEvents.length = 0;
     eof = false;
   }
   if (data.type === 'run') {

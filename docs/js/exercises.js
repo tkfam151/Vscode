@@ -74,6 +74,12 @@ EXERCISES.push(
   proj('proj-turtle', 'Turtle art', 'Beginner', 'Draw a picture with Python\'s turtle: shapes, colours and loops. Press **▶ Run** to watch it draw.\n\n**Ideas to add:** a house, a flower, a spiral, your name.', [
     { path: 'main.py', content: 'import turtle\n\nt = turtle.Turtle()\nt.speed(6)\nt.color("royalblue")\n\n# a square\nfor i in range(4):\n    t.forward(100)\n    t.left(90)\n\n# TODO: draw a star, a spiral, or anything you like\n' },
   ]),
+  proj('proj-music', 'Make a tune', 'Beginner', 'Play music with Python: notes, tunes and tones with `import sound`. Notes look like `C4` (a note and an octave); `:2` makes a note 2 beats long and `R` is a rest.\n\n**Ideas to add:** your favourite song, a tune that gets faster each time, a quiz that plays a happy or sad sound.', [
+    { path: 'main.py', content: 'import sound\n\nsound.set_tempo(160)\nsound.play(sound.TWINKLE)\n\n# notes go up from C4 to C5\nfor n in ["C4", "D4", "E4", "F4", "G4", "A4", "B4", "C5"]:\n    print("Playing", n)\n    sound.note(n, 0.5)\n\nsound.say("Well done!")\n\n# TODO: write your own tune with sound.play("...")\n' },
+  ]),
+  proj('proj-app', 'My first app', 'Beginner', 'Build a small app with buttons and text boxes using `import ui`. `ui.run()` waits for clicks: each button runs a function.\n\n**Ideas to add:** a tip calculator, a times-table checker, a quiz with a score, a random team picker.', [
+    { path: 'main.py', content: 'import ui\nimport random\n\nui.title("Magic 8 ball")\nquestion = ui.textbox("Ask a yes or no question")\nanswer = ui.label("", size=22, bold=True)\n\ndef shake():\n    if question.value.strip() == "":\n        answer.text = "Type a question first!"\n    else:\n        answer.text = random.choice(["Yes!", "No.", "Maybe...", "Ask again later"])\n\nui.button("Shake 🎱", shake)\nui.run()\n\n# TODO: add a counter that shows how many questions were asked\n' },
+  ]),
 );
 
 const TYPES = [

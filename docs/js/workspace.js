@@ -50,6 +50,7 @@ import { githubZip, GITHUB_STEPS } from './together.js';
 import { robotPanel, defineVexBlocks, vexBlocksToCode, VEX_CATEGORIES, robotBlocksStarter, isVexCode } from './robot.js';
 import { picoPanel } from './pico.js';
 import { turtlePanel } from './turtle.js';
+import { uiPanel, playSound } from './apppanel.js';
 import { pythonHints } from './codehints.js';
 
 applyBrand();
@@ -116,6 +117,17 @@ async function main() {
         if (on('turtle')) showTurtle().handle(ev);
         return;
       }
+      if (ev.t === 'sound') {
+        if (on('sound')) playSound(ev);
+        return;
+      }
+      if (ev.t === 'ui') {
+        if (on('pyui')) {
+          uiSession = session;
+          showUi().handle(ev);
+        }
+        return;
+      }
       if (!on('vex')) return;
       robotSession = session;
       const panel = showRobot();
@@ -158,6 +170,13 @@ async function main() {
       requestAnimationFrame(() => panel.draw());
     }
     return panel;
+  };
+  let uiSession = null;
+  let appUi = null;
+  const showUi = () => {
+    appUi ||= uiPanel({ onEvent: (ev) => uiSession?.uiEvent(ev), onClose: () => (($('preview').hidden = true), fit()) });
+    if ($('preview').hidden || $('robotHost').hidden || $('robotHost').firstChild !== appUi.el) showSidePanel(appUi.el);
+    return appUi;
   };
   let turtleUi = null;
   const showTurtle = () => {

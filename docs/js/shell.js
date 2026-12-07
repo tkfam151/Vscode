@@ -722,6 +722,11 @@ export class Session {
     return this.pyWorker;
   }
 
+  /** A click or typing in the app window (import ui). */
+  uiEvent(ev) {
+    this.pyWorker?.postMessage({ type: 'ui', ev });
+  }
+
   /** Keys held down on the practice field, for the robot's controller. */
   robotKeys(keys) {
     this.pyWorker?.postMessage({ type: 'keys', keys });

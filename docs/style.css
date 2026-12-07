@@ -991,3 +991,14 @@ textarea.mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; fon
 .portfolio-class h4 { margin: 12px 0 4px; }
 .portfolio-badges { display: flex; flex-wrap: wrap; gap: 6px; }
 @media print { .portfolio-class { break-inside: avoid; box-shadow: none; } }
+
+/* ---- Python apps (import ui) ---- */
+.ui-view { display: grid; gap: 8px; padding: 8px; }
+.ui-view.stopped .ui-app { opacity: .75; }
+.ui-app { display: grid; gap: 8px; align-content: start; padding: 14px; min-height: 200px; background: #fff; border: 1px solid var(--line); border-radius: 10px; color: #1c2333; }
+.ui-app .ui-label { margin: 0; white-space: pre-wrap; }
+.ui-app .btn { justify-self: start; }
+.ui-app .ui-input, .ui-app .ui-select { max-width: 320px; }
+.ui-app label.ui-slider { display: flex; flex-direction: row; align-items: center; justify-content: flex-start; gap: 8px; }
+.ui-app .ui-slider input { flex: 0 1 300px; margin: 0; }
+.ui-num { font-variant-numeric: tabular-nums; min-width: 3ch; }
