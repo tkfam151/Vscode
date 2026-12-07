@@ -20,10 +20,24 @@ const PRESETS = [
   ['1 to 5', ['1', '2', '3', '4', '5']],
 ];
 
+// Exit tickets: how confident students feel, 1 to 5.
+const FEEL = { 1: '😟 1 Lost', 2: '😕 2 Unsure', 3: '😐 3 Okay', 4: '🙂 4 Good', 5: '😄 5 Got it' };
+const parseExit = (a) => {
+  try {
+    return JSON.parse(a) || {};
+  } catch {
+    return {};
+  }
+};
+const exitText = (a) => {
+  const j = parseExit(a);
+  return [FEEL[j.c] || '', j.learned && `learned: ${j.learned}`, j.question && `question: ${j.question}`].filter(Boolean).join(' · ');
+};
+
 /** Bars for each answer, biggest count first for text answers. */
 function resultBars(poll) {
   const counts = poll.counts || {};
-  const keys = poll.kind === 'choice' ? poll.options : Object.keys(counts).sort((a, b) => counts[b] - counts[a]).slice(0, 12);
+  const keys = poll.kind !== 'text' ? poll.options : Object.keys(counts).sort((a, b) => counts[b] - counts[a]).slice(0, 12);
   const total = poll.total || 0;
   if (!keys.length) return h('p', { class: 'muted small' }, 'No answers yet.');
   return h(
@@ -32,7 +46,8 @@ function resultBars(poll) {
     keys.map((k) => {
       const n = counts[k] || 0;
       const pct = total ? Math.round((n / total) * 100) : 0;
-      return h('div', { class: 'poll-row' + (poll.myAnswer === k ? ' mine' : '') }, h('span', { class: 'poll-label' }, k), h('span', { class: 'poll-track' }, h('span', { class: 'poll-fill', style: `width:${pct}%` })), h('span', { class: 'poll-n' }, `${n} · ${pct}%`));
+      const mine = poll.kind === 'exit' ? String(parseExit(poll.myAnswer).c) === k : poll.myAnswer === k;
+      return h('div', { class: 'poll-row' + (mine ? ' mine' : '') }, h('span', { class: 'poll-label' }, poll.kind === 'exit' ? FEEL[k] : k), h('span', { class: 'poll-track' }, h('span', { class: 'poll-fill', style: `width:${pct}%` })), h('span', { class: 'poll-n' }, `${n} · ${pct}%`));
     }),
   );
 }
@@ -62,11 +77,29 @@ export function pollCard({ backend, classId, channel }) {
 
   const draw = async () => {
     if (!poll) return live.replaceChildren();
-    const who = names && (await backend.pollAnswers(poll.id).catch(() => []));
+    const exit = poll.kind === 'exit';
+    const who = (names || exit) && (await backend.pollAnswers(poll.id).catch(() => []));
+    let summary = '';
+    if (exit && who) {
+      const js = who.map((a) => ({ name: a.name, ...parseExit(a.answer) }));
+      const avg = js.length ? js.reduce((n, j) => n + (j.c || 0), 0) / js.length : 0;
+      const list = (title, key) => {
+        const rows = js.filter((j) => j[key]);
+        return h('div', {}, h('h4', {}, title), rows.length ? h('ul', { class: 'poll-names small' }, rows.map((j) => h('li', {}, names ? [h('strong', {}, j.name), ': '] : '', j[key]))) : h('p', { class: 'muted small' }, 'None yet.'));
+      };
+      summary = h(
+        'div',
+        { class: 'exit-summary' },
+        h('p', {}, js.length ? h('span', {}, 'Average confidence: ', h('strong', {}, `${avg.toFixed(1)} / 5`), avg < 3 ? ' · worth going over again next lesson' : '') : h('span', { class: 'muted' }, 'No tickets yet.')),
+        js.some((j) => j.c <= 2) && names ? h('p', { class: 'small' }, '😟 Needs a check-in: ', js.filter((j) => j.c <= 2).map((j) => j.name).join(', ')) : '',
+        h('div', { class: 'two' }, list('💡 What they learned', 'learned'), list('❓ Questions they still have', 'question')),
+      );
+    }
     live.replaceChildren(
-      h('div', { class: 'row spread' }, h('strong', {}, poll.question), h('span', { class: 'muted small' }, `${poll.total} answer${poll.total === 1 ? '' : 's'} · ${poll.open ? '🟢 open' : 'closed'}${poll.resultsShared ? ' · results shown to students' : ''}`)),
+      h('div', { class: 'row spread' }, h('strong', {}, exit ? `🎟 ${poll.question}` : poll.question), h('span', { class: 'muted small' }, `${poll.total} answer${poll.total === 1 ? '' : 's'} · ${poll.open ? '🟢 open' : 'closed'}${poll.resultsShared ? ' · results shown to students' : ''}`)),
       resultBars(poll),
-      who ? h('ul', { class: 'poll-names small' }, who.length ? who.map((a) => h('li', {}, h('strong', {}, a.name), ': ', a.answer)) : h('li', { class: 'muted' }, 'No answers yet.')) : '',
+      summary,
+      who && names && !exit ? h('ul', { class: 'poll-names small' }, who.length ? who.map((a) => h('li', {}, h('strong', {}, a.name), ': ', a.answer)) : h('li', { class: 'muted' }, 'No answers yet.')) : '',
       h(
         'div',
         { class: 'row' },
@@ -107,6 +140,17 @@ export function pollCard({ backend, classId, channel }) {
       showError(err, e);
     }
   };
+  const startExit = async () => {
+    err.hidden = true;
+    try {
+      await backend.startPoll(classId, { question: 'Exit ticket: how did today go?', kind: 'exit' });
+      names = false;
+      tell();
+      await refresh();
+    } catch (e) {
+      showError(err, e);
+    }
+  };
   refresh().catch(() => {});
   timer = setInterval(() => !document.hidden && poll?.open && refresh().catch(() => {}), 3000);
   sync();
@@ -115,7 +159,7 @@ export function pollCard({ backend, classId, channel }) {
     { class: 'card poll-card', 'data-feature': 'polls' },
     h('h3', {}, '📊 Live poll'),
     h('p', { class: 'muted' }, 'A quick question that pops up on every student\'s screen. Answers come in live.'),
-    h('form', { class: 'poll-form', onsubmit: start }, question, h('div', { class: 'row' }, kind), presets, options, h('button', { class: 'btn primary' }, 'Ask the class')),
+    h('form', { class: 'poll-form', onsubmit: start }, question, h('div', { class: 'row' }, kind), presets, options, h('div', { class: 'row' }, h('button', { class: 'btn primary' }, 'Ask the class'), h('button', { class: 'btn', type: 'button', 'data-feature': 'exittickets', title: 'End of lesson: confidence 1 to 5, one thing learned, one question', onclick: startExit }, '🎟 Exit ticket'))),
     err,
     live,
   );
@@ -142,17 +186,36 @@ export function studentPoll({ backend, classId, classChannel }) {
     };
     const msg = h('p', { class: 'error small' });
     let body;
-    if (p.open && p.kind === 'choice') body = h('div', { class: 'poll-choices' }, p.options.map((o) => h('button', { class: 'btn' + (p.myAnswer === o ? ' primary' : ''), type: 'button', onclick: () => answer(o) }, o)));
+    if (p.open && p.kind === 'exit') {
+      const was = parseExit(p.myAnswer);
+      let c = was.c || 0;
+      const feel = h(
+        'div',
+        { class: 'poll-choices feel' },
+        [1, 2, 3, 4, 5].map((n) => h('button', { class: 'btn' + (c === n ? ' primary' : ''), type: 'button', 'aria-pressed': String(c === n), onclick: (e) => ((c = n), feel.querySelectorAll('button').forEach((b) => b.classList.toggle('primary', b === e.currentTarget))) }, FEEL[n])),
+      );
+      const learned = h('input', { maxlength: 400, placeholder: 'One thing I learned today', value: was.learned || '' });
+      const q = h('input', { maxlength: 400, placeholder: 'A question I still have (optional)', value: was.question || '' });
+      body = h(
+        'form',
+        { class: 'exit-form', onsubmit: (ev) => (ev.preventDefault(), c ? answer(JSON.stringify({ c, learned: learned.value, question: q.value })) : (msg.textContent = 'Pick how you feel first')) },
+        h('p', { class: 'small muted' }, 'How confident do you feel about today?'),
+        feel,
+        learned,
+        q,
+        h('button', { class: 'btn primary' }, p.myAnswer ? 'Change my ticket' : 'Hand in my ticket'),
+      );
+    } else if (p.open && p.kind === 'choice') body = h('div', { class: 'poll-choices' }, p.options.map((o) => h('button', { class: 'btn' + (p.myAnswer === o ? ' primary' : ''), type: 'button', onclick: () => answer(o) }, o)));
     else if (p.open) {
       const input = h('input', { maxlength: 300, placeholder: 'Your answer' });
       input.value = p.myAnswer || '';
       body = h('form', { class: 'row', onsubmit: (ev) => (ev.preventDefault(), answer(input.value)) }, input, h('button', { class: 'btn primary' }, p.myAnswer ? 'Change' : 'Send'));
     }
     box.replaceChildren(
-      h('div', { class: 'poll-head' }, h('strong', {}, '📊 Poll'), close),
+      h('div', { class: 'poll-head' }, h('strong', {}, p.kind === 'exit' ? '🎟 Exit ticket' : '📊 Poll'), close),
       h('p', { class: 'poll-q' }, p.question),
       body || '',
-      p.myAnswer ? h('p', { class: 'muted small' }, `You answered: ${p.myAnswer}${p.open ? ' (you can change it)' : '. This poll has closed.'}`) : !p.open ? h('p', { class: 'muted small' }, 'This poll has closed.') : '',
+      p.myAnswer ? h('p', { class: 'muted small' }, `You answered: ${p.kind === 'exit' ? exitText(p.myAnswer) : p.myAnswer}${p.open ? ' (you can change it)' : '. This poll has closed.'}`) : !p.open ? h('p', { class: 'muted small' }, 'This poll has closed.') : '',
       p.resultsShared && p.counts ? resultBars(p) : '',
       msg,
     );

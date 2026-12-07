@@ -233,11 +233,16 @@ export function create(url, anonKey) {
       const row = {
         class_id: classId, title: String(a.title || '').trim(), instructions: a.instructions || '', kind: a.kind === 'quiz' ? 'quiz' : 'code',
         due_at: a.dueAt || null, points: Number(a.points ?? 100), folder: a.folder || null, starter: a.starter || [], tests: a.tests || [],
-        test_file: a.testFile || null, quiz: a.quiz || [], rubric: a.rubric || [], published: a.published !== false,
+        test_file: a.testFile || null, quiz: a.quiz || [], rubric: a.rubric || [], published: a.published !== false, settings: a.settings || {},
       };
       if (a.id) row.id = a.id;
       const saved = ok(await sb.from('assignments').upsert(row).select('id').single());
-      if (a.key) ok(await sb.from('assignment_keys').upsert({ assignment_id: saved.id, answers: a.key }));
+      if (a.key || a.hints) {
+        const k = { assignment_id: saved.id };
+        if (a.key) k.answers = a.key;
+        if (a.hints) k.hints = a.hints.map((x) => String(x || '').trim().slice(0, 2000)).filter(Boolean).slice(0, 5);
+        ok(await sb.from('assignment_keys').upsert(k));
+      }
       return { id: saved.id };
     },
 
@@ -247,6 +252,23 @@ export function create(url, anonKey) {
 
     async turnIn(id, { files = [], answers = {}, checks = null } = {}) {
       return ok(await sb.rpc('turn_in', { p_assignment: id, p_files: files, p_answers: answers, p_checks: checks }));
+    },
+
+    async revealHint(id, more = false) {
+      return ok(await sb.rpc('reveal_hint', { p_assignment: id, p_more: more }));
+    },
+
+    async startQuiz(id) {
+      return ok(await sb.rpc('start_quiz', { p_assignment: id }));
+    },
+
+    // ---- daily challenge ----
+    async myDaily(day) {
+      return ok(await sb.rpc('my_daily', { p_today: day }));
+    },
+
+    async answerDaily(day, item, correct) {
+      return ok(await sb.rpc('answer_daily', { p_day: day, p_item: item, p_correct: correct }));
     },
 
     async unsubmit(id) {
@@ -659,7 +681,7 @@ export function create(url, anonKey) {
     // ---- live polls ----
     async startPoll(classId, { question, kind = 'choice', options = [] }) {
       ok(await sb.from('polls').update({ open: false }).eq('class_id', classId).eq('open', true));
-      const row = ok(await sb.from('polls').insert({ class_id: classId, question, kind, options: kind === 'choice' ? options : [] }).select('id').single());
+      const row = ok(await sb.from('polls').insert({ class_id: classId, question, kind, options: kind === 'exit' ? ['1', '2', '3', '4', '5'] : kind === 'choice' ? options : [] }).select('id').single());
       return { id: row.id };
     },
 

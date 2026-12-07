@@ -12,6 +12,8 @@ export const BADGES = [
   { icon: '📅', name: 'Regular', how: 'Come to class on 10 different days', got: (s) => s.days >= 10 },
   { icon: '🏗', name: 'Busy builder', how: 'Hand in 10 assignments', got: (s) => s.handIns >= 10 },
   { icon: '🏆', name: '100 points', how: 'Reach 100 points', got: (s) => s.points >= 100 },
+  { icon: '🧩', name: 'Puzzle solver', how: 'Solve 5 daily challenges', got: (s) => s.daily >= 5 },
+  { icon: '🔥', name: 'On fire', how: 'Solve the daily challenge 5 school days in a row', got: (s) => s.streak >= 5 },
 ];
 export const badgesOf = (s) => BADGES.filter((b) => b.got(s));
 

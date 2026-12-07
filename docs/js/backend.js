@@ -28,7 +28,8 @@
 //     getSite(slug) -> { slug, title, entry, pages }  (anyone)   classGallery(classId) -> [{ slug, title, author, updatedAt, mine, inGallery }]
 //     unpublishSite(slug)   the author or the class's teacher
 //   usageStats() -> { scope, schools, classes, teachers, students, activeToday, active7, active30, handIns30, sites, byDay, bySchool }   admins
-//   Live polls: startPoll(classId, { question, kind: 'choice'|'text', options }) -> { id }  (closes the last one)
+//   Live polls: startPoll(classId, { question, kind: 'choice'|'text'|'exit', options }) -> { id }  (closes the last one)
+//     kind 'exit' is an exit ticket: the answer is JSON {c: 1-5 confidence, learned, question}
 //     updatePoll(id, { open, resultsShared })   currentPoll(classId) -> { id, question, kind, options, open, resultsShared, myAnswer, counts, total } | null
 //     answerPoll(pollId, answer)  students   pollAnswers(pollId) -> [{ name, answer, at }]  teachers
 //   Session calendar: listSessions(classId) -> [{ id, startsAt, endsAt, title, location }]
@@ -73,6 +74,9 @@
 //   deleteAssignment(id)
 //   turnIn(id, { files, answers, checks }) -> { status, turnedInAt, late }    student
 //   unsubmit(id)                                                            student
+//   revealHint(id, more) -> { total, used, hints }   hint ladder (more: reveal the next one)  student
+//   startQuiz(id) -> startedAt   starts a timed quiz's clock (once)                          student
+//   myDaily(day) / answerDaily(day, item, correct) -> { today, streak, solved, tried }   daily challenge
 //   gradebook(classId) -> { students: [{ studentId, workspaceId, displayName, email }], assignments, submissions }
 //   getSubmission(assignmentId, studentId) -> submission | null              teacher
 //   gradeSubmission(assignmentId, studentId, { score, feedback, rubricScores, comments, status? })  teacher

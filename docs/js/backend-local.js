@@ -29,6 +29,33 @@ function checkMaterial(m) {
   return m;
 }
 
+// Quiz settings: shuffle the questions, and a time limit in minutes (1 to 300).
+function cleanSettings(x) {
+  const out = {};
+  if (x?.shuffle) out.shuffle = true;
+  const t = Math.round(Number(x?.timeLimit) || 0);
+  if (t > 0) out.timeLimit = Math.min(t, 300);
+  return out;
+}
+const cleanHints = (list) => (Array.isArray(list) ? list.map((x) => String(x || '').trim().slice(0, 2000)).filter(Boolean).slice(0, 5) : []);
+
+// Days in a row with a right daily-challenge answer; weekends don't break it.
+function streakOf(list, today) {
+  const ok = new Set(list.filter((x) => x.correct).map((x) => x.day));
+  const d = new Date(today + 'T12:00:00Z');
+  const key = () => d.toISOString().slice(0, 10);
+  const back = () => d.setUTCDate(d.getUTCDate() - 1);
+  if (!ok.has(key())) back();
+  let n = 0;
+  for (;;) {
+    while ([0, 6].includes(d.getUTCDay()) && !ok.has(key())) back();
+    if (!ok.has(key()) || n > 2000) break;
+    n++;
+    back();
+  }
+  return n;
+}
+
 function checkAssignment(a) {
   const out = {
     classId: a.classId,
@@ -44,6 +71,7 @@ function checkAssignment(a) {
     quiz: a.quiz || [],
     rubric: a.rubric || [],
     published: a.published !== false,
+    settings: cleanSettings(a.settings),
   };
   if (!out.title || out.title.length > 120) throw new Error('A title must be 1 to 120 characters');
   if (!(out.points >= 0 && out.points <= 10000)) throw new Error('Points must be from 0 to 10000');
@@ -550,7 +578,8 @@ export function create({ tryDemo = false } = {}) {
       const teacher = teaches(c, db);
       if (!teacher && !(a.published && db.enrollments.some((e) => e.classId === a.classId && e.studentId === me.id))) throw new Error('Assignment not found');
       const mine = (db.submissions || []).find((s) => s.assignmentId === id && s.studentId === me.id);
-      return { ...structuredClone(a), className: c.name, key: teacher ? structuredClone(db.keys?.[id] || {}) : null, mine: mine ? subView(mine, false) : null };
+      const hints = db.hints?.[id] || [];
+      return { settings: {}, ...structuredClone(a), className: c.name, key: teacher ? structuredClone(db.keys?.[id] || {}) : null, hints: teacher ? [...hints] : null, hintCount: hints.length, mine: mine ? subView(mine, false) : null };
     },
 
     async saveAssignment(classId, data) {
@@ -566,6 +595,7 @@ export function create({ tryDemo = false } = {}) {
       }
       const saved = old || db.assignments[db.assignments.length - 1];
       if (data.key) (db.keys ||= {})[saved.id] = data.key;
+      if (data.hints) (db.hints ||= {})[saved.id] = cleanHints(data.hints);
       try {
         save(db);
       } catch {
@@ -601,6 +631,53 @@ export function create({ tryDemo = false } = {}) {
       return { status: 'turned_in', turnedInAt: s.turnedInAt, late: !!a.dueAt && s.turnedInAt > a.dueAt };
     },
 
+    async revealHint(id, more = false) {
+      need('student');
+      const db = load();
+      const a = (db.assignments || []).find((x) => x.id === id && x.published);
+      if (!a || !db.enrollments.some((e) => e.classId === a.classId && e.studentId === me.id && (e.kind || 'student') === 'student')) throw new Error('Assignment not found');
+      const hints = db.hints?.[id] || [];
+      db.submissions ||= [];
+      let s = db.submissions.find((x) => x.assignmentId === id && x.studentId === me.id);
+      let used = s?.hintsUsed || 0;
+      if (more && used < hints.length) {
+        if (!s) db.submissions.push((s = blankSubmission(a, me.id)));
+        s.hintsUsed = ++used;
+        save(db);
+      }
+      return { total: hints.length, used, hints: hints.slice(0, used) };
+    },
+
+    async startQuiz(id) {
+      need('student');
+      const db = load();
+      const a = (db.assignments || []).find((x) => x.id === id && x.published && x.kind === 'quiz');
+      if (!a || !db.enrollments.some((e) => e.classId === a.classId && e.studentId === me.id && (e.kind || 'student') === 'student')) throw new Error('Assignment not found');
+      db.submissions ||= [];
+      let s = db.submissions.find((x) => x.assignmentId === id && x.studentId === me.id);
+      if (!s) db.submissions.push((s = blankSubmission(a, me.id)));
+      s.startedAt ||= new Date().toISOString();
+      save(db);
+      return s.startedAt;
+    },
+
+    // ---- daily challenge ----
+    async myDaily(day) {
+      need();
+      const list = (load().daily || []).filter((x) => x.studentId === me.id);
+      const t = list.find((x) => x.day === day);
+      return { today: t ? { item: t.item, correct: t.correct } : null, streak: streakOf(list, day), solved: list.filter((x) => x.correct).length, tried: list.length };
+    },
+
+    async answerDaily(day, item, correct) {
+      need();
+      const db = load();
+      db.daily ||= [];
+      if (!db.daily.some((x) => x.studentId === me.id && x.day === day)) db.daily.push({ studentId: me.id, day, item, correct: !!correct, at: new Date().toISOString() });
+      save(db);
+      return this.myDaily(day);
+    },
+
     async unsubmit(id) {
       need();
       const db = load();
@@ -625,8 +702,14 @@ export function create({ tryDemo = false } = {}) {
         assignments: (db.assignments || [])
           .filter((a) => a.classId === classId)
           .sort((a, b) => a.position - b.position)
-          .map(({ id, title, kind, dueAt, points, published, folder, rubric }) => ({ id, title, kind, dueAt, points, published, folder, rubric })),
-        submissions: (db.submissions || []).filter((s) => s.classId === classId).map((s) => (({ files, answers, ...m }) => m)(subView(s, true))),
+          .map(({ id, title, kind, dueAt, points, published, folder, rubric, settings }) => ({ id, title, kind, dueAt, points, published, folder, rubric, settings: settings || {}, hintCount: (db.hints?.[id] || []).length })),
+        submissions: (db.submissions || [])
+          .filter((s) => s.classId === classId)
+          .map((s) => {
+            const lim = (db.assignments || []).find((x) => x.id === s.assignmentId)?.settings?.timeLimit;
+            const overtime = !!(lim && s.startedAt && s.turnedInAt && new Date(s.turnedInAt) - new Date(s.startedAt) > (lim + 1) * 60000);
+            return { ...(({ files, answers, ...m }) => m)(subView(s, true)), overtime };
+          }),
       };
     },
 
@@ -1196,6 +1279,7 @@ export function create({ tryDemo = false } = {}) {
         })),
         submissions: (db.submissions || []).filter((x) => x.studentId === me.id).map((x) => ({ assignment: (db.assignments || []).find((a) => a.id === x.assignmentId)?.title, status: x.status, files: x.files, answers: x.answers, score: x.status === 'returned' ? x.score : null })),
         helpRequests: (db.help || []).filter((r) => r.studentId === me.id),
+        dailyChallenge: (db.daily || []).filter((x) => x.studentId === me.id).map(({ day, correct }) => ({ day, correct })),
         familyLinks: (db.familyLinks || []).filter((f) => f.studentId === me.id).map(({ createdAt, lastViewed }) => ({ createdAt, lastViewed })),
         dataRequests: (db.dataRequests || []).filter((r) => r.userId === me.id),
       };
@@ -1617,9 +1701,10 @@ export function create({ tryDemo = false } = {}) {
       question = String(question || '').trim();
       if (!question || question.length > 300) throw new Error('Type a question (up to 300 characters)');
       if (kind === 'choice' && (options.length < 2 || options.length > 8)) throw new Error('Give 2 to 8 answers to pick from');
+      if (kind === 'exit') options = ['1', '2', '3', '4', '5'];
       db.polls ||= [];
       for (const p of db.polls) if (p.classId === classId) p.open = false;
-      const poll = { id: uid(), classId, question, kind, options: kind === 'choice' ? options : [], open: true, resultsShared: false, createdAt: new Date().toISOString(), answers: {} };
+      const poll = { id: uid(), classId, question, kind, options: kind === 'text' ? [] : options, open: true, resultsShared: false, createdAt: new Date().toISOString(), answers: {} };
       db.polls.push(poll);
       save(db);
       return { id: poll.id };
@@ -1647,7 +1732,10 @@ export function create({ tryDemo = false } = {}) {
       if (!p) return null;
       const all = Object.values(p.answers);
       const counts = {};
-      for (const a of all) counts[a.answer] = (counts[a.answer] || 0) + 1;
+      for (const a of all) {
+        const k = p.kind === 'exit' ? String(JSON.parse(a.answer).c) : a.answer;
+        counts[k] = (counts[k] || 0) + 1;
+      }
       return { id: p.id, question: p.question, kind: p.kind, options: p.options, open: p.open, resultsShared: p.resultsShared, createdAt: p.createdAt, myAnswer: p.answers[me.id]?.answer ?? null, counts: p.resultsShared || teacher ? counts : null, total: all.length };
     },
 
@@ -1657,7 +1745,18 @@ export function create({ tryDemo = false } = {}) {
       const p = (db.polls || []).find((x) => x.id === pollId);
       if (!p || !db.enrollments.some((e) => e.classId === p.classId && e.studentId === me.id && (e.kind || 'student') === 'student')) throw new Error('Poll not found');
       if (!p.open) throw new Error('This poll has closed');
-      answer = String(answer || '').trim().slice(0, 300);
+      if (p.kind === 'exit') {
+        let j;
+        try {
+          j = JSON.parse(answer);
+        } catch {
+          throw new Error('Bad answer');
+        }
+        if (![1, 2, 3, 4, 5].includes(Number(j?.c))) throw new Error('Pick how confident you feel (1 to 5)');
+        answer = JSON.stringify({ c: Number(j.c), learned: String(j.learned || '').trim().slice(0, 400), question: String(j.question || '').trim().slice(0, 400) });
+      }
+      answer = String(answer || '').trim();
+      if (p.kind !== 'exit') answer = answer.slice(0, 300);
       if (!answer) throw new Error('Pick or type an answer');
       if (p.kind === 'choice' && !p.options.includes(answer)) throw new Error('Pick one of the answers');
       p.answers[me.id] = { answer, at: new Date().toISOString() };
@@ -1841,11 +1940,13 @@ export function create({ tryDemo = false } = {}) {
           const returned = subs.filter((s) => s.status === 'returned' && s.score != null && a(s.assignmentId).points > 0);
           const markPoints = returned.reduce((n, s) => n + Math.min(Math.round((10 * s.score) / a(s.assignmentId).points), 10), 0);
           const days = (db.attendance || []).filter((x) => x.workspaceId === e.id).length;
+          const dl = (db.daily || []).filter((x) => x.studentId === e.studentId);
+          const daily = dl.filter((x) => x.correct).length;
           return {
             studentId: e.studentId, displayName: db.users.find((u) => u.id === e.studentId)?.displayName || '',
             handIns: handed.length, onTime, perfect: returned.filter((s) => s.score >= a(s.assignmentId).points).length,
-            quizzes: handed.filter((s) => a(s.assignmentId).kind === 'quiz').length, days,
-            points: 10 * handed.length + 5 * onTime + markPoints + 2 * days,
+            quizzes: handed.filter((s) => a(s.assignmentId).kind === 'quiz').length, days, daily, streak: streakOf(dl, localDay(new Date())),
+            points: 10 * handed.length + 5 * onTime + markPoints + 2 * days + daily,
           };
         })
         .sort((x, y) => y.points - x.points || x.displayName.localeCompare(y.displayName));

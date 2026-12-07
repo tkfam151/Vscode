@@ -950,3 +950,22 @@ textarea.mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; fon
 .turtle-stage { position: relative; width: 100%; }
 .turtle-stage canvas { display: block; border: 1px solid var(--line); border-radius: 6px; }
 .turtle-stage .turtle-top { position: absolute; left: 0; top: 0; border-color: transparent; pointer-events: none; }
+
+/* ---- exit tickets, hint ladder, timed quizzes, daily challenge ---- */
+.exit-form { display: grid; gap: 6px; }
+.poll-choices.feel .btn { font-size: 13px; padding: 4px 8px; }
+.exit-summary h4 { margin: 8px 0 4px; font-size: 14px; }
+.hint-ladder ol { margin: 0 0 8px; padding-left: 22px; display: grid; gap: 6px; }
+.hint-ladder { border-left: 4px solid var(--primary); }
+.quiz-settings { display: grid; gap: 6px; margin-top: 10px; padding-top: 10px; border-top: 1px dashed #d5dced; }
+.quiz-clock { position: sticky; top: 8px; z-index: 5; justify-self: end; margin-left: auto; width: max-content; background: #fff; border: 1px solid #d5dced; border-radius: 999px; padding: 6px 14px; font-weight: 600; font-variant-numeric: tabular-nums; box-shadow: 0 4px 12px rgba(15, 23, 42, .12); }
+.quiz-clock.low { color: var(--danger); border-color: var(--danger); }
+.gb-flag { font-size: 11px; margin-left: 2px; }
+.daily-card .streak { font-weight: 600; color: #94a3b8; }
+.daily-card .streak.on { color: #ea580c; }
+.daily-code { background: #0f172a; color: #e2e8f0; padding: 10px 12px; border-radius: 8px; overflow-x: auto; font-size: 14px; margin: 6px 0; }
+.daily-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 6px; }
+.daily-options .btn { font-family: ui-monospace, Menlo, Consolas, monospace; justify-content: center; }
+.daily-options .btn.right { background: var(--ok-bg); color: var(--ok-text); border-color: var(--ok-text); opacity: 1; }
+.daily-options .btn.wrong { background: #fee2e2; color: #991b1b; border-color: #991b1b; opacity: 1; }
+.daily-result p { margin: 6px 0 0; }

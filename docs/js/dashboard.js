@@ -7,6 +7,7 @@ import { exerciseLibrary } from './exercises.js';
 import { studentProgress, badgesCard, reportsView } from './progress.js';
 import { installButton } from './install.js';
 import { galleryView, statsView, certificatesView } from './extras.js';
+import { dailyCard } from './daily.js';
 import { featureOn, applyFeatures } from './features.js';
 import { schoolSettingsView } from './orgs.js';
 // mark an element as part of a feature a school can switch off
@@ -311,9 +312,11 @@ function studentHome() {
   const input = h('input', { name: 'code', placeholder: 'Class code', required: true, autocomplete: 'off', autocapitalize: 'characters', class: 'code-input' });
 
   const familyBtn = h('a', { class: 'btn small', href: '#/family', hidden: true, title: 'A private page for your parents or carers' }, '👪 Family view');
+  const dailyWrap = h('div', {});
   const load = async () => {
     const everything = await backend.listClasses();
     const classes = everything.filter((c) => !c.archivedAt);
+    if (classes.some((c) => featureOn(c.features, 'daily')) && !dailyWrap.firstChild) dailyWrap.replaceChildren(dailyCard({ backend }));
     const past = everything.filter((c) => c.archivedAt);
     applySchoolColor(classes.find((c) => c.orgColor)?.orgColor || null);
     familyBtn.hidden = !classes.some((c) => featureOn(c.features, 'family'));
@@ -399,6 +402,7 @@ function studentHome() {
     h('p', { class: 'muted' }, `Your workspace closes after ${IDLE_MINUTES} minutes without activity. Your files are kept — just open it again.`),
     form,
     err,
+    dailyWrap,
     list,
     pastWrap,
   );

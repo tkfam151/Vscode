@@ -669,6 +669,18 @@ create table if not exists public.submissions (
 );
 create index if not exists submissions_by_class on public.submissions (class_id);
 
+-- Quiz settings (shuffle the order, a time limit in minutes), hints students
+-- can reveal one at a time (kept with the answers until revealed), and when a
+-- student started a timed quiz / how many hints they used.
+alter table public.assignments add column if not exists settings jsonb not null default '{}';
+alter table public.assignments drop constraint if exists assignments_settings_check;
+alter table public.assignments add constraint assignments_settings_check check (jsonb_typeof(settings) = 'object' and octet_length(settings::text) <= 2000);
+alter table public.assignment_keys add column if not exists hints jsonb not null default '[]';
+alter table public.assignment_keys drop constraint if exists assignment_keys_hints_check;
+alter table public.assignment_keys add constraint assignment_keys_hints_check check (jsonb_typeof(hints) = 'array' and jsonb_array_length(hints) <= 5 and octet_length(hints::text) <= 20000);
+alter table public.submissions add column if not exists started_at timestamptz;
+alter table public.submissions add column if not exists hints_used int not null default 0;
+
 alter table public.assignments enable row level security;
 alter table public.assignment_keys enable row level security;
 alter table public.submissions enable row level security;
@@ -773,6 +785,50 @@ begin
   return json_build_object('status', 'turned_in', 'turnedInAt', v_row.turned_in_at, 'late', v_a.due_at is not null and v_row.turned_in_at > v_a.due_at);
 end $$;
 
+-- Hint ladder: a student reveals the next hint (p_more) or just reads the ones
+-- already revealed. The teacher sees how many were used.
+create or replace function public.reveal_hint(p_assignment uuid, p_more boolean default false) returns json
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_a public.assignments;
+  v_hints jsonb;
+  v_used int;
+begin
+  select * into v_a from public.assignments a where a.id = p_assignment and a.published;
+  if not found or not exists (select 1 from public.enrollments e where e.class_id = v_a.class_id and e.student_id = (select auth.uid()) and e.kind = 'student') then
+    raise exception 'Assignment not found';
+  end if;
+  v_hints := coalesce((select k.hints from public.assignment_keys k where k.assignment_id = p_assignment), '[]');
+  v_used := coalesce((select s.hints_used from public.submissions s where s.assignment_id = p_assignment and s.student_id = (select auth.uid())), 0);
+  if p_more and v_used < jsonb_array_length(v_hints) then
+    v_used := v_used + 1;
+    insert into public.submissions as s (assignment_id, class_id, student_id, hints_used)
+    values (p_assignment, v_a.class_id, (select auth.uid()), v_used)
+    on conflict (assignment_id, student_id) do update set hints_used = greatest(s.hints_used, excluded.hints_used);
+  end if;
+  return json_build_object('total', jsonb_array_length(v_hints), 'used', v_used,
+    'hints', (select coalesce(json_agg(x.h order by x.n), '[]'::json) from jsonb_array_elements_text(v_hints) with ordinality x(h, n) where x.n <= v_used));
+end $$;
+
+-- A timed quiz: the clock starts the first time the student opens it, and
+-- doesn't restart. Returns when it started.
+create or replace function public.start_quiz(p_assignment uuid) returns timestamptz
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_a public.assignments;
+  v_at timestamptz;
+begin
+  select * into v_a from public.assignments a where a.id = p_assignment and a.published and a.kind = 'quiz';
+  if not found or not exists (select 1 from public.enrollments e where e.class_id = v_a.class_id and e.student_id = (select auth.uid()) and e.kind = 'student') then
+    raise exception 'Assignment not found';
+  end if;
+  insert into public.submissions as s (assignment_id, class_id, student_id, started_at)
+  values (p_assignment, v_a.class_id, (select auth.uid()), now())
+  on conflict (assignment_id, student_id) do update set started_at = coalesce(s.started_at, now())
+  returning started_at into v_at;
+  return v_at;
+end $$;
+
 create or replace function public.unsubmit(p_assignment uuid) returns void
 language sql security definer set search_path = '' as $$
   update public.submissions set status = 'working'
@@ -786,6 +842,10 @@ language sql stable security definer set search_path = '' as $$
     'id', s.id, 'assignmentId', s.assignment_id, 'studentId', s.student_id, 'status', s.status,
     'turnedInAt', s.turned_in_at, 'returnedAt', s.returned_at, 'gradedAt', s.graded_at,
     'files', s.files, 'answers', s.answers, 'checkResults', s.check_results,
+    'startedAt', s.started_at, 'hintsUsed', s.hints_used,
+    'overtime', (select s.started_at is not null and s.turned_in_at is not null and (a.settings ->> 'timeLimit') is not null
+                   and s.turned_in_at > s.started_at + make_interval(mins => (a.settings ->> 'timeLimit')::int) + interval '1 minute'
+                 from public.assignments a where a.id = s.assignment_id),
     'score', case when p_full or s.status = 'returned' then s.score end,
     'autoScore', case when p_full or s.status = 'returned' then s.auto_score end,
     'feedback', case when p_full or s.status = 'returned' then s.feedback end,
@@ -822,8 +882,10 @@ language sql stable security definer set search_path = '' as $$
   select json_build_object(
     'id', a.id, 'classId', a.class_id, 'className', c.name, 'title', a.title, 'instructions', a.instructions, 'kind', a.kind,
     'dueAt', a.due_at, 'points', a.points, 'folder', a.folder, 'starter', a.starter, 'tests', a.tests, 'testFile', a.test_file,
-    'quiz', a.quiz, 'rubric', a.rubric, 'published', a.published, 'position', a.position, 'createdAt', a.created_at,
+    'quiz', a.quiz, 'rubric', a.rubric, 'published', a.published, 'position', a.position, 'createdAt', a.created_at, 'settings', a.settings,
     'key', case when public.is_class_teacher(a.class_id) then (select k.answers from public.assignment_keys k where k.assignment_id = a.id) end,
+    'hints', case when public.is_class_teacher(a.class_id) then (select k.hints from public.assignment_keys k where k.assignment_id = a.id) end,
+    'hintCount', coalesce((select jsonb_array_length(k.hints) from public.assignment_keys k where k.assignment_id = a.id), 0),
     'mine', (select public.submission_json(s, false) from public.submissions s where s.assignment_id = a.id and s.student_id = (select auth.uid())))
   from public.assignments a join public.classes c on c.id = a.class_id
   where a.id = p_id and (public.is_class_teacher(a.class_id) or (a.published and public.is_class_member(a.class_id)));
@@ -838,7 +900,8 @@ language sql stable security definer set search_path = '' as $$
                  from public.enrollments e join public.profiles p on p.id = e.student_id join auth.users u on u.id = p.id
                  where e.class_id = p_class and e.kind = 'student'),
     'assignments', (select coalesce(json_agg(json_build_object('id', a.id, 'title', a.title, 'kind', a.kind, 'dueAt', a.due_at,
-                     'points', a.points, 'published', a.published, 'folder', a.folder, 'rubric', a.rubric) order by a.position, a.created_at), '[]'::json)
+                     'points', a.points, 'published', a.published, 'folder', a.folder, 'rubric', a.rubric, 'settings', a.settings,
+                     'hintCount', coalesce((select jsonb_array_length(k.hints) from public.assignment_keys k where k.assignment_id = a.id), 0)) order by a.position, a.created_at), '[]'::json)
                     from public.assignments a where a.class_id = p_class),
     'submissions', (select coalesce(json_agg(public.submission_json(s, true)::jsonb - 'files' - 'answers'), '[]'::json)
                     from public.submissions s where s.class_id = p_class))
@@ -1300,6 +1363,60 @@ $$;
 -- Points: 10 per hand-in, +5 if on time, up to +10 per returned mark, +2 per day present.
 -- Teachers get everyone's numbers; a student gets their own, plus everyone's
 -- name and points only when the class leaderboard is on.
+-- ------------------------------------------------------- daily challenge --
+-- One short "what does this print?" puzzle a day (the puzzles are in the
+-- site's code). Only whether it was right is kept, for streaks and a badge.
+create table if not exists public.daily_answers (
+  student_id uuid not null references public.profiles (id) on delete cascade,
+  day date not null,
+  item int not null check (item between 0 and 10000),
+  correct boolean not null,
+  created_at timestamptz not null default now(),
+  primary key (student_id, day)
+);
+alter table public.daily_answers enable row level security;
+drop policy if exists "own daily answers" on public.daily_answers;
+create policy "own daily answers" on public.daily_answers for select to authenticated using (student_id = (select auth.uid()));
+
+-- Days in a row with a right answer. Weekends don't break a streak.
+create or replace function public.cc_streak(p_student uuid, p_today date) returns int
+language plpgsql stable security definer set search_path = '' as $$
+declare
+  d date := p_today;
+  n int := 0;
+begin
+  if not exists (select 1 from public.daily_answers x where x.student_id = p_student and x.day = d and x.correct) then d := d - 1; end if;
+  loop
+    while extract(isodow from d) in (6, 7) and not exists (select 1 from public.daily_answers x where x.student_id = p_student and x.day = d and x.correct) loop
+      d := d - 1;
+    end loop;
+    exit when not exists (select 1 from public.daily_answers x where x.student_id = p_student and x.day = d and x.correct);
+    n := n + 1;
+    d := d - 1;
+    exit when n > 2000;
+  end loop;
+  return n;
+end $$;
+
+create or replace function public.answer_daily(p_day date, p_item int, p_correct boolean) returns json
+language plpgsql security definer set search_path = '' as $$
+begin
+  if (select auth.uid()) is null then raise exception 'Sign in first'; end if;
+  if p_day is null or p_day < current_date - 1 or p_day > current_date + 1 then raise exception 'That puzzle is not today''s'; end if;
+  insert into public.daily_answers (student_id, day, item, correct) values ((select auth.uid()), p_day, p_item, coalesce(p_correct, false))
+  on conflict (student_id, day) do nothing;
+  return public.my_daily(p_day);
+end $$;
+
+create or replace function public.my_daily(p_today date) returns json
+language sql stable security definer set search_path = '' as $$
+  select json_build_object(
+    'today', (select json_build_object('item', x.item, 'correct', x.correct) from public.daily_answers x where x.student_id = (select auth.uid()) and x.day = p_today),
+    'streak', public.cc_streak((select auth.uid()), p_today),
+    'solved', (select count(*) from public.daily_answers x where x.student_id = (select auth.uid()) and x.correct),
+    'tried', (select count(*) from public.daily_answers x where x.student_id = (select auth.uid())));
+$$;
+
 create or replace function public.class_progress(p_class uuid) returns json
 language sql stable security definer set search_path = '' as $$
   with st as (
@@ -1317,18 +1434,21 @@ language sql stable security definer set search_path = '' as $$
     where s.class_id = p_class group by s.student_id),
   att as (
     select a.workspace_id, count(*) as days from public.attendance a join st on st.ws = a.workspace_id group by a.workspace_id),
+  dly as (
+    select d.student_id, count(*) filter (where d.correct) as solved from public.daily_answers d join st on st.student_id = d.student_id group by d.student_id),
   rows as (
     select st.student_id, st.display_name,
            coalesce(sub.hand_ins, 0) as hand_ins, coalesce(sub.on_time, 0) as on_time, coalesce(sub.perfect, 0) as perfect,
-           coalesce(sub.quizzes, 0) as quizzes, coalesce(att.days, 0) as days,
-           (10 * coalesce(sub.hand_ins, 0) + 5 * coalesce(sub.on_time, 0) + coalesce(sub.mark_points, 0) + 2 * coalesce(att.days, 0))::int as points
-    from st left join sub on sub.student_id = st.student_id left join att on att.workspace_id = st.ws)
+           coalesce(sub.quizzes, 0) as quizzes, coalesce(att.days, 0) as days, coalesce(dly.solved, 0) as daily,
+           public.cc_streak(st.student_id, current_date) as streak,
+           (10 * coalesce(sub.hand_ins, 0) + 5 * coalesce(sub.on_time, 0) + coalesce(sub.mark_points, 0) + 2 * coalesce(att.days, 0) + coalesce(dly.solved, 0))::int as points
+    from st left join sub on sub.student_id = st.student_id left join att on att.workspace_id = st.ws left join dly on dly.student_id = st.student_id)
   select json_build_object(
     'showLeaderboard', (select c.show_leaderboard from public.classes c where c.id = p_class),
     'students', coalesce((select json_agg(case
         when public.is_class_teacher(p_class) or r.student_id = (select auth.uid())
           then json_build_object('studentId', r.student_id, 'displayName', r.display_name, 'points', r.points, 'handIns', r.hand_ins,
-                                 'onTime', r.on_time, 'perfect', r.perfect, 'quizzes', r.quizzes, 'days', r.days, 'me', r.student_id = (select auth.uid()))
+                                 'onTime', r.on_time, 'perfect', r.perfect, 'quizzes', r.quizzes, 'days', r.days, 'daily', r.daily, 'streak', r.streak, 'me', r.student_id = (select auth.uid()))
           else json_build_object('displayName', r.display_name, 'points', r.points)
         end order by r.points desc, lower(r.display_name))
       from rows r
@@ -1359,7 +1479,7 @@ end $$;
 
 -- The version of this file, so the site's setup checklist can tell when it needs running again.
 create or replace function public.classcode_schema_version() returns int
-language sql immutable as $$ select 31 $$;
+language sql immutable as $$ select 32 $$;
 
 -- ---------------------------------------------------- published websites --
 
@@ -1471,7 +1591,7 @@ create table if not exists public.polls (
   id uuid primary key default gen_random_uuid(),
   class_id uuid not null references public.classes (id) on delete cascade,
   question text not null check (char_length(question) between 1 and 300),
-  kind text not null default 'choice' check (kind in ('choice', 'text')),
+  kind text not null default 'choice',
   options jsonb not null default '[]' check (jsonb_typeof(options) = 'array' and jsonb_array_length(options) <= 8),
   open boolean not null default true,
   results_shared boolean not null default false,
@@ -1481,10 +1601,15 @@ create index if not exists polls_by_class on public.polls (class_id, created_at 
 create table if not exists public.poll_answers (
   poll_id uuid not null references public.polls (id) on delete cascade,
   student_id uuid not null references public.profiles (id) on delete cascade,
-  answer text not null check (char_length(answer) between 1 and 300),
+  answer text not null,
   created_at timestamptz not null default now(),
   primary key (poll_id, student_id)
 );
+-- exit tickets are polls of kind 'exit': the answer is {"c":1-5,"learned":"…","question":"…"}
+alter table public.polls drop constraint if exists polls_kind_check;
+alter table public.polls add constraint polls_kind_check check (kind in ('choice', 'text', 'exit'));
+alter table public.poll_answers drop constraint if exists poll_answers_answer_check;
+alter table public.poll_answers add constraint poll_answers_answer_check check (char_length(answer) between 1 and 1200);
 alter table public.polls enable row level security;
 alter table public.poll_answers enable row level security;
 drop policy if exists "class reads polls" on public.polls;
@@ -1500,6 +1625,7 @@ create or replace function public.answer_poll(p_poll uuid, p_answer text) return
 language plpgsql security definer set search_path = '' as $$
 declare
   v_p public.polls;
+  v_j jsonb;
 begin
   select * into v_p from public.polls p where p.id = p_poll;
   if not found or not exists (select 1 from public.enrollments e where e.class_id = v_p.class_id and e.student_id = (select auth.uid()) and e.kind = 'student') then
@@ -1508,7 +1634,17 @@ begin
   if not v_p.open then raise exception 'This poll has closed'; end if;
   if char_length(btrim(coalesce(p_answer, ''))) = 0 then raise exception 'Pick or type an answer'; end if;
   if v_p.kind = 'choice' and not (v_p.options ? p_answer) then raise exception 'Pick one of the answers'; end if;
-  insert into public.poll_answers (poll_id, student_id, answer) values (p_poll, (select auth.uid()), left(btrim(p_answer), 300))
+  if v_p.kind = 'exit' then
+    begin
+      v_j := p_answer::jsonb;
+    exception when others then raise exception 'Bad answer'; end;
+    if jsonb_typeof(v_j) <> 'object' or coalesce(v_j ->> 'c', '') not in ('1', '2', '3', '4', '5') then raise exception 'Pick how confident you feel (1 to 5)'; end if;
+    p_answer := jsonb_build_object('c', (v_j ->> 'c')::int, 'learned', left(btrim(coalesce(v_j ->> 'learned', '')), 400),
+                                   'question', left(btrim(coalesce(v_j ->> 'question', '')), 400))::text;
+  else
+    p_answer := left(btrim(p_answer), 300);
+  end if;
+  insert into public.poll_answers (poll_id, student_id, answer) values (p_poll, (select auth.uid()), p_answer)
   on conflict (poll_id, student_id) do update set answer = excluded.answer, created_at = now();
 end $$;
 
@@ -1520,7 +1656,9 @@ language sql stable security definer set search_path = '' as $$
            'resultsShared', p.results_shared, 'createdAt', p.created_at,
            'myAnswer', (select a.answer from public.poll_answers a where a.poll_id = p.id and a.student_id = (select auth.uid())),
            'counts', case when p.results_shared or public.is_class_teacher(p.class_id) then
-             (select coalesce(json_object_agg(x.answer, x.n), '{}'::json) from (select a.answer, count(*) as n from public.poll_answers a where a.poll_id = p.id group by a.answer) x) end,
+             (select coalesce(json_object_agg(x.answer, x.n), '{}'::json) from (
+               select case when p.kind = 'exit' then (a.answer::jsonb ->> 'c') else a.answer end as answer, count(*) as n
+               from public.poll_answers a where a.poll_id = p.id group by 1) x) end,
            'total', (select count(*) from public.poll_answers a where a.poll_id = p.id))
   from public.polls p
   where p.class_id = p_class and public.is_class_member(p_class)
@@ -2126,6 +2264,8 @@ begin
       from public.help_requests r where r.student_id = v),
     'pollAnswers', (select coalesce(json_agg(json_build_object('question', q.question, 'answer', pa.answer)), '[]'::json)
       from public.poll_answers pa join public.polls q on q.id = pa.poll_id where pa.student_id = v),
+    'dailyChallenge', (select coalesce(json_agg(json_build_object('day', d.day, 'correct', d.correct) order by d.day), '[]'::json)
+      from public.daily_answers d where d.student_id = v),
     'peerReviewsWritten', (select coalesce(json_agg(json_build_object('good', r.good, 'better', r.better, 'submittedAt', r.submitted_at)), '[]'::json)
       from public.peer_reviews r where r.reviewer_id = v),
     'signatures', (select coalesce(json_agg(json_build_object('title', g.signed_title, 'name', g.signer_name, 'guardian', g.guardian_name, 'signedAt', g.signed_at)), '[]'::json)
@@ -2696,6 +2836,16 @@ revoke all on function public.limit_assignments() from public, anon, authenticat
 revoke all on function public.quiz_score(uuid, jsonb) from public, anon, authenticated;
 revoke all on function public.submission_json(public.submissions, boolean) from public, anon, authenticated;
 revoke all on function public.turn_in(uuid, jsonb, jsonb, jsonb) from public, anon;
+revoke all on function public.reveal_hint(uuid, boolean) from public, anon;
+grant execute on function public.reveal_hint(uuid, boolean) to authenticated;
+revoke all on function public.start_quiz(uuid) from public, anon;
+grant execute on function public.start_quiz(uuid) to authenticated;
+revoke all on function public.answer_daily(date, int, boolean) from public, anon;
+grant execute on function public.answer_daily(date, int, boolean) to authenticated;
+revoke all on function public.my_daily(date) from public, anon;
+grant execute on function public.my_daily(date) to authenticated;
+revoke all on function public.cc_streak(uuid, date) from public, anon, authenticated;
+grant select on public.daily_answers to authenticated;
 revoke all on function public.unsubmit(uuid) from public, anon;
 revoke all on function public.class_assignments(uuid) from public, anon;
 revoke all on function public.get_assignment(uuid) from public, anon;

@@ -8,6 +8,7 @@
 import { noteFrame } from './materials.js';
 import { isImage, imageUrl } from './media.js';
 import { fillTags, tagValues } from './email.js';
+import { featureOn, applyFeatures } from './features.js';
 
 export function h(tag, attrs = {}, ...children) {
   const el = document.createElement(tag);
@@ -128,6 +129,26 @@ export function assignmentsCard({ backend, classId }) {
 
 // ------------------------------------------------ teacher: assignment editor --
 
+/** Was a timed quiz handed in after its time limit (with a minute to spare)? */
+export const overtime = (a, s) => {
+  if (s?.overtime != null) return !!s.overtime;
+  const lim = a?.settings?.timeLimit;
+  return !!(lim && s?.startedAt && s?.turnedInAt && new Date(s.turnedInAt) - new Date(s.startedAt) > (lim + 1) * 60000);
+};
+
+// A shuffled order that stays the same for one student and assignment.
+function seededOrder(n, seed) {
+  let x = 2166136261;
+  for (const ch of seed) x = Math.imul(x ^ ch.charCodeAt(0), 16777619);
+  const rnd = () => ((x = Math.imul(x ^ (x >>> 15), 2246822507) ^ Math.imul(x ^ (x >>> 13), 3266489909)) >>> 0) / 4294967296;
+  const out = [...Array(n).keys()];
+  for (let i = n - 1; i > 0; i--) {
+    const j = Math.floor(rnd() * (i + 1));
+    [out[i], out[j]] = [out[j], out[i]];
+  }
+  return out;
+}
+
 export function assignmentEditor({ backend, page, classId, id }) {
   const err = errorBox();
   const body = h('div', { class: 'assign-editor' }, h('p', { class: 'muted' }, 'Loading…'));
@@ -137,10 +158,14 @@ export function assignmentEditor({ backend, page, classId, id }) {
   (async () => {
     const a =
       id === 'new'
-        ? { title: '', instructions: '', kind: 'code', dueAt: null, points: 100, folder: '', starter: [], tests: [], testFile: '', quiz: [], rubric: [], published: true, key: {} }
+        ? { title: '', instructions: '', kind: 'code', dueAt: null, points: 100, folder: '', starter: [], tests: [], testFile: '', quiz: [], rubric: [], published: true, key: {}, hints: [], settings: {} }
         : await backend.getAssignment(id);
     a.key ||= {};
+    a.hints ||= [];
+    a.settings ||= {};
     draw(a);
+    const cls = (await backend.listClasses().catch(() => [])).find((c) => c.id === classId);
+    applyFeatures(body, cls?.features);
   })().catch((e) => showError(err, e));
 
   function draw(a) {
@@ -361,6 +386,39 @@ export function assignmentEditor({ backend, page, classId, id }) {
       );
     };
     drawQuiz();
+    // ---- quiz settings: shuffle and a time limit ----
+    const shuffle = h('input', { type: 'checkbox', checked: !!a.settings.shuffle });
+    const timeLimit = h('input', { type: 'number', min: 0, max: 300, step: 1, value: a.settings.timeLimit || '', placeholder: 'No limit', class: 'pts' });
+    const quizSettings = h(
+      'div',
+      { class: 'quiz-settings', 'data-feature': 'quiztimer' },
+      h('label', { class: 'inline' }, shuffle, ' 🔀 Shuffle the questions and options (each student gets their own order)'),
+      h('label', { class: 'inline' }, '⏱ Time limit ', timeLimit, ' minutes (the clock starts when the student opens the quiz; it is handed in automatically when time is up)'),
+    );
+    // ---- hint ladder ----
+    const hints = [...a.hints];
+    const hintList = h('div', {});
+    const drawHints = () =>
+      hintList.replaceChildren(
+        ...hints.map((x, i) =>
+          h(
+            'div',
+            { class: 'row rubric-row' },
+            h('span', { class: 'muted small' }, `Hint ${i + 1}`),
+            h('textarea', { rows: 2, class: 'grow', value: x, maxlength: 2000, placeholder: i ? 'A bigger hint' : 'A small nudge, e.g. "Which loop repeats a set number of times?"', oninput: (e) => (hints[i] = e.target.value) }),
+            h('button', { type: 'button', class: 'icon', title: 'Remove', onclick: () => (hints.splice(i, 1), drawHints()) }, '✕'),
+          ),
+        ),
+        hints.length < 5 ? h('button', { type: 'button', class: 'btn small', onclick: () => (hints.push(''), drawHints()) }, '＋ Add a hint') : '',
+      );
+    drawHints();
+    const hintBox = h(
+      'fieldset',
+      { class: 'card', 'data-feature': 'hintladder' },
+      h('legend', {}, '🪜 Hints (optional)'),
+      h('p', { class: 'muted small' }, 'Up to 5 hints, from a small nudge to a big help. Students reveal them one at a time, and the gradebook shows how many each student used. They stay hidden until revealed.'),
+      hintList,
+    );
     const quizBox = h(
       'fieldset',
       { class: 'card' },
@@ -368,6 +426,7 @@ export function assignmentEditor({ backend, page, classId, id }) {
       quizList,
       h('div', { class: 'row' }, h('button', { type: 'button', class: 'btn', onclick: () => (quiz.push({ id: uid(), type: 'choice', text: '', options: ['', ''], points: 1 }), drawQuiz()) }, '＋ Add a question'), totalNote),
       h('p', { class: 'muted small' }, 'Answers are kept secret from students. A quiz is marked as soon as it is handed in; you can change the mark and return it when you are ready.'),
+      quizSettings,
     );
 
     // ---- rubric ----
@@ -440,6 +499,8 @@ export function assignmentEditor({ backend, page, classId, id }) {
               quiz: isQuiz ? quiz.map((q) => ({ ...q, options: q.type === 'short' ? [] : q.options })) : [],
               rubric: rubric.filter((r) => r.text.trim()),
               key: isQuiz ? key : undefined,
+              hints: hints.map((x) => x.trim()).filter(Boolean),
+              settings: isQuiz ? { shuffle: shuffle.checked || undefined, timeLimit: Number(timeLimit.value) > 0 ? Math.min(300, Math.round(Number(timeLimit.value))) : undefined } : {},
             };
             if (!isQuiz && data.tests.length && !data.testFile) throw new Error('Say which file the checks should run, e.g. main.py');
             await backend.saveAssignment(classId, data);
@@ -459,6 +520,7 @@ export function assignmentEditor({ backend, page, classId, id }) {
       instrPreview,
       codeBox,
       quizBox,
+      hintBox,
       rubricBox,
       h('label', { class: 'inline' }, published, ' Students can see it (untick to keep it as a draft)'),
       h(
@@ -566,6 +628,8 @@ export function gradebookView({ backend, page, classId, focus, openEmail }) {
               { href: `#/grade/${classId}/${a.id}/${st.studentId}`, class: `gb-link ${status.key}`, title: status.label },
               s?.score != null ? h('strong', {}, `${fmtNum(s.score)}`) : h('span', { class: 'muted' }, '—'),
               h('span', { class: `dot ${status.key}` }, status.key === 'returned' ? '✓' : status.key === 'missing' ? '!' : status.key === 'late' ? 'late' : status.key === 'turned_in' ? '●' : ''),
+              overtime(a, s) ? h('span', { class: 'gb-flag', title: 'Over the time limit' }, '⏱') : '',
+              s?.hintsUsed > 0 ? h('span', { class: 'gb-flag', title: `${s.hintsUsed} hint${s.hintsUsed === 1 ? '' : 's'} used` }, `🪜${s.hintsUsed}`) : '',
             ),
           );
         }),
@@ -574,7 +638,7 @@ export function gradebookView({ backend, page, classId, focus, openEmail }) {
     });
     wrap.replaceChildren(
       h('div', { class: 'gb-scroll' }, h('table', { class: 'gradebook' }, h('thead', {}, head), h('tbody', {}, rows))),
-      h('p', { class: 'muted small legend' }, '● handed in, waiting to be marked · late = handed in after the due date · ! missing (past due) · ✓ returned to the student. Click a cell to mark it.'),
+      h('p', { class: 'muted small legend' }, '● handed in, waiting to be marked · late = handed in after the due date · ! missing (past due) · ✓ returned to the student · ⏱ over a quiz time limit · 🪜 hints used. Click a cell to mark it.'),
     );
   }
 
@@ -736,6 +800,8 @@ export function gradeView({ backend, page, classId, assignmentId, studentId, wor
         { class: 'row' },
         pill(status),
         s.turnedInAt && h('span', { class: 'muted small' }, `Handed in ${when(s.turnedInAt)}`),
+        overtime(a, s) && h('span', { class: 'pill wait', title: 'Handed in after the time limit (the quiz was open longer than allowed)' }, `⏱ Over the ${a.settings.timeLimit} min limit`),
+        s.hintsUsed > 0 && h('span', { class: 'pill', title: 'Hints revealed from the hint ladder' }, `🪜 ${s.hintsUsed} hint${s.hintsUsed === 1 ? '' : 's'} used`),
         h('span', { class: 'spacer' }),
         st.workspaceId && h('a', { class: 'btn small', href: workspaceUrl(st.workspaceId), target: '_blank' }, 'Open their workspace ↗'),
       ),
@@ -946,10 +1012,17 @@ export function studentAssignment({ backend, page, id, workspaceUrl }) {
   const view = page(h('p', {}, back), heading, err, body);
   let a;
   let ws;
+  let feats;
+  let hintState = null;
+  let tick = null;
 
   const load = async () => {
     a = await backend.getAssignment(id);
-    ws = (await backend.listClasses()).find((c) => c.id === a.classId)?.workspaceId;
+    a.settings ||= {};
+    const cls = (await backend.listClasses()).find((c) => c.id === a.classId);
+    ws = cls?.workspaceId;
+    feats = cls?.features;
+    hintState = a.hintCount && featureOn(feats, 'hintladder') ? await backend.revealHint(a.id, false).catch(() => null) : null;
     a.peerReview = (await backend.listAssignments(a.classId).catch(() => [])).find((x) => x.id === id)?.peerReview ?? null;
     back.href = `#/work/${a.classId}`;
     back.textContent = `← ${a.className} assignments`;
@@ -966,6 +1039,7 @@ export function studentAssignment({ backend, page, id, workspaceUrl }) {
     if (s?.status === 'returned') parts.push(resultCard(a, s));
     if (a.peerReview != null) parts.push(h('div', { class: 'card peer-cta' }, h('p', {}, a.peerReview ? "🤝 Peer review is open: read classmates' work and give them kind, useful feedback." : '🤝 Peer review has closed. You can still read what classmates said about your work.'), h('a', { class: 'btn primary', href: `#/peer/${a.id}` }, a.peerReview ? 'Review classmates’ work' : 'See the feedback')));
     if (a.instructions.trim()) parts.push(h('div', { class: 'card' }, noteFrame(a.instructions)));
+    if (hintState?.total && s?.status !== 'returned') parts.push(hintCard());
     if (a.kind === 'quiz') parts.push(quizForm());
     else {
       parts.push(
@@ -1004,9 +1078,63 @@ export function studentAssignment({ backend, page, id, workspaceUrl }) {
       'Unsubmit',
     );
 
+  function hintCard() {
+    const left = hintState.total - hintState.used;
+    return h(
+      'div',
+      { class: 'card hint-ladder' },
+      h('h3', {}, '🪜 Hints'),
+      hintState.hints.length ? h('ol', {}, hintState.hints.map((x) => h('li', {}, noteFrame(x)))) : h('p', { class: 'muted small' }, 'Stuck? Try first, then reveal a hint. Each one helps a bit more. Your teacher can see how many you used.'),
+      left > 0
+        ? h(
+            'button',
+            {
+              class: 'btn',
+              type: 'button',
+              onclick: async () => {
+                try {
+                  hintState = await backend.revealHint(a.id, true);
+                  draw();
+                } catch (e) {
+                  showError(err, e);
+                }
+              },
+            },
+            hintState.used ? `Show the next hint (${left} left)` : `Show a hint (${left} available)`,
+          )
+        : h('p', { class: 'muted small' }, 'That was the last hint.'),
+    );
+  }
+
   function quizForm() {
     const s = a.mine;
     const locked = s?.status === 'turned_in' || s?.status === 'returned';
+    const timed = !locked && a.settings.timeLimit > 0 && featureOn(feats, 'quiztimer');
+    clearInterval(tick);
+    if (timed && !s?.startedAt)
+      return h(
+        'div',
+        { class: 'card quiz-start' },
+        h('h3', {}, `⏱ This quiz has a ${a.settings.timeLimit}-minute time limit`),
+        h('p', {}, `The clock starts when you press Start and keeps going even if you close the page. When time is up, your answers are handed in automatically. ${a.quiz.length} question${a.quiz.length === 1 ? '' : 's'}.`),
+        h(
+          'button',
+          {
+            class: 'btn primary',
+            type: 'button',
+            onclick: async () => {
+              try {
+                const at = await backend.startQuiz(a.id);
+                a.mine = { ...(a.mine || { status: 'working' }), startedAt: at };
+                draw();
+              } catch (e) {
+                showError(err, e);
+              }
+            },
+          },
+          'Start the quiz',
+        ),
+      );
     const draftKey = `classcode_quiz_${a.id}`;
     let answers = {};
     try {
@@ -1017,24 +1145,53 @@ export function studentAssignment({ backend, page, id, workspaceUrl }) {
         localStorage.setItem(draftKey, JSON.stringify(answers));
       } catch {}
     };
+    const handIn = async () => {
+      clearInterval(tick);
+      try {
+        await backend.turnIn(a.id, { answers });
+        try {
+          localStorage.removeItem(draftKey);
+        } catch {}
+        await load();
+      } catch (e) {
+        showError(err, e);
+      }
+    };
+    let clock = '';
+    if (timed) {
+      const end = new Date(s.startedAt).getTime() + a.settings.timeLimit * 60000;
+      clock = h('div', { class: 'quiz-clock', role: 'timer', 'aria-live': 'off' });
+      const show = () => {
+        const ms = end - Date.now();
+        if (ms <= 0) {
+          clock.textContent = "⏱ Time's up. Handing in your answers…";
+          handIn();
+          return false;
+        }
+        const m = Math.floor(ms / 60000);
+        const sec = Math.floor((ms % 60000) / 1000);
+        clock.textContent = `⏱ ${m}:${String(sec).padStart(2, '0')} left`;
+        clock.classList.toggle('low', ms < 60000);
+        return true;
+      };
+      if (show())
+        tick = setInterval(() => {
+          if (!clock.isConnected || !show()) clearInterval(tick);
+        }, 1000);
+    }
     const form = h('form', {
       class: 'quiz',
       onsubmit: async (ev) => {
         ev.preventDefault();
         const blank = a.quiz.filter((q) => answers[q.id] == null || answers[q.id] === '' || (Array.isArray(answers[q.id]) && !answers[q.id].length)).length;
         if (!confirm(blank ? `You haven't answered ${blank} question${blank === 1 ? '' : 's'}. Hand in anyway?` : 'Hand in your answers?')) return;
-        try {
-          await backend.turnIn(a.id, { answers });
-          try {
-            localStorage.removeItem(draftKey);
-          } catch {}
-          await load();
-        } catch (e) {
-          showError(err, e);
-        }
+        return handIn();
       },
     });
-    a.quiz.forEach((q, i) => {
+    if (clock) form.append(clock);
+    const shuffled = a.settings.shuffle && featureOn(feats, 'quiztimer');
+    const order = shuffled ? seededOrder(a.quiz.length, `${ws || ''}:${a.id}`).map((i) => a.quiz[i]) : a.quiz;
+    order.forEach((q, i) => {
       const name = 'q' + q.id;
       let input;
       if (q.type === 'short') {
@@ -1043,7 +1200,7 @@ export function studentAssignment({ backend, page, id, workspaceUrl }) {
         input = h(
           'div',
           { class: 'opts' },
-          q.options.map((o, j) =>
+          (shuffled ? seededOrder(q.options.length, `${ws || ''}:${q.id}`) : q.options.map((o, j) => j)).map((j) => [q.options[j], j]).map(([o, j]) =>
             h(
               'label',
               { class: 'inline opt' },
