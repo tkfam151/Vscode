@@ -905,3 +905,18 @@ textarea.mono { font-family: ui-monospace, Menlo, Consolas, monospace; font-size
 .doc-cards { display: grid; gap: 14px; }
 .breach-steps li { margin: 8px 0; }
 .breach-steps p { margin: 2px 0 0; color: var(--muted, #667089); }
+
+/* ---- safety: reports, quiet hours ---- */
+.btn.ghost { background: transparent; border-color: transparent; color: var(--muted); }
+.btn.ghost:hover { border-color: var(--line); color: inherit; }
+.report-btn { margin-left: auto; }
+.report-dialog { width: min(460px, calc(100vw - 32px)); display: flex; flex-direction: column; gap: 10px; }
+.report-dialog textarea, .report-card textarea, .safety-settings textarea { width: 100%; }
+.report-excerpt { margin: 6px 0; padding: 8px 12px; border-left: 3px solid #f59e0b; background: #fffbeb; white-space: pre-wrap; font-size: 14px; max-height: 160px; overflow: auto; }
+.report-list { display: flex; flex-direction: column; gap: 12px; margin-top: 12px; }
+.report-card.resolved, .report-card.dismissed { opacity: .75; }
+.card.alert { border-color: #f59e0b; background: #fffbeb; }
+.safety-settings h4 { margin: 14px 0 4px; }
+.quiet-screen { z-index: 1000; background: linear-gradient(160deg, #1e293b, #312e81); align-items: center; padding-top: 0; }
+.quiet-screen .card { max-width: 420px; text-align: center; }
+.quiet-moon { font-size: 56px; line-height: 1; }

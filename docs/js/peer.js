@@ -3,6 +3,7 @@
 // rounds and can hide any review.
 
 import { h, when, codeView } from './assignments.js';
+import { reportButton } from './safety.js';
 
 const errorBox = () => h('p', { class: 'error', role: 'alert', hidden: true });
 const showError = (box, e) => {
@@ -172,7 +173,7 @@ export function studentPeerView({ backend, page, assignmentId }) {
         'div',
         { class: 'card' },
         h('h3', {}, 'What classmates said about your work'),
-        ...(r.aboutMe.length ? r.aboutMe.map((x) => h('div', { class: 'peer-review' }, h('p', {}, h('strong', {}, '👍 '), x.good), h('p', {}, h('strong', {}, '💡 '), x.better))) : [h('p', { class: 'muted small' }, 'Nothing yet.')]),
+        ...(r.aboutMe.length ? r.aboutMe.map((x) => h('div', { class: 'peer-review' }, h('p', {}, h('strong', {}, '👍 '), x.good), h('p', {}, h('strong', {}, '💡 '), x.better), x.id ? reportButton({ backend, classId: a.classId, kind: 'peer', target: x.id, excerpt: `${x.good}\n${x.better}` }) : '')) : [h('p', { class: 'muted small' }, 'Nothing yet.')]),
       ),
     );
     body.replaceChildren(...parts);

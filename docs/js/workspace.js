@@ -18,6 +18,7 @@
 
 /* global Terminal, FitAddon, monaco, require, marked */
 
+import { quietNow, quietScreen } from './safety.js';
 import { backend, demoMode, tryDemo } from './backend.js';
 import { IDLE_MINUTES, SCHOOL_NAME } from '../config.js';
 import { VFS, entryFor } from './vfs.js';
@@ -160,6 +161,17 @@ async function main() {
   const isStarter = info.role === 'starter';
   // features the school or CCA has switched off (School settings)
   const on = (key) => !info.features || info.features[key] !== false;
+  // quiet hours: the school rests ClassCode for students at night or at weekends
+  if (info.role === 'student' && (info.kind || 'student') === 'student' && info.quiet) {
+    let shown = null;
+    const checkQuiet = () => {
+      const q = quietNow(info.quiet);
+      if (q && !shown) document.body.append((shown = quietScreen(info.quiet)));
+      if (!q && shown) (shown.remove(), (shown = null));
+    };
+    checkQuiet();
+    setInterval(checkQuiet, 30000);
+  }
   // a teacher's own workspace in the class (opened by that teacher)
   const ownTeacherSpace = info.kind === 'teacher' && info.role === 'student';
 

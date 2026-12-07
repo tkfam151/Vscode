@@ -91,6 +91,11 @@ function checkSlug(db, slug, id) {
   return v;
 }
 
+import { cleanText, quietNow } from './safety.js';
+
+const orgOf = (db, classId) => (db.orgs || []).find((o) => o.id === db.classes.find((c) => c.id === classId)?.orgId) || null;
+const featOn = (o, key) => !o || (o.features || {})[key] !== false;
+
 const localDay = (d) => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
 
 // Code history, like the database's: the old text is kept when it is more than a minute since the last kept version.
@@ -136,6 +141,17 @@ export function create({ tryDemo = false } = {}) {
     const c = db.classes.find((x) => x.id === classId && teaches(x, db));
     if (!c) throw new Error('Class not found');
     return c;
+  };
+  // the word filter, like the database's cc_filter_text(): hides blocked words and tells the teacher
+  const filter = (db, classId, text, where) => {
+    const o = orgOf(db, classId);
+    if (!featOn(o, 'wordfilter') || !text) return text;
+    const clean = cleanText(text, o?.safety?.words);
+    const c = db.classes.find((x) => x.id === classId);
+    if (clean !== text && !teaches(c, db)) {
+      (db.reports ||= []).push({ id: uid(), classId, orgId: c?.orgId || null, reporterId: null, kind: 'auto', target: where, targetUser: me.id, excerpt: text.slice(0, 1000), reason: 'word', note: 'The word filter hid words in this.', status: 'open', action: '', handledBy: null, handledAt: null, createdAt: new Date().toISOString() });
+    }
+    return clean;
   };
   const inviteLink = (u) => {
     u.inviteToken = uid();
@@ -218,7 +234,7 @@ export function create({ tryDemo = false } = {}) {
       email = email.trim().toLowerCase();
       if (db.users.some((u) => u.email === email)) throw new Error('That email already has an account');
       const role = db.users.some((u) => isAdmin(u)) ? 'student' : 'owner';
-      const u = { id: uid(), email, password, displayName: displayName.trim() || email, role };
+      const u = { id: uid(), email, password, displayName: cleanText(displayName.trim()) || email, role };
       db.users.push(u);
       save(db);
       sessionStorage.setItem(SESSION_KEY, u.id);
@@ -735,7 +751,7 @@ export function create({ tryDemo = false } = {}) {
       message = String(message || '').trim();
       if (!message) throw new Error('Write what you need help with');
       const now = new Date().toISOString();
-      const r = { id: uid(), classId: e.classId, workspaceId, studentId: me.id, message: message.slice(0, 2000), filePath: filePath || null, line: line || null, status: 'open', createdAt: now, updatedAt: now, replies: [] };
+      const r = { id: uid(), classId: e.classId, workspaceId, studentId: me.id, message: filter(db, e.classId, message.slice(0, 2000), 'help_requests'), filePath: filePath || null, line: line || null, status: 'open', createdAt: now, updatedAt: now, replies: [] };
       (db.help ||= []).push(r);
       save(db);
       return r.id;
@@ -764,7 +780,7 @@ export function create({ tryDemo = false } = {}) {
       body = String(body || '').trim();
       if (!body) throw new Error('Write a reply first');
       const now = new Date().toISOString();
-      r.replies.push({ id: Date.now(), authorId: me.id, body: body.slice(0, 4000), createdAt: now });
+      r.replies.push({ id: Date.now(), authorId: me.id, body: filter(db, r.classId, body.slice(0, 4000), 'help_replies'), createdAt: now });
       r.status = teacher ? 'answered' : 'open';
       r.updatedAt = now;
       save(db);
@@ -888,7 +904,7 @@ export function create({ tryDemo = false } = {}) {
       need('teacher');
       const o = (load().orgs || []).find((x) => x.id === id);
       if (!o || !(me.role === 'owner' || me.orgId === id)) throw new Error('School or CCA not found');
-      return { id: o.id, name: o.name, kind: o.kind, slug: o.slug || null, features: o.features || {}, logo: o.logo || null };
+      return { id: o.id, name: o.name, kind: o.kind, slug: o.slug || null, features: o.features || {}, logo: o.logo || null, safety: o.safety || {} };
     },
 
     async setOrgFeatures(orgId, features) {
@@ -896,6 +912,62 @@ export function create({ tryDemo = false } = {}) {
       const o = (db.orgs || []).find((x) => x.id === orgId);
       if (!o || !adminOf(orgId)) throw new Error("Only this school's admins can change its settings");
       o.features = { ...features };
+      save(db);
+    },
+
+    // ---- safety ----
+    async setOrgSafety(orgId, safety) {
+      const db = load();
+      const o = (db.orgs || []).find((x) => x.id === orgId);
+      if (!o || !adminOf(orgId)) throw new Error("Only this school's admins can change its settings");
+      const t = /^([01]\d|2[0-3]):[0-5]\d$/;
+      if (safety.quiet && !(t.test(safety.quiet.from) && t.test(safety.quiet.to))) throw new Error('Quiet hours need a start and end time like 21:00');
+      if ((safety.words || []).length > 300) throw new Error('Up to 300 blocked words');
+      o.safety = structuredClone(safety);
+      save(db);
+    },
+
+    async reportContent({ classId, kind = 'other', target = null, excerpt = '', reason, note = '' }) {
+      need();
+      const db = load();
+      const c = db.classes.find((x) => x.id === classId);
+      if (!c || !(teaches(c, db) || db.enrollments.some((e) => e.classId === classId && e.studentId === me.id))) throw new Error('Class not found');
+      if (!featOn(orgOf(db, classId), 'reporting')) throw new Error('Reporting is switched off for this school');
+      if (!['site', 'peer', 'hack', 'help', 'other'].includes(kind)) throw new Error('Unknown kind of report');
+      if (!['unkind', 'rude', 'unsafe', 'personal', 'copied', 'other'].includes(reason)) throw new Error('Pick a reason');
+      let targetUser = null;
+      if (kind === 'site') targetUser = (db.sites || []).find((x) => x.slug === target)?.authorId || null;
+      if (kind === 'peer') {
+        const p = (db.peerReviews || []).find((x) => x.id === target && (x.authorId === me.id || teaches(c, db)));
+        if (!p) throw new Error('Review not found');
+        targetUser = p.reviewerId;
+        excerpt = [p.good, p.better].filter(Boolean).join('\n');
+      }
+      const r = { id: uid(), classId, orgId: c.orgId || null, reporterId: me.id, kind, target: target ? String(target).slice(0, 200) : null, targetUser, excerpt: String(excerpt || '').slice(0, 1000), reason, note: String(note || '').trim().slice(0, 1000), status: 'open', action: '', handledBy: null, handledAt: null, createdAt: new Date().toISOString() };
+      (db.reports ||= []).push(r);
+      save(db);
+      return r.id;
+    },
+
+    async reports({ classId = null, orgId = null, openOnly = true } = {}) {
+      need('teacher');
+      const db = load();
+      if (classId) ownClass(db, classId);
+      else if (!adminOf(orgId)) throw new Error("Only the school's admins can see this");
+      const name = (id) => db.users.find((u) => u.id === id)?.displayName || null;
+      return (db.reports || [])
+        .filter((r) => (classId ? r.classId === classId : (r.orgId || null) === (orgId || null)) && (!openOnly || r.status === 'open'))
+        .sort((a, b) => (a.status !== 'open') - (b.status !== 'open') || b.createdAt.localeCompare(a.createdAt))
+        .map((r) => ({ ...r, className: db.classes.find((c) => c.id === r.classId)?.name || '', targetName: name(r.targetUser), reporterName: name(r.reporterId), handledBy: name(r.handledBy) }));
+    },
+
+    async handleReport(id, status, action = '') {
+      const db = load();
+      const r = (db.reports || []).find((x) => x.id === id);
+      const c = r && db.classes.find((x) => x.id === r.classId);
+      if (!r || !((c && teaches(c, db)) || adminOf(r.orgId))) throw new Error('Report not found');
+      if (!['open', 'resolved', 'dismissed'].includes(status)) throw new Error('Unknown status');
+      Object.assign(r, { status, action: String(action || '').trim().slice(0, 1000), handledBy: status === 'open' ? null : me.id, handledAt: status === 'open' ? null : new Date().toISOString() });
       save(db);
     },
 
@@ -1037,7 +1109,7 @@ export function create({ tryDemo = false } = {}) {
           attendance: (db.attendance || []).filter((a) => a.workspaceId === e.id),
         })),
         submissions: (db.submissions || []).filter((x) => x.studentId === me.id).map((x) => ({ assignment: (db.assignments || []).find((a) => a.id === x.assignmentId)?.title, status: x.status, files: x.files, answers: x.answers, score: x.status === 'returned' ? x.score : null })),
-        helpRequests: (db.helpRequests || []).filter((r) => r.studentId === me.id),
+        helpRequests: (db.help || []).filter((r) => r.studentId === me.id),
         familyLinks: (db.familyLinks || []).filter((f) => f.studentId === me.id).map(({ createdAt, lastViewed }) => ({ createdAt, lastViewed })),
         dataRequests: (db.dataRequests || []).filter((r) => r.userId === me.id),
       };
@@ -1121,7 +1193,8 @@ export function create({ tryDemo = false } = {}) {
       db.enrollments = db.enrollments.filter((e) => e.studentId !== id);
       db.users = db.users.filter((x) => x.id !== id);
       db.submissions = (db.submissions || []).filter((x) => x.studentId !== id);
-      db.helpRequests = (db.helpRequests || []).filter((x) => x.studentId !== id);
+      db.help = (db.help || []).filter((x) => x.studentId !== id);
+      db.reports = (db.reports || []).filter((x) => x.targetUser !== id);
       db.familyLinks = (db.familyLinks || []).filter((x) => x.studentId !== id);
       delete (db.consents || {})[id];
       for (const r of db.dataRequests || []) if (r.userId === id) r.userId = null;
@@ -1300,7 +1373,7 @@ export function create({ tryDemo = false } = {}) {
             const s = subs.find((x) => x.studentId === p.authorId);
             return { id: p.id, good: p.good, better: p.better, submittedAt: p.submittedAt, files: s?.files || [], answers: a.kind === 'quiz' ? s?.answers : null };
           }),
-        aboutMe: db.peerReviews.filter((p) => p.assignmentId === assignmentId && p.authorId === me.id && p.submittedAt && !p.hidden).map((p) => ({ good: p.good, better: p.better, at: p.submittedAt })),
+        aboutMe: db.peerReviews.filter((p) => p.assignmentId === assignmentId && p.authorId === me.id && p.submittedAt && !p.hidden).map((p) => ({ id: p.id, good: p.good, better: p.better, at: p.submittedAt })),
       };
     },
 
@@ -1310,7 +1383,9 @@ export function create({ tryDemo = false } = {}) {
       const p = (db.peerReviews || []).find((x) => x.id === id && x.reviewerId === me.id);
       if (!String(good || '').trim() || !String(better || '').trim()) throw new Error('Write something good about the work and one idea to make it better');
       if (!p || !(db.peerRounds || {})[p.assignmentId]?.open) throw new Error('This review is closed');
-      Object.assign(p, { good: String(good).trim().slice(0, 2000), better: String(better).trim().slice(0, 2000), submittedAt: new Date().toISOString() });
+      const cls = (db.assignments || []).find((a) => a.id === p.assignmentId)?.classId;
+      const both = filter(db, cls, `${String(good).trim().slice(0, 2000)}\u0000${String(better).trim().slice(0, 2000)}`, 'peer_reviews').split('\u0000');
+      Object.assign(p, { good: both[0], better: both[1], submittedAt: new Date().toISOString() });
       save(db);
     },
 
@@ -1430,7 +1505,8 @@ export function create({ tryDemo = false } = {}) {
       if (!title) throw new Error('Give your project a name');
       link = String(link || '').trim();
       if (link && !/^https:\/\//.test(link)) throw new Error('The link must start with https://');
-      (db.hackEntries ||= {})[teamId] = { title: title.slice(0, 120), description: String(description).slice(0, 3000), link: link || null, updatedAt: new Date().toISOString() };
+      const hx = filter(db, x.classId, `${title.slice(0, 120)}\u0000${String(description).slice(0, 3000)}`, 'hack_entries').split('\u0000');
+      (db.hackEntries ||= {})[teamId] = { title: hx[0], description: hx[1], link: link || null, updatedAt: new Date().toISOString() };
       save(db);
     },
 
@@ -1775,6 +1851,7 @@ export function create({ tryDemo = false } = {}) {
         role: a.role,
         kind: a.e.kind || 'student',
         features: (db.orgs || []).find((o) => o.id === a.c.orgId)?.features || {},
+        quiet: featOn(orgOf(db, a.c.id), 'quiethours') ? orgOf(db, a.c.id)?.safety?.quiet || null : null,
       };
     },
 
@@ -1786,7 +1863,11 @@ export function create({ tryDemo = false } = {}) {
 
     async saveFile(workspaceId, path, content) {
       const db = load();
-      if (!access(db, workspaceId)) throw new Error('Not allowed');
+      const acc = access(db, workspaceId);
+      if (!acc) throw new Error('Not allowed');
+      if (acc.role === 'student' && (acc.e.kind || 'student') === 'student' && featOn(orgOf(db, acc.c.id), 'quiethours') && quietNow(orgOf(db, acc.c.id)?.safety?.quiet)) {
+        throw new Error('Quiet hours: your school has ClassCode resting right now. Your work is safe; try again later.');
+      }
       keepVersion(db, workspaceId, path, db.files[workspaceId]?.[path], content, false);
       (db.files[workspaceId] ||= {})[path] = content;
       ((db.fileTimes ||= {})[workspaceId] ||= {})[path] = new Date().toISOString();

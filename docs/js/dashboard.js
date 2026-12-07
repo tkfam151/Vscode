@@ -16,6 +16,7 @@ import { IDLE_MINUTES, GOOGLE_SIGN_IN } from '../config.js';
 
 const APPLE_SIGN_IN = config.APPLE_SIGN_IN ?? false; // older config.js files don't have it
 import { openEmailDialog } from './email.js';
+import { openReport, reportsCard, safetyReportsView } from './safety.js';
 import { classControlsCard, invitesCard, attendanceView } from './controls.js';
 import { guideWidget, helpRequestsCard } from './help.js';
 import { documentsCard, documentEditor, documentStatus, studentDocuments, signView } from './sign.js';
@@ -265,6 +266,7 @@ function page(...content) {
       me.role === 'admin' && me.orgId && h('a', { class: 'navlink', href: '#/school-settings' }, 'School settings'),
       isAdminRole(me) && h('a', { class: 'navlink', href: '#/stats' }, 'Usage'),
       isAdminRole(me) && h('a', { class: 'navlink', href: '#/setup' }, 'Setup'),
+      isAdminRole(me) && h('a', { class: 'navlink', href: '#/safety' }, 'Safety'),
       isAdminRole(me) && h('a', { class: 'navlink', href: '#/data-protection' }, 'Data protection'),
       h('span', { class: 'spacer' }),
       h('span', { class: 'muted' }, `${me.displayName} · ${ROLE_NAME[me.role] || me.role}`),
@@ -340,6 +342,7 @@ function studentHome() {
                 featureOn(c.features, 'badges') && h('a', { class: 'btn', href: `#/progress/${c.id}` }, '🏅 Badges'),
                 featureOn(c.features, 'publish') && h('a', { class: 'btn', href: `#/gallery/${c.id}` }, '🌐 Gallery'),
                 c.sessions.length > 0 && h('a', { class: 'btn', href: `#/calendar/${c.id}` }, '🗓 Sessions'),
+                featureOn(c.features, 'reporting') && h('button', { class: 'btn ghost', type: 'button', title: 'Tell your teacher privately about something unkind or unsafe', onclick: () => openReport({ backend, classId: c.id }) }, '🚩 Tell a teacher'),
                 c.hack && Date.now() - new Date(c.hack.endsAt) < 14 * 86400000 && h('a', { class: c.hack.stage === 'results' ? 'btn' : 'btn sign-btn', href: `#/hackathon/${c.id}` }, `🏁 ${c.hack.stage === 'voting' ? 'Vote now' : 'Hackathon'}`),
                 featureOn(c.features, 'documents') &&
                   c.docs.length > 0 &&
@@ -942,6 +945,7 @@ function teacherClass(classId) {
       feat('controls', controls.el),
       poll.el,
       h('div', { class: 'card broadcast-card', 'data-feature': 'messages' }, h('h3', {}, 'Message the class'), msgForm, msgErr, msgList),
+      reportsCard({ backend, classId }),
       classToolsCard({ backend, classId }),
     ),
     tabPanel('students',
@@ -1248,6 +1252,8 @@ function render() {
   else if (isAdminRole(me) && location.hash === '#/setup') view = setupView({ backend, page, me });
   else if (isAdminRole(me) && location.hash === '#/data-protection')
     view = dataProtectionView({ backend, page, me, orgId: me.role === 'owner' ? school?.id || null : me.orgId || null, orgName: (school || homeOrg)?.name || '' });
+  else if (isAdminRole(me) && location.hash === '#/safety')
+    view = safetyReportsView({ backend, page, orgId: me.role === 'owner' ? school?.id || null : me.orgId || null, pickOrg: me.role === 'owner' && !school, heading: `🚩 Safety reports${(school || homeOrg)?.name ? ` · ${(school || homeOrg).name}` : ''}` });
   else if (isAdminRole(me) && location.hash === '#/stats') view = statsView({ backend, page });
   else if (isAdminRole(me) && /^#\/school-settings(\/[\w-]+)?$/.test(location.hash))
     view = schoolSettingsView({ backend, page, me, orgId: me.role === 'owner' ? location.hash.split('/')[2] || school?.id || null : me.orgId });
@@ -1255,6 +1261,7 @@ function render() {
     const hash = location.hash;
     let m;
     if ((m = /^#\/class\/([\w-]+)$/.exec(hash))) view = teacherClass(m[1]);
+    else if ((m = /^#\/safety\/([\w-]+)$/.exec(hash))) view = safetyReportsView({ backend, page, classId: m[1] });
     else if ((m = /^#\/doc-edit\/([\w-]+)\/([\w-]+)$/.exec(hash))) view = documentEditor({ backend, page, classId: m[1], id: m[2], me });
     else if ((m = /^#\/doc\/([\w-]+)\/([\w-]+)$/.exec(hash))) view = documentStatus({ backend, page, classId: m[1], docId: m[2] });
     else if ((m = /^#\/gallery\/([\w-]+)$/.exec(hash))) view = galleryView({ backend, page, classId: m[1], me });

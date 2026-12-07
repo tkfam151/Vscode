@@ -5,6 +5,7 @@ import { applyBrand } from './brand.js';
 import * as config from '../config.js';
 import { h } from './assignments.js';
 import { FEATURES, featureOn } from './features.js';
+import { safetySettingsCard } from './safety.js';
 
 const errorBox = () => h('p', { class: 'error', role: 'alert', hidden: true });
 const showError = (box, e) => {
@@ -192,7 +193,7 @@ export function orgsView({ backend, page }) {
 
 // ------------------------------------------------------------ setup checklist --
 
-export const SCHEMA_VERSION = 29; // classcode_schema_version() in supabase/schema.sql
+export const SCHEMA_VERSION = 30; // classcode_schema_version() in supabase/schema.sql
 
 export function setupView({ backend, page, me }) {
   const list = h('ul', { class: 'checklist' }, h('li', { class: 'muted' }, 'Checking…'));
@@ -356,6 +357,7 @@ export function schoolSettingsView({ backend, page, orgId, me }) {
         ),
         saved,
         logoCard({ backend, org }),
+        safetySettingsCard({ backend, org }),
         exportButton({ backend, orgId, name: org.name }),
       );
     })

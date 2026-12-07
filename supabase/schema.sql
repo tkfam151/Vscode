@@ -508,18 +508,7 @@ language sql stable security definer set search_path = '' as $$
   where c.id = p_class and public.is_class_teacher(c.id);
 $$;
 
-create or replace function public.workspace_info(p_ws uuid) returns json
-language sql stable security definer set search_path = '' as $$
-  select json_build_object(
-    'id', e.id, 'classId', c.id, 'className', c.name,
-    'studentId', s.id, 'studentName', s.display_name,
-    'role', public.workspace_role(e.id), 'kind', e.kind,
-    'features', coalesce((select o.features from public.organizations o where o.id = c.org_id), '{}'::jsonb))
-  from public.enrollments e
-  join public.classes c on c.id = e.class_id
-  join public.profiles s on s.id = e.student_id
-  where e.id = p_ws and public.workspace_role(e.id) is not null;
-$$;
+-- workspace_info(p_ws) is further down, with the safety settings.
 
 -- The calling teacher's (or admin's) own workspace in a class, made on first
 -- use with a copy of the starter files. Returns its id.
@@ -1399,7 +1388,7 @@ end $$;
 
 -- The version of this file, so the site's setup checklist can tell when it needs running again.
 create or replace function public.classcode_schema_version() returns int
-language sql immutable as $$ select 29 $$;
+language sql immutable as $$ select 30 $$;
 
 -- ---------------------------------------------------- published websites --
 
@@ -1767,7 +1756,7 @@ begin
                     'files', s.files, 'answers', case when v_a.kind = 'quiz' then s.answers end) order by p.created_at), '[]'::json)
                  from public.peer_reviews p join public.submissions s on s.assignment_id = p.assignment_id and s.student_id = p.author_id
                  where p.assignment_id = p_assignment and p.reviewer_id = v_me),
-    'aboutMe', (select coalesce(json_agg(json_build_object('good', p.good, 'better', p.better, 'at', p.submitted_at) order by p.submitted_at), '[]'::json)
+    'aboutMe', (select coalesce(json_agg(json_build_object('id', p.id, 'good', p.good, 'better', p.better, 'at', p.submitted_at) order by p.submitted_at), '[]'::json)
                 from public.peer_reviews p where p.assignment_id = p_assignment and p.author_id = v_me and p.submitted_at is not null and not p.hidden));
 end $$;
 
@@ -2176,6 +2165,266 @@ begin
       from public.data_requests d where d.user_id = v));
 end $$;
 
+-- ------------------------------------------------------------- safety --
+
+-- The school's safety settings: extra blocked words and quiet hours, e.g.
+-- {"words": ["..."], "quiet": {"on": true, "from": "21:00", "to": "06:00", "days": [7], "tz": "Asia/Bangkok"}}
+alter table public.organizations add column if not exists safety jsonb not null default '{}'
+  check (jsonb_typeof(safety) = 'object' and octet_length(safety::text) <= 20000);
+
+-- Is a feature switched on for this school or CCA? (classes with none: everything is on)
+create or replace function public.feature_on(p_org uuid, p_key text) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select coalesce((select (o.features ->> p_key) is distinct from 'false' from public.organizations o where o.id = p_org), true);
+$$;
+
+-- Words the filter hides (whole English words, with -s/-ed/-ing endings; Thai anywhere in the text).
+-- The same list is in docs/js/safety.js for the demo.
+create or replace function public.cc_default_words() returns text[]
+language sql immutable as $$
+  select array['fuck', 'motherfucker', 'shit', 'bullshit', 'bitch', 'bastard', 'asshole', 'ass', 'dick', 'cunt', 'piss',
+    'slut', 'whore', 'wanker', 'twat', 'fag', 'faggot', 'nigger', 'nigga', 'retard', 'kys', 'kill yourself', 'stfu',
+    'เหี้ย', 'ควย', 'เย็ด', 'ชิบหาย', 'ไอ้สัตว์', 'อีสัตว์', 'ระยำ', 'อีดอก', 'ส้นตีน', 'แม่มึง', 'พ่อมึง', 'สัส']
+$$;
+
+-- The text with blocked words replaced by ****, if the school's word filter is on.
+create or replace function public.cc_clean(p_text text, p_org uuid) returns text
+language plpgsql stable security definer set search_path = '' as $$
+declare
+  v text := p_text;
+  w text;
+  esc text;
+begin
+  if p_text is null or p_text = '' or not public.feature_on(p_org, 'wordfilter') then return p_text; end if;
+  foreach w in array public.cc_default_words()
+      || coalesce((select array(select jsonb_array_elements_text(case when jsonb_typeof(o.safety -> 'words') = 'array' then o.safety -> 'words' else '[]'::jsonb end))
+                   from public.organizations o where o.id = p_org), '{}') loop
+    w := lower(btrim(w));
+    continue when w = '' or char_length(w) > 40;
+    esc := regexp_replace(w, '([.^$*+?(){}|\[\]\\-])', '\\\1', 'g');
+    if w ~ '^[a-z0-9 '']+$' then
+      v := regexp_replace(v, '\m' || esc || '(s|es|ed|er|ers|ing|in)?\M', '****', 'gi');
+    else
+      v := regexp_replace(v, esc, '****', 'gi');
+    end if;
+  end loop;
+  return v;
+end $$;
+
+-- Something a student (or the word filter) reported to the class's teachers and the school's admins.
+create table if not exists public.content_reports (
+  id uuid primary key default gen_random_uuid(),
+  class_id uuid references public.classes (id) on delete cascade,
+  org_id uuid references public.organizations (id) on delete cascade,
+  reporter_id uuid references public.profiles (id) on delete set null,
+  kind text not null check (kind in ('site', 'peer', 'hack', 'help', 'other', 'auto')),
+  target text check (target is null or char_length(target) <= 200),
+  target_user uuid references public.profiles (id) on delete cascade,
+  excerpt text not null default '' check (char_length(excerpt) <= 1000),
+  reason text not null check (reason in ('unkind', 'rude', 'unsafe', 'personal', 'copied', 'other', 'word')),
+  note text not null default '' check (char_length(note) <= 1000),
+  status text not null default 'open' check (status in ('open', 'resolved', 'dismissed')),
+  action text not null default '' check (char_length(action) <= 1000),
+  handled_by uuid references public.profiles (id) on delete set null,
+  handled_at timestamptz,
+  created_at timestamptz not null default now()
+);
+create index if not exists content_reports_by_class on public.content_reports (class_id, status, created_at desc);
+create index if not exists content_reports_by_org on public.content_reports (org_id, status, created_at desc);
+alter table public.content_reports enable row level security;
+drop policy if exists "staff read reports" on public.content_reports;
+create policy "staff read reports" on public.content_reports for select to authenticated
+  using (public.is_class_teacher(class_id) or (class_id is null and public.can_admin_org(org_id)));
+
+-- Hide blocked words in what students write for others to read, and tell the teacher.
+create or replace function public.cc_filter_text() returns trigger
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_class uuid;
+  v_org uuid;
+  v_author uuid := (select auth.uid());
+  v_before text;
+  v_after text;
+begin
+  if tg_table_name = 'profiles' then
+    new.display_name := coalesce(public.cc_clean(new.display_name, new.org_id), new.display_name);
+    if new.display_name !~ '[^* ]' then new.display_name := 'Student'; end if;
+    return new;
+  end if;
+  if tg_table_name = 'help_requests' then
+    v_class := new.class_id;
+  elsif tg_table_name = 'help_replies' then
+    select r.class_id into v_class from public.help_requests r where r.id = new.request_id;
+  elsif tg_table_name = 'peer_reviews' then
+    select a.class_id into v_class from public.assignments a where a.id = new.assignment_id;
+  elsif tg_table_name = 'hack_entries' then
+    select x.class_id into v_class from public.hack_teams t join public.hackathons x on x.id = t.hackathon_id where t.id = new.team_id;
+  end if;
+  select c.org_id into v_org from public.classes c where c.id = v_class;
+  if not public.feature_on(v_org, 'wordfilter') then return new; end if;
+  if tg_table_name = 'help_requests' then
+    v_before := new.message; new.message := public.cc_clean(new.message, v_org); v_after := new.message;
+  elsif tg_table_name = 'help_replies' then
+    v_before := new.body; new.body := public.cc_clean(new.body, v_org); v_after := new.body;
+  elsif tg_table_name = 'peer_reviews' then
+    v_before := concat_ws(E'\n', new.good, new.better);
+    new.good := public.cc_clean(new.good, v_org); new.better := public.cc_clean(new.better, v_org);
+    v_after := concat_ws(E'\n', new.good, new.better);
+  elsif tg_table_name = 'hack_entries' then
+    v_before := concat_ws(E'\n', new.title, new.description);
+    new.title := public.cc_clean(new.title, v_org); new.description := public.cc_clean(new.description, v_org);
+    v_after := concat_ws(E'\n', new.title, new.description);
+  end if;
+  if v_before is distinct from v_after and v_author is not null and not public.is_class_teacher(v_class) then
+    insert into public.content_reports (class_id, org_id, kind, target, target_user, excerpt, reason, note)
+    values (v_class, v_org, 'auto', tg_table_name, v_author, left(v_before, 1000), 'word', 'The word filter hid words in this.');
+  end if;
+  return new;
+end $$;
+
+drop trigger if exists classcode_filter_text on public.help_requests;
+create trigger classcode_filter_text before insert or update of message on public.help_requests for each row execute function public.cc_filter_text();
+drop trigger if exists classcode_filter_text on public.help_replies;
+create trigger classcode_filter_text before insert or update of body on public.help_replies for each row execute function public.cc_filter_text();
+drop trigger if exists classcode_filter_text on public.peer_reviews;
+create trigger classcode_filter_text before insert or update of good, better on public.peer_reviews for each row execute function public.cc_filter_text();
+drop trigger if exists classcode_filter_text on public.hack_entries;
+create trigger classcode_filter_text before insert or update of title, description on public.hack_entries for each row execute function public.cc_filter_text();
+drop trigger if exists classcode_filter_text on public.profiles;
+create trigger classcode_filter_text before insert or update of display_name on public.profiles for each row execute function public.cc_filter_text();
+
+-- A student (or teacher) reports something in their class.
+create or replace function public.report_content(p_class uuid, p_kind text, p_target text, p_excerpt text, p_reason text, p_note text) returns uuid
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_org uuid;
+  v_user uuid;
+  v_id uuid;
+begin
+  if not public.is_class_member(p_class) then raise exception 'Class not found'; end if;
+  select c.org_id into v_org from public.classes c where c.id = p_class;
+  if not public.feature_on(v_org, 'reporting') then raise exception 'Reporting is switched off for this school'; end if;
+  if p_kind not in ('site', 'peer', 'hack', 'help', 'other') then raise exception 'Unknown kind of report'; end if;
+  if p_reason not in ('unkind', 'rude', 'unsafe', 'personal', 'copied', 'other') then raise exception 'Pick a reason'; end if;
+  if (select count(*) from public.content_reports r where r.reporter_id = (select auth.uid()) and r.created_at > now() - interval '1 hour') >= 20 then
+    raise exception 'You have sent a lot of reports. Talk to your teacher.';
+  end if;
+  -- who wrote it is looked up here, so a student never learns who wrote an anonymous peer review
+  if p_kind = 'site' then
+    select s.author_id into v_user from public.published_sites s where s.slug = p_target and s.class_id = p_class;
+  elsif p_kind = 'peer' then
+    select r.reviewer_id into v_user from public.peer_reviews r join public.assignments a on a.id = r.assignment_id
+    where r.id::text = p_target and a.class_id = p_class and (r.author_id = (select auth.uid()) or public.is_class_teacher(p_class));
+    if v_user is null then raise exception 'Review not found'; end if;
+    select concat_ws(E'\n', r.good, r.better) into p_excerpt from public.peer_reviews r where r.id::text = p_target;
+  end if;
+  insert into public.content_reports (class_id, org_id, reporter_id, kind, target, target_user, excerpt, reason, note)
+  values (p_class, v_org, (select auth.uid()), p_kind, left(p_target, 200), v_user, left(coalesce(p_excerpt, ''), 1000), p_reason, left(btrim(coalesce(p_note, '')), 1000))
+  returning id into v_id;
+  return v_id;
+end $$;
+
+-- Reports for a class (its teachers) or for a whole school (its admins; p_class null).
+create or replace function public.reports_for(p_class uuid, p_org uuid, p_open_only boolean default true) returns json
+language plpgsql stable security definer set search_path = '' as $$
+begin
+  if p_class is not null and not public.is_class_teacher(p_class) then raise exception 'Class not found'; end if;
+  if p_class is null and not public.can_admin_org(p_org) then raise exception 'Only the school''s admins can see this'; end if;
+  return (select coalesce(json_agg(json_build_object('id', r.id, 'classId', r.class_id, 'className', k.name, 'kind', r.kind, 'target', r.target,
+      'targetUser', r.target_user, 'targetName', t.display_name, 'reporterName', p.display_name, 'excerpt', r.excerpt, 'reason', r.reason,
+      'note', r.note, 'status', r.status, 'action', r.action, 'handledBy', hb.display_name, 'handledAt', r.handled_at, 'createdAt', r.created_at)
+      order by (r.status <> 'open'), r.created_at desc), '[]'::json)
+    from public.content_reports r
+    left join public.classes k on k.id = r.class_id
+    left join public.profiles t on t.id = r.target_user
+    left join public.profiles p on p.id = r.reporter_id
+    left join public.profiles hb on hb.id = r.handled_by
+    where (case when p_class is not null then r.class_id = p_class else r.org_id is not distinct from p_org end)
+      and (not p_open_only or r.status = 'open')
+      and r.created_at > now() - interval '400 days');
+end $$;
+
+create or replace function public.handle_report(p_id uuid, p_status text, p_action text) returns void
+language plpgsql security definer set search_path = '' as $$
+declare
+  v public.content_reports;
+begin
+  select * into v from public.content_reports r where r.id = p_id;
+  if not found or not (public.is_class_teacher(v.class_id) or public.can_admin_org(v.org_id)) then raise exception 'Report not found'; end if;
+  if p_status not in ('open', 'resolved', 'dismissed') then raise exception 'Unknown status'; end if;
+  update public.content_reports set status = p_status, action = left(btrim(coalesce(p_action, '')), 1000),
+    handled_by = case when p_status = 'open' then null else (select auth.uid()) end,
+    handled_at = case when p_status = 'open' then null else now() end
+  where id = p_id;
+end $$;
+
+-- The school's safety settings (admins).
+create or replace function public.set_org_safety(p_org uuid, p_safety jsonb) returns void
+language plpgsql security definer set search_path = '' as $$
+declare
+  q jsonb := p_safety -> 'quiet';
+begin
+  if not public.can_admin_org(p_org) or p_org is null then raise exception 'Only this school''s admins can change its settings'; end if;
+  if jsonb_typeof(p_safety) <> 'object' then raise exception 'Bad settings'; end if;
+  if p_safety ? 'words' and (jsonb_typeof(p_safety -> 'words') <> 'array' or jsonb_array_length(p_safety -> 'words') > 300) then raise exception 'Up to 300 blocked words'; end if;
+  if q is not null then
+    if coalesce(q ->> 'from', '') !~ '^([01][0-9]|2[0-3]):[0-5][0-9]$' or coalesce(q ->> 'to', '') !~ '^([01][0-9]|2[0-3]):[0-5][0-9]$' then
+      raise exception 'Quiet hours need a start and end time like 21:00';
+    end if;
+    if not exists (select 1 from pg_catalog.pg_timezone_names z where z.name = coalesce(q ->> 'tz', 'Asia/Bangkok')) then raise exception 'Unknown time zone'; end if;
+  end if;
+  update public.organizations set safety = p_safety where id = p_org;
+end $$;
+
+-- Is it quiet hours for students of this school right now?
+create or replace function public.cc_quiet_now(p_org uuid) returns boolean
+language plpgsql stable security definer set search_path = '' as $$
+declare
+  q jsonb;
+  v_now timestamp;
+  v_t time;
+  v_from time;
+  v_to time;
+begin
+  select o.safety -> 'quiet' into q from public.organizations o where o.id = p_org;
+  if q is null or coalesce((q ->> 'on')::boolean, false) is not true or not public.feature_on(p_org, 'quiethours') then return false; end if;
+  v_now := now() at time zone coalesce(q ->> 'tz', 'Asia/Bangkok');
+  if jsonb_typeof(q -> 'days') = 'array' and (q -> 'days') @> to_jsonb(extract(isodow from v_now)::int) then return true; end if;
+  v_t := v_now::time;
+  v_from := (q ->> 'from')::time;
+  v_to := (q ->> 'to')::time;
+  if v_from = v_to then return false; end if;
+  return case when v_from < v_to then v_t >= v_from and v_t < v_to else v_t >= v_from or v_t < v_to end;
+end $$;
+
+-- Students can't save code during their school's quiet hours (teachers can).
+create or replace function public.quiet_hours_files() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  if exists (select 1 from public.enrollments e join public.classes c on c.id = e.class_id
+             where e.id = new.workspace_id and e.kind = 'student' and e.student_id = (select auth.uid()) and public.cc_quiet_now(c.org_id)) then
+    raise exception 'Quiet hours: your school has ClassCode resting right now. Your work is safe; try again later.';
+  end if;
+  return new;
+end $$;
+drop trigger if exists classcode_quiet_hours on public.files;
+create trigger classcode_quiet_hours before insert or update on public.files for each row execute function public.quiet_hours_files();
+
+-- The workspace's view of its school: switches, and quiet hours (not the word list).
+create or replace function public.workspace_info(p_ws uuid) returns json
+language sql stable security definer set search_path = '' as $$
+  select json_build_object(
+    'id', e.id, 'classId', c.id, 'className', c.name,
+    'studentId', s.id, 'studentName', s.display_name,
+    'role', public.workspace_role(e.id), 'kind', e.kind,
+    'features', coalesce((select o.features from public.organizations o where o.id = c.org_id), '{}'::jsonb),
+    'quiet', case when public.feature_on(c.org_id, 'quiethours') then (select o.safety -> 'quiet' from public.organizations o where o.id = c.org_id) end)
+  from public.enrollments e
+  join public.classes c on c.id = e.class_id
+  join public.profiles s on s.id = e.student_id
+  where e.id = p_ws and public.workspace_role(e.id) is not null;
+$$;
+
 -- ---------------------------------------------------------------- grants --
 
 grant select on public.profiles to authenticated;
@@ -2374,3 +2623,18 @@ grant execute on function public.give_consent(int, text, text) to authenticated;
 grant execute on function public.withdraw_consent(text) to authenticated;
 grant execute on function public.consent_status(uuid) to authenticated;
 grant execute on function public.my_data_export() to authenticated;
+grant select on public.content_reports to authenticated;
+revoke all on function public.feature_on(uuid, text) from public, anon;
+revoke all on function public.cc_clean(text, uuid) from public, anon;
+revoke all on function public.cc_quiet_now(uuid) from public, anon;
+revoke all on function public.report_content(uuid, text, text, text, text, text) from public, anon;
+revoke all on function public.reports_for(uuid, uuid, boolean) from public, anon;
+revoke all on function public.handle_report(uuid, text, text) from public, anon;
+revoke all on function public.set_org_safety(uuid, jsonb) from public, anon;
+grant execute on function public.feature_on(uuid, text) to authenticated;
+grant execute on function public.cc_clean(text, uuid) to authenticated;
+grant execute on function public.cc_quiet_now(uuid) to authenticated;
+grant execute on function public.report_content(uuid, text, text, text, text, text) to authenticated;
+grant execute on function public.reports_for(uuid, uuid, boolean) to authenticated;
+grant execute on function public.handle_report(uuid, text, text) to authenticated;
+grant execute on function public.set_org_safety(uuid, jsonb) to authenticated;

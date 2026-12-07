@@ -30,12 +30,16 @@ export const TAGS = [
   ['missing_count', 'How many assignments are missing'],
   ['missing_list', 'Titles of missing assignments'],
   ['link', 'Link to ClassCode (to the assignment if one is picked)'],
+  ['week_handed_in', 'Work handed in during the last 7 days'],
+  ['week_marked', 'Marks given back in the last 7 days'],
+  ['week_days', 'Days they coded in the last 7 days'],
+  ['week_minutes', 'Minutes they coded in the last 7 days'],
 ];
 
 const num = (n) => (n == null ? '' : String(Math.round(Number(n) * 100) / 100));
 
 /** Every tag's value for one student. `gb` is backend.gradebook(), `a` an assignment (optional). */
-export function tagValues({ student, gb, a, className, teacherName }) {
+export function tagValues({ student, gb, a, className, teacherName, attendance = [] }) {
   const subOf = (aid) => gb.submissions.find((s) => s.assignmentId === aid && s.studentId === student.studentId);
   const s = a ? subOf(a.id) : null;
   let got = 0;
@@ -52,6 +56,16 @@ export function tagValues({ student, gb, a, className, teacherName }) {
   const avg = max ? Math.round((got / max) * 1000) / 10 : null;
   const pct = a ? percent(s?.score, a.points) : null;
   const site = location.href.split(/[?#]/)[0].replace(/[^/]*$/, '');
+  // the last 7 days, for the weekly summary
+  const weekAgo = Date.now() - 7 * 86400000;
+  const recent = (t) => t && new Date(t).getTime() >= weekAgo;
+  const mine = gb.submissions.filter((x) => x.studentId === student.studentId);
+  const titleOf = (id) => gb.assignments.find((x) => x.id === id);
+  const handedIn = mine.filter((x) => recent(x.turnedInAt)).map((x) => `- ${titleOf(x.assignmentId)?.title || 'Assignment'}`);
+  const marked = mine
+    .filter((x) => x.status === 'returned' && recent(x.returnedAt || x.gradedAt))
+    .map((x) => `- ${titleOf(x.assignmentId)?.title || 'Assignment'}: ${x.score == null ? 'returned' : `${num(x.score)} / ${num(titleOf(x.assignmentId)?.points)}`}`);
+  const days = attendance.filter((x) => x.workspaceId === student.workspaceId && new Date(x.day).getTime() >= weekAgo - 86400000);
   return {
     name: student.displayName,
     first_name: (student.displayName || '').split(/\s+/)[0],
@@ -67,11 +81,15 @@ export function tagValues({ student, gb, a, className, teacherName }) {
     status: a ? statusOf(a, s).label : '',
     due: a?.dueAt ? when(a.dueAt) : '',
     feedback: s?.feedback || '',
-    average: avg == null ? '' : `${avg}%`,
-    overall_grade: letter(avg),
+    average: avg == null ? 'not marked yet' : `${avg}%`,
+    overall_grade: letter(avg) || '–',
     missing_count: String(missing.length),
     missing_list: missing.length ? missing.map((t) => `- ${t}`).join('\n') : '(none)',
     link: a ? `${site}#/assignment/${a.id}` : site,
+    week_handed_in: handedIn.length ? handedIn.join('\n') : '(nothing this week)',
+    week_marked: marked.length ? marked.join('\n') : '(none this week)',
+    week_days: String(days.length),
+    week_minutes: String(days.reduce((n, x) => n + (Number(x.minutes) || 0), 0)),
   };
 }
 
@@ -164,6 +182,12 @@ const TEMPLATES = {
     subject: '{{class}}: work to hand in',
     body: 'Hi {{first_name}},\n\nYou have {{missing_count}} assignment(s) that are past their due date and not handed in yet:\n{{missing_list}}\n\nPlease hand them in as soon as you can: {{link}}\n\n{{teacher}}',
   },
+  weekly: {
+    label: '📬 Weekly summary',
+    feature: 'weekly',
+    subject: '{{class}}: your week in coding',
+    body: 'Hi {{first_name}},\n\nHere is your week in {{class}}.\n\nDays you coded: {{week_days}} ({{week_minutes}} minutes)\n\nHanded in:\n{{week_handed_in}}\n\nMarks given back:\n{{week_marked}}\n\nStill to hand in ({{missing_count}}):\n{{missing_list}}\n\nOverall so far: {{average}} (grade {{overall_grade}})\n\nKeep it up!\n{{teacher}}',
+  },
   report: {
     label: 'Progress report',
     subject: '{{class}}: your progress',
@@ -180,10 +204,14 @@ export async function openEmailDialog({ backend, classId, me }) {
   overlay.addEventListener('click', (e) => e.target === overlay && !sending && close());
   let sending = false;
   let gb;
+  let attendance = [];
+  let features = {};
   let className = '';
   try {
-    const [roster, data] = await Promise.all([backend.getRoster(classId), backend.gradebook(classId)]);
+    const [roster, data, att] = await Promise.all([backend.getRoster(classId), backend.gradebook(classId), backend.attendance(classId, 8).catch(() => [])]);
     gb = data;
+    attendance = att;
+    features = roster.class.features || {};
     className = roster.class.name;
     // the gradebook has emails; older setups may only have them on the roster
     for (const st of gb.students) st.email ||= roster.students.find((x) => x.studentId === st.studentId)?.email || '';
@@ -208,7 +236,7 @@ export async function openEmailDialog({ backend, classId, me }) {
       h('label', { class: 'inline small' }, h('input', { type: 'checkbox', checked: true, onchange: (e) => (e.target.checked ? picks.add(s.studentId) : picks.delete(s.studentId), refresh()) }), s.displayName),
     ),
   );
-  const tpl = h('select', {}, Object.entries(TEMPLATES).map(([k, t]) => h('option', { value: k }, t.label)));
+  const tpl = h('select', {}, Object.entries(TEMPLATES).filter(([, t]) => !t.feature || features[t.feature] !== false).map(([k, t]) => h('option', { value: k }, t.label)));
   const subject = h('input', { placeholder: 'Subject', maxlength: 250 });
   const body = h('textarea', { rows: 10 });
   const useTpl = () => {
@@ -271,7 +299,7 @@ export async function openEmailDialog({ backend, classId, me }) {
       }
     });
   }
-  const valuesFor = (s) => tagValues({ student: s, gb, a: a(), className, teacherName: me.displayName });
+  const valuesFor = (s) => tagValues({ student: s, gb, a: a(), className, teacherName: me.displayName, attendance });
 
   function refresh() {
     pickList.hidden = who.value !== 'pick';

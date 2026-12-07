@@ -117,6 +117,9 @@
 //   myConsent() -> { version, guardianName, guardianRelation, acceptedAt } | null
 //   giveConsent(version, guardianName?, guardianRelation?)   withdrawConsent(message)
 //   consentStatus(orgId) -> [{ userId, name, version, guardian, relation, acceptedAt, lastActive }]   admins
+//   reportContent({ classId, kind, target, excerpt, reason, note }) -> id   class members (kind: site/peer/hack/help/other)
+//   reports({ classId | orgId, openOnly }) -> [{ id, kind, reason, excerpt, note, status, action, className, reporterName, targetName, createdAt }]   teachers (class) / admins (school)
+//   handleReport(id, 'open'|'resolved'|'dismissed', action)   setOrgSafety(orgId, { words, quiet: { on, from, to, days, tz } })   staff / admins
 //   eraseStudent(id)      admins: delete a student's account and all their data (admin-users function)
 //   getWorkspace(id) -> { id, classId, className, studentId, studentName, role: 'student' | 'teacher', kind: 'student' | 'teacher' }
 //                        role = the viewer's relation to it; kind 'teacher' = a teacher's own workspace

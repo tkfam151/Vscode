@@ -6,6 +6,7 @@ import { h } from './assignments.js';
 import { noteFrame } from './materials.js';
 import { countdown } from './controls.js';
 import { siteLink } from './extras.js';
+import { reportButton } from './safety.js';
 
 const errorBox = () => h('p', { class: 'error', role: 'alert', hidden: true });
 const showError = (box, e) => {
@@ -264,7 +265,7 @@ export function hackathonView({ backend, page, classId, me }) {
             { class: 'card hack-entry' + (t.id === x.myTeam ? ' mine' : '') + (x.stage === 'results' && i < 3 && t.votes ? ' winner' : '') },
             h('div', { class: 'row spread' }, h('strong', {}, `${x.stage === 'results' && t.votes ? MEDALS[i] || '' : ''} ${t.name}`), t.votes != null && h('span', { class: 'pill' }, `${t.votes} vote${t.votes === 1 ? '' : 's'}`)),
             h('div', { class: 'muted small' }, t.memberNames.join(', ')),
-            t.entry ? [h('h3', {}, t.entry.title), t.entry.description && h('p', { class: 'small' }, t.entry.description), t.entry.link && h('a', { class: 'btn small', href: t.entry.link, target: '_blank', rel: 'noopener' }, 'Open project ↗')] : h('p', { class: 'muted small' }, 'No project yet.'),
+            t.entry ? [h('h3', {}, t.entry.title), t.entry.description && h('p', { class: 'small' }, t.entry.description), t.entry.link && h('a', { class: 'btn small', href: t.entry.link, target: '_blank', rel: 'noopener' }, 'Open project ↗'), !staff && t.id !== x.myTeam ? reportButton({ backend, classId, kind: 'hack', target: t.id, excerpt: `${t.entry.title}: ${t.entry.description || ''}`.slice(0, 600) }) : ''] : h('p', { class: 'muted small' }, 'No project yet.'),
             !staff &&
               x.stage === 'voting' &&
               t.id !== x.myTeam &&

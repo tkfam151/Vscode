@@ -2,6 +2,7 @@
 // school admins), and printable certificates.
 
 import { h } from './assignments.js';
+import { reportButton } from './safety.js';
 import { BADGES, badgesOf } from './progress.js';
 
 const errorBox = () => h('p', { class: 'error', role: 'alert', hidden: true });
@@ -34,6 +35,7 @@ export function galleryView({ backend, page, classId, me }) {
                 'div',
                 { class: 'row' },
                 h('a', { class: 'btn small primary', href: siteLink(x.slug), target: '_blank', rel: 'noopener' }, 'Open ↗'),
+                !x.mine && !staff && reportButton({ backend, classId, kind: 'site', target: x.slug, excerpt: x.title, features: c?.features }),
                 (x.mine || staff) &&
                   h(
                     'button',

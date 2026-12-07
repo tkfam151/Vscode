@@ -423,7 +423,7 @@ export function create(url, anonKey) {
     },
 
     async getOrg(id) {
-      const o = ok(await sb.from('organizations').select('id, name, kind, slug, features, logo').eq('id', id).maybeSingle());
+      const o = ok(await sb.from('organizations').select('id, name, kind, slug, features, logo, safety').eq('id', id).maybeSingle());
       if (!o) throw new Error('School or CCA not found');
       return o;
     },
@@ -434,6 +434,23 @@ export function create(url, anonKey) {
 
     async setOrgFeatures(orgId, features) {
       ok(await sb.rpc('set_org_features', { p_org: orgId, p_features: features }));
+    },
+
+    // ---- safety ----
+    async setOrgSafety(orgId, safety) {
+      ok(await sb.rpc('set_org_safety', { p_org: orgId, p_safety: safety }));
+    },
+
+    async reportContent({ classId, kind = 'other', target = null, excerpt = '', reason, note = '' }) {
+      return ok(await sb.rpc('report_content', { p_class: classId, p_kind: kind, p_target: target, p_excerpt: excerpt, p_reason: reason, p_note: note }));
+    },
+
+    async reports({ classId = null, orgId = null, openOnly = true } = {}) {
+      return ok(await sb.rpc('reports_for', { p_class: classId, p_org: orgId, p_open_only: openOnly })) || [];
+    },
+
+    async handleReport(id, status, action = '') {
+      ok(await sb.rpc('handle_report', { p_id: id, p_status: status, p_action: action }));
     },
 
     async orgBySlug(slug) {

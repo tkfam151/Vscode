@@ -36,6 +36,10 @@ export const FEATURES = [
   ['vex', '🤖 VEX robotics', 'VEX robot blocks and Python with a practice field, robot challenges, and downloads for VEXcode.'],
   ['pico', '🍓 Pico & micro:bit', 'Running MicroPython on a Raspberry Pi Pico or micro:bit plugged in by USB.'],
   ['consent', '🔐 Privacy consent on sign-in', "Everyone agrees to the privacy notice the first time they sign in (students also confirm a parent's or guardian's agreement). Switch off if your school collects consent on its own forms."],
+  ['reporting', '🚩 Report something', "Students privately telling a teacher about something unkind or unsafe, and 🚩 Report on classmates' pages, feedback and projects. Teachers and admins see the reports."],
+  ['wordfilter', '🧹 Word filter', 'Hiding rude words (English and Thai, plus your own list) in help requests, peer feedback, hackathon projects and names, and telling the teacher.'],
+  ['quiethours', '🌙 Quiet hours', "Times students can't use their workspace, like late at night (set them under Safety below)."],
+  ['weekly', '📬 Weekly summary email', "A ready-made weekly email for each student: what they handed in, marks, days they coded and missing work, sent from the teacher's Gmail."],
   ['certificates', '🎓 Certificates', 'Printable certificates of completion.'],
 ];
 
