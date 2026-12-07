@@ -442,6 +442,52 @@ export function create(url, anonKey) {
       ok(await sb.rpc('set_user_org', { p_user: userId, p_org: orgId || null }));
     },
 
+    // ---- live polls ----
+    async startPoll(classId, { question, kind = 'choice', options = [] }) {
+      ok(await sb.from('polls').update({ open: false }).eq('class_id', classId).eq('open', true));
+      const row = ok(await sb.from('polls').insert({ class_id: classId, question, kind, options: kind === 'choice' ? options : [] }).select('id').single());
+      return { id: row.id };
+    },
+
+    async updatePoll(id, { open, resultsShared }) {
+      const ch = {};
+      if (open !== undefined) ch.open = open;
+      if (resultsShared !== undefined) ch.results_shared = resultsShared;
+      ok(await sb.from('polls').update(ch).eq('id', id));
+    },
+
+    async currentPoll(classId) {
+      return ok(await sb.rpc('current_poll', { p_class: classId }));
+    },
+
+    async answerPoll(pollId, answer) {
+      ok(await sb.rpc('answer_poll', { p_poll: pollId, p_answer: answer }));
+    },
+
+    async pollAnswers(pollId) {
+      return ok(await sb.rpc('poll_answers_for', { p_poll: pollId })) || [];
+    },
+
+    // ---- session calendar ----
+    async listSessions(classId) {
+      const rows = ok(await sb.from('class_sessions').select('*').eq('class_id', classId).order('starts_at')) || [];
+      return rows.map((r) => ({ id: r.id, classId: r.class_id, startsAt: r.starts_at, endsAt: r.ends_at, title: r.title, location: r.location }));
+    },
+
+    async saveSessions(classId, list) {
+      if (!list.length) return;
+      ok(await sb.from('class_sessions').insert(list.map((x) => ({ class_id: classId, starts_at: x.startsAt, ends_at: x.endsAt, title: x.title || '', location: x.location || '' }))));
+    },
+
+    async deleteSession(id) {
+      ok(await sb.from('class_sessions').delete().eq('id', id));
+    },
+
+    // ---- school data export ----
+    async schoolExport(orgId) {
+      return ok(await sb.rpc('school_export', { p_org: orgId || null }));
+    },
+
     // ---- setup checklist (admins) ----
     async publishSite({ workspaceId, slug, title, entry, pages, gallery = true }) {
       return ok(await sb.rpc('publish_site', { p_ws: workspaceId, p_slug: slug, p_title: title, p_entry: entry, p_pages: pages, p_gallery: gallery }));

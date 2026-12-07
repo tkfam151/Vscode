@@ -1,5 +1,6 @@
 // Schools and CCAs (owners), each school's own link, and the setup checklist.
 
+import { exportButton } from './live.js';
 import * as config from '../config.js';
 import { h } from './assignments.js';
 import { FEATURES, featureOn } from './features.js';
@@ -190,7 +191,7 @@ export function orgsView({ backend, page }) {
 
 // ------------------------------------------------------------ setup checklist --
 
-export const SCHEMA_VERSION = 24; // classcode_schema_version() in supabase/schema.sql
+export const SCHEMA_VERSION = 25; // classcode_schema_version() in supabase/schema.sql
 
 export function setupView({ backend, page, me }) {
   const list = h('ul', { class: 'checklist' }, h('li', { class: 'muted' }, 'Checking…'));
@@ -268,6 +269,7 @@ export function schoolSettingsView({ backend, page, orgId, me }) {
           }),
         ),
         saved,
+        exportButton({ backend, orgId, name: org.name }),
       );
     })
     .catch((e) => showError(err, e));

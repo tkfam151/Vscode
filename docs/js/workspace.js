@@ -43,6 +43,7 @@ import { applyBrand } from './brand.js';
 import { materialsPanel, noteHtml } from './materials.js';
 import { chatBox, requestView } from './help.js';
 import { answer, STUDENT_TOPICS } from './faq.js';
+import { studentPoll } from './live.js';
 
 applyBrand();
 
@@ -1824,6 +1825,7 @@ async function main() {
     if (!isStarter) setupClassState();
     if (!isStarter && on('screen')) setupScreenShare();
     if (!isStarter && info.role === 'student' && on('publish')) setupPublish();
+    if (!isStarter && info.role === 'student' && !ownTeacherSpace && on('polls')) studentPoll({ backend, classId: info.classId, classChannel });
     if (!isStarter && on('history')) $('historyBtn').hidden = false;
     $('newBlocks').hidden = !on('blocks');
     $('historyBtn').onclick = () => showHistory();

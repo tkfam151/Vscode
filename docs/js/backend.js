@@ -28,6 +28,12 @@
 //     getSite(slug) -> { slug, title, entry, pages }  (anyone)   classGallery(classId) -> [{ slug, title, author, updatedAt, mine, inGallery }]
 //     unpublishSite(slug)   the author or the class's teacher
 //   usageStats() -> { scope, schools, classes, teachers, students, activeToday, active7, active30, handIns30, sites, byDay, bySchool }   admins
+//   Live polls: startPoll(classId, { question, kind: 'choice'|'text', options }) -> { id }  (closes the last one)
+//     updatePoll(id, { open, resultsShared })   currentPoll(classId) -> { id, question, kind, options, open, resultsShared, myAnswer, counts, total } | null
+//     answerPoll(pollId, answer)  students   pollAnswers(pollId) -> [{ name, answer, at }]  teachers
+//   Session calendar: listSessions(classId) -> [{ id, startsAt, endsAt, title, location }]
+//     saveSessions(classId, [{ startsAt, endsAt, title, location }])   deleteSession(id)   teachers
+//   schoolExport(orgId) -> { school, exportedAt, classes, students, marks, attendance }   the school's admins, owners
 //   setupStatus() -> { demo, schemaVersion, adminFunction: 'ok'|'old'|'missing'|'error', googleProvider }   setup checklist
 //   setClassTeacher(classId, teacherId)                 admin only: give the class to another teacher
 //   deleteClass(id)

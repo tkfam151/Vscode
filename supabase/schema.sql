@@ -1359,7 +1359,7 @@ end $$;
 
 -- The version of this file, so the site's setup checklist can tell when it needs running again.
 create or replace function public.classcode_schema_version() returns int
-language sql immutable as $$ select 24 $$;
+language sql immutable as $$ select 25 $$;
 
 -- ---------------------------------------------------- published websites --
 
@@ -1463,6 +1463,125 @@ begin
                  count(distinct e.student_id) filter (where e.kind = 'student') as "students"
           from public.classes c left join public.organizations o on o.id = c.org_id left join public.enrollments e on e.class_id = c.id
           group by o.name) x) end));
+end $$;
+
+-- ----------------------------------------------------------- live polls --
+
+create table if not exists public.polls (
+  id uuid primary key default gen_random_uuid(),
+  class_id uuid not null references public.classes (id) on delete cascade,
+  question text not null check (char_length(question) between 1 and 300),
+  kind text not null default 'choice' check (kind in ('choice', 'text')),
+  options jsonb not null default '[]' check (jsonb_typeof(options) = 'array' and jsonb_array_length(options) <= 8),
+  open boolean not null default true,
+  results_shared boolean not null default false,
+  created_at timestamptz not null default now()
+);
+create index if not exists polls_by_class on public.polls (class_id, created_at desc);
+create table if not exists public.poll_answers (
+  poll_id uuid not null references public.polls (id) on delete cascade,
+  student_id uuid not null references public.profiles (id) on delete cascade,
+  answer text not null check (char_length(answer) between 1 and 300),
+  created_at timestamptz not null default now(),
+  primary key (poll_id, student_id)
+);
+alter table public.polls enable row level security;
+alter table public.poll_answers enable row level security;
+drop policy if exists "class reads polls" on public.polls;
+create policy "class reads polls" on public.polls for select to authenticated using (public.is_class_member(class_id));
+drop policy if exists "teacher runs polls" on public.polls;
+create policy "teacher runs polls" on public.polls for all to authenticated
+  using (public.is_class_teacher(class_id)) with check (public.is_class_teacher(class_id));
+drop policy if exists "read poll answers" on public.poll_answers;
+create policy "read poll answers" on public.poll_answers for select to authenticated
+  using (student_id = (select auth.uid()) or public.is_class_teacher((select p.class_id from public.polls p where p.id = poll_id)));
+
+create or replace function public.answer_poll(p_poll uuid, p_answer text) returns void
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_p public.polls;
+begin
+  select * into v_p from public.polls p where p.id = p_poll;
+  if not found or not exists (select 1 from public.enrollments e where e.class_id = v_p.class_id and e.student_id = (select auth.uid()) and e.kind = 'student') then
+    raise exception 'Poll not found';
+  end if;
+  if not v_p.open then raise exception 'This poll has closed'; end if;
+  if char_length(btrim(coalesce(p_answer, ''))) = 0 then raise exception 'Pick or type an answer'; end if;
+  if v_p.kind = 'choice' and not (v_p.options ? p_answer) then raise exception 'Pick one of the answers'; end if;
+  insert into public.poll_answers (poll_id, student_id, answer) values (p_poll, (select auth.uid()), left(btrim(p_answer), 300))
+  on conflict (poll_id, student_id) do update set answer = excluded.answer, created_at = now();
+end $$;
+
+-- The latest poll for a class member: the question, their own answer, and the
+-- counts once the teacher shares the results.
+create or replace function public.current_poll(p_class uuid) returns json
+language sql stable security definer set search_path = '' as $$
+  select json_build_object('id', p.id, 'question', p.question, 'kind', p.kind, 'options', p.options, 'open', p.open,
+           'resultsShared', p.results_shared, 'createdAt', p.created_at,
+           'myAnswer', (select a.answer from public.poll_answers a where a.poll_id = p.id and a.student_id = (select auth.uid())),
+           'counts', case when p.results_shared or public.is_class_teacher(p.class_id) then
+             (select coalesce(json_object_agg(x.answer, x.n), '{}'::json) from (select a.answer, count(*) as n from public.poll_answers a where a.poll_id = p.id group by a.answer) x) end,
+           'total', (select count(*) from public.poll_answers a where a.poll_id = p.id))
+  from public.polls p
+  where p.class_id = p_class and public.is_class_member(p_class)
+  order by p.created_at desc limit 1;
+$$;
+
+-- Everyone's answers, for the teacher.
+create or replace function public.poll_answers_for(p_poll uuid) returns json
+language sql stable security definer set search_path = '' as $$
+  select coalesce(json_agg(json_build_object('name', pr.display_name, 'answer', a.answer, 'at', a.created_at) order by a.created_at), '[]'::json)
+  from public.poll_answers a join public.polls p on p.id = a.poll_id join public.profiles pr on pr.id = a.student_id
+  where a.poll_id = p_poll and public.is_class_teacher(p.class_id);
+$$;
+
+-- ------------------------------------------------------ session calendar --
+
+create table if not exists public.class_sessions (
+  id uuid primary key default gen_random_uuid(),
+  class_id uuid not null references public.classes (id) on delete cascade,
+  starts_at timestamptz not null,
+  ends_at timestamptz not null check (ends_at > starts_at),
+  title text not null default '' check (char_length(title) <= 120),
+  location text not null default '' check (char_length(location) <= 120),
+  created_at timestamptz not null default now()
+);
+create index if not exists class_sessions_by_class on public.class_sessions (class_id, starts_at);
+alter table public.class_sessions enable row level security;
+drop policy if exists "class reads sessions" on public.class_sessions;
+create policy "class reads sessions" on public.class_sessions for select to authenticated using (public.is_class_member(class_id));
+drop policy if exists "teacher manages sessions" on public.class_sessions;
+create policy "teacher manages sessions" on public.class_sessions for all to authenticated
+  using (public.is_class_teacher(class_id)) with check (public.is_class_teacher(class_id));
+
+-- --------------------------------------------------- school data export --
+-- Everything a school or CCA's admins may download: classes, students, marks
+-- and attendance. Owners export any school (or, with no school, the classes
+-- that belong to none).
+create or replace function public.school_export(p_org uuid) returns json
+language plpgsql stable security definer set search_path = '' as $$
+begin
+  if not public.can_admin_org(p_org) then raise exception 'Only this school''s admins can export its data'; end if;
+  return (
+    with cls as (select c.*, pr.display_name as teacher from public.classes c join public.profiles pr on pr.id = c.teacher_id where c.org_id is not distinct from p_org),
+         enr as (select e.id, e.class_id, e.student_id, pr.display_name, u.email from public.enrollments e
+                 join cls on cls.id = e.class_id join public.profiles pr on pr.id = e.student_id join auth.users u on u.id = e.student_id
+                 where e.kind = 'student')
+    select json_build_object(
+      'school', (select o.name from public.organizations o where o.id = p_org),
+      'exportedAt', now(),
+      'classes', (select coalesce(json_agg(json_build_object('class', c.name, 'teacher', c.teacher, 'joinCode', c.join_code,
+                    'students', (select count(*) from enr where enr.class_id = c.id), 'createdAt', c.created_at) order by c.name), '[]'::json) from cls c),
+      'students', (select coalesce(json_agg(json_build_object('class', c.name, 'student', e.display_name, 'email', e.email) order by c.name, e.display_name), '[]'::json)
+                   from enr e join cls c on c.id = e.class_id),
+      'marks', (select coalesce(json_agg(json_build_object('class', c.name, 'assignment', a.title, 'student', e.display_name, 'email', e.email,
+                  'status', coalesce(s.status, 'not started'), 'score', s.score, 'outOf', a.points, 'dueAt', a.due_at, 'turnedInAt', s.turned_in_at)
+                  order by c.name, a.title, e.display_name), '[]'::json)
+                from cls c join public.assignments a on a.class_id = c.id join enr e on e.class_id = c.id
+                left join public.submissions s on s.assignment_id = a.id and s.student_id = e.student_id),
+      'attendance', (select coalesce(json_agg(json_build_object('class', c.name, 'student', e.display_name, 'day', t.day, 'minutes', t.minutes)
+                       order by t.day, c.name, e.display_name), '[]'::json)
+                     from public.attendance t join enr e on e.id = t.workspace_id join cls c on c.id = e.class_id)));
 end $$;
 
 -- ---------------------------------------------------------------- grants --
@@ -1601,3 +1720,14 @@ grant execute on function public.publish_site(uuid, text, text, text, jsonb, boo
 grant execute on function public.get_site(text) to anon, authenticated;
 grant execute on function public.class_gallery(uuid) to authenticated;
 grant execute on function public.usage_stats() to authenticated;
+grant select, insert, update, delete on public.polls to authenticated;
+grant select on public.poll_answers to authenticated;
+grant select, insert, update, delete on public.class_sessions to authenticated;
+revoke all on function public.answer_poll(uuid, text) from public, anon;
+revoke all on function public.current_poll(uuid) from public, anon;
+revoke all on function public.poll_answers_for(uuid) from public, anon;
+grant execute on function public.answer_poll(uuid, text) to authenticated;
+grant execute on function public.current_poll(uuid) to authenticated;
+grant execute on function public.poll_answers_for(uuid) to authenticated;
+revoke all on function public.school_export(uuid) from public, anon;
+grant execute on function public.school_export(uuid) to authenticated;

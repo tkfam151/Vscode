@@ -914,6 +914,130 @@ export function create({ tryDemo = false } = {}) {
       save(db);
     },
 
+    // ---- live polls ----
+    async startPoll(classId, { question, kind = 'choice', options = [] }) {
+      need();
+      const db = load();
+      ownClass(db, classId);
+      question = String(question || '').trim();
+      if (!question || question.length > 300) throw new Error('Type a question (up to 300 characters)');
+      if (kind === 'choice' && (options.length < 2 || options.length > 8)) throw new Error('Give 2 to 8 answers to pick from');
+      db.polls ||= [];
+      for (const p of db.polls) if (p.classId === classId) p.open = false;
+      const poll = { id: uid(), classId, question, kind, options: kind === 'choice' ? options : [], open: true, resultsShared: false, createdAt: new Date().toISOString(), answers: {} };
+      db.polls.push(poll);
+      save(db);
+      return { id: poll.id };
+    },
+
+    async updatePoll(id, { open, resultsShared }) {
+      need();
+      const db = load();
+      const p = (db.polls || []).find((x) => x.id === id);
+      if (!p) throw new Error('Poll not found');
+      ownClass(db, p.classId);
+      if (open !== undefined) p.open = open;
+      if (resultsShared !== undefined) p.resultsShared = resultsShared;
+      save(db);
+    },
+
+    async currentPoll(classId) {
+      need();
+      const db = load();
+      const c = db.classes.find((x) => x.id === classId);
+      if (!c) return null;
+      const teacher = teaches(c, db);
+      if (!teacher && !db.enrollments.some((e) => e.classId === classId && e.studentId === me.id)) return null;
+      const p = (db.polls || []).filter((x) => x.classId === classId).sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
+      if (!p) return null;
+      const all = Object.values(p.answers);
+      const counts = {};
+      for (const a of all) counts[a.answer] = (counts[a.answer] || 0) + 1;
+      return { id: p.id, question: p.question, kind: p.kind, options: p.options, open: p.open, resultsShared: p.resultsShared, createdAt: p.createdAt, myAnswer: p.answers[me.id]?.answer ?? null, counts: p.resultsShared || teacher ? counts : null, total: all.length };
+    },
+
+    async answerPoll(pollId, answer) {
+      need();
+      const db = load();
+      const p = (db.polls || []).find((x) => x.id === pollId);
+      if (!p || !db.enrollments.some((e) => e.classId === p.classId && e.studentId === me.id && (e.kind || 'student') === 'student')) throw new Error('Poll not found');
+      if (!p.open) throw new Error('This poll has closed');
+      answer = String(answer || '').trim().slice(0, 300);
+      if (!answer) throw new Error('Pick or type an answer');
+      if (p.kind === 'choice' && !p.options.includes(answer)) throw new Error('Pick one of the answers');
+      p.answers[me.id] = { answer, at: new Date().toISOString() };
+      save(db);
+    },
+
+    async pollAnswers(pollId) {
+      need();
+      const db = load();
+      const p = (db.polls || []).find((x) => x.id === pollId);
+      if (!p) return [];
+      ownClass(db, p.classId);
+      return Object.entries(p.answers)
+        .map(([id, a]) => ({ name: db.users.find((u) => u.id === id)?.displayName || '', answer: a.answer, at: a.at }))
+        .sort((a, b) => a.at.localeCompare(b.at));
+    },
+
+    // ---- session calendar ----
+    async listSessions(classId) {
+      need();
+      const db = load();
+      const c = db.classes.find((x) => x.id === classId);
+      if (!c || (!teaches(c, db) && !db.enrollments.some((e) => e.classId === classId && e.studentId === me.id))) return [];
+      return (db.sessions || []).filter((x) => x.classId === classId).sort((a, b) => a.startsAt.localeCompare(b.startsAt));
+    },
+
+    async saveSessions(classId, list) {
+      need();
+      const db = load();
+      ownClass(db, classId);
+      db.sessions ||= [];
+      for (const x of list) {
+        if (!(new Date(x.endsAt) > new Date(x.startsAt))) throw new Error('A session must end after it starts');
+        db.sessions.push({ id: uid(), classId, startsAt: x.startsAt, endsAt: x.endsAt, title: String(x.title || '').slice(0, 120), location: String(x.location || '').slice(0, 120) });
+      }
+      save(db);
+    },
+
+    async deleteSession(id) {
+      need();
+      const db = load();
+      const x = (db.sessions || []).find((s) => s.id === id);
+      if (!x) return;
+      ownClass(db, x.classId);
+      db.sessions = db.sessions.filter((s) => s.id !== id);
+      save(db);
+    },
+
+    // ---- school data export ----
+    async schoolExport(orgId) {
+      need('admin');
+      const db = load();
+      orgId = orgId || null;
+      if (me.role !== 'owner' && (me.orgId || null) !== orgId) throw new Error("Only this school's admins can export its data");
+      const name = (id) => db.users.find((u) => u.id === id)?.displayName || '';
+      const email = (id) => db.users.find((u) => u.id === id)?.email || '';
+      const cls = db.classes.filter((c) => (c.orgId || null) === orgId).sort((a, b) => a.name.localeCompare(b.name));
+      const out = { school: (db.orgs || []).find((o) => o.id === orgId)?.name || null, exportedAt: new Date().toISOString(), classes: [], students: [], marks: [], attendance: [] };
+      for (const c of cls) {
+        const enr = db.enrollments.filter((e) => e.classId === c.id && (e.kind || 'student') === 'student');
+        out.classes.push({ class: c.name, teacher: name(c.teacherId), joinCode: c.joinCode, students: enr.length, createdAt: c.createdAt || null });
+        for (const e of enr) out.students.push({ class: c.name, student: name(e.studentId), email: email(e.studentId) });
+        for (const a of (db.assignments || []).filter((x) => x.classId === c.id))
+          for (const e of enr) {
+            const s = (db.submissions || []).find((x) => x.assignmentId === a.id && x.studentId === e.studentId);
+            out.marks.push({ class: c.name, assignment: a.title, student: name(e.studentId), email: email(e.studentId), status: s?.status || 'not started', score: s?.score ?? null, outOf: a.points, dueAt: a.dueAt || null, turnedInAt: s?.turnedInAt || null });
+          }
+        for (const t of (db.attendance || []).filter((x) => enr.some((e) => e.id === x.workspaceId))) {
+          const e = enr.find((x) => x.id === t.workspaceId);
+          out.attendance.push({ class: c.name, student: name(e.studentId), day: t.day, minutes: t.minutes });
+        }
+      }
+      return out;
+    },
+
     // ---- published websites ----
     async publishSite({ workspaceId, slug, title, entry, pages, gallery = true }) {
       need();

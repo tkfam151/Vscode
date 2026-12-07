@@ -19,6 +19,8 @@ export const FEATURES = [
   ['badges', '🏅 Badges & points', 'Badges and points students earn, and the class leaderboard.'],
   ['reports', '📄 Progress reports', 'Printable reports for each student.'],
   ['publish', '🌐 Publish websites', 'Students publishing web pages to their own link, and the class gallery.'],
+  ['polls', '📊 Live polls', 'Quick questions that pop up on students\' screens during a lesson.'],
+  ['calendar', '🗓 Session calendar', 'The dates and times each class meets, shown to students.'],
   ['certificates', '🎓 Certificates', 'Printable certificates of completion.'],
 ];
 

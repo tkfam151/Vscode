@@ -21,6 +21,7 @@ import { guideWidget, helpRequestsCard } from './help.js';
 import { documentsCard, documentEditor, documentStatus, studentDocuments, signView } from './sign.js';
 import { applyBrand } from './brand.js';
 import { makeZip } from './zip.js';
+import { pollCard, calendarCard, studentCalendar, nextSessionLine } from './live.js';
 import { materialsPanel } from './materials.js';
 import { assignmentsCard, assignmentEditor, gradebookView, gradeView, studentWork, studentAssignment } from './assignments.js';
 
@@ -297,6 +298,7 @@ function studentHome() {
       classes.map(async (c) => {
         c.latest = (await backend.listAnnouncements(c.id, 1).catch(() => []))[0];
         c.docs = await backend.listDocuments(c.id).catch(() => []);
+        c.sessions = featureOn(c.features, 'calendar') ? await backend.listSessions(c.id).catch(() => []) : [];
       }),
     );
     list.replaceChildren(
@@ -307,6 +309,7 @@ function studentHome() {
               { class: 'card' },
               h('h3', {}, c.name),
               h('p', { class: 'muted' }, `Teacher: ${c.teacherName}`),
+              nextSessionLine(c.sessions),
               c.latest && featureOn(c.features, 'messages') && h('div', { class: 'latest' }, h('span', { class: 'small muted' }, `📢 ${c.latest.authorName} · ${when(c.latest.createdAt)}`), h('div', { class: 'msg-body' }, c.latest.body)),
               h(
                 'div',
@@ -316,6 +319,7 @@ function studentHome() {
                 featureOn(c.features, 'materials') && h('a', { class: 'btn', href: `#/materials/${c.id}` }, '📚 Materials'),
                 featureOn(c.features, 'badges') && h('a', { class: 'btn', href: `#/progress/${c.id}` }, '🏅 Badges'),
                 featureOn(c.features, 'publish') && h('a', { class: 'btn', href: `#/gallery/${c.id}` }, '🌐 Gallery'),
+                c.sessions.length > 0 && h('a', { class: 'btn', href: `#/calendar/${c.id}` }, '🗓 Sessions'),
                 featureOn(c.features, 'documents') &&
                   c.docs.length > 0 &&
                   (() => {
@@ -823,11 +827,13 @@ function teacherClass(classId) {
   materials.reload().catch((e) => showError(err, e));
   const assignments = assignmentsCard({ backend, classId });
   const controls = classControlsCard({ backend, classId, channel });
+  const poll = pollCard({ backend, classId, channel });
   const help = helpRequestsCard({ backend, classId, channel, workspaceUrl });
   const stopOther = cleanup;
   cleanup = () => {
     stopOther();
     controls.stop();
+    poll.stop();
     help.stop();
   };
   const view = page(
@@ -908,7 +914,9 @@ function teacherClass(classId) {
         copyBtn,
       ),
     ),
+    poll.el,
     feat('assignments', assignments.el),
+    calendarCard({ backend, classId, className: () => title.textContent.split(' · ')[0] }),
     feat('documents', documentsCard({ backend, classId })),
     badgesCard({ backend, classId }),
     h(
@@ -1119,6 +1127,7 @@ function render() {
     else if ((m = /^#\/work\/([\w-]+)$/.exec(hash))) view = studentWork({ backend, page, classId: m[1], workspaceUrl });
     else if ((m = /^#\/progress\/([\w-]+)$/.exec(hash))) view = studentProgress({ backend, page, classId: m[1] });
     else if ((m = /^#\/gallery\/([\w-]+)$/.exec(hash))) view = galleryView({ backend, page, classId: m[1], me });
+    else if ((m = /^#\/calendar\/([\w-]+)$/.exec(hash))) view = studentCalendar({ backend, page, classId: m[1] });
     else if ((m = /^#\/docs\/([\w-]+)$/.exec(hash))) view = studentDocuments({ backend, page, classId: m[1] });
     else if ((m = /^#\/sign\/([\w-]+)$/.exec(hash))) view = signView({ backend, page, id: m[1], me });
     else if ((m = /^#\/assignment\/([\w-]+)$/.exec(hash))) view = studentAssignment({ backend, page, id: m[1], workspaceUrl });

@@ -692,3 +692,33 @@ table.code-lines { border: 0; border-radius: 0; font: 13px/1.5 ui-monospace, Men
 .cert-form { display: flex; flex-direction: column; gap: 10px; margin-bottom: 12px; }
 .cert-form input:not([type=checkbox]), .cert-form textarea { width: 100%; }
 .cert-list { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 10px 0; }
+
+/* live polls */
+.poll-form { display: grid; gap: 8px; margin-bottom: 8px; }
+.poll-live:not(:empty) { border-top: 1px solid var(--line); padding-top: 10px; margin-top: 6px; display: grid; gap: 8px; }
+.poll-bars { display: grid; gap: 6px; }
+.poll-row { display: grid; grid-template-columns: minmax(60px, 34%) 1fr auto; gap: 8px; align-items: center; font-size: 14px; }
+.poll-row.mine .poll-label { font-weight: 700; }
+.poll-label { overflow-wrap: anywhere; }
+.poll-track { height: 14px; background: #eef2f9; border-radius: 7px; overflow: hidden; }
+.poll-fill { display: block; height: 100%; background: #2563eb; border-radius: 7px; transition: width .3s; }
+.poll-n { color: #667089; font-size: 12px; white-space: nowrap; }
+.poll-names { margin: 0; padding-left: 18px; max-height: 200px; overflow: auto; }
+.poll-pop { position: fixed; right: 16px; bottom: 16px; z-index: 900; width: min(360px, calc(100vw - 32px)); background: #fff; color: #1c2333; border: 1px solid #d5dced; border-radius: 12px; box-shadow: 0 12px 32px rgba(15, 23, 42, .22); padding: 14px; display: grid; gap: 8px; }
+.poll-pop[hidden] { display: none; }
+.poll-head { display: flex; justify-content: space-between; align-items: center; }
+.poll-q { margin: 0; font-size: 16px; font-weight: 600; }
+.poll-choices { display: flex; flex-wrap: wrap; gap: 6px; }
+.poll-pop .row { display: flex; gap: 6px; }
+.poll-pop input { flex: 1; min-width: 0; }
+
+/* session calendar */
+.session-form { display: grid; gap: 8px; margin-bottom: 10px; }
+.session-form .row { flex-wrap: wrap; align-items: end; }
+.session-form label { display: grid; gap: 2px; font-size: 13px; }
+.session-list { display: grid; gap: 4px; margin: 6px 0; }
+.session { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 6px 10px; border-radius: 8px; background: #f5f7fc; font-size: 14px; }
+.session.today { background: #e7f6ec; font-weight: 600; }
+.session.past { opacity: .6; }
+.next-session { margin: 4px 0; font-size: 14px; color: #3a4459; }
+.next-session.today { color: #157a3c; font-weight: 600; }
