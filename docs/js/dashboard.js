@@ -779,6 +779,7 @@ function teacherClass(classId) {
     code.textContent = data.class.joinCode;
     showTeacher(data.class);
     applyFeatures(view, data.class.features);
+    refreshTabs();
     if (!coLine.querySelector('select')) showCoTeachers(data.class);
     students = data.students;
     if (!zipBtn.textContent.startsWith('Collecting')) zipBtn.disabled = !students.length;
@@ -855,6 +856,43 @@ function teacherClass(classId) {
     hack.stop();
     help.stop();
   };
+  // The class page is split into tabs so it isn't one long page; the last tab used is remembered.
+  const TABS = [
+    ['live', '🎛 Live lesson'],
+    ['students', '👥 Students'],
+    ['work', '📝 Work'],
+    ['content', '📚 Content'],
+    ['extras', '✨ Extras'],
+  ];
+  let tab = 'live';
+  try {
+    tab = localStorage.getItem('classcode_class_tab') || 'live';
+  } catch {}
+  const panels = {};
+  const tabButtons = {};
+  const showTab = (id) => {
+    if (!panels[id] || tabButtons[id]?.hidden) id = TABS.find(([t]) => !tabButtons[t]?.hidden)?.[0] || 'live';
+    tab = id;
+    try {
+      localStorage.setItem('classcode_class_tab', id);
+    } catch {}
+    for (const [t] of TABS) {
+      panels[t].hidden = t !== id;
+      tabButtons[t].classList.toggle('active', t === id);
+      tabButtons[t].setAttribute('aria-selected', String(t === id));
+    }
+  };
+  const tabBar = h(
+    'div',
+    { class: 'class-tabs', role: 'tablist' },
+    TABS.map(([id, label]) => (tabButtons[id] = h('button', { type: 'button', role: 'tab', class: 'class-tab', onclick: () => showTab(id) }, label))),
+  );
+  const tabPanel = (id, ...children) => (panels[id] = h('div', { class: 'class-panel', role: 'tabpanel', hidden: true }, ...children));
+  // hide a tab whose every card the school switched off
+  const refreshTabs = () => {
+    for (const [id] of TABS) tabButtons[id].hidden = ![...panels[id].children].some((c) => !c.hidden);
+    showTab(tab);
+  };
   const view = page(
     h('p', {}, h('a', { href: '#' }, '← All classes')),
     h(
@@ -893,70 +931,82 @@ function teacherClass(classId) {
     ),
     teacherLine,
     coLine,
-    feat('help', help.el),
-    h(
-      'div',
-      { class: 'card joinbox' },
-      h('span', {}, 'Students join with this code:'),
-      code,
-      isAdmin &&
-        h(
-          'button',
-          {
-            class: 'btn small',
-            title: 'Admins: choose your own code, e.g. CCA2026',
-            onclick: async () => {
-              const next = prompt('New join code (4 to 20 letters or numbers, e.g. CCA2026).\nStudents who already joined stay in the class.', code.textContent);
-              if (next == null || next.trim() === code.textContent) return;
-              err.hidden = true;
-              try {
-                code.textContent = (await backend.setJoinCode(classId, next)).joinCode;
-              } catch (e) {
-                showError(err, e);
-                err.scrollIntoView({ block: 'center' });
-              }
-            },
-          },
-          '✎ Change code',
-        ),
+    err,
+    tabBar,
+    tabPanel('live',
+      feat('help', help.el),
+      feat('controls', controls.el),
+      poll.el,
+      h('div', { class: 'card broadcast-card', 'data-feature': 'messages' }, h('h3', {}, 'Message the class'), msgForm, msgErr, msgList),
+      classToolsCard({ backend, classId }),
     ),
-    feat('invites', invitesCard({ backend, classId, onChange: () => load().catch(() => {}) })),
-    feat('controls', controls.el),
-    h(
-      'div',
-      { class: 'card starter' },
-      h('div', {}, h('h3', {}, 'Model workspace'), h('p', { class: 'muted' }, 'Starter files every student gets a copy of when they join this class.'), starterInfo),
+    tabPanel('students',
       h(
         'div',
-        { class: 'row' },
-        h('a', { class: 'btn primary', href: `workspace.html?starter=${encodeURIComponent(classId)}` }, 'Edit model workspace'),
-        copyBtn,
+        { class: 'card joinbox' },
+        h('span', {}, 'Students join with this code:'),
+        code,
+        isAdmin &&
+          h(
+            'button',
+            {
+              class: 'btn small',
+              title: 'Admins: choose your own code, e.g. CCA2026',
+              onclick: async () => {
+                const next = prompt('New join code (4 to 20 letters or numbers, e.g. CCA2026).\nStudents who already joined stay in the class.', code.textContent);
+                if (next == null || next.trim() === code.textContent) return;
+                err.hidden = true;
+                try {
+                  code.textContent = (await backend.setJoinCode(classId, next)).joinCode;
+                } catch (e) {
+                  showError(err, e);
+                  err.scrollIntoView({ block: 'center' });
+                }
+              },
+            },
+            '✎ Change code',
+          ),
       ),
+      feat('invites', invitesCard({ backend, classId, onChange: () => load().catch(() => {}) })),
+      h('div', { class: 'row spread roster-head' }, h('h3', {}, 'Students'), h('div', { class: 'row' }, h('a', { class: 'btn', href: `#/gallery/${classId}`, 'data-feature': 'publish' }, '🌐 Gallery'), h('a', { class: 'btn', href: `#/certificates/${classId}`, 'data-feature': 'certificates' }, '🎓 Certificates'), h('a', { class: 'btn', href: `#/reports/${classId}`, 'data-feature': 'reports' }, '📄 Reports'), h('a', { class: 'btn', href: `#/attendance/${classId}`, 'data-feature': 'attendance' }, '🗓 Attendance'), h('button', { class: 'btn', 'data-feature': 'email', title: 'Email every student, or some, with their own marks filled in', onclick: () => openEmailDialog({ backend, classId, me }) }, '✉ Email students'), zipBtn)),
+      h('table', {}, h('thead', {}, h('tr', {}, h('th', {}, 'Student'), h('th', {}, 'Workspace'), h('th', {}, ''))), body),
+      empty,
+      pairsCard({ backend, classId }),
     ),
-    classToolsCard({ backend, classId }),
-    feat('vex', robotCard({ backend, classId })),
-    poll.el,
-    feat('assignments', assignments.el),
-    calendarCard({ backend, classId, className: () => title.textContent.split(' · ')[0] }),
-    lessonsCard({ backend, classId }),
-    pairsCard({ backend, classId }),
-    peerCard({ backend, classId }),
-    hack.el,
-    feat('documents', documentsCard({ backend, classId })),
-    badgesCard({ backend, classId }),
-    h(
-      'div',
-      { class: 'card materials-card', 'data-feature': 'materials' },
-      h('h3', {}, '📚 Learning materials'),
-      h('p', { class: 'muted' }, 'Notes, links and files for this class. Students see them on their dashboard and in the Learn tab of their workspace.'),
-      materials.el,
+    tabPanel('work',
+      feat('assignments', assignments.el),
+      lessonsCard({ backend, classId }),
+      peerCard({ backend, classId }),
+      feat('documents', documentsCard({ backend, classId })),
+      hack.el,
     ),
-    h('div', { class: 'card broadcast-card', 'data-feature': 'messages' }, h('h3', {}, 'Message the class'), msgForm, msgErr, msgList),
-    err,
-    h('div', { class: 'row spread roster-head' }, h('h3', {}, 'Students'), h('div', { class: 'row' }, h('a', { class: 'btn', href: `#/gallery/${classId}`, 'data-feature': 'publish' }, '🌐 Gallery'), h('a', { class: 'btn', href: `#/certificates/${classId}`, 'data-feature': 'certificates' }, '🎓 Certificates'), h('a', { class: 'btn', href: `#/reports/${classId}`, 'data-feature': 'reports' }, '📄 Reports'), h('a', { class: 'btn', href: `#/attendance/${classId}`, 'data-feature': 'attendance' }, '🗓 Attendance'), h('button', { class: 'btn', 'data-feature': 'email', title: 'Email every student, or some, with their own marks filled in', onclick: () => openEmailDialog({ backend, classId, me }) }, '✉ Email students'), zipBtn)),
-    h('table', {}, h('thead', {}, h('tr', {}, h('th', {}, 'Student'), h('th', {}, 'Workspace'), h('th', {}, ''))), body),
-    empty,
+    tabPanel('content',
+      h(
+        'div',
+        { class: 'card starter' },
+        h('div', {}, h('h3', {}, 'Model workspace'), h('p', { class: 'muted' }, 'Starter files every student gets a copy of when they join this class.'), starterInfo),
+        h(
+          'div',
+          { class: 'row' },
+          h('a', { class: 'btn primary', href: `workspace.html?starter=${encodeURIComponent(classId)}` }, 'Edit model workspace'),
+          copyBtn,
+        ),
+      ),
+      h(
+        'div',
+        { class: 'card materials-card', 'data-feature': 'materials' },
+        h('h3', {}, '📚 Learning materials'),
+        h('p', { class: 'muted' }, 'Notes, links and files for this class. Students see them on their dashboard and in the Learn tab of their workspace.'),
+        materials.el,
+      ),
+      calendarCard({ backend, classId, className: () => title.textContent.split(' · ')[0] }),
+    ),
+    tabPanel('extras',
+      feat('vex', robotCard({ backend, classId })),
+      badgesCard({ backend, classId }),
+    ),
   );
+  showTab(tab);
   return view;
 }
 

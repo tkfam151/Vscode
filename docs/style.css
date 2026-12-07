@@ -874,3 +874,12 @@ textarea.mono { font-family: ui-monospace, Menlo, Consolas, monospace; font-size
 .pico-log { margin: 0; min-height: 200px; max-height: 50vh; overflow: auto; background: #0f172a; color: #e2e8f0; border-radius: 8px; padding: 8px 10px; font: 13px/1.4 'JetBrains Mono', ui-monospace, monospace; white-space: pre-wrap; }
 .pico-input { font: 13px 'JetBrains Mono', ui-monospace, monospace; }
 #blocksKit { margin-left: 6px; font-size: 12px; }
+
+/* ---- class page tabs ---- */
+.class-tabs { display: flex; gap: 4px; flex-wrap: wrap; border-bottom: 1px solid var(--line, #dde2ee); margin: 14px 0 16px; position: sticky; top: 0; z-index: 5; background: var(--bg, #f4f6fb); padding-top: 6px; }
+.class-tab { border: 0; background: none; padding: 9px 14px; font: inherit; font-weight: 600; color: var(--muted, #667089); border-bottom: 3px solid transparent; margin-bottom: -1px; cursor: pointer; border-radius: 6px 6px 0 0; }
+.class-tab:hover { color: var(--text, #1c2333); background: rgba(37, 99, 235, .06); }
+.class-tab.active { color: #2563eb; border-bottom-color: #2563eb; }
+.class-tab[hidden] { display: none; }
+.class-panel > .card + .card, .class-panel > * + .card { margin-top: 14px; }
+@media (max-width: 600px) { .class-tab { padding: 8px 9px; font-size: 14px; } }
