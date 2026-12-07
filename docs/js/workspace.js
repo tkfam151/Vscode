@@ -49,6 +49,8 @@ import { lessonPlayer } from './lessons.js';
 import { githubZip, GITHUB_STEPS } from './together.js';
 import { robotPanel, defineVexBlocks, vexBlocksToCode, VEX_CATEGORIES, robotBlocksStarter, isVexCode } from './robot.js';
 import { picoPanel } from './pico.js';
+import { turtlePanel } from './turtle.js';
+import { pythonHints } from './codehints.js';
 
 applyBrand();
 
@@ -109,12 +111,18 @@ async function main() {
     },
     // the VEX practice robot: a program that imports vex shows the field
     onRobot: (ev, session) => {
+      // turtle drawing (import turtle)
+      if (ev.t === 'turtle') {
+        if (on('turtle')) showTurtle().handle(ev);
+        return;
+      }
       if (!on('vex')) return;
       robotSession = session;
       const panel = showRobot();
       panel.handle(ev);
     },
     robotConfig: () => (on('vex') ? robot()?.config() : {}),
+    explain: () => on('explain'),
   };
   let robotSession = null;
   let robotUi = null;
@@ -150,6 +158,15 @@ async function main() {
       requestAnimationFrame(() => panel.draw());
     }
     return panel;
+  };
+  let turtleUi = null;
+  const showTurtle = () => {
+    turtleUi ||= turtlePanel({ onClose: () => (($('preview').hidden = true), fit()) });
+    if ($('preview').hidden || $('robotHost').hidden || $('robotHost').firstChild !== turtleUi.el) {
+      showSidePanel(turtleUi.el);
+      requestAnimationFrame(() => turtleUi.draw());
+    }
+    return turtleUi;
   };
   const showPico = () => {
     picoUi ||= picoPanel({
@@ -226,6 +243,17 @@ async function main() {
     smoothScrolling: true,
   });
 
+  // code hints: wavy underlines for common beginner mistakes in Python
+  const hintSoon = (m) => {
+    clearTimeout(m.ccHintTimer);
+    m.ccHintTimer = setTimeout(() => {
+      if (m.isDisposed()) return;
+      const marks = on('codehints')
+        ? pythonHints(m.getValue()).map((x) => ({ startLineNumber: x.line, startColumn: x.col, endLineNumber: x.line, endColumn: Math.max(x.endCol, x.col + 1), message: `💡 ${x.message}`, severity: monaco.MarkerSeverity.Warning, source: 'ClassCode hint' }))
+        : [];
+      monaco.editor.setModelMarkers(m, 'cc-hints', marks);
+    }, 700);
+  };
   const models = new Map();
   let active = null;
   let applyingRemote = false;
@@ -235,9 +263,11 @@ async function main() {
       m = monaco.editor.createModel(vfs.get(path) ?? '', undefined, monaco.Uri.file('/' + path));
       m.onDidChangeContent(() => {
         if (!applyingRemote) vfs.set(path, m.getValue(), 'editor');
+        if (/\.py$/i.test(path)) hintSoon(m);
       });
       models.set(path, m);
       paintComments(path);
+      if (/\.py$/i.test(path)) hintSoon(m);
     }
     return m;
   };

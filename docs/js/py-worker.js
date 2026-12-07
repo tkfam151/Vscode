@@ -56,9 +56,11 @@ function boot() {
     // same ?v= version tag as this file, so an update isn't stuck in the browser cache
     const { VEX_SIM } = await import(`./vex-sim.js${new URL(import.meta.url).search}`);
     py.FS.writeFile('/ccsim/vex.py', VEX_SIM);
+    const { TURTLE_SIM } = await import(`./turtle-sim.js${new URL(import.meta.url).search}`);
+    py.FS.writeFile('/ccsim/turtle.py', TURTLE_SIM);
     await py.runPythonAsync(`
 import sys as _sys
-_sys.path.append('/ccsim')
+_sys.path.insert(0, '/ccsim')  # before the standard library: its turtle needs Tk, which a browser doesn't have
 import builtins, sys, os, runpy, traceback, code
 from pyodide.ffi import run_sync, can_run_sync
 from js import ccReadLine
@@ -77,6 +79,9 @@ builtins.input = _cc_input
 
 def _cc_forget_project_modules():
     sys.modules.pop('vex', None)
+    t = sys.modules.pop('turtle', None)
+    if t is not None and hasattr(t, '_flush'):
+        t.Screen().update()
     for name, mod in list(sys.modules.items()):
         f = getattr(mod, '__file__', None) or ''
         if f.startswith('${ROOT}/'):

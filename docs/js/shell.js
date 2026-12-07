@@ -7,6 +7,7 @@
 // packages from the internet; they are remembered in requirements.txt and
 // package.json.
 
+import { explainError } from './errors.js';
 import { entryFor } from './vfs.js';
 export { entryFor };
 
@@ -248,8 +249,9 @@ export class Session {
    * @param {string} [o.user]  name in the prompt
    * @param {string} [o.host]
    */
-  constructor({ write, vfs, onPreview, onOpen, compileTs, onRobot, robotConfig, user = 'student', host = 'classcode' }) {
+  constructor({ write, vfs, onPreview, onOpen, compileTs, onRobot, robotConfig, explain, user = 'student', host = 'classcode' }) {
     this.onRobot = onRobot;
+    this.explain = explain; // () => true to explain errors in plain English
     this.robotConfig = robotConfig;
     // remember whether the cursor is at the start of a line (for zsh's missing-newline mark)
     this.atLineStart = true;
@@ -725,6 +727,13 @@ export class Session {
     this.pyWorker?.postMessage({ type: 'keys', keys });
   }
 
+  /** After a failed run: what the error means, in plain English (yellow). */
+  explainLast(output, lang) {
+    if (!this.explain?.()) return;
+    const text = explainError(output, lang);
+    if (text) this.print(`\x1b[33m💡 ${text}\x1b[0m\n`);
+  }
+
   killPython() {
     this.pyWorker?.terminate();
     this.pyWorker = null;
@@ -738,14 +747,18 @@ export class Session {
     }
     const sent = this.vfs.entries();
     let installed = [];
+    let tail = ''; // the end of the output, to explain an error
     const done = this.attach(
       worker,
       (data, end) => {
-        if (data.type === 'out') this.print(data.data);
-        else if (data.type === 'robot') this.onRobot?.(data.data, this);
+        if (data.type === 'out') {
+          this.print(data.data);
+          tail = (tail + data.data).slice(-3000);
+        } else if (data.type === 'robot') this.onRobot?.(data.data, this);
         else if (data.type === 'done') {
           this.applyChanges(data, sent);
           installed = data.installed || [];
+          if (data.status && data.status !== 130 && job.type !== 'pip') this.explainLast(tail, 'python');
           end(data.status ?? 0);
         }
       },
@@ -770,6 +783,7 @@ export class Session {
     }
     const worker = new Worker(versioned('./node-worker.js'), { type: 'module' });
     const files = this.vfs.entries();
+    let jsTail = '';
     if (source != null) {
       const i = files.findIndex(([p]) => p === entry);
       files[i] = [entry, source];
@@ -777,10 +791,13 @@ export class Session {
     const done = this.attach(
       worker,
       (data, end) => {
-        if (data.type === 'out') this.print(data.data);
-        else if (data.type === 'done') {
+        if (data.type === 'out') {
+          this.print(data.data);
+          jsTail = (jsTail + data.data).slice(-3000);
+        } else if (data.type === 'done') {
           worker.terminate();
           this.applyChanges(data, files);
+          if (data.status) this.explainLast(jsTail, 'js');
           end(data.status ?? 0);
         }
       },
