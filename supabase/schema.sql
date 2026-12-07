@@ -32,6 +32,8 @@ create table if not exists public.organizations (
   created_at timestamptz not null default now()
 );
 alter table public.profiles add column if not exists org_id uuid references public.organizations (id) on delete set null;
+-- features the school or CCA has switched off, e.g. {"documents": false}; missing = on
+alter table public.organizations add column if not exists features jsonb not null default '{}' check (jsonb_typeof(features) = 'object');
 -- the school's own link: classcode.net/<slug> (or <slug>.classcode.net on a host with wildcard subdomains)
 alter table public.organizations add column if not exists slug text unique
   check (slug is null or (slug ~ '^[a-z0-9]([a-z0-9-]{0,38}[a-z0-9])?$'));
@@ -448,6 +450,7 @@ language sql stable security definer set search_path = '' as $$
                'studentCount', (select count(*) from public.enrollments e where e.class_id = c.id and e.kind = 'student'),
                'teacherName', t.display_name, 'teacherId', c.teacher_id,
                'orgId', c.org_id, 'orgName', (select o.name from public.organizations o where o.id = c.org_id),
+               'features', coalesce((select o.features from public.organizations o where o.id = c.org_id), '{}'::jsonb),
                'coTeacher', c.teacher_id <> (select auth.uid()) and exists (select 1 from public.class_teachers x where x.class_id = c.id and x.teacher_id = (select auth.uid())),
                'mine', c.teacher_id = (select auth.uid()) or exists (select 1 from public.class_teachers x where x.class_id = c.id and x.teacher_id = (select auth.uid())))
              order by (c.teacher_id = (select auth.uid())) desc, c.created_at desc), '[]'::json)
@@ -455,7 +458,8 @@ language sql stable security definer set search_path = '' as $$
       where public.is_class_teacher(c.id))
     else (
       select coalesce(json_agg(json_build_object(
-               'id', c.id, 'name', c.name, 'teacherName', t.display_name, 'workspaceId', e.id, 'orgId', c.org_id)
+               'id', c.id, 'name', c.name, 'teacherName', t.display_name, 'workspaceId', e.id, 'orgId', c.org_id,
+               'features', coalesce((select o.features from public.organizations o where o.id = c.org_id), '{}'::jsonb))
              order by e.created_at desc), '[]'::json)
       from public.enrollments e
       join public.classes c on c.id = e.class_id
@@ -470,6 +474,7 @@ language sql stable security definer set search_path = '' as $$
     'class', json_build_object('id', c.id, 'name', c.name, 'joinCode', c.join_code, 'teacherId', c.teacher_id,
                                'teacherName', (select t.display_name from public.profiles t where t.id = c.teacher_id),
                                'orgId', c.org_id, 'orgName', (select o.name from public.organizations o where o.id = c.org_id),
+                               'features', coalesce((select o.features from public.organizations o where o.id = c.org_id), '{}'::jsonb),
                                'coTeachers', (select coalesce(json_agg(json_build_object('id', p.id, 'displayName', p.display_name) order by lower(p.display_name)), '[]'::json)
                                               from public.class_teachers x join public.profiles p on p.id = x.teacher_id where x.class_id = c.id)),
     'students', (
@@ -487,7 +492,8 @@ language sql stable security definer set search_path = '' as $$
   select json_build_object(
     'id', e.id, 'classId', c.id, 'className', c.name,
     'studentId', s.id, 'studentName', s.display_name,
-    'role', public.workspace_role(e.id), 'kind', e.kind)
+    'role', public.workspace_role(e.id), 'kind', e.kind,
+    'features', coalesce((select o.features from public.organizations o where o.id = c.org_id), '{}'::jsonb))
   from public.enrollments e
   join public.classes c on c.id = e.class_id
   join public.profiles s on s.id = e.student_id
@@ -1297,9 +1303,19 @@ language sql stable security definer set search_path = '' as $$
     and (public.is_owner() or p.org_id is not distinct from c.org_id);
 $$;
 
+-- School admins (and owners) switch features off for their school or CCA.
+create or replace function public.set_org_features(p_org uuid, p_features jsonb) returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  if p_org is null or not public.can_admin_org(p_org) then raise exception 'Only this school''s admins can change its settings'; end if;
+  if jsonb_typeof(p_features) <> 'object' or octet_length(p_features::text) > 4000 then raise exception 'Bad settings'; end if;
+  update public.organizations set features = p_features where id = p_org;
+  if not found then raise exception 'School or CCA not found'; end if;
+end $$;
+
 -- The version of this file, so the site's setup checklist can tell when it needs running again.
 create or replace function public.classcode_schema_version() returns int
-language sql immutable as $$ select 21 $$;
+language sql immutable as $$ select 22 $$;
 
 -- ---------------------------------------------------------------- grants --
 
@@ -1424,3 +1440,5 @@ grant execute on function public.add_co_teacher(uuid, uuid) to authenticated;
 grant execute on function public.remove_co_teacher(uuid, uuid) to authenticated;
 grant execute on function public.class_teacher_choices(uuid) to authenticated;
 grant execute on function public.classcode_schema_version() to anon, authenticated;
+revoke all on function public.set_org_features(uuid, jsonb) from public, anon;
+grant execute on function public.set_org_features(uuid, jsonb) to authenticated;

@@ -89,7 +89,13 @@ export function create(url, anonKey) {
         throw new Error(friendly('Failed to fetch'));
       }
       if (!enabled) throw new Error(`${label} sign-in isn't switched on for this school yet. Sign in with your email and password for now, and ask your ClassCode admin to turn on ${label} in Supabase (Authentication → Providers → ${label}).`);
-      const options = { redirectTo: location.href.split(/[?#]/)[0] };
+      // come back to the same page (and the same school's link, if signing in from one)
+      let back = location.href.split(/[?#]/)[0];
+      try {
+        const school = sessionStorage.getItem('classcode_school');
+        if (school) back += `?school=${encodeURIComponent(school)}`;
+      } catch {}
+      const options = { redirectTo: back };
       if (provider === 'google') options.queryParams = { prompt: 'select_account' };
       if (provider === 'apple') options.scopes = 'name email';
       ok(await sb.auth.signInWithOAuth({ provider, options }));
@@ -412,6 +418,16 @@ export function create(url, anonKey) {
 
     async updateOrg(id, { name, kind, slug = null }) {
       ok(await sb.rpc('save_org', { p_id: id, p_name: name, p_kind: kind, p_slug: slug || null }));
+    },
+
+    async getOrg(id) {
+      const o = ok(await sb.from('organizations').select('id, name, kind, slug, features').eq('id', id).maybeSingle());
+      if (!o) throw new Error('School or CCA not found');
+      return o;
+    },
+
+    async setOrgFeatures(orgId, features) {
+      ok(await sb.rpc('set_org_features', { p_org: orgId, p_features: features }));
     },
 
     async orgBySlug(slug) {

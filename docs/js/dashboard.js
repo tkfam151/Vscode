@@ -4,6 +4,10 @@ import { backend, demoMode, tryDemo, exitTryDemo } from './backend.js';
 import { landingView, OSS, GITHUB } from './landing.js';
 import { orgsView, setupView, schoolSlug, limitToSchool, leaveSchool, schoolLink } from './orgs.js';
 import { exerciseLibrary } from './exercises.js';
+import { featureOn, applyFeatures } from './features.js';
+import { schoolSettingsView } from './orgs.js';
+// mark an element as part of a feature a school can switch off
+const feat = (key, el) => (el && (el.dataset.feature = key), el);
 import * as config from '../config.js';
 import { IDLE_MINUTES, GOOGLE_SIGN_IN } from '../config.js';
 
@@ -64,6 +68,17 @@ async function openMyWorkspace(classId, button) {
 const workspaceUrl = (id) => `workspace.html?ws=${encodeURIComponent(id)}`;
 
 // ------------------------------------------------------------------ auth --
+
+// What went wrong when Google (or Apple) sent someone back, in plain words.
+function oauthProblem(raw) {
+  const m = String(raw || '').replace(/\+/g, ' ');
+  if (/access.?denied|cancel|denied/i.test(m)) return 'Google sign-in was cancelled. Press "Continue with Google" to try again.';
+  if (/database error saving new user/i.test(m)) return "Your account couldn't be created. Ask your school's ClassCode admin to re-run supabase/schema.sql in Supabase.";
+  if (/unable to exchange external code|invalid_client|client secret/i.test(m)) return 'Google sign-in isn\'t set up correctly yet (Supabase couldn\'t confirm the sign-in with Google). An admin should check the Google Client ID and Client Secret in Supabase → Authentication → Providers → Google.';
+  if (/email.*not.*confirmed|unverified/i.test(m)) return 'Your Google email address needs to be verified first.';
+  if (/provider is not enabled|unsupported provider/i.test(m)) return 'Google sign-in isn\'t switched on for this site yet. Sign in with your email and password for now.';
+  return `Sign-in with Google didn't work (${m}). Try again, or sign in with your email and password.`;
+}
 
 // Start "Try the demo" (made-up data in this browser only) as a teacher or a student.
 function startDemo(role) {
@@ -168,9 +183,9 @@ function authView(startMode = 'login') {
     );
     // coming back from Google with a problem (e.g. it was cancelled)
     const back = new URLSearchParams(location.search + '&' + location.hash.slice(1));
-    if (back.get('error_description')) {
-      showError(err, { message: `Sign-in with Google or Apple didn't work: ${back.get('error_description')}` });
-      history.replaceState(null, '', location.pathname);
+    if (back.get('error_description') || back.get('error')) {
+      showError(err, { message: oauthProblem(`${back.get('error') || ''} ${back.get('error_description') || ''}`.trim()) });
+      history.replaceState(null, '', location.pathname + (school ? `?school=${school.slug}` : '') + '#/signin');
     }
     container.replaceChildren(form);
   };
@@ -231,6 +246,7 @@ function page(...content) {
       isAdminRole(me) && h('a', { class: 'navlink', href: '#' }, 'All classes'),
       me.role === 'owner' && h('a', { class: 'navlink', href: '#/orgs' }, 'Schools & CCAs'),
       isAdminRole(me) && h('a', { class: 'navlink', href: '#/admin' }, me.role === 'owner' ? 'Staff' : 'Manage teachers'),
+      me.role === 'admin' && me.orgId && h('a', { class: 'navlink', href: '#/school-settings' }, 'School settings'),
       isAdminRole(me) && h('a', { class: 'navlink', href: '#/setup' }, 'Setup'),
       h('span', { class: 'spacer' }),
       h('span', { class: 'muted' }, `${me.displayName} · ${ROLE_NAME[me.role] || me.role}`),
@@ -285,14 +301,15 @@ function studentHome() {
               { class: 'card' },
               h('h3', {}, c.name),
               h('p', { class: 'muted' }, `Teacher: ${c.teacherName}`),
-              c.latest && h('div', { class: 'latest' }, h('span', { class: 'small muted' }, `📢 ${c.latest.authorName} · ${when(c.latest.createdAt)}`), h('div', { class: 'msg-body' }, c.latest.body)),
+              c.latest && featureOn(c.features, 'messages') && h('div', { class: 'latest' }, h('span', { class: 'small muted' }, `📢 ${c.latest.authorName} · ${when(c.latest.createdAt)}`), h('div', { class: 'msg-body' }, c.latest.body)),
               h(
                 'div',
                 { class: 'row' },
                 h('a', { class: 'btn primary', href: workspaceUrl(c.workspaceId) }, 'Open workspace'),
-                h('a', { class: 'btn', href: `#/work/${c.id}` }, '📝 Assignments'),
-                h('a', { class: 'btn', href: `#/materials/${c.id}` }, '📚 Materials'),
-                c.docs.length > 0 &&
+                featureOn(c.features, 'assignments') && h('a', { class: 'btn', href: `#/work/${c.id}` }, '📝 Assignments'),
+                featureOn(c.features, 'materials') && h('a', { class: 'btn', href: `#/materials/${c.id}` }, '📚 Materials'),
+                featureOn(c.features, 'documents') &&
+                  c.docs.length > 0 &&
                   (() => {
                     const todo = c.docs.filter((d) => !d.signedAt).length;
                     return h('a', { class: todo ? 'btn sign-btn' : 'btn', href: todo === 1 ? `#/sign/${c.docs.find((d) => !d.signedAt).id}` : `#/docs/${c.id}` }, todo ? `✍️ To sign (${todo})` : '✍️ Signed');
@@ -732,6 +749,7 @@ function teacherClass(classId) {
     title.textContent = data.class.name;
     code.textContent = data.class.joinCode;
     showTeacher(data.class);
+    applyFeatures(view, data.class.features);
     if (!coLine.querySelector('select')) showCoTeachers(data.class);
     students = data.students;
     if (!zipBtn.textContent.startsWith('Collecting')) zipBtn.disabled = !students.length;
@@ -842,7 +860,7 @@ function teacherClass(classId) {
     ),
     teacherLine,
     coLine,
-    help.el,
+    feat('help', help.el),
     h(
       'div',
       { class: 'card joinbox' },
@@ -869,8 +887,8 @@ function teacherClass(classId) {
           '✎ Change code',
         ),
     ),
-    invitesCard({ backend, classId, onChange: () => load().catch(() => {}) }),
-    controls.el,
+    feat('invites', invitesCard({ backend, classId, onChange: () => load().catch(() => {}) })),
+    feat('controls', controls.el),
     h(
       'div',
       { class: 'card starter' },
@@ -882,18 +900,18 @@ function teacherClass(classId) {
         copyBtn,
       ),
     ),
-    assignments.el,
-    documentsCard({ backend, classId }),
+    feat('assignments', assignments.el),
+    feat('documents', documentsCard({ backend, classId })),
     h(
       'div',
-      { class: 'card materials-card' },
+      { class: 'card materials-card', 'data-feature': 'materials' },
       h('h3', {}, '📚 Learning materials'),
       h('p', { class: 'muted' }, 'Notes, links and files for this class. Students see them on their dashboard and in the Learn tab of their workspace.'),
       materials.el,
     ),
-    h('div', { class: 'card broadcast-card' }, h('h3', {}, 'Message the class'), msgForm, msgErr, msgList),
+    h('div', { class: 'card broadcast-card', 'data-feature': 'messages' }, h('h3', {}, 'Message the class'), msgForm, msgErr, msgList),
     err,
-    h('div', { class: 'row spread roster-head' }, h('h3', {}, 'Students'), h('div', { class: 'row' }, h('a', { class: 'btn', href: `#/attendance/${classId}` }, '🗓 Attendance'), h('button', { class: 'btn', title: 'Email every student, or some, with their own marks filled in', onclick: () => openEmailDialog({ backend, classId, me }) }, '✉ Email students'), zipBtn)),
+    h('div', { class: 'row spread roster-head' }, h('h3', {}, 'Students'), h('div', { class: 'row' }, h('a', { class: 'btn', href: `#/attendance/${classId}`, 'data-feature': 'attendance' }, '🗓 Attendance'), h('button', { class: 'btn', 'data-feature': 'email', title: 'Email every student, or some, with their own marks filled in', onclick: () => openEmailDialog({ backend, classId, me }) }, '✉ Email students'), zipBtn)),
     h('table', {}, h('thead', {}, h('tr', {}, h('th', {}, 'Student'), h('th', {}, 'Workspace'), h('th', {}, ''))), body),
     empty,
   );
@@ -1073,7 +1091,8 @@ function render() {
   let view;
   if (!me) {
     // the homepage first; the sign-in box at #/signin or #/signup
-    const m = /^#\/(signin|signup)$/.exec(location.hash);
+    const back = new URLSearchParams(location.search + '&' + location.hash.slice(1));
+    const m = back.get('error_description') || back.get('error') ? ['', 'signin'] : /^#\/(signin|signup)$/.exec(location.hash);
     view = m ? authView(m[1] === 'signup' ? 'signup' : 'login') : h('div', {}, landingView({ school, onSignIn: (mode) => (location.hash = mode === 'signup' ? '#/signup' : '#/signin'), onDemo: startDemo }), guideWidget());
   }
   else if (me.role === 'student') {
@@ -1098,6 +1117,8 @@ function render() {
   else if (isAdminRole(me) && location.hash === '#/admin') view = adminView();
   else if (me.role === 'owner' && location.hash === '#/orgs') view = orgsView({ backend, page });
   else if (isAdminRole(me) && location.hash === '#/setup') view = setupView({ backend, page, me });
+  else if (isAdminRole(me) && /^#\/school-settings(\/[\w-]+)?$/.test(location.hash))
+    view = schoolSettingsView({ backend, page, me, orgId: me.role === 'owner' ? location.hash.split('/')[2] || school?.id || null : me.orgId });
   else {
     const hash = location.hash;
     let m;

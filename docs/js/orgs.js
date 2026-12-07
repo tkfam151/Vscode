@@ -2,6 +2,7 @@
 
 import * as config from '../config.js';
 import { h } from './assignments.js';
+import { FEATURES, featureOn } from './features.js';
 
 const errorBox = () => h('p', { class: 'error', role: 'alert', hidden: true });
 const showError = (box, e) => {
@@ -98,6 +99,7 @@ export function orgsView({ backend, page }) {
             },
             '✎ Edit',
           ),
+          h('a', { class: 'btn small', href: `#/school-settings/${o.id}` }, '⚙ Features'),
           h(
             'button',
             {
@@ -188,7 +190,7 @@ export function orgsView({ backend, page }) {
 
 // ------------------------------------------------------------ setup checklist --
 
-export const SCHEMA_VERSION = 21; // classcode_schema_version() in supabase/schema.sql
+export const SCHEMA_VERSION = 22; // classcode_schema_version() in supabase/schema.sql
 
 export function setupView({ backend, page, me }) {
   const list = h('ul', { class: 'checklist' }, h('li', { class: 'muted' }, 'Checking…'));
@@ -219,4 +221,60 @@ export function setupView({ backend, page, me }) {
     })
     .catch((e) => list.replaceChildren(item('bad', "Couldn't check the setup", e.message)));
   return page(h('h2', {}, 'Setup checklist'), h('p', { class: 'muted' }, "What's set up, and what to fix. Green means it's working."), list);
+}
+
+// ------------------------------------------------------ school settings --
+
+/** A school's or CCA's on/off switches for features. orgId: the admin's own school, or one an owner picked. */
+export function schoolSettingsView({ backend, page, orgId, me }) {
+  const err = errorBox();
+  const title = h('h2', {}, 'School settings');
+  const body = h('div', {}, h('p', { class: 'muted' }, 'Loading…'));
+  const saved = h('span', { class: 'muted small' });
+  if (!orgId) {
+    return page(title, h('p', { class: 'muted' }, "Your account isn't part of a school or CCA, so there are no school settings to change. The owner can add you to one."));
+  }
+  backend
+    .getOrg(orgId)
+    .then((org) => {
+      title.textContent = `${org.name} · settings`;
+      const features = { ...(org.features || {}) };
+      const save = async () => {
+        err.hidden = true;
+        saved.textContent = 'Saving…';
+        try {
+          await backend.setOrgFeatures(orgId, features);
+          saved.textContent = 'Saved ✓ Everyone sees the change the next time they open a page.';
+        } catch (e) {
+          saved.textContent = '';
+          showError(err, e);
+        }
+      };
+      body.replaceChildren(
+        h('p', { class: 'muted' }, `Switch off anything ${org.name} doesn't need. It disappears for every teacher and student here. Nothing is deleted: switch it back on and it all comes back.`),
+        h(
+          'div',
+          { class: 'feature-list' },
+          FEATURES.map(([key, label, text]) => {
+            const box = h('input', { type: 'checkbox', role: 'switch', checked: featureOn(features, key) });
+            box.onchange = () => {
+              if (box.checked) delete features[key];
+              else features[key] = false;
+              row.classList.toggle('off', !box.checked);
+              save();
+            };
+            const row = h('label', { class: 'feature-row' + (featureOn(features, key) ? '' : ' off') }, h('span', { class: 'switch' }, box, h('span', { class: 'knob' })), h('span', {}, h('strong', {}, label), h('span', { class: 'muted small' }, text)));
+            return row;
+          }),
+        ),
+        saved,
+      );
+    })
+    .catch((e) => showError(err, e));
+  return page(
+    me.role === 'owner' && h('p', {}, h('a', { href: '#/orgs' }, '← Schools & CCAs')),
+    title,
+    err,
+    body,
+  );
 }

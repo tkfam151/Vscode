@@ -1,0 +1,29 @@
+// Features a school or CCA can switch off (School settings). Everything is on
+// unless the school's admins turn it off; classes that don't belong to a school
+// or CCA have everything on. Switching a feature off hides it in the app.
+
+export const FEATURES = [
+  ['assignments', '📝 Assignments, quizzes & gradebook', 'The Work tab, handing in, marking, and the exercise library.'],
+  ['materials', '📚 Learning materials', 'Notes, links and files for each class (the Learn tab).'],
+  ['documents', '✍️ Documents to sign', 'Agreements and forms students sign on their phone or iPad.'],
+  ['help', '🙋 Help robot & Ask a teacher', 'The Help tab and help requests on the class page.'],
+  ['hand', '✋ Raise hand', 'The "Ask for help" button in the workspace.'],
+  ['messages', '📢 Class messages', 'Messages from the teacher that pop up for the class.'],
+  ['email', '✉ Email students', 'Teachers emailing students from their Gmail.'],
+  ['controls', '🎛 Class controls', 'Lock screens, test mode and the timer.'],
+  ['attendance', '🗓 Attendance', 'Who opened their workspace on which day.'],
+  ['invites', '👥 Add students by email', 'Adding students by email or a CSV list, as well as join codes.'],
+  ['history', '🕘 Code history', 'Earlier versions of each file, replay and restore.'],
+  ['blocks', '🧩 Block coding', 'Drag-and-drop block programs that make Python.'],
+  ['screen', '📺 Show my screen', "Teachers showing their editor on students' screens."],
+  ['badges', '🏅 Badges & points', 'Badges and points students earn, and the class leaderboard.'],
+  ['reports', '📄 Progress reports', 'Printable reports for each student.'],
+];
+
+/** Is `key` switched on in these settings? */
+export const featureOn = (features, key) => !features || features[key] !== false;
+
+/** Hide everything marked data-feature="key" inside `root` that is switched off. */
+export function applyFeatures(root, features) {
+  for (const el of root.querySelectorAll('[data-feature]')) if (!featureOn(features, el.dataset.feature)) el.hidden = true;
+}

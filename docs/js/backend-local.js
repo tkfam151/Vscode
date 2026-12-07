@@ -321,6 +321,7 @@ export function create({ tryDemo = false } = {}) {
           .map((c) => ({
             orgId: c.orgId || null,
             orgName: (db.orgs || []).find((o) => o.id === c.orgId)?.name || '',
+            features: (db.orgs || []).find((o) => o.id === c.orgId)?.features || {},
             coTeacher: c.teacherId !== me.id && (db.classTeachers || []).some((t) => t.classId === c.id && t.teacherId === me.id),
             id: c.id,
             name: c.name,
@@ -337,7 +338,7 @@ export function create({ tryDemo = false } = {}) {
         .map((e) => {
           const c = db.classes.find((x) => x.id === e.classId);
           const t = db.users.find((u) => u.id === c.teacherId);
-          return { id: c.id, name: c.name, teacherName: t?.displayName || '', workspaceId: e.id, orgId: c.orgId || null };
+          return { id: c.id, name: c.name, teacherName: t?.displayName || '', workspaceId: e.id, orgId: c.orgId || null, features: (db.orgs || []).find((o) => o.id === c.orgId)?.features || {} };
         });
     },
 
@@ -386,7 +387,7 @@ export function create({ tryDemo = false } = {}) {
       const name = (id) => db.users.find((u) => u.id === id)?.displayName || '';
       const coTeachers = (db.classTeachers || []).filter((t) => t.classId === c.id).map((t) => ({ id: t.teacherId, displayName: name(t.teacherId) }));
       return {
-        class: { id: c.id, name: c.name, joinCode: c.joinCode, teacherId: c.teacherId, teacherName: name(c.teacherId), orgId: c.orgId || null, orgName: (db.orgs || []).find((o) => o.id === c.orgId)?.name || '', coTeachers },
+        class: { id: c.id, name: c.name, joinCode: c.joinCode, teacherId: c.teacherId, teacherName: name(c.teacherId), orgId: c.orgId || null, orgName: (db.orgs || []).find((o) => o.id === c.orgId)?.name || '', features: (db.orgs || []).find((o) => o.id === c.orgId)?.features || {}, coTeachers },
         students,
       };
     },
@@ -862,6 +863,21 @@ export function create({ tryDemo = false } = {}) {
       return { id: o.id };
     },
 
+    async getOrg(id) {
+      need('teacher');
+      const o = (load().orgs || []).find((x) => x.id === id);
+      if (!o || !(me.role === 'owner' || me.orgId === id)) throw new Error('School or CCA not found');
+      return { id: o.id, name: o.name, kind: o.kind, slug: o.slug || null, features: o.features || {} };
+    },
+
+    async setOrgFeatures(orgId, features) {
+      const db = load();
+      const o = (db.orgs || []).find((x) => x.id === orgId);
+      if (!o || !adminOf(orgId)) throw new Error("Only this school's admins can change its settings");
+      o.features = { ...features };
+      save(db);
+    },
+
     async orgBySlug(slug) {
       const o = (load().orgs || []).find((x) => x.slug && x.slug === String(slug || '').trim().toLowerCase());
       return o ? { id: o.id, name: o.name, kind: o.kind, slug: o.slug } : null;
@@ -976,6 +992,7 @@ export function create({ tryDemo = false } = {}) {
         studentName: db.users.find((u) => u.id === a.e.studentId)?.displayName || '',
         role: a.role,
         kind: a.e.kind || 'student',
+        features: (db.orgs || []).find((o) => o.id === a.c.orgId)?.features || {},
       };
     },
 

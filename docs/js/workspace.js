@@ -101,6 +101,8 @@ async function main() {
     },
   };
   const isStarter = info.role === 'starter';
+  // features the school or CCA has switched off (School settings)
+  const on = (key) => !info.features || info.features[key] !== false;
   // a teacher's own workspace in the class (opened by that teacher)
   const ownTeacherSpace = info.kind === 'teacher' && info.role === 'student';
 
@@ -1689,6 +1691,7 @@ async function main() {
     // ---- sidebar: the class's learning materials ----
     const learn =
       !isStarter &&
+      on('materials') &&
       materialsPanel({
         backend,
         classId: info.classId,
@@ -1711,15 +1714,16 @@ async function main() {
         },
       });
     if (!isStarter) setupClassState();
-    if (!isStarter) setupScreenShare();
-    if (!isStarter) $('historyBtn').hidden = false;
+    if (!isStarter && on('screen')) setupScreenShare();
+    if (!isStarter && on('history')) $('historyBtn').hidden = false;
+    $('newBlocks').hidden = !on('blocks');
     $('historyBtn').onclick = () => showHistory();
 
     // ---- sidebar: the help robot and help requests (students) ----
-    if (!isStarter && info.role === 'student' && !ownTeacherSpace) setupHelp();
+    if (!isStarter && info.role === 'student' && !ownTeacherSpace && on('help')) setupHelp();
 
     // ---- sidebar: the student's assignments ----
-    if (info.role === 'student' && !ownTeacherSpace) setupWork();
+    if (info.role === 'student' && !ownTeacherSpace && on('assignments')) setupWork();
     else if (isTeacher && info.kind !== 'teacher')
       backend
         .gradebook(info.classId)
@@ -2068,14 +2072,14 @@ async function main() {
       $('handBtn').lastChild.textContent = hand ? ' Hand raised' : ' Ask for help';
       if (note) $('termnote').textContent = note;
     };
-    $('handBtn').hidden = ownTeacherSpace; // teachers don't raise hands in their own workspace
+    $('handBtn').hidden = ownTeacherSpace || !on('hand'); // teachers don't raise hands in their own workspace
     $('handBtn').onclick = () => setHand(!hand, hand ? '' : 'Your teacher can see your raised hand.');
     raiseHand = () => !hand && setHand(true, 'Your hand is up, and your teacher can see your help request.');
     classChannel.on('lower-hand', ({ workspaceId } = {}) => {
       if (workspaceId === wsId && hand) setHand(false, 'Your teacher has seen your raised hand.');
     });
     setHand(false);
-    if (!ownTeacherSpace) setupMessages();
+    if (!ownTeacherSpace && on('messages')) setupMessages();
 
     $('run').onclick = () => {
       runActive(session);
