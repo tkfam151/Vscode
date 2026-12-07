@@ -24,6 +24,9 @@ export const FEATURES = [
   ['lessons', '🪜 Step-by-step lessons', 'Lessons students follow one step at a time in their workspace, with code checks.'],
   ['peerreview', '🤝 Peer review', "Students giving kind, useful feedback on classmates' handed-in work."],
   ['hackathon', '🏁 Hackathons', 'Timed team challenges with projects and class voting.'],
+  ['pairs', '👥 Pair programming', "Teachers pair students, who can then code together in each other's workspace."],
+  ['family', '👪 Family view', 'Students sharing a private, read-only progress page with their family.'],
+  ['github', '🐙 Download for GitHub', 'Downloading a project laid out for GitHub, with a README and steps to upload it.'],
   ['certificates', '🎓 Certificates', 'Printable certificates of completion.'],
 ];
 

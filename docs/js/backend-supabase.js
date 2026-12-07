@@ -446,6 +446,37 @@ export function create(url, anonKey) {
       ok(await sb.rpc('set_user_org', { p_user: userId, p_org: orgId || null }));
     },
 
+    // ---- pair programming ----
+    async setPairs(classId, pairs) {
+      ok(await sb.rpc('set_pairs', { p_class: classId, p_pairs: pairs }));
+    },
+
+    async listPairs(classId) {
+      return (ok(await sb.from('pairs').select('a, b').eq('class_id', classId)) || []).map((p) => [p.a, p.b]);
+    },
+
+    async myPartner(classId) {
+      return ok(await sb.rpc('my_partner', { p_class: classId }));
+    },
+
+    // ---- family view ----
+    async createFamilyLink() {
+      return ok(await sb.rpc('create_family_link'));
+    },
+
+    async listFamilyLinks() {
+      const rows = ok(await sb.from('family_links').select('token, created_at, last_viewed').order('created_at')) || [];
+      return rows.map((r) => ({ token: r.token, createdAt: r.created_at, lastViewed: r.last_viewed }));
+    },
+
+    async deleteFamilyLink(token) {
+      ok(await sb.from('family_links').delete().eq('token', token));
+    },
+
+    async familyReport(token) {
+      return ok(await sb.rpc('family_report', { p_token: token }));
+    },
+
     // ---- step-by-step lessons ----
     async listLessons(classId) {
       const rows = ok(await sb.from('lessons').select('*').eq('class_id', classId).order('created_at')) || [];

@@ -801,3 +801,15 @@ textarea.mono { font-family: ui-monospace, Menlo, Consolas, monospace; font-size
 .hack-entry.winner { box-shadow: 0 0 0 2px #fcd34d; }
 .gallery-grid > .card + .card { margin-top: 0; }
 .hack-head { margin-bottom: 14px; }
+
+/* pair programming, family view, GitHub */
+.family-link { display: grid; gap: 8px; }
+.family-link input { width: 100%; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 13px; }
+.family-class h2 { margin: 0; }
+.family-class table { margin-top: 10px; }
+.family-class .stat-grid { margin: 12px 0; }
+.gh-steps { margin: 0; padding-left: 20px; display: grid; gap: 4px; font-size: 14px; }
+.dl-menu { position: fixed; z-index: 60; background: #fff; border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 8px 24px rgba(15, 23, 42, .16); padding: 4px; display: grid; min-width: 200px; }
+.dl-menu button { text-align: left; background: none; border: 0; padding: 8px 10px; border-radius: 6px; font: inherit; font-size: 14px; cursor: pointer; }
+.dl-menu button:hover { background: #eef4ff; }
+.stat-grid > .card + .card { margin-top: 0; }

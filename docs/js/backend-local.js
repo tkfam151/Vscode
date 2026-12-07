@@ -137,7 +137,8 @@ export function create({ tryDemo = false } = {}) {
     const e = db.enrollments.find((x) => x.id === wsId);
     const c = e && db.classes.find((x) => x.id === e.classId);
     if (!e || !c || !me) return null;
-    const role = e.studentId === me.id ? 'student' : teaches(c, db) ? 'teacher' : null;
+    const paired = (e.kind || 'student') === 'student' && (db.pairs || []).some((p) => p.classId === c.id && ((p.a === e.studentId && p.b === me.id) || (p.b === e.studentId && p.a === me.id)));
+    const role = e.studentId === me.id ? 'student' : teaches(c, db) ? 'teacher' : paired ? 'partner' : null;
     return role ? { e, c, role } : null;
   };
 
@@ -923,6 +924,101 @@ export function create({ tryDemo = false } = {}) {
       u.orgId = orgId || null;
       for (const c of db.classes.filter((x) => x.teacherId === userId)) c.orgId = orgId || null;
       save(db);
+    },
+
+    // ---- pair programming ----
+    async setPairs(classId, pairs) {
+      need();
+      const db = load();
+      ownClass(db, classId);
+      const seen = new Set();
+      const inClass = (id) => db.enrollments.some((e) => e.classId === classId && e.studentId === id && (e.kind || 'student') === 'student');
+      const out = [];
+      for (const [x, y] of pairs) {
+        if (x === y || seen.has(x) || seen.has(y)) throw new Error('Each student can be in one pair');
+        if (!inClass(x) || !inClass(y)) throw new Error('Both students must be in this class');
+        seen.add(x).add(y);
+        out.push({ classId, a: x < y ? x : y, b: x < y ? y : x });
+      }
+      db.pairs = (db.pairs || []).filter((p) => p.classId !== classId).concat(out);
+      save(db);
+    },
+
+    async listPairs(classId) {
+      need();
+      const db = load();
+      ownClass(db, classId);
+      return (db.pairs || []).filter((p) => p.classId === classId).map((p) => [p.a, p.b]);
+    },
+
+    async myPartner(classId) {
+      need();
+      const db = load();
+      const p = (db.pairs || []).find((x) => x.classId === classId && (x.a === me.id || x.b === me.id));
+      if (!p) return null;
+      const other = p.a === me.id ? p.b : p.a;
+      const e = db.enrollments.find((x) => x.classId === classId && x.studentId === other && (x.kind || 'student') === 'student');
+      return e ? { studentId: other, name: db.users.find((u) => u.id === other)?.displayName || '', workspaceId: e.id } : null;
+    },
+
+    // ---- family view ----
+    async createFamilyLink() {
+      need('student');
+      const db = load();
+      db.familyLinks ||= [];
+      if (db.familyLinks.filter((f) => f.studentId === me.id).length >= 5) throw new Error('You can have up to 5 family links. Turn one off first.');
+      const token = Array.from(crypto.getRandomValues(new Uint8Array(18)), (b) => b.toString(16).padStart(2, '0')).join('');
+      db.familyLinks.push({ token, studentId: me.id, createdAt: new Date().toISOString(), lastViewed: null });
+      save(db);
+      return token;
+    },
+
+    async listFamilyLinks() {
+      need();
+      return (load().familyLinks || []).filter((f) => f.studentId === me.id).map(({ token, createdAt, lastViewed }) => ({ token, createdAt, lastViewed }));
+    },
+
+    async deleteFamilyLink(token) {
+      need();
+      const db = load();
+      db.familyLinks = (db.familyLinks || []).filter((f) => !(f.token === token && f.studentId === me.id));
+      save(db);
+    },
+
+    async familyReport(token) {
+      const db = load();
+      const f = (db.familyLinks || []).find((x) => x.token === token);
+      if (!f) return null;
+      f.lastViewed = new Date().toISOString();
+      save(db);
+      const sid = f.studentId;
+      const org = (id) => (db.orgs || []).find((o) => o.id === id);
+      const since = localDay(new Date(Date.now() - 29 * 86400000));
+      return {
+        name: (db.users.find((u) => u.id === sid)?.displayName || '').split(' ')[0],
+        classes: db.enrollments
+          .filter((e) => e.studentId === sid && (e.kind || 'student') === 'student')
+          .map((e) => ({ e, c: db.classes.find((c) => c.id === e.classId) }))
+          .filter(({ c }) => c && org(c.orgId)?.features?.family !== false)
+          .sort((x, y) => x.c.name.localeCompare(y.c.name))
+          .map(({ e, c }) => {
+            const att = (db.attendance || []).filter((a) => a.workspaceId === e.id);
+            return {
+              name: c.name,
+              teacher: db.users.find((u) => u.id === c.teacherId)?.displayName || '',
+              school: org(c.orgId)?.name || null,
+              logo: org(c.orgId)?.logo || null,
+              daysActive30: att.filter((a) => a.day >= since).length,
+              lastActive: att.map((a) => a.day).sort().pop() || null,
+              work: (db.assignments || [])
+                .filter((a) => a.classId === c.id && a.published)
+                .map((a) => {
+                  const s = (db.submissions || []).find((x) => x.assignmentId === a.id && x.studentId === sid);
+                  return { title: a.title, dueAt: a.dueAt || null, points: a.points, status: s?.status || 'not started', score: s?.status === 'returned' ? s.score : null, feedback: s?.status === 'returned' ? s.feedback || null : null };
+                }),
+            };
+          }),
+      };
     },
 
     // ---- step-by-step lessons ----

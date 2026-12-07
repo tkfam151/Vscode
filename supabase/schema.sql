@@ -198,11 +198,28 @@ $$;
 
 -- 'student' if the workspace is the caller's own, 'teacher' if it is in one of
 -- their classes (or the caller is an admin), else null.
+-- Pair programming: two students in a class the teacher has paired can open
+-- and edit each other's workspace (see workspace_role).
+create table if not exists public.pairs (
+  class_id uuid not null references public.classes (id) on delete cascade,
+  a uuid not null references public.profiles (id) on delete cascade,
+  b uuid not null references public.profiles (id) on delete cascade,
+  created_at timestamptz not null default now(),
+  primary key (class_id, a, b),
+  check (a < b)
+);
+alter table public.pairs enable row level security;
+
 create or replace function public.workspace_role(p_ws uuid) returns text
 language sql stable security definer set search_path = '' as $$
   select case
            when e.student_id = (select auth.uid()) then 'student'
            when public.is_class_teacher(c.id) then 'teacher'
+           when e.kind = 'student'
+                and exists (select 1 from public.pairs p where p.class_id = c.id
+                            and ((p.a = e.student_id and p.b = (select auth.uid())) or (p.b = e.student_id and p.a = (select auth.uid()))))
+                and exists (select 1 from public.enrollments m where m.class_id = c.id and m.student_id = (select auth.uid()) and m.kind = 'student')
+             then 'partner'
          end
   from public.enrollments e join public.classes c on c.id = e.class_id
   where e.id = p_ws;
@@ -1382,7 +1399,7 @@ end $$;
 
 -- The version of this file, so the site's setup checklist can tell when it needs running again.
 create or replace function public.classcode_schema_version() returns int
-language sql immutable as $$ select 26 $$;
+language sql immutable as $$ select 27 $$;
 
 -- ---------------------------------------------------- published websites --
 
@@ -1878,6 +1895,112 @@ begin
   on conflict (hackathon_id, voter_id) do update set team_id = excluded.team_id;
 end $$;
 
+-- ------------------------------------------------------- pair programming --
+
+drop policy if exists "read pairs" on public.pairs;
+create policy "read pairs" on public.pairs for select to authenticated
+  using (public.is_class_teacher(class_id) or a = (select auth.uid()) or b = (select auth.uid()));
+
+-- The teacher sets all the pairs in a class at once: [[studentA, studentB], ...].
+create or replace function public.set_pairs(p_class uuid, p_pairs jsonb) returns void
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_pair jsonb;
+  v_a uuid;
+  v_b uuid;
+  v_seen uuid[] := '{}';
+begin
+  if not public.is_class_teacher(p_class) then raise exception 'Only the class''s teachers can pair students'; end if;
+  if jsonb_typeof(p_pairs) <> 'array' then raise exception 'Bad pairs'; end if;
+  delete from public.pairs where class_id = p_class;
+  for v_pair in select * from jsonb_array_elements(p_pairs) loop
+    v_a := least((v_pair->>0)::uuid, (v_pair->>1)::uuid);
+    v_b := greatest((v_pair->>0)::uuid, (v_pair->>1)::uuid);
+    if v_a = v_b or v_a = any (v_seen) or v_b = any (v_seen) then raise exception 'Each student can be in one pair'; end if;
+    if (select count(*) from public.enrollments e where e.class_id = p_class and e.kind = 'student' and e.student_id in (v_a, v_b)) <> 2 then
+      raise exception 'Both students must be in this class';
+    end if;
+    insert into public.pairs (class_id, a, b) values (p_class, v_a, v_b);
+    v_seen := v_seen || v_a || v_b;
+  end loop;
+end $$;
+
+-- The caller's partner in a class: their name and workspace.
+create or replace function public.my_partner(p_class uuid) returns json
+language sql stable security definer set search_path = '' as $$
+  select json_build_object('studentId', e.student_id, 'name', pr.display_name, 'workspaceId', e.id)
+  from public.pairs p
+  join public.enrollments e on e.class_id = p.class_id and e.kind = 'student'
+       and e.student_id = case when p.a = (select auth.uid()) then p.b else p.a end
+  join public.profiles pr on pr.id = e.student_id
+  where p.class_id = p_class and (select auth.uid()) in (p.a, p.b)
+  limit 1;
+$$;
+
+-- ---------------------------------------------------------- family view --
+-- A student makes a private link for their family: a read-only page with
+-- their classes, work, marks and attendance. Anyone with the link can see it,
+-- so the student (or their teacher) can turn it off at any time.
+
+create table if not exists public.family_links (
+  token text primary key check (char_length(token) between 20 and 64),
+  student_id uuid not null references public.profiles (id) on delete cascade,
+  created_at timestamptz not null default now(),
+  last_viewed timestamptz
+);
+create index if not exists family_links_by_student on public.family_links (student_id);
+alter table public.family_links enable row level security;
+drop policy if exists "own family links" on public.family_links;
+create policy "own family links" on public.family_links for select to authenticated using (student_id = (select auth.uid()));
+drop policy if exists "delete own family links" on public.family_links;
+create policy "delete own family links" on public.family_links for delete to authenticated using (student_id = (select auth.uid()));
+
+create or replace function public.create_family_link() returns text
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_token text := translate(encode(extensions.gen_random_bytes(18), 'base64'), '+/', '-_');
+begin
+  if not exists (select 1 from public.profiles p where p.id = (select auth.uid()) and p.role = 'student') then
+    raise exception 'Only students can make a family link';
+  end if;
+  if (select count(*) from public.family_links f where f.student_id = (select auth.uid())) >= 5 then
+    raise exception 'You can have up to 5 family links. Turn one off first.';
+  end if;
+  insert into public.family_links (token, student_id) values (v_token, (select auth.uid()));
+  return v_token;
+end $$;
+
+-- The family page (no sign-in). Classes whose school switched the family view off are left out.
+create or replace function public.family_report(p_token text) returns json
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_student uuid;
+begin
+  select f.student_id into v_student from public.family_links f where f.token = p_token;
+  if v_student is null then return null; end if;
+  update public.family_links set last_viewed = now() where token = p_token;
+  return (
+    with cls as (
+      select c.*, e.id as ws from public.enrollments e join public.classes c on c.id = e.class_id
+      left join public.organizations o on o.id = c.org_id
+      where e.student_id = v_student and e.kind = 'student' and coalesce((o.features->>'family')::boolean, true))
+    select json_build_object(
+      'name', (select split_part(p.display_name, ' ', 1) from public.profiles p where p.id = v_student),
+      'classes', (select coalesce(json_agg(json_build_object(
+          'name', c.name,
+          'teacher', (select t.display_name from public.profiles t where t.id = c.teacher_id),
+          'school', (select o.name from public.organizations o where o.id = c.org_id),
+          'logo', (select o.logo from public.organizations o where o.id = c.org_id),
+          'daysActive30', (select count(*) from public.attendance a where a.workspace_id = c.ws and a.day >= current_date - 29),
+          'lastActive', (select max(a.day) from public.attendance a where a.workspace_id = c.ws),
+          'work', (select coalesce(json_agg(json_build_object('title', a.title, 'dueAt', a.due_at, 'points', a.points,
+                     'status', coalesce(s.status, 'not started'), 'score', case when s.status = 'returned' then s.score end,
+                     'feedback', case when s.status = 'returned' then nullif(s.feedback, '') end) order by a.due_at nulls last, a.created_at), '[]'::json)
+                   from public.assignments a left join public.submissions s on s.assignment_id = a.id and s.student_id = v_student
+                   where a.class_id = c.id and a.published))
+        order by c.name), '[]'::json) from cls c)));
+end $$;
+
 -- ---------------------------------------------------------------- grants --
 
 grant select on public.profiles to authenticated;
@@ -2048,3 +2171,13 @@ grant execute on function public.save_hack_entry(uuid, text, text, text) to auth
 grant execute on function public.vote_hack(uuid, uuid) to authenticated;
 revoke all on function public.set_org_logo(uuid, text) from public, anon;
 grant execute on function public.set_org_logo(uuid, text) to authenticated;
+grant select on public.pairs to authenticated;
+grant select, delete on public.family_links to authenticated;
+revoke all on function public.set_pairs(uuid, jsonb) from public, anon;
+revoke all on function public.my_partner(uuid) from public, anon;
+revoke all on function public.create_family_link() from public, anon;
+revoke all on function public.family_report(text) from public;
+grant execute on function public.set_pairs(uuid, jsonb) to authenticated;
+grant execute on function public.my_partner(uuid) to authenticated;
+grant execute on function public.create_family_link() to authenticated;
+grant execute on function public.family_report(text) to anon, authenticated;

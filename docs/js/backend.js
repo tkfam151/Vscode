@@ -42,6 +42,9 @@
 //   Hackathons: currentHackathon(classId) -> { id, title, theme, startsAt, endsAt, stage: 'building'|'voting'|'results', myTeam, myVote, teams: [{ id, name, memberNames, entry, votes }] }
 //     createHackathon(classId, {...}) updateHackathon(id, {...}) deleteHackathon(id) setHackTeams(id, [{ id?, name, members }])  teachers
 //     saveHackEntry(teamId, { title, description, link })  voteHack(hackathonId, teamId)  students
+//   Pairs: setPairs(classId, [[studentA, studentB]])  listPairs(classId)  teachers;  myPartner(classId) -> { name, workspaceId } | null
+//     a paired student opens their partner's workspace with role 'partner'
+//   Family view: createFamilyLink() -> token  listFamilyLinks()  deleteFamilyLink(token)  students;  familyReport(token)  anyone with the link
 //   setupStatus() -> { demo, schemaVersion, adminFunction: 'ok'|'old'|'missing'|'error', googleProvider }   setup checklist
 //   setClassTeacher(classId, teacherId)                 admin only: give the class to another teacher
 //   deleteClass(id)

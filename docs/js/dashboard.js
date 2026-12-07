@@ -25,6 +25,7 @@ import { pollCard, calendarCard, studentCalendar, nextSessionLine } from './live
 import { lessonsCard, lessonEditor } from './lessons.js';
 import { peerCard, peerReviewsView, studentPeerView } from './peer.js';
 import { hackathonCard, hackathonView } from './hackathon.js';
+import { pairsCard, familyLinksView } from './together.js';
 import { materialsPanel } from './materials.js';
 import { assignmentsCard, assignmentEditor, gradebookView, gradeView, studentWork, studentAssignment } from './assignments.js';
 
@@ -299,8 +300,10 @@ function studentHome() {
   const err = errorBox();
   const input = h('input', { name: 'code', placeholder: 'Class code', required: true, autocomplete: 'off', autocapitalize: 'characters', class: 'code-input' });
 
+  const familyBtn = h('a', { class: 'btn small', href: '#/family', hidden: true, title: 'A private page for your parents or carers' }, '👪 Family view');
   const load = async () => {
     const classes = await backend.listClasses();
+    familyBtn.hidden = !classes.some((c) => featureOn(c.features, 'family'));
     // each class card shows the teacher's latest message
     await Promise.all(
       classes.map(async (c) => {
@@ -308,6 +311,7 @@ function studentHome() {
         c.docs = await backend.listDocuments(c.id).catch(() => []);
         c.sessions = featureOn(c.features, 'calendar') ? await backend.listSessions(c.id).catch(() => []) : [];
         c.hack = featureOn(c.features, 'hackathon') ? await backend.currentHackathon(c.id).catch(() => null) : null;
+        c.partner = featureOn(c.features, 'pairs') ? await backend.myPartner(c.id).catch(() => null) : null;
       }),
     );
     list.replaceChildren(
@@ -324,6 +328,7 @@ function studentHome() {
                 'div',
                 { class: 'row' },
                 h('a', { class: 'btn primary', href: workspaceUrl(c.workspaceId) }, 'Open workspace'),
+                c.partner && h('a', { class: 'btn', href: workspaceUrl(c.partner.workspaceId), title: 'Code together in your partner\'s workspace' }, `👥 ${c.partner.name.split(' ')[0]}'s workspace`),
                 featureOn(c.features, 'assignments') && h('a', { class: 'btn', href: `#/work/${c.id}` }, '📝 Assignments'),
                 featureOn(c.features, 'materials') && h('a', { class: 'btn', href: `#/materials/${c.id}` }, '📚 Materials'),
                 featureOn(c.features, 'badges') && h('a', { class: 'btn', href: `#/progress/${c.id}` }, '🏅 Badges'),
@@ -365,7 +370,7 @@ function studentHome() {
 
   load().catch((e) => showError(err, e));
   return page(
-    h('h2', {}, 'My classes'),
+    h('div', { class: 'row spread' }, h('h2', {}, 'My classes'), familyBtn),
     h('p', { class: 'muted' }, `Your workspace closes after ${IDLE_MINUTES} minutes without activity. Your files are kept — just open it again.`),
     form,
     err,
@@ -930,6 +935,7 @@ function teacherClass(classId) {
     feat('assignments', assignments.el),
     calendarCard({ backend, classId, className: () => title.textContent.split(' · ')[0] }),
     lessonsCard({ backend, classId }),
+    pairsCard({ backend, classId }),
     peerCard({ backend, classId }),
     hack.el,
     feat('documents', documentsCard({ backend, classId })),
@@ -1143,6 +1149,7 @@ function render() {
     else if ((m = /^#\/progress\/([\w-]+)$/.exec(hash))) view = studentProgress({ backend, page, classId: m[1] });
     else if ((m = /^#\/gallery\/([\w-]+)$/.exec(hash))) view = galleryView({ backend, page, classId: m[1], me });
     else if ((m = /^#\/calendar\/([\w-]+)$/.exec(hash))) view = studentCalendar({ backend, page, classId: m[1] });
+    else if (hash === '#/family') view = familyLinksView({ backend, page });
     else if ((m = /^#\/peer\/([\w-]+)$/.exec(hash))) view = studentPeerView({ backend, page, assignmentId: m[1] });
     else if ((m = /^#\/hackathon\/([\w-]+)$/.exec(hash))) view = hackathonView({ backend, page, classId: m[1], me });
     else if ((m = /^#\/docs\/([\w-]+)$/.exec(hash))) view = studentDocuments({ backend, page, classId: m[1] });

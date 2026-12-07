@@ -45,6 +45,7 @@ import { chatBox, requestView } from './help.js';
 import { answer, STUDENT_TOPICS } from './faq.js';
 import { studentPoll } from './live.js';
 import { lessonPlayer } from './lessons.js';
+import { githubZip, GITHUB_STEPS } from './together.js';
 
 applyBrand();
 
@@ -89,7 +90,9 @@ async function main() {
       remove: (path) => backend.deleteFile(wsId, path),
     };
   }
-  const isTeacher = info.role === 'teacher';
+  // teachers and paired partners both join the owner's live workspace
+  const isPartner = info.role === 'partner';
+  const isTeacher = info.role === 'teacher' || isPartner;
   // the terminal prompt shows who is typing, like "tonkla@CCAADMIN ~ %" for staff and "alice@CCA ~ %" for students
   const shellIdentity = {
     // teachers: their whole name ("Ms Lee" -> mslee); students: their first name
@@ -122,6 +125,11 @@ async function main() {
     document.querySelector('#bar a.btn[href="./"]').href = `./#/class/${encodeURIComponent(starterClass)}`;
   }
   $('followWrap').hidden = !isTeacher;
+  if (isPartner) {
+    $('teacherBadge').textContent = '👥 Pair programming';
+    $('who').textContent = `${info.className} · ${info.studentName}'s workspace`;
+    $('followWrap').lastChild.textContent = ' Follow partner';
+  }
 
   // ---------------------------------------------------------------- files --
   const vfs = new VFS();
@@ -529,7 +537,7 @@ async function main() {
   let raiseHand = null; // set in student mode
   // Lock screens, test mode and a countdown, set on the teacher's class page.
   function setupClassState() {
-    const isStudent = info.role === 'student' && !ownTeacherSpace;
+    const isStudent = (info.role === 'student' && !ownTeacherSpace) || isPartner;
     const pill = document.createElement('span');
     pill.className = 'timer-pill';
     pill.hidden = true;
@@ -838,7 +846,7 @@ async function main() {
   // A teacher, in their own workspace for the class, shows their editor live on
   // every student's screen (read-only, in a window students can shrink).
   function setupScreenShare() {
-    const isStudent = info.role === 'student' && !ownTeacherSpace;
+    const isStudent = (info.role === 'student' && !ownTeacherSpace) || isPartner;
     if (ownTeacherSpace) {
       const btn = document.createElement('button');
       btn.className = 'btn small share-btn';
@@ -1877,7 +1885,7 @@ async function main() {
 
     // ---- sidebar: the student's assignments ----
     if (info.role === 'student' && !ownTeacherSpace && on('assignments')) setupWork();
-    else if (isTeacher && info.kind !== 'teacher')
+    else if (isTeacher && !isPartner && info.kind !== 'teacher')
       backend
         .gradebook(info.classId)
         .then((gb) => {
@@ -2041,6 +2049,44 @@ async function main() {
     $('helpClose').onclick = () => ($('help').hidden = true);
     $('help').onmousedown = (ev) => ev.target === $('help') && ($('help').hidden = true);
 
+    // ---- download for GitHub: the files laid out as a repository, with a README ----
+    let githubDialog = null;
+    if (!isStarter && on('github')) {
+      githubDialog = () => {
+        const box = document.createElement('div');
+        box.className = 'overlay light';
+        const base = (baseDir() || info.className || 'my-project').split('/').pop();
+        box.innerHTML = `<form class="card publish-card"><h2>🐙 Put this project on GitHub</h2>
+          <label>Project name <input name="name" maxlength="60" required></label>
+          <label>Which files <select name="which"><option value="all">The whole workspace</option></select></label>
+          <ol class="gh-steps"></ol>
+          <div class="row"><button class="btn primary">⬇ Download for GitHub</button><button type="button" class="btn" data-close>Close</button></div></form>`;
+        const form = box.querySelector('form');
+        form.name.value = base.replace(/[^\w.-]+/g, '-').replace(/^-+|-+$/g, '').toLowerCase() || 'my-project';
+        for (const d of vfs.allDirs().filter((d) => !d.includes('/'))) form.which.append(new Option(`The folder ${d}/`, d));
+        if (baseDir() && !baseDir().includes('/')) form.which.value = baseDir();
+        for (const step of GITHUB_STEPS) box.querySelector('.gh-steps').append(Object.assign(document.createElement('li'), { textContent: step }));
+        const close = () => box.remove();
+        box.querySelector('[data-close]').onclick = close;
+        box.onmousedown = (ev) => ev.target === box && close();
+        form.onsubmit = (ev) => {
+          ev.preventDefault();
+          const dir = form.which.value === 'all' ? '' : form.which.value + '/';
+          const files = vfs
+            .entries()
+            .filter(([p]) => !dir || p.startsWith(dir))
+            .map(([p, content]) => ({ path: p.slice(dir.length), content: isDataUrl(content) ? null : content, bytes: isDataUrl(content) ? Uint8Array.from(atob(content.slice(content.indexOf(',') + 1)), (c) => c.charCodeAt(0)) : null }));
+          const name = form.name.value.trim().replace(/[^\w.-]+/g, '-') || 'my-project';
+          const a = document.createElement('a');
+          a.href = URL.createObjectURL(githubZip({ name, author: (info.studentName || '').split(' ')[0], className: info.className, files }));
+          a.download = `${name}.zip`;
+          a.click();
+        };
+        document.body.append(box);
+        form.name.focus();
+      };
+    }
+
     // ---- download the workspace as a .zip ----
     $('downloadZip').onclick = () => {
       const enc = new TextEncoder();
@@ -2062,6 +2108,29 @@ async function main() {
       a.remove();
       setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
     };
+    // with GitHub on, ⬇ offers both downloads
+    if (githubDialog) {
+      const plain = $('downloadZip').onclick;
+      $('downloadZip').title = 'Download';
+      $('downloadZip').onclick = (ev) => {
+        ev.stopPropagation();
+        document.querySelector('.dl-menu')?.remove();
+        const r = $('downloadZip').getBoundingClientRect();
+        const menu = document.createElement('div');
+        menu.className = 'dl-menu';
+        menu.style.left = `${Math.max(8, r.left)}px`;
+        menu.style.top = `${r.bottom + 4}px`;
+        const item = (label, fn) => Object.assign(document.createElement('button'), { type: 'button', textContent: label, onclick: () => (menu.remove(), fn()) });
+        menu.append(item('⬇ Download as .zip', plain), item('🐙 Download for GitHub…', githubDialog));
+        document.body.append(menu);
+        setTimeout(() => document.addEventListener('mousedown', function off(e) {
+          if (!menu.contains(e.target)) {
+            menu.remove();
+            document.removeEventListener('mousedown', off);
+          }
+        }));
+      };
+    }
 
     // ---- keyboard shortcuts (before the browser's own: Ctrl+S, Ctrl+P, ...) ----
     window.addEventListener(
@@ -2386,10 +2455,10 @@ async function main() {
     const setOnline = (on) => {
       online = on;
       live.className = on ? 'pill on' : 'pill';
-      live.textContent = on ? (studentHand ? 'Live · ✋ needs help' : 'Live') : 'Student not here';
+      live.textContent = on ? (studentHand ? 'Live · ✋ needs help' : 'Live') : isPartner ? 'Partner not here' : 'Student not here';
       $('termnote').textContent = on
-        ? 'You are in the student\u2019s terminal'
-        : 'The student does not have this workspace open. This terminal runs in your browser.';
+        ? `You are in ${isPartner ? 'your partner' : 'the student'}\u2019s terminal`
+        : `${isPartner ? 'Your partner does' : 'The student does'} not have this workspace open. This terminal runs in your browser.`;
     };
     const startLocal = () => {
       clearTimeout(localTimer);
@@ -2405,8 +2474,8 @@ async function main() {
     };
 
     setOnline(false);
-    $('termnote').textContent = 'Connecting to the student\u2019s workspace...';
-    term.write('\x1b[2mLooking for the student...\x1b[0m\r\n');
+    $('termnote').textContent = `Connecting to ${isPartner ? 'your partner' : 'the student'}\u2019s workspace...`;
+    term.write(`\x1b[2mLooking for ${isPartner ? 'your partner' : 'the student'}...\x1b[0m\r\n`);
     localTimer = setTimeout(startLocal, 3000); // no answer: the student is not here
 
     const follow = (path) => {
@@ -2443,7 +2512,7 @@ async function main() {
     const wentAway = () => {
       if (!online) return;
       setOnline(false);
-      term.write('\r\n\x1b[2m[the student closed the workspace]\x1b[0m\r\n');
+      term.write(`\r\n\x1b[2m[${isPartner ? 'your partner' : 'the student'} closed the workspace]\x1b[0m\r\n`);
       localTimer = setTimeout(startLocal, 1500);
     };
     channel.on('bye', wentAway);
