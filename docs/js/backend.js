@@ -22,6 +22,8 @@
 //     createOrg({ name, kind: 'school'|'cca' }), updateOrg(id, {...}), deleteOrg(id), setUserOrg(userId, orgId)
 //   inviteStaff takes orgId (owners); admins always invite into their own school/CCA
 //   Co-teachers: addCoTeacher(classId, teacherId), removeCoTeacher(...), classTeacherChoices(classId) -> [{ id, displayName }]
+//   classProgress(classId) -> { showLeaderboard, students: [{ studentId, displayName, points, handIns, onTime, perfect, quizzes, days, me }] }
+//       badges & points; students get their own numbers, and everyone's name + points only if the leaderboard is on
 //   setupStatus() -> { demo, schemaVersion, adminFunction: 'ok'|'old'|'missing'|'error', googleProvider }   setup checklist
 //   setClassTeacher(classId, teacherId)                 admin only: give the class to another teacher
 //   deleteClass(id)

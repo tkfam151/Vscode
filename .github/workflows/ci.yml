@@ -1,0 +1,34 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  site:
+    name: Website and server
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: JavaScript has no syntax errors
+        run: for f in docs/js/*.js docs/config.js src/*.js server.js; do node --check "$f"; done
+      - name: Server tests
+        run: npm test
+      - name: Version tags are up to date (run node tools/stamp-version.mjs before committing docs/)
+        run: |
+          node tools/stamp-version.mjs
+          git diff --exit-code -- docs
+
+  database:
+    name: Database schema
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: schema.sql applies twice with Row Level Security on every table
+        run: tools/check-schema.sh

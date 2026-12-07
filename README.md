@@ -32,6 +32,9 @@ Anyone can use it, run their own copy for their school or club, and help improve
 - **Show my screen**: in their own workspace for a class (**🧑‍🏫 My workspace**), a teacher presses **📺 Show my screen**, and every student in the class sees the teacher's editor live in a window they can shrink, move, copy from or hide.
 - **Block coding**: **🧩** in the Files tab makes a `.blocks` program, with drag-and-drop blocks for text, input, logic, loops, maths, lists, variables and functions. Beside the blocks, students see the **Python** their blocks make. It's saved as a `.py` file with the same name, so **Run** runs it, and teachers can watch and help live as with any file. A gentle step from blocks to real Python. (Uses Google's Blockly, loaded only when a blocks file is opened.)
 - **Exercise library** (**📚 Exercise library** on the class page): 18 ready-made Python challenges, from "Hello, you!" to FizzBuzz, at beginner and intermediate level, each with automatic checks. One click adds one to the class as an assignment you can edit.
+- **Badges & points**: students earn points for handing in (10, plus 5 if on time), for returned marks (up to 10) and for coming to class (2 a day), and badges such as 🚀 First hand-in, 💯 Perfect score and 📅 Regular (**🏅 Badges** on their dashboard). Teachers see everyone's points on the class page and can turn on a **class leaderboard**. It's off by default, and even then students only see names and points, never anyone else's marks.
+- **Progress reports** (**📄 Reports** on the class page): a printable page per student with their marks, hand-ins, attendance, points and badges, plus your comments. Print it or save it as a PDF.
+- **Install as an app**: ClassCode can be installed on phones, iPads, Chromebooks and computers (**📲 Install app** at the bottom of the page, or Share → Add to Home Screen on iPhone and iPad). It opens full-screen with its own icon.
 - **Students raise a hand (✋)** when they need help: the teacher's class page shows who, sorted to the top (and counted in the browser tab), and the teacher can lower it, which tells the student they've been seen.
 - **Teachers download everyone's work** for a class as one `.zip`, with a folder per student, for marking.
 - **"Forgot password?"** on the sign-in page emails a link to choose a new password (needs the email setup below).
@@ -259,6 +262,10 @@ node tools/stamp-version.mjs
 | `supabase/schema.sql` | Tables, access rules and functions |
 | `supabase/functions/admin-users/` | Edge Function: invite, resend and remove teacher accounts |
 | `server.js`, `src/`, `public/`, `test/` | The separate server version ([SERVER.md](SERVER.md)) |
+
+## Continuous integration
+
+Every push and pull request runs [`.github/workflows/ci.yml`](.github/workflows/ci.yml). It checks that all JavaScript parses, that the server tests pass, that the version tags in `docs/` are up to date, and that `supabase/schema.sql` applies twice to a real Supabase Postgres with Row Level Security on every table ([`tools/check-schema.sh`](tools/check-schema.sh)).
 
 ## Contributing
 

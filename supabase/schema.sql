@@ -859,11 +859,13 @@ alter table public.classes add column if not exists lock_message text not null d
 alter table public.classes add column if not exists test_mode boolean not null default false;
 alter table public.classes add column if not exists timer_end timestamptz;
 alter table public.classes add column if not exists timer_label text not null default '';
+-- the class leaderboard (points from badges & points) is shown to students only if the teacher turns it on
+alter table public.classes add column if not exists show_leaderboard boolean not null default false;
 
 create or replace function public.class_state(p_class uuid) returns json
 language sql stable security definer set search_path = '' as $$
   select json_build_object('locked', c.locked, 'lockMessage', c.lock_message, 'testMode', c.test_mode,
-                           'timerEnd', c.timer_end, 'timerLabel', c.timer_label)
+                           'timerEnd', c.timer_end, 'timerLabel', c.timer_label, 'showLeaderboard', c.show_leaderboard)
   from public.classes c where c.id = p_class and public.is_class_member(p_class);
 $$;
 
@@ -876,7 +878,8 @@ begin
     lock_message = left(coalesce(p_state ->> 'lockMessage', c.lock_message), 300),
     test_mode = coalesce((p_state ->> 'testMode')::boolean, c.test_mode),
     timer_end = case when p_state ? 'timerEnd' then (p_state ->> 'timerEnd')::timestamptz else c.timer_end end,
-    timer_label = left(coalesce(p_state ->> 'timerLabel', c.timer_label), 80)
+    timer_label = left(coalesce(p_state ->> 'timerLabel', c.timer_label), 80),
+    show_leaderboard = coalesce((p_state ->> 'showLeaderboard')::boolean, c.show_leaderboard)
   where c.id = p_class;
   return public.class_state(p_class);
 end $$;
@@ -1303,6 +1306,47 @@ language sql stable security definer set search_path = '' as $$
     and (public.is_owner() or p.org_id is not distinct from c.org_id);
 $$;
 
+-- Badges & points: worked out from hand-ins, marks and attendance.
+-- Points: 10 per hand-in, +5 if on time, up to +10 per returned mark, +2 per day present.
+-- Teachers get everyone's numbers; a student gets their own, plus everyone's
+-- name and points only when the class leaderboard is on.
+create or replace function public.class_progress(p_class uuid) returns json
+language sql stable security definer set search_path = '' as $$
+  with st as (
+    select e.id as ws, e.student_id, p.display_name
+    from public.enrollments e join public.profiles p on p.id = e.student_id
+    where e.class_id = p_class and e.kind = 'student'),
+  sub as (
+    select s.student_id,
+           count(*) filter (where s.status <> 'working') as hand_ins,
+           count(*) filter (where s.status <> 'working' and (a.due_at is null or s.turned_in_at <= a.due_at)) as on_time,
+           count(*) filter (where s.status = 'returned' and a.points > 0 and s.score >= a.points) as perfect,
+           count(*) filter (where s.status <> 'working' and a.kind = 'quiz') as quizzes,
+           coalesce(sum(least(round(10 * s.score / nullif(a.points, 0)), 10)) filter (where s.status = 'returned' and s.score is not null), 0) as mark_points
+    from public.submissions s join public.assignments a on a.id = s.assignment_id
+    where s.class_id = p_class group by s.student_id),
+  att as (
+    select a.workspace_id, count(*) as days from public.attendance a join st on st.ws = a.workspace_id group by a.workspace_id),
+  rows as (
+    select st.student_id, st.display_name,
+           coalesce(sub.hand_ins, 0) as hand_ins, coalesce(sub.on_time, 0) as on_time, coalesce(sub.perfect, 0) as perfect,
+           coalesce(sub.quizzes, 0) as quizzes, coalesce(att.days, 0) as days,
+           (10 * coalesce(sub.hand_ins, 0) + 5 * coalesce(sub.on_time, 0) + coalesce(sub.mark_points, 0) + 2 * coalesce(att.days, 0))::int as points
+    from st left join sub on sub.student_id = st.student_id left join att on att.workspace_id = st.ws)
+  select json_build_object(
+    'showLeaderboard', (select c.show_leaderboard from public.classes c where c.id = p_class),
+    'students', coalesce((select json_agg(case
+        when public.is_class_teacher(p_class) or r.student_id = (select auth.uid())
+          then json_build_object('studentId', r.student_id, 'displayName', r.display_name, 'points', r.points, 'handIns', r.hand_ins,
+                                 'onTime', r.on_time, 'perfect', r.perfect, 'quizzes', r.quizzes, 'days', r.days, 'me', r.student_id = (select auth.uid()))
+          else json_build_object('displayName', r.display_name, 'points', r.points)
+        end order by r.points desc, lower(r.display_name))
+      from rows r
+      where public.is_class_teacher(p_class) or r.student_id = (select auth.uid())
+         or (select c.show_leaderboard from public.classes c where c.id = p_class)), '[]'::json))
+  where public.is_class_member(p_class);
+$$;
+
 -- School admins (and owners) switch features off for their school or CCA.
 create or replace function public.set_org_features(p_org uuid, p_features jsonb) returns void
 language plpgsql security definer set search_path = '' as $$
@@ -1315,7 +1359,7 @@ end $$;
 
 -- The version of this file, so the site's setup checklist can tell when it needs running again.
 create or replace function public.classcode_schema_version() returns int
-language sql immutable as $$ select 22 $$;
+language sql immutable as $$ select 23 $$;
 
 -- ---------------------------------------------------------------- grants --
 
@@ -1442,3 +1486,5 @@ grant execute on function public.class_teacher_choices(uuid) to authenticated;
 grant execute on function public.classcode_schema_version() to anon, authenticated;
 revoke all on function public.set_org_features(uuid, jsonb) from public, anon;
 grant execute on function public.set_org_features(uuid, jsonb) to authenticated;
+revoke all on function public.class_progress(uuid) from public, anon;
+grant execute on function public.class_progress(uuid) to authenticated;

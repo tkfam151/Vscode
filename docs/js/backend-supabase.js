@@ -443,6 +443,10 @@ export function create(url, anonKey) {
     },
 
     // ---- setup checklist (admins) ----
+    async classProgress(classId) {
+      return ok(await sb.rpc('class_progress', { p_class: classId })) || { showLeaderboard: false, students: [] };
+    },
+
     async setupStatus() {
       const out = { demo: false };
       const v = await sb.rpc('classcode_schema_version');

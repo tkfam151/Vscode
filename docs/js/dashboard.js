@@ -4,6 +4,8 @@ import { backend, demoMode, tryDemo, exitTryDemo } from './backend.js';
 import { landingView, OSS, GITHUB } from './landing.js';
 import { orgsView, setupView, schoolSlug, limitToSchool, leaveSchool, schoolLink } from './orgs.js';
 import { exerciseLibrary } from './exercises.js';
+import { studentProgress, badgesCard, reportsView } from './progress.js';
+import { installButton } from './install.js';
 import { featureOn, applyFeatures } from './features.js';
 import { schoolSettingsView } from './orgs.js';
 // mark an element as part of a feature a school can switch off
@@ -273,6 +275,8 @@ function page(...content) {
       ' · ',
       h('a', { href: 'terms.html' }, 'Terms of Service'),
       school && me.role === 'owner' && [' · ', h('a', { href: '#', onclick: (ev) => (ev.preventDefault(), leaveSchool()) }, "Leave this school's link")],
+      ' ',
+      installButton(),
     ),
   );
 }
@@ -308,6 +312,7 @@ function studentHome() {
                 h('a', { class: 'btn primary', href: workspaceUrl(c.workspaceId) }, 'Open workspace'),
                 featureOn(c.features, 'assignments') && h('a', { class: 'btn', href: `#/work/${c.id}` }, '📝 Assignments'),
                 featureOn(c.features, 'materials') && h('a', { class: 'btn', href: `#/materials/${c.id}` }, '📚 Materials'),
+                featureOn(c.features, 'badges') && h('a', { class: 'btn', href: `#/progress/${c.id}` }, '🏅 Badges'),
                 featureOn(c.features, 'documents') &&
                   c.docs.length > 0 &&
                   (() => {
@@ -902,6 +907,7 @@ function teacherClass(classId) {
     ),
     feat('assignments', assignments.el),
     feat('documents', documentsCard({ backend, classId })),
+    badgesCard({ backend, classId }),
     h(
       'div',
       { class: 'card materials-card', 'data-feature': 'materials' },
@@ -911,7 +917,7 @@ function teacherClass(classId) {
     ),
     h('div', { class: 'card broadcast-card', 'data-feature': 'messages' }, h('h3', {}, 'Message the class'), msgForm, msgErr, msgList),
     err,
-    h('div', { class: 'row spread roster-head' }, h('h3', {}, 'Students'), h('div', { class: 'row' }, h('a', { class: 'btn', href: `#/attendance/${classId}`, 'data-feature': 'attendance' }, '🗓 Attendance'), h('button', { class: 'btn', 'data-feature': 'email', title: 'Email every student, or some, with their own marks filled in', onclick: () => openEmailDialog({ backend, classId, me }) }, '✉ Email students'), zipBtn)),
+    h('div', { class: 'row spread roster-head' }, h('h3', {}, 'Students'), h('div', { class: 'row' }, h('a', { class: 'btn', href: `#/reports/${classId}`, 'data-feature': 'reports' }, '📄 Reports'), h('a', { class: 'btn', href: `#/attendance/${classId}`, 'data-feature': 'attendance' }, '🗓 Attendance'), h('button', { class: 'btn', 'data-feature': 'email', title: 'Email every student, or some, with their own marks filled in', onclick: () => openEmailDialog({ backend, classId, me }) }, '✉ Email students'), zipBtn)),
     h('table', {}, h('thead', {}, h('tr', {}, h('th', {}, 'Student'), h('th', {}, 'Workspace'), h('th', {}, ''))), body),
     empty,
   );
@@ -1108,6 +1114,7 @@ function render() {
     let m;
     if ((m = /^#\/materials\/([\w-]+)$/.exec(hash))) view = studentMaterials(m[1]);
     else if ((m = /^#\/work\/([\w-]+)$/.exec(hash))) view = studentWork({ backend, page, classId: m[1], workspaceUrl });
+    else if ((m = /^#\/progress\/([\w-]+)$/.exec(hash))) view = studentProgress({ backend, page, classId: m[1] });
     else if ((m = /^#\/docs\/([\w-]+)$/.exec(hash))) view = studentDocuments({ backend, page, classId: m[1] });
     else if ((m = /^#\/sign\/([\w-]+)$/.exec(hash))) view = signView({ backend, page, id: m[1], me });
     else if ((m = /^#\/assignment\/([\w-]+)$/.exec(hash))) view = studentAssignment({ backend, page, id: m[1], workspaceUrl });
@@ -1125,6 +1132,7 @@ function render() {
     if ((m = /^#\/class\/([\w-]+)$/.exec(hash))) view = teacherClass(m[1]);
     else if ((m = /^#\/doc-edit\/([\w-]+)\/([\w-]+)$/.exec(hash))) view = documentEditor({ backend, page, classId: m[1], id: m[2], me });
     else if ((m = /^#\/doc\/([\w-]+)\/([\w-]+)$/.exec(hash))) view = documentStatus({ backend, page, classId: m[1], docId: m[2] });
+    else if ((m = /^#\/reports\/([\w-]+)$/.exec(hash))) view = reportsView({ backend, page, classId: m[1], me });
     else if ((m = /^#\/exercises\/([\w-]+)$/.exec(hash))) view = exerciseLibrary({ backend, page, classId: m[1] });
     else if ((m = /^#\/attendance\/([\w-]+)$/.exec(hash))) view = attendanceView({ backend, page, classId: m[1] });
     else if ((m = /^#\/assignment-edit\/([\w-]+)\/([\w-]+)$/.exec(hash))) view = assignmentEditor({ backend, page, classId: m[1], id: m[2] });

@@ -3,6 +3,7 @@
 
 import * as config from '../config.js';
 import { h } from './assignments.js';
+import { installButton } from './install.js';
 
 // read loosely, so an older config.js still works
 const CONTACT = config.CONTACT_EMAIL || '';
@@ -79,6 +80,8 @@ export function landingView({ school, onSignIn, onDemo }) {
       h('a', { href: 'terms.html' }, 'Terms of Service'),
       OSS && GITHUB && [' · ', h('a', { href: GITHUB, target: '_blank', rel: 'noopener' }, 'View on GitHub')],
       CONTACT && [' · ', h('a', { href: `mailto:${CONTACT}` }, CONTACT)],
+      ' ',
+      installButton(),
     ),
   );
 }

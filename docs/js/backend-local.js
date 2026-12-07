@@ -914,6 +914,41 @@ export function create({ tryDemo = false } = {}) {
       save(db);
     },
 
+    // badges & points, the same way as the database's class_progress
+    async classProgress(classId) {
+      need();
+      const db = load();
+      const c = db.classes.find((x) => x.id === classId);
+      if (!c) return { showLeaderboard: false, students: [] };
+      const teacher = teaches(c, db);
+      if (!teacher && !db.enrollments.some((e) => e.classId === classId && e.studentId === me.id)) return { showLeaderboard: false, students: [] };
+      const rows = db.enrollments
+        .filter((e) => e.classId === classId && (e.kind || 'student') === 'student')
+        .map((e) => {
+          const subs = (db.submissions || []).filter((s) => s.classId === classId && s.studentId === e.studentId);
+          const a = (id) => (db.assignments || []).find((x) => x.id === id) || {};
+          const handed = subs.filter((s) => s.status !== 'working');
+          const onTime = handed.filter((s) => !a(s.assignmentId).dueAt || s.turnedInAt <= a(s.assignmentId).dueAt).length;
+          const returned = subs.filter((s) => s.status === 'returned' && s.score != null && a(s.assignmentId).points > 0);
+          const markPoints = returned.reduce((n, s) => n + Math.min(Math.round((10 * s.score) / a(s.assignmentId).points), 10), 0);
+          const days = (db.attendance || []).filter((x) => x.workspaceId === e.id).length;
+          return {
+            studentId: e.studentId, displayName: db.users.find((u) => u.id === e.studentId)?.displayName || '',
+            handIns: handed.length, onTime, perfect: returned.filter((s) => s.score >= a(s.assignmentId).points).length,
+            quizzes: handed.filter((s) => a(s.assignmentId).kind === 'quiz').length, days,
+            points: 10 * handed.length + 5 * onTime + markPoints + 2 * days,
+          };
+        })
+        .sort((x, y) => y.points - x.points || x.displayName.localeCompare(y.displayName));
+      const show = !!c.showLeaderboard;
+      return {
+        showLeaderboard: show,
+        students: rows
+          .filter((r) => teacher || r.studentId === me.id || show)
+          .map((r) => (teacher || r.studentId === me.id ? { ...r, me: r.studentId === me.id } : { displayName: r.displayName, points: r.points })),
+      };
+    },
+
     async setupStatus() {
       return { demo: true };
     },
@@ -1030,13 +1065,13 @@ export function create({ tryDemo = false } = {}) {
       const db = load();
       const c = db.classes.find((x) => x.id === classId);
       if (!c) return null;
-      return { locked: !!c.locked, lockMessage: c.lockMessage || '', testMode: !!c.testMode, timerEnd: c.timerEnd || null, timerLabel: c.timerLabel || '' };
+      return { locked: !!c.locked, lockMessage: c.lockMessage || '', testMode: !!c.testMode, timerEnd: c.timerEnd || null, timerLabel: c.timerLabel || '', showLeaderboard: !!c.showLeaderboard };
     },
 
     async setClassState(classId, changes) {
       const db = load();
       const c = ownClass(db, classId);
-      for (const k of ['locked', 'lockMessage', 'testMode', 'timerEnd', 'timerLabel']) if (changes[k] !== undefined) c[k] = changes[k];
+      for (const k of ['locked', 'lockMessage', 'testMode', 'timerEnd', 'timerLabel', 'showLeaderboard']) if (changes[k] !== undefined) c[k] = changes[k];
       save(db);
       return this.classState(classId);
     },
