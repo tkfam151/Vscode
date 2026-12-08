@@ -809,6 +809,11 @@ async function main() {
       editor.updateOptions({ readOnly: locked || readOnlyView });
       term.options.disableStdin = locked;
       if (locked) document.activeElement?.blur?.();
+      const goal = $('objective');
+      if (goal) {
+        goal.hidden = !st.objective || !on('objective');
+        goal.querySelector('span').textContent = st.objective || '';
+      }
       const test = !!st.testMode;
       testOn = test;
       testPill.hidden = !test;

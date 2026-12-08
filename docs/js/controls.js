@@ -27,6 +27,8 @@ export function classControlsCard({ backend, classId, channel }) {
   const label = h('input', { placeholder: 'What for, e.g. "Quiz"', maxlength: 80 });
   const timerBtn = h('button', { class: 'btn' });
   const timerShow = h('span', { class: 'timer-pill', hidden: true });
+  const objective = h('input', { placeholder: 'Today we will… e.g. "use a for loop to repeat code"', maxlength: 300, 'aria-label': "Today's learning objective" });
+  const objBtn = h('button', { class: 'btn', type: 'button', onclick: () => set({ objective: objective.value.trim() }) }, '🎯 Show');
   let tick = null;
 
   const set = async (changes) => {
@@ -54,6 +56,8 @@ export function classControlsCard({ backend, classId, channel }) {
     lockBtn.textContent = state.locked ? '🔓 Unlock screens' : '🔒 Lock screens';
     lockBtn.className = state.locked ? 'btn danger' : 'btn';
     if (document.activeElement !== lockMsg) lockMsg.value = state.lockMessage || '';
+    if (document.activeElement !== objective) objective.value = state.objective || '';
+    objBtn.textContent = state.objective ? '🎯 Update' : '🎯 Show';
     testBtn.textContent = state.testMode ? '📝 Test mode is ON (turn off)' : '📝 Start test mode';
     testBtn.className = state.testMode ? 'btn danger' : 'btn';
     const running = state.timerEnd && new Date(state.timerEnd) > Date.now();
@@ -87,6 +91,7 @@ export function classControlsCard({ backend, classId, channel }) {
     { class: 'card controls-card' },
     h('div', { class: 'row spread' }, h('h3', {}, '🎛 Class controls'), timerShow),
     h('div', { class: 'control-row' }, lockBtn, lockMsg),
+    h('div', { class: 'control-row', 'data-feature': 'objective' }, objBtn, objective, h('button', { class: 'btn small', type: 'button', title: 'Hide the objective', onclick: () => ((objective.value = ''), set({ objective: '' })) }, '✕')),
     h('div', { class: 'control-row' }, (testBtn.title = 'Hides learning materials during a test, and shows "Test mode" on every screen.', testBtn), h('span', { class: 'control-gap' }), timerBtn, mins, h('span', { class: 'muted small' }, 'min'), label),
     err,
   );

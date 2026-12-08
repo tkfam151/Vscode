@@ -415,8 +415,18 @@ export async function openPicker({ backend, classId }) {
   const close = () => overlay.remove();
   overlay.addEventListener('click', (e) => e.target === overlay && close());
   let names;
+  let marks = {}; // name -> average % (for groups by ability)
   try {
     names = (await backend.getRoster(classId)).students.map((s) => s.displayName);
+    const gb = await backend.gradebook(classId).catch(() => null);
+    if (gb)
+      for (const st of gb.students) {
+        const pcts = gb.assignments
+          .map((a) => gb.submissions.find((x) => x.assignmentId === a.id && x.studentId === st.studentId && x.score != null))
+          .filter(Boolean)
+          .map((x) => (Number(x.score) / Math.max(1, Number(gb.assignments.find((a) => a.id === x.assignmentId).points) || 1)) * 100);
+        if (pcts.length) marks[st.displayName] = pcts.reduce((a, b) => a + b, 0) / pcts.length;
+      }
   } catch (e) {
     card.replaceChildren(h('p', { class: 'error' }, e.message), h('button', { class: 'btn', onclick: close }, 'Close'));
     return;
@@ -463,12 +473,48 @@ export async function openPicker({ backend, classId }) {
   const groupsOut = h('div', { class: 'picker-groups' });
   const copied = h('span', { class: 'muted small' });
   let groups = [];
+  const mode = h('select', { 'aria-label': 'How to make the groups' }, h('option', { value: 'random' }, 'Random'), h('option', { value: 'mixed' }, 'Mixed ability (from marks)'), h('option', { value: 'similar' }, 'Similar ability (from marks)'));
+  const apartKey = `classcode_apart_${classId}`;
+  const apart = h('textarea', { rows: 2, placeholder: 'Keep apart, one pair a line, e.g. Alex Kim + Ben Lee', class: 'small' });
+  try {
+    apart.value = localStorage.getItem(apartKey) || '';
+  } catch {}
   const makeGroups = () => {
     const n = Math.max(2, Math.min(10, Number(size.value) || 3));
-    const mixed = [...names].sort(() => Math.random() - 0.5);
-    const count = Math.max(1, Math.round(mixed.length / n));
+    try {
+      localStorage.setItem(apartKey, apart.value);
+    } catch {}
+    const score = (x) => marks[x] ?? 50;
+    const shuffled = [...names].sort(() => Math.random() - 0.5);
+    const count = Math.max(1, Math.round(shuffled.length / n));
     groups = Array.from({ length: count }, () => []);
-    mixed.forEach((name, i) => groups[i % count].push(name));
+    if (mode.value === 'random') shuffled.forEach((name, i) => groups[i % count].push(name));
+    else {
+      const ranked = shuffled.sort((a, b) => score(b) - score(a));
+      if (mode.value === 'similar') ranked.forEach((name, i) => groups[Math.min(count - 1, Math.floor((i * count) / ranked.length))].push(name));
+      else ranked.forEach((name, i) => { const r = Math.floor(i / count); const k = i % count; groups[r % 2 ? count - 1 - k : k].push(name); }); // snake: each group gets high, middle and low
+    }
+    // keep-apart pairs: swap one of them with someone in another group
+    const pairs = apart.value.split('\n').map((l) => l.split('+').map((x) => x.trim())).filter((x) => x.length === 2 && x[0] && x[1]);
+    for (let pass = 0; pass < 3; pass++)
+      for (const [a, b] of pairs) {
+        const g = groups.find((x) => x.includes(a) && x.includes(b));
+        if (!g) continue;
+        let best = null;
+        for (const other of groups) {
+          if (other === g) continue;
+          for (const c of other) {
+            const clash = (who, grp, gone) => pairs.some(([x, y]) => (x === who && y !== gone && grp.includes(y)) || (y === who && x !== gone && grp.includes(x)));
+            if (clash(b, other, c) || clash(c, g, b)) continue;
+            const d = Math.abs(score(c) - score(b));
+            if (!best || d < best.d) best = { other, c, d };
+          }
+        }
+        if (best) {
+          g[g.indexOf(b)] = best.c;
+          best.other[best.other.indexOf(best.c)] = b;
+        }
+      }
     copied.textContent = '';
     groupsOut.replaceChildren(...groups.map((g, i) => h('div', { class: 'picker-group' }, h('strong', {}, `Group ${i + 1}`), h('ul', {}, g.map((x) => h('li', {}, x))))));
   };
@@ -482,7 +528,8 @@ export async function openPicker({ backend, classId }) {
       'div',
       { class: 'row' },
       h('label', { class: 'inline small' }, 'About ', size, ' students in each group'),
-      h('button', { class: 'btn', type: 'button', disabled: names.length < 2, onclick: makeGroups }, 'Make random groups'),
+      mode,
+      h('button', { class: 'btn', type: 'button', disabled: names.length < 2, onclick: makeGroups }, 'Make groups'),
       h(
         'button',
         {
@@ -494,6 +541,7 @@ export async function openPicker({ backend, classId }) {
       ),
       copied,
     ),
+    h('details', { class: 'small' }, h('summary', {}, '🚫 Students to keep apart'), apart, h('p', { class: 'muted small' }, 'Kept on this computer only.')),
     groupsOut,
   );
 }

@@ -952,13 +952,14 @@ alter table public.classes add column if not exists lock_message text not null d
 alter table public.classes add column if not exists test_mode boolean not null default false;
 alter table public.classes add column if not exists timer_end timestamptz;
 alter table public.classes add column if not exists timer_label text not null default '';
+alter table public.classes add column if not exists objective text not null default '' check (char_length(objective) <= 300);
 -- the class leaderboard (points from badges & points) is shown to students only if the teacher turns it on
 alter table public.classes add column if not exists show_leaderboard boolean not null default false;
 
 create or replace function public.class_state(p_class uuid) returns json
 language sql stable security definer set search_path = '' as $$
   select json_build_object('locked', c.locked, 'lockMessage', c.lock_message, 'testMode', c.test_mode,
-                           'timerEnd', c.timer_end, 'timerLabel', c.timer_label, 'showLeaderboard', c.show_leaderboard)
+                           'timerEnd', c.timer_end, 'timerLabel', c.timer_label, 'showLeaderboard', c.show_leaderboard, 'objective', c.objective)
   from public.classes c where c.id = p_class and public.is_class_member(p_class);
 $$;
 
@@ -972,7 +973,8 @@ begin
     test_mode = coalesce((p_state ->> 'testMode')::boolean, c.test_mode),
     timer_end = case when p_state ? 'timerEnd' then (p_state ->> 'timerEnd')::timestamptz else c.timer_end end,
     timer_label = left(coalesce(p_state ->> 'timerLabel', c.timer_label), 80),
-    show_leaderboard = coalesce((p_state ->> 'showLeaderboard')::boolean, c.show_leaderboard)
+    show_leaderboard = coalesce((p_state ->> 'showLeaderboard')::boolean, c.show_leaderboard),
+    objective = left(coalesce(p_state ->> 'objective', c.objective), 300)
   where c.id = p_class;
   return public.class_state(p_class);
 end $$;

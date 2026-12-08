@@ -2533,13 +2533,13 @@ export function create({ tryDemo = false } = {}) {
       const db = load();
       const c = db.classes.find((x) => x.id === classId);
       if (!c) return null;
-      return { locked: !!c.locked, lockMessage: c.lockMessage || '', testMode: !!c.testMode, timerEnd: c.timerEnd || null, timerLabel: c.timerLabel || '', showLeaderboard: !!c.showLeaderboard };
+      return { locked: !!c.locked, lockMessage: c.lockMessage || '', testMode: !!c.testMode, timerEnd: c.timerEnd || null, timerLabel: c.timerLabel || '', showLeaderboard: !!c.showLeaderboard, objective: c.objective || '' };
     },
 
     async setClassState(classId, changes) {
       const db = load();
       const c = ownClass(db, classId);
-      for (const k of ['locked', 'lockMessage', 'testMode', 'timerEnd', 'timerLabel', 'showLeaderboard']) if (changes[k] !== undefined) c[k] = changes[k];
+      for (const k of ['locked', 'lockMessage', 'testMode', 'timerEnd', 'timerLabel', 'showLeaderboard', 'objective']) if (changes[k] !== undefined) c[k] = k === 'objective' ? String(changes[k] || '').slice(0, 300) : changes[k];
       save(db);
       return this.classState(classId);
     },

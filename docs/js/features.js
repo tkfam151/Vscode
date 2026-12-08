@@ -81,6 +81,7 @@ export const FEATURES = [
   ['debugger', '🐞 Step through', 'In the workspace, run Python one line at a time and watch each variable change.'],
   ['snippets', '🧷 Code snippets', 'A menu of ready-made pieces of code (loops, if/else, functions, reading files) to insert at the cursor.'],
   ['commonerrors', '🔥 Common errors right now', "On the Live lesson tab: which errors students' programs stopped with in the last 20 minutes (e.g. IndentationError), who, and what it means."],
+  ['objective', "🎯 Today's objective", 'The teacher shows "Today we will…" at the top of every student\'s workspace.'],
   ['printing', '🖨 Printing', 'Official paperwork on the school letterhead: mark sheets, attendance registers, letters to parents, completion records, paper quizzes, join slips and sign-in cards.'],
 ];
 
