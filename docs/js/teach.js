@@ -1,0 +1,105 @@
+// More classroom tools: the checklist before handing in, the student's calendar,
+// code snippets, and "common errors right now" for the live lesson.
+
+import { h } from './assignments.js';
+import { classWork } from './aids.js';
+import { featureOn } from './features.js';
+
+/** Before handing in: the student ticks every item first. Resolves true to go ahead. */
+export function askChecklist(items = [], title = 'Before you hand in') {
+  if (!items.length) return Promise.resolve(true);
+  return new Promise((resolve) => {
+    const boxes = items.map((t) => h('input', { type: 'checkbox' }));
+    const go = h('button', { type: 'button', class: 'btn primary', disabled: true }, 'Hand in');
+    const close = (ok) => {
+      dlg.close();
+      dlg.remove();
+      resolve(ok);
+    };
+    const update = () => (go.disabled = !boxes.every((b) => b.checked));
+    boxes.forEach((b) => b.addEventListener('change', update));
+    go.onclick = () => close(true);
+    const dlg = h(
+      'dialog',
+      { class: 'checklist-dialog card', 'aria-label': title },
+      h('h3', {}, `✅ ${title}`),
+      h('p', { class: 'muted small' }, 'Tick each one when it is true.'),
+      ...items.map((t, i) => h('label', { class: 'inline check-line' }, boxes[i], ' ', t)),
+      h('div', { class: 'row' }, go, h('button', { type: 'button', class: 'btn', onclick: () => close(false) }, 'Not yet')),
+    );
+    dlg.addEventListener('cancel', () => close(false));
+    document.body.append(dlg);
+    dlg.showModal();
+  });
+}
+
+// ------------------------------------------------------------ 🗓 My calendar --
+
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
+/** A month of everything due across a student's classes, with school holidays. */
+export function calendarView({ backend, page, me }) {
+  let month = new Date();
+  month.setDate(1);
+  const title = h('h3', {});
+  const grid = h('div', { class: 'cal-grid' });
+  const list = h('div', { class: 'cal-list' });
+  let data = [];
+  const draw = () => {
+    title.textContent = `${MONTHS[month.getMonth()]} ${month.getFullYear()}`;
+    const byDay = {};
+    const holidays = {};
+    for (const { c, work } of data) {
+      for (const x of c.holidays || []) holidays[x.date] = x.name || 'Holiday';
+      for (const a of work) if (a.dueAt && a.published !== false) (byDay[ymd(new Date(a.dueAt))] ||= []).push({ a, c });
+    }
+    const start = new Date(month);
+    start.setDate(1 - ((start.getDay() + 6) % 7)); // weeks start on Monday
+    const today = ymd(new Date());
+    const cells = [];
+    for (let i = 0; i < 42; i++) {
+      const d = new Date(start);
+      d.setDate(start.getDate() + i);
+      const k = ymd(d);
+      const items = byDay[k] || [];
+      cells.push(
+        h(
+          'div',
+          { class: `cal-day${d.getMonth() !== month.getMonth() ? ' other' : ''}${k === today ? ' today' : ''}${holidays[k] ? ' holiday' : ''}` },
+          h('span', { class: 'cal-num' }, String(d.getDate())),
+          holidays[k] && h('span', { class: 'cal-hol' }, `🏖 ${holidays[k]}`),
+          ...items.map(({ a, c }) => {
+            const done = ['turned_in', 'graded', 'returned'].includes(a.mine?.status);
+            return h('a', { class: `cal-item${done ? ' done' : new Date(a.dueAt) < new Date() ? ' late' : ''}`, href: `#/assignment/${a.id}`, title: `${c.name}: ${a.title}`, style: c.orgColor ? `border-left-color:${c.orgColor}` : '' }, `${done ? '✓ ' : ''}${a.title}`);
+          }),
+        ),
+      );
+    }
+    grid.replaceChildren(...['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((x) => h('div', { class: 'cal-head' }, x)), ...cells);
+    const inMonth = Object.entries(byDay)
+      .filter(([k]) => k.startsWith(ymd(month).slice(0, 7)))
+      .sort();
+    list.replaceChildren(
+      ...(inMonth.length ? inMonth.flatMap(([k, items]) => items.map(({ a, c }) => h('p', { class: 'small' }, h('strong', {}, `${Number(k.slice(8))} ${MONTHS[month.getMonth()].slice(0, 3)}`), ` · ${c.name}: `, h('a', { href: `#/assignment/${a.id}` }, a.title)))) : [h('p', { class: 'muted' }, 'Nothing due this month.')]),
+    );
+  };
+  const move = (n) => {
+    month = new Date(month.getFullYear(), month.getMonth() + n, 1);
+    draw();
+  };
+  classWork(backend, me.id)
+    .then((x) => {
+      data = x.filter((y) => featureOn(y.c.features, 'duecalendar'));
+      draw();
+    })
+    .catch(() => {});
+  draw();
+  return page(
+    h('p', {}, h('a', { href: '#' }, '← My classes')),
+    h('h2', {}, '🗓 My calendar'),
+    h('div', { class: 'row cal-bar' }, h('button', { class: 'btn small', onclick: () => move(-1), 'aria-label': 'Previous month' }, '←'), title, h('button', { class: 'btn small', onclick: () => move(1), 'aria-label': 'Next month' }, '→'), h('button', { class: 'btn small', onclick: () => ((month = new Date()), month.setDate(1), draw()) }, 'Today')),
+    grid,
+    list,
+  );
+}

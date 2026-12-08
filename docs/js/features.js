@@ -72,6 +72,12 @@ export const FEATURES = [
   ['loans', '🎒 Equipment loans', 'Teachers keep track of robots, micro:bits and other kit lent to students.'],
   ['survey', '📝 End-of-term survey', 'Students tell the teacher what they thought of the class; answers have no names.'],
   ['picturesignin', '🖼 Picture sign-in (off unless switched on)', 'Young students on a shared class computer sign in by tapping an animal and three pictures, after signing in once with their password. The computer remembers their sign-in, so only use it on class devices.'],
+  ['schedule', '⏰ Scheduled publish', 'Teachers set a date and time when an assignment appears for students.'],
+  ['laterules', '⏳ Late rules', 'Take off a percentage a day for late work, or close an assignment at its due date.'],
+  ['checklist', '✅ Checklist before handing in', 'Students tick a short checklist (runs without errors, has comments…) before they can hand in.'],
+  ['multiclass', '📋 One assignment, several classes', 'When making an assignment, add it to other classes at the same time.'],
+  ['markqueue', '✍ Marking queue', 'When marking, Save, return & next opens the next hand-in waiting for a mark (Ctrl+Enter).'],
+  ['duecalendar', '🗓 My calendar', "A month calendar on students' home page of everything due, with school holidays."],
   ['printing', '🖨 Printing', 'Official paperwork on the school letterhead: mark sheets, attendance registers, letters to parents, completion records, paper quizzes, join slips and sign-in cards.'],
 ];
 

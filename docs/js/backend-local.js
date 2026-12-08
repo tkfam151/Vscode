@@ -41,8 +41,16 @@ function cleanSettings(x) {
   const easy = String(x?.levels?.easy || '').trim().slice(0, 3000);
   const hard = String(x?.levels?.hard || '').trim().slice(0, 3000);
   if (easy || hard) out.levels = { ...(easy && { easy }), ...(hard && { hard }) };
+  // scheduled publish, late rules and a checklist before handing in
+  if (x?.publishAt && !Number.isNaN(Date.parse(x.publishAt))) out.publishAt = new Date(x.publishAt).toISOString();
+  const per = Math.max(0, Math.min(100, Math.round(Number(x?.late?.perDay) || 0)));
+  if (per || x?.late?.closed) out.late = { ...(per && { perDay: per }), ...(x.late.closed && { closed: true }) };
+  const list = Array.isArray(x?.checklist) ? x.checklist.map((k) => String(k || '').trim().slice(0, 120)).filter(Boolean).slice(0, 6) : [];
+  if (list.length) out.checklist = list;
   return out;
 }
+// Students see an assignment once it is published and its scheduled time has come.
+const isOpen = (a) => !!a?.published && (!a.settings?.publishAt || a.settings.publishAt <= new Date().toISOString());
 const cleanHints = (list) => (Array.isArray(list) ? list.map((x) => String(x || '').trim().slice(0, 2000)).filter(Boolean).slice(0, 5) : []);
 
 // Days in a row with a right daily-challenge answer; weekends don't break it.
@@ -562,7 +570,7 @@ export function create({ tryDemo = false } = {}) {
       const teacher = teaches(c, db);
       if (!teacher && !db.enrollments.some((e) => e.classId === classId && e.studentId === me.id)) return [];
       return (db.assignments || [])
-        .filter((a) => a.classId === classId && (teacher || a.published))
+        .filter((a) => a.classId === classId && (teacher || isOpen(a)))
         .sort((a, b) => a.position - b.position)
         .map((a) => {
           const { starter, quiz, tests, instructions, ...rest } = a;
@@ -584,7 +592,7 @@ export function create({ tryDemo = false } = {}) {
       const c = a && db.classes.find((x) => x.id === a.classId);
       if (!a || !c) throw new Error('Assignment not found');
       const teacher = teaches(c, db);
-      if (!teacher && !(a.published && db.enrollments.some((e) => e.classId === a.classId && e.studentId === me.id))) throw new Error('Assignment not found');
+      if (!teacher && !(isOpen(a) && db.enrollments.some((e) => e.classId === a.classId && e.studentId === me.id))) throw new Error('Assignment not found');
       const mine = (db.submissions || []).find((s) => s.assignmentId === id && s.studentId === me.id);
       const hints = db.hints?.[id] || [];
       const out = { settings: {}, ...structuredClone(a) };
@@ -629,9 +637,10 @@ export function create({ tryDemo = false } = {}) {
     async turnIn(id, { files = [], answers = {}, checks = null } = {}) {
       need('student');
       const db = load();
-      const a = (db.assignments || []).find((x) => x.id === id && x.published);
+      const a = (db.assignments || []).find((x) => x.id === id && isOpen(x));
       if (!a || !db.enrollments.some((e) => e.classId === a.classId && e.studentId === me.id && (e.kind || 'student') === 'student')) throw new Error('Assignment not found');
       if (JSON.stringify(files).length > 4_000_000) throw new Error('That work is too big to hand in (about 3 MB at most)');
+      if (a.dueAt && new Date().toISOString() > a.dueAt && a.settings?.late?.closed) throw new Error('This assignment closed at the due date. Ask your teacher if you need more time.');
       const auto = a.kind === 'quiz' ? quizScore(a, db.keys?.[id] || {}, answers) : null;
       db.submissions ||= [];
       let s = db.submissions.find((x) => x.assignmentId === id && x.studentId === me.id);
@@ -645,7 +654,7 @@ export function create({ tryDemo = false } = {}) {
     async revealHint(id, more = false) {
       need('student');
       const db = load();
-      const a = (db.assignments || []).find((x) => x.id === id && x.published);
+      const a = (db.assignments || []).find((x) => x.id === id && isOpen(x));
       if (!a || !db.enrollments.some((e) => e.classId === a.classId && e.studentId === me.id && (e.kind || 'student') === 'student')) throw new Error('Assignment not found');
       const hints = db.hints?.[id] || [];
       db.submissions ||= [];
@@ -662,7 +671,7 @@ export function create({ tryDemo = false } = {}) {
     async startQuiz(id) {
       need('student');
       const db = load();
-      const a = (db.assignments || []).find((x) => x.id === id && x.published && x.kind === 'quiz');
+      const a = (db.assignments || []).find((x) => x.id === id && isOpen(x) && x.kind === 'quiz');
       if (!a || !db.enrollments.some((e) => e.classId === a.classId && e.studentId === me.id && (e.kind || 'student') === 'student')) throw new Error('Assignment not found');
       db.submissions ||= [];
       let s = db.submissions.find((x) => x.assignmentId === id && x.studentId === me.id);
@@ -1365,7 +1374,7 @@ export function create({ tryDemo = false } = {}) {
         school: org?.name || null,
         logo: org?.logo || null,
         students: db.enrollments.filter((e) => e.classId === c.id && (e.kind || 'student') === 'student').map((e) => db.users.find((u) => u.id === e.studentId)?.displayName || '').sort((a, b) => a.localeCompare(b)),
-        work: (db.assignments || []).filter((a) => a.classId === c.id && a.published !== false && (!a.dueAt || a.dueAt > weekAgo)).map((a) => ({ title: a.title, kind: a.kind, dueAt: a.dueAt || null })),
+        work: (db.assignments || []).filter((a) => a.classId === c.id && isOpen({ published: a.published !== false, settings: a.settings }) && (!a.dueAt || a.dueAt > weekAgo)).map((a) => ({ title: a.title, kind: a.kind, dueAt: a.dueAt || null })),
       };
     },
 
@@ -1822,7 +1831,7 @@ export function create({ tryDemo = false } = {}) {
               daysActive30: att.filter((a) => a.day >= since).length,
               lastActive: att.map((a) => a.day).sort().pop() || null,
               work: (db.assignments || [])
-                .filter((a) => a.classId === c.id && a.published)
+                .filter((a) => a.classId === c.id && isOpen(a))
                 .map((a) => {
                   const s = (db.submissions || []).find((x) => x.assignmentId === a.id && x.studentId === sid);
                   return { title: a.title, dueAt: a.dueAt || null, points: a.points, status: s?.status || 'not started', score: s?.status === 'returned' ? s.score : null, feedback: s?.status === 'returned' ? s.feedback || null : null };

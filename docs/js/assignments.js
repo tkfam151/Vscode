@@ -5,6 +5,7 @@
 // return it. Quizzes are marked from the answer key as they are handed in;
 // the teacher can still change the mark.
 
+import { askChecklist } from './teach.js';
 import { noteFrame } from './materials.js';
 import { isImage, imageUrl } from './media.js';
 import { fillTags, tagValues } from './email.js';
@@ -97,6 +98,7 @@ export function assignmentsCard({ backend, classId }) {
               {},
               h('a', { href: `#/assignment-edit/${classId}/${a.id}`, class: 'assign-title' }, `${a.kind === 'quiz' ? '❓' : '💻'} ${a.title}`),
               !a.published && h('span', { class: 'pill' }, 'Draft'),
+              a.published && a.settings?.publishAt > new Date().toISOString() && h('span', { class: 'pill', title: 'Students see it from then' }, `⏰ Shows ${when(a.settings.publishAt)}`),
               h('span', { class: 'muted small' }, a.dueAt ? `Due ${when(a.dueAt)}` : 'No due date'),
               h('span', { class: 'muted small' }, `${a.turnedIn ?? 0} handed in`),
               h('a', { class: 'btn small', href: `#/grades/${classId}?a=${a.id}` }, 'Mark'),
@@ -436,6 +438,26 @@ export function assignmentEditor({ backend, page, classId, id }) {
       h('div', { class: 'two', 'data-feature': 'levels' }, h('label', {}, '🌱 Easier version', easyIn), h('label', {}, '🌶 Challenge version', hardIn)),
       h('p', { class: 'muted small', 'data-feature': 'levels' }, 'Students choose a level when they open the assignment. All levels are marked the same way.'),
     );
+    // ---- when students see it, late work, a checklist, and other classes ----
+    const publishAt = h('input', { type: 'datetime-local', value: toLocalInput(a.settings.publishAt) });
+    const perDay = h('input', { type: 'number', min: 0, max: 100, step: 1, class: 'pts', value: a.settings.late?.perDay || '', placeholder: '0' });
+    const closed = h('input', { type: 'checkbox', checked: !!a.settings.late?.closed });
+    const checklistIn = h('textarea', { rows: 3, maxlength: 800, value: (a.settings.checklist || []).join('\n'), placeholder: 'One per line, e.g.\nMy code runs without errors\nI added comments\nI tested it with 3 different inputs' });
+    const otherClasses = h('div', { class: 'chip-row' });
+    if (id === 'new')
+      backend
+        .listClasses()
+        .then((all) => otherClasses.replaceChildren(...all.filter((c) => c.id !== classId && !c.archivedAt && c.role !== 'student').map((c) => h('label', { class: 'inline chip' }, h('input', { type: 'checkbox', value: c.id }), ' ', c.name))))
+        .catch(() => {});
+    const whenBox = h(
+      'fieldset',
+      { class: 'card' },
+      h('legend', {}, '📅 When, late work and checklist'),
+      h('div', { class: 'two' }, h('label', { 'data-feature': 'schedule' }, '⏰ Show to students from (optional)', publishAt), h('label', { 'data-feature': 'laterules' }, '⏳ Late work: take off % a day ', perDay)),
+      h('label', { class: 'inline', 'data-feature': 'laterules' }, closed, ' 🔒 Close it at the due date (no hand-ins after)'),
+      h('label', { 'data-feature': 'checklist' }, '✅ Checklist before handing in (students tick each one first)', checklistIn),
+      id === 'new' && h('div', { 'data-feature': 'multiclass' }, h('p', { class: 'small' }, '📋 Also add it to:'), otherClasses),
+    );
     const quizBox = h(
       'fieldset',
       { class: 'card' },
@@ -547,10 +569,15 @@ export function assignmentEditor({ backend, page, classId, id }) {
                 ...(isQuiz ? { shuffle: shuffle.checked || undefined, timeLimit: Number(timeLimit.value) > 0 ? Math.min(300, Math.round(Number(timeLimit.value))) : undefined } : {}),
                 skills: skillsIn.value.split(',').map((x) => x.trim().toLowerCase().slice(0, 30)).filter(Boolean).slice(0, 8),
                 levels: easyIn.value.trim() || hardIn.value.trim() ? { easy: easyIn.value.trim() || undefined, hard: hardIn.value.trim() || undefined } : undefined,
+                publishAt: publishAt.value ? new Date(publishAt.value).toISOString() : undefined,
+                late: Number(perDay.value) > 0 || closed.checked ? { perDay: Math.min(100, Math.max(0, Math.round(Number(perDay.value) || 0))) || undefined, closed: closed.checked || undefined } : undefined,
+                checklist: checklistIn.value.split('\n').map((x) => x.trim().slice(0, 120)).filter(Boolean).slice(0, 6),
               },
             };
+            if (!data.settings.checklist.length) delete data.settings.checklist;
             if (!isQuiz && data.tests.length && !data.testFile) throw new Error('Say which file the checks should run, e.g. main.py');
             await backend.saveAssignment(classId, data);
+            for (const box of otherClasses.querySelectorAll('input:checked')) await backend.saveAssignment(box.value, { ...structuredClone(data), id: undefined });
             location.hash = `#/class/${classId}`;
           } catch (e) {
             showError(err, e);
@@ -568,6 +595,7 @@ export function assignmentEditor({ backend, page, classId, id }) {
       codeBox,
       quizBox,
       hintBox,
+      whenBox,
       extraBox,
       rubricBox,
       h('label', { class: 'inline' }, published, ' Students can see it (untick to keep it as a draft)'),
@@ -838,11 +866,26 @@ export function gradeView({ backend, page, classId, assignmentId, studentId, wor
     const idx = gb.students.indexOf(st);
     const prev = gb.students[idx - 1];
     const next = gb.students[idx + 1];
+    // the marking queue: hand-ins still waiting for a mark, after this student first
+    const waits = (x) => gb.submissions.some((y) => y.assignmentId === assignmentId && y.studentId === x.studentId && y.status === 'turned_in');
+    const queue = [...gb.students.slice(idx + 1), ...gb.students.slice(0, idx)].filter(waits);
+    const go = (x) => x && (location.hash = `#/grade/${classId}/${assignmentId}/${x.studentId}`);
     nav.replaceChildren(
-      prev ? h('a', { class: 'btn', href: `#/grade/${classId}/${assignmentId}/${prev.studentId}` }, `← ${prev.displayName}`) : '',
-      next ? h('a', { class: 'btn', href: `#/grade/${classId}/${assignmentId}/${next.studentId}` }, `${next.displayName} →`) : '',
+      prev ? h('a', { class: 'btn', href: `#/grade/${classId}/${assignmentId}/${prev.studentId}`, title: 'Alt+←' }, `← ${prev.displayName}`) : '',
+      next ? h('a', { class: 'btn', href: `#/grade/${classId}/${assignmentId}/${next.studentId}`, title: 'Alt+→' }, `${next.displayName} →`) : '',
+      h('span', { class: 'muted small queue-note', 'data-feature': 'markqueue' }, queue.length ? `✍ ${queue.length} waiting to be marked · ` : '✓ Nothing else waiting · ', h('kbd', {}, 'Ctrl+Enter'), ' save, return and open the next'),
     );
-    draw(a, st, sub, next, gb);
+    const keys = (ev) => {
+      if (ev.altKey && ev.key === 'ArrowLeft') go(prev);
+      else if (ev.altKey && ev.key === 'ArrowRight') go(next);
+      else if ((ev.ctrlKey || ev.metaKey) && ev.key === 'Enter') {
+        ev.preventDefault();
+        view.querySelector('.save-return')?.click();
+      }
+    };
+    document.addEventListener('keydown', keys);
+    window.addEventListener('hashchange', () => document.removeEventListener('keydown', keys), { once: true });
+    draw(a, st, sub, queue[0] || null, gb);
   })().catch((e) => showError(err, e));
 
   function draw(a, st, sub, next, gb) {
@@ -882,7 +925,7 @@ export function gradeView({ backend, page, classId, assignmentId, studentId, wor
       score.value = fmtNum(rubric.reduce((n, r) => n + Number(rs[r.id] || 0), 0));
     };
     const rubricBox =
-      rubric.length &&
+      rubric.length > 0 &&
       h(
         'div',
         { class: 'rubric' },
@@ -922,6 +965,7 @@ export function gradeView({ backend, page, classId, assignmentId, studentId, wor
       'div',
       { class: 'card grade-panel' },
       h('div', { class: 'row' }, h('label', { class: 'grow' }, 'Mark', h('span', { class: 'row' }, score, h('span', { class: 'muted' }, `/ ${fmtNum(a.points)}`))), a.kind === 'quiz' && s.autoScore != null && h('span', { class: 'muted small' }, `Quiz key: ${fmtNum(s.autoScore)}`)),
+      lateHint(a, s, score),
       rubricBox,
       h('label', {}, 'Feedback', feedback),
       commentBank({ backend, textarea: feedback }),
@@ -930,7 +974,7 @@ export function gradeView({ backend, page, classId, assignmentId, studentId, wor
         'div',
         { class: 'row' },
         h('button', { class: 'btn', onclick: () => save() }, 'Save'),
-        h('button', { class: 'btn primary', onclick: async () => (await save({ status: 'returned' })) && next && confirm(`Returned. Mark ${next.displayName} next?`) && (location.hash = `#/grade/${classId}/${a.id}/${next.studentId}`) }, s.status === 'returned' ? 'Save & return again' : 'Save & return'),
+        h('button', { class: 'btn primary save-return', title: 'Ctrl+Enter', onclick: async () => (await save({ status: 'returned' })) && (next ? (location.hash = `#/grade/${classId}/${a.id}/${next.studentId}`) : (saved.textContent = 'Returned ✓ Nothing else is waiting to be marked.')) }, s.status === 'returned' ? 'Save & return again' : next ? `Save, return & next (${next.displayName})` : 'Save & return'),
       ),
       saved,
     );
@@ -947,6 +991,24 @@ export function gradeView({ backend, page, classId, assignmentId, studentId, wor
     body.replaceChildren(work, panel);
   }
   return view;
+}
+
+/** Late work: with a "% a day" rule, how much to take off, and a button to apply it. */
+export function latePenalty(a, s) {
+  const per = Number(a.settings?.late?.perDay) || 0;
+  if (!per || !a.dueAt || !s?.turnedInAt || s.turnedInAt <= a.dueAt) return null;
+  const days = Math.ceil((new Date(s.turnedInAt) - new Date(a.dueAt)) / 86400000);
+  return { days, pct: Math.min(100, days * per) };
+}
+function lateHint(a, s, score) {
+  const p = latePenalty(a, s);
+  if (!p) return '';
+  return h(
+    'p',
+    { class: 'late-hint small', 'data-feature': 'laterules' },
+    `⏳ Handed in ${p.days} day${p.days === 1 ? '' : 's'} late: the late rule takes off ${p.pct}%. `,
+    h('button', { type: 'button', class: 'btn small', onclick: () => score.value !== '' && ((score.value = fmtNum(Math.round(Number(score.value) * (100 - p.pct)) / 100)), score.dispatchEvent(new Event('input'))) }, `Take off ${p.pct}%`),
+  );
 }
 
 function checksSummary(results) {
@@ -1263,7 +1325,10 @@ export function studentAssignment({ backend, page, id, workspaceUrl }) {
       onsubmit: async (ev) => {
         ev.preventDefault();
         const blank = a.quiz.filter((q) => answers[q.id] == null || answers[q.id] === '' || (Array.isArray(answers[q.id]) && !answers[q.id].length)).length;
-        if (!confirm(blank ? `You haven't answered ${blank} question${blank === 1 ? '' : 's'}. Hand in anyway?` : 'Hand in your answers?')) return;
+        if (a.settings?.checklist?.length) {
+          if (blank && !confirm(`You haven't answered ${blank} question${blank === 1 ? '' : 's'}. Hand in anyway?`)) return;
+          if (!(await askChecklist(a.settings.checklist))) return;
+        } else if (!confirm(blank ? `You haven't answered ${blank} question${blank === 1 ? '' : 's'}. Hand in anyway?` : 'Hand in your answers?')) return;
         return handIn();
       },
     });

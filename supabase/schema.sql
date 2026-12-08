@@ -696,12 +696,19 @@ create index if not exists submissions_by_class on public.submissions (class_id)
 -- student started a timed quiz / how many hints they used.
 alter table public.assignments add column if not exists settings jsonb not null default '{}';
 alter table public.assignments drop constraint if exists assignments_settings_check;
-alter table public.assignments add constraint assignments_settings_check check (jsonb_typeof(settings) = 'object' and octet_length(settings::text) <= 8000);
+alter table public.assignments add constraint assignments_settings_check check (jsonb_typeof(settings) = 'object' and octet_length(settings::text) <= 8000
+  and ((settings ->> 'publishAt') is null or (settings ->> 'publishAt') ~ '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}'));
 alter table public.assignment_keys add column if not exists hints jsonb not null default '[]';
 alter table public.assignment_keys drop constraint if exists assignment_keys_hints_check;
 alter table public.assignment_keys add constraint assignment_keys_hints_check check (jsonb_typeof(hints) = 'array' and jsonb_array_length(hints) <= 5 and octet_length(hints::text) <= 20000);
 alter table public.submissions add column if not exists started_at timestamptz;
 alter table public.submissions add column if not exists hints_used int not null default 0;
+
+-- An assignment students can see: published, and its scheduled time (settings.publishAt) has come.
+create or replace function public.cc_open(p_published boolean, p_settings jsonb) returns boolean
+language sql stable set search_path = '' as $$
+  select coalesce(p_published, false) and coalesce((p_settings ->> 'publishAt')::timestamptz <= now(), true);
+$$;
 
 alter table public.assignments enable row level security;
 alter table public.assignment_keys enable row level security;
@@ -709,7 +716,7 @@ alter table public.submissions enable row level security;
 
 drop policy if exists "class reads assignments" on public.assignments;
 create policy "class reads assignments" on public.assignments for select to authenticated
-  using (public.is_class_teacher(class_id) or (published and public.is_class_member(class_id)));
+  using (public.is_class_teacher(class_id) or (public.cc_open(published, settings) and public.is_class_member(class_id)));
 drop policy if exists "teacher manages assignments" on public.assignments;
 create policy "teacher manages assignments" on public.assignments for all to authenticated
   using (public.is_class_teacher(class_id)) with check (public.is_class_teacher(class_id));
@@ -788,9 +795,12 @@ declare
   v_auto numeric;
   v_row public.submissions;
 begin
-  select * into v_a from public.assignments a where a.id = p_assignment and a.published;
+  select * into v_a from public.assignments a where a.id = p_assignment and public.cc_open(a.published, a.settings);
   if not found or not exists (select 1 from public.enrollments e where e.class_id = v_a.class_id and e.student_id = (select auth.uid()) and e.kind = 'student') then
     raise exception 'Assignment not found';
+  end if;
+  if v_a.due_at is not null and now() > v_a.due_at and coalesce((v_a.settings #>> '{late,closed}')::boolean, false) then
+    raise exception 'This assignment closed at the due date. Ask your teacher if you need more time.';
   end if;
   if v_a.kind = 'quiz' then v_auto := public.quiz_score(p_assignment, coalesce(p_answers, '{}')); end if;
   insert into public.submissions as s (assignment_id, class_id, student_id, status, files, answers, turned_in_at, auto_score, check_results)
@@ -816,7 +826,7 @@ declare
   v_hints jsonb;
   v_used int;
 begin
-  select * into v_a from public.assignments a where a.id = p_assignment and a.published;
+  select * into v_a from public.assignments a where a.id = p_assignment and public.cc_open(a.published, a.settings);
   if not found or not exists (select 1 from public.enrollments e where e.class_id = v_a.class_id and e.student_id = (select auth.uid()) and e.kind = 'student') then
     raise exception 'Assignment not found';
   end if;
@@ -840,7 +850,7 @@ declare
   v_a public.assignments;
   v_at timestamptz;
 begin
-  select * into v_a from public.assignments a where a.id = p_assignment and a.published and a.kind = 'quiz';
+  select * into v_a from public.assignments a where a.id = p_assignment and public.cc_open(a.published, a.settings) and a.kind = 'quiz';
   if not found or not exists (select 1 from public.enrollments e where e.class_id = v_a.class_id and e.student_id = (select auth.uid()) and e.kind = 'student') then
     raise exception 'Assignment not found';
   end if;
@@ -890,12 +900,13 @@ language sql stable security definer set search_path = '' as $$
            'id', a.id, 'classId', a.class_id, 'title', a.title, 'kind', a.kind, 'dueAt', a.due_at, 'points', a.points,
            'folder', a.folder, 'published', a.published, 'position', a.position, 'createdAt', a.created_at,
            'questions', jsonb_array_length(a.quiz),
+           'settings', jsonb_strip_nulls(jsonb_build_object('publishAt', a.settings -> 'publishAt')),
            'peerReview', (select r.open from public.peer_review_rounds r where r.assignment_id = a.id),
            'turnedIn', case when public.is_class_teacher(p_class) then (select count(*) from public.submissions s where s.assignment_id = a.id and s.status <> 'working') end,
            'mine', (select public.submission_json(s, false)::jsonb - 'files' - 'answers' from public.submissions s where s.assignment_id = a.id and s.student_id = (select auth.uid())))
          order by a.position, a.created_at), '[]'::json)
   from public.assignments a
-  where a.class_id = p_class and (public.is_class_teacher(p_class) or (a.published and public.is_class_member(p_class)));
+  where a.class_id = p_class and (public.is_class_teacher(p_class) or (public.cc_open(a.published, a.settings) and public.is_class_member(p_class)));
 $$;
 
 -- One assignment in full (with the quiz key for its teacher) and the caller's own submission.
@@ -913,7 +924,7 @@ language sql stable security definer set search_path = '' as $$
     'hintCount', coalesce((select jsonb_array_length(k.hints) from public.assignment_keys k where k.assignment_id = a.id), 0),
     'mine', (select public.submission_json(s, false) from public.submissions s where s.assignment_id = a.id and s.student_id = (select auth.uid())))
   from public.assignments a join public.classes c on c.id = a.class_id
-  where a.id = p_id and (public.is_class_teacher(a.class_id) or (a.published and public.is_class_member(a.class_id)));
+  where a.id = p_id and (public.is_class_teacher(a.class_id) or (public.cc_open(a.published, a.settings) and public.is_class_member(a.class_id)));
 $$;
 
 -- Everything for the gradebook (teacher/admin): students with emails, assignments, and every submission without its files.
@@ -2139,7 +2150,7 @@ begin
                      'status', coalesce(s.status, 'not started'), 'score', case when s.status = 'returned' then s.score end,
                      'feedback', case when s.status = 'returned' then nullif(s.feedback, '') end) order by a.due_at nulls last, a.created_at), '[]'::json)
                    from public.assignments a left join public.submissions s on s.assignment_id = a.id and s.student_id = v_student
-                   where a.class_id = c.id and a.published))
+                   where a.class_id = c.id and public.cc_open(a.published, a.settings)))
         order by c.name), '[]'::json) from cls c)));
 end $$;
 
@@ -3492,7 +3503,7 @@ language sql stable security definer set search_path = '' as $$
     'students', coalesce((select json_agg(p.display_name order by p.display_name) from public.enrollments e join public.profiles p on p.id = e.student_id
                           where e.class_id = c.id and coalesce(e.kind, 'student') = 'student'), '[]'::json),
     'work', coalesce((select json_agg(json_build_object('title', a.title, 'kind', a.kind, 'dueAt', a.due_at) order by a.due_at nulls last)
-                      from public.assignments a where a.class_id = c.id and a.published and (a.due_at is null or a.due_at > now() - interval '7 days')), '[]'::json))
+                      from public.assignments a where a.class_id = c.id and public.cc_open(a.published, a.settings) and (a.due_at is null or a.due_at > now() - interval '7 days')), '[]'::json))
   from public.cover_links l join public.classes c on c.id = l.class_id
   where l.token = p_token and l.expires_at > now();
 $$;

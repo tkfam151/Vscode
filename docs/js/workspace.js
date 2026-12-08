@@ -21,6 +21,7 @@
 import { applyReading } from './aids.js';
 import { DATASETS } from './datasets.js';
 import { watchFocus } from './term.js';
+import { askChecklist } from './teach.js';
 import { quietNow, quietScreen } from './safety.js';
 import { backend, demoMode, tryDemo } from './backend.js';
 import { IDLE_MINUTES, SCHOOL_NAME } from '../config.js';
@@ -1482,9 +1483,11 @@ async function main() {
                 onclick: act(async () => {
                   const files = filesOf(a);
                   if (!files.length) throw new Error(folderOf(a) ? `Your ${folderOf(a)}/ folder is empty. Press Start first.` : 'There are no files to hand in.');
-                  if (!confirm(`Hand in "${a.title}"? ${files.length} file${files.length === 1 ? '' : 's'}${folderOf(a) ? ` from ${folderOf(a)}/` : ''} will be sent to your teacher.`)) return;
-                  await flushAll();
                   const x = await get(a.id);
+                  if (x.settings?.checklist?.length) {
+                    if (!(await askChecklist(x.settings.checklist))) return;
+                  } else if (!confirm(`Hand in "${a.title}"? ${files.length} file${files.length === 1 ? '' : 's'}${folderOf(a) ? ` from ${folderOf(a)}/` : ''} will be sent to your teacher.`)) return;
+                  await flushAll();
                   let checks = null;
                   if (x.tests?.length && x.testFile && vfs.has((folderOf(x) ? folderOf(x) + '/' : '') + x.testFile)) {
                     say('Running checks…');

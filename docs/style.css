@@ -1215,3 +1215,28 @@ table.loans tr.overdue td { color: #b91c1c; }
 .pic-pad { display: grid; grid-template-columns: repeat(3, 72px); gap: 8px; justify-content: center; margin: 8px auto; }
 .pic-pad.animals { grid-template-columns: repeat(4, 72px); }
 .pic-dots { font-size: 22px; letter-spacing: 6px; color: #2563eb; text-align: center; }
+
+/* checklist before handing in */
+.checklist-dialog { max-width: 440px; border: 1px solid var(--border, #d1d5db); }
+.checklist-dialog::backdrop { background: rgba(15, 23, 42, 0.35); }
+.checklist-dialog .check-line { display: flex; gap: 8px; margin: 6px 0; align-items: flex-start; }
+/* my calendar */
+.cal-bar { align-items: center; gap: 8px; }
+.cal-bar h3 { margin: 0; min-width: 160px; text-align: center; }
+.cal-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; margin: 10px 0; }
+.cal-head { font-size: 12px; font-weight: 600; color: var(--muted, #6b7280); text-align: center; }
+.cal-day { min-height: 78px; border: 1px solid var(--border, #e5e7eb); border-radius: 6px; padding: 3px 4px; background: var(--card, #fff); display: flex; flex-direction: column; gap: 2px; overflow: hidden; }
+.cal-day.other { opacity: 0.45; }
+.cal-day.today { outline: 2px solid var(--accent, #0f766e); }
+.cal-day.holiday { background: #fef9c3; }
+.cal-num { font-size: 12px; font-weight: 600; }
+.cal-hol { font-size: 10px; color: #854d0e; }
+.cal-item { font-size: 11px; line-height: 1.25; border-left: 3px solid var(--accent, #0f766e); padding-left: 4px; text-decoration: none; color: inherit; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cal-item.done { color: var(--muted, #6b7280); text-decoration: line-through; }
+.cal-item.late { color: #b91c1c; }
+@media (max-width: 640px) { .cal-day { min-height: 48px; } .cal-item { font-size: 0; border-left-width: 6px; height: 6px; } }
+/* marking queue, late rule */
+.queue-note kbd { font-size: 11px; border: 1px solid var(--border, #d1d5db); border-radius: 4px; padding: 0 4px; }
+.late-hint { background: #fff7ed; border: 1px solid #fed7aa; border-radius: 6px; padding: 6px 8px; }
+.chip-row { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip-row .chip { border: 1px solid var(--border, #d1d5db); border-radius: 999px; padding: 2px 10px; }

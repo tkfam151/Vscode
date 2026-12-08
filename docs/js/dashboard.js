@@ -8,6 +8,7 @@ import { studentProgress, badgesCard, reportsView } from './progress.js';
 import { printingView } from './printing.js';
 import { libraryView, skillsView, needsAttentionCard, coverCard } from './library.js';
 import { dueThisWeekCard, bell, readingMenu, applyReading, typingView } from './aids.js';
+import { calendarView } from './teach.js';
 import { focusLogCard, loansView, rolloverCard, surveysCard, answerSurveyDialog, installSearch } from './term.js';
 import { pictureSignIn, pictureSetupCard, rememberBeforeSignOut, keepFresh } from './pictures.js';
 import { installButton } from './install.js';
@@ -329,6 +330,7 @@ function studentHome() {
   const dailyWrap = h('div', {});
   const picWrap = h('div', {});
   const typingBtn = h('a', { class: 'btn small', href: '#/typing', hidden: true, title: 'Practise typing real code' }, '⌨ Typing');
+  const calBtn = h('a', { class: 'btn small', href: '#/calendar', hidden: true, title: 'Everything due, month by month' }, '🗓 Calendar');
   const portfolioBtn = h('a', { class: 'btn small', href: '#/portfolio', hidden: true, title: 'Everything you have made and earned, ready to print' }, '🗂 My portfolio');
   const load = async () => {
     const everything = await backend.listClasses();
@@ -339,6 +341,7 @@ function studentHome() {
     familyBtn.hidden = !classes.some((c) => featureOn(c.features, 'family'));
     portfolioBtn.hidden = !everything.some((c) => featureOn(c.features, 'portfolio'));
     typingBtn.hidden = !classes.some((c) => featureOn(c.features, 'typing'));
+    calBtn.hidden = !classes.some((c) => featureOn(c.features, 'duecalendar') && featureOn(c.features, 'assignments'));
     picWrap.replaceChildren(...(classes.some((c) => c.features?.picturesignin === true) ? [pictureSetupCard({ me })] : []));
     // each class card shows the teacher's latest message
     await Promise.all(
@@ -432,7 +435,7 @@ function studentHome() {
 
   load().catch((e) => showError(err, e));
   return page(
-    h('div', { class: 'row spread' }, h('h2', {}, 'My classes'), h('div', { class: 'row' }, typingBtn, portfolioBtn, familyBtn)),
+    h('div', { class: 'row spread' }, h('h2', {}, 'My classes'), h('div', { class: 'row' }, calBtn, typingBtn, portfolioBtn, familyBtn)),
     h('p', { class: 'muted' }, `Your workspace closes after ${IDLE_MINUTES} minutes without activity. Your files are kept — just open it again.`),
     form,
     err,
@@ -1373,6 +1376,7 @@ function render() {
     else if (hash === '#/family') view = familyLinksView({ backend, page });
     else if (hash === '#/portfolio') view = portfolioView({ backend, page, me });
     else if (hash === '#/typing') view = typingView({ page });
+    else if (hash === '#/calendar') view = calendarView({ backend, page, me });
     else if ((m = /^#\/journal\/([\w-]+)$/.exec(hash))) view = journalView({ backend, page, classId: m[1] });
     else if ((m = /^#\/kudos\/([\w-]+)$/.exec(hash))) view = kudosView({ backend, page, classId: m[1] });
     else if ((m = /^#\/contest\/([\w-]+)$/.exec(hash))) view = contestView({ backend, page, classId: m[1] });

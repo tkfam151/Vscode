@@ -85,6 +85,13 @@ Anyone can use it, run their own copy for their school or club, and help improve
 - **🖼 Picture sign-in** for young students on a shared class computer: after one normal sign-in, tap your animal and three pictures. Only on that device; off unless the school switches it on (`picturesignin`).
 - **📝 End-of-term survey** (Extras tab): a short anonymous survey; the teacher sees totals and comments without names.
 - **🔍 Search** (Ctrl+K or ⌘K): jump to any class, assignment, student or page.
+- **⏰ Scheduled publish**: an assignment appears for students at a set date and time (⏰ on the teacher's list until then).
+- **⏳ Late rules**: take off a percentage a day for late work (shown with a "Take off" button when marking), or close an assignment at its due date.
+- **✅ Checklist before handing in**: up to 6 things students tick before Hand in works.
+- **📋 One assignment, several classes**: when creating an assignment, add it to your other classes too.
+- **✍ Marking queue**: Save, return & next jumps to the next hand-in waiting for a mark (Ctrl+Enter; Alt+← and Alt+→ move between students).
+- **🗓 My calendar**: students see a month of everything due across their classes, with school holidays.
+- **📋 Official PDPA papers**: the record of processing and data processing agreement fill in from School settings (principal, DPO, database region), with a document number, review date, signature lines and a stamp box. On long documents the letterhead and footer repeat on every page.
 - **🔧 Robot builder**: on the VEX practice field, kids build their own robot: wheel size, gears, one or two motors a side, body size, sensors (distance, bumper, optical, inertial), arm, claw, colour and a name, with a live drawing and stats. The field uses the build: speed gears and big wheels really go faster, a wide robot may not fit through gaps, and using a sensor the robot doesn't have gives a friendly "add one in 🔧 Build" message. Part of the `vex` switch.
 - **🔒 View-only learning files**: students open PDFs, pictures, videos and text files in a built-in viewer, with no download button (PDFs are drawn page by page, so the browser's PDF toolbar never appears). Teachers can still download. Word and PowerPoint files need to be saved as PDF to be viewable. It keeps files in the browser; it can't stop a photo or screenshot of the screen. Switch: `viewonly`.
 - **📽 Present mode**: teachers show a PDF, picture or note full screen on the board, page by page (arrow keys or clicks), with a pen to write on worksheets. A note becomes slides by putting a line with just `---` between them. Switch: `present`.
