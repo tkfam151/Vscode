@@ -3,6 +3,7 @@
 // time, up to +10 per returned mark, +2 per day present.
 
 import { h, letter, percent, statusOf } from './assignments.js';
+import { printDocs, titleBlock, signatures, orgFrom, refNo } from './print.js';
 
 export const BADGES = [
   { icon: '🚀', name: 'First hand-in', how: 'Hand in your first assignment', got: (s) => s.handIns >= 1 },
@@ -152,32 +153,29 @@ export function reportsView({ backend, page, classId, me }) {
           const days = att.filter((x) => x.workspaceId === st.workspaceId).length;
           const p = prog.students.find((x) => x.studentId === st.studentId);
           const badges = p ? badgesOf(p) : [];
-          return `<section>
-            <header><div><h1>Progress report</h1><div class="sub">${esc(roster.class.name)}${roster.class.orgName ? ` · ${esc(roster.class.orgName)}` : ''}</div></div><div class="date">${esc(new Date().toLocaleDateString([], { day: 'numeric', month: 'long', year: 'numeric' }))}</div></header>
-            <h2>${esc(st.displayName)}</h2>
+          const ref = refNo('RPT');
+          const org = orgFrom(roster.class);
+          return { ref, html: `${titleBlock({ title: 'Progress report', subtitle: roster.class.name, ref, be: !!org.print.beDates })}
+            <dl class="kv"><dt>Student</dt><dd>${esc(st.displayName)}</dd><dt>Class</dt><dd>${esc(roster.class.name)}</dd><dt>Teacher</dt><dd>${esc(roster.class.teacherName || me.displayName)}</dd></dl>
+            
             <div class="stats"><div><b>${pct == null ? '–' : `${pct}%`}</b><span>overall mark${pct == null ? '' : ` (${letter(pct)})`}</span></div><div><b>${lines.length ? gb.assignments.filter((a) => ['turned_in', 'late', 'returned', 'graded'].includes(statusOf(a, subOf(a)).key)).length : 0} / ${lines.length}</b><span>assignments handed in</span></div><div><b>${days}</b><span>days in class</span></div>${p ? `<div><b>${p.points}</b><span>points</span></div>` : ''}</div>
             <table><thead><tr><th>Assignment</th><th>Status</th><th>Mark</th></tr></thead><tbody>${lines.join('') || '<tr><td colspan="3">No assignments yet.</td></tr>'}</tbody></table>
             ${badges.length ? `<p class="badges">Badges: ${badges.map((b) => `${b.icon} ${esc(b.name)}`).join(' · ')}</p>` : ''}
             ${general.value.trim() ? `<div class="note"><b>About the class</b><p>${esc(general.value)}</p></div>` : ''}
             ${note.value.trim() ? `<div class="note"><b>Teacher's comment</b><p>${esc(note.value)}</p></div>` : ''}
-            <footer>${esc(roster.class.teacherName || me.displayName)} · ClassCode</footer>
-          </section>`;
+            ${signatures([{ role: 'Class teacher', name: roster.class.teacherName || me.displayName }, { role: org.print.principalTitle || 'Principal' }], { stamp: true })}` };
         });
-        const html = `<!doctype html><meta charset="utf-8"><title>${esc(roster.class.name)} – progress reports</title><style>
-          body{font:14px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;color:#111827;margin:0}
-          section{max-width:760px;margin:0 auto;padding:32px 36px;page-break-after:always}
-          header{display:flex;justify-content:space-between;align-items:flex-start;border-bottom:3px solid #2563eb;padding-bottom:10px}
-          h1{margin:0;font-size:22px}.sub{color:#6b7280}.date{color:#6b7280;font-size:13px}h2{font-size:20px;margin:18px 0 10px}
-          .stats{display:flex;gap:12px;margin:10px 0 16px}.stats div{flex:1;background:#f3f6fd;border-radius:8px;padding:10px;text-align:center}
-          .stats b{display:block;font-size:22px}.stats span{color:#6b7280;font-size:12px}
-          table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:6px 8px;border-bottom:1px solid #e5e7eb}th{font-size:12px;color:#6b7280;text-transform:uppercase}
-          .note{margin-top:14px;background:#fffbeb;border-left:3px solid #f59e0b;padding:8px 12px}.note p{margin:4px 0 0;white-space:pre-wrap}
-          .badges{margin-top:12px}footer{margin-top:24px;color:#6b7280;font-size:12px}
-          .bar{position:sticky;top:0;background:#eef4ff;padding:10px;text-align:center;font-weight:600}@media print{.bar{display:none}}
-        </style><div class="bar">${chosen.length} report${chosen.length === 1 ? '' : 's'} · use your browser's Print (choose "Save as PDF" to keep files)</div>${pages.join('')}`;
-        const w = window.open(URL.createObjectURL(new Blob([html], { type: 'text/html' })), '_blank');
-        if (!w) showError(err, new Error('Allow pop-ups for this site to print the reports.'));
-        else setTimeout(() => w.print?.(), 800);
+        try {
+          printDocs({
+            title: `${roster.class.name} – progress reports`,
+            org: orgFrom(roster.class),
+            pages,
+            note: `${pages.length} report${pages.length === 1 ? '' : 's'} · one student per page`,
+            css: '.stats{display:flex;gap:3mm;margin:3mm 0 4mm}.stats div{flex:1;border:1px solid var(--line);border-radius:3px;padding:2mm;text-align:center}.stats b{display:block;font-size:14pt}.stats span{color:var(--soft);font-size:8pt}.note{margin-top:3mm;border-left:2px solid var(--accent);padding:1mm 3mm}.note p{margin:1mm 0 0;white-space:pre-wrap}.badges{margin-top:3mm}',
+          });
+        } catch (e) {
+          showError(err, e);
+        }
       };
       body.replaceChildren(
         h('p', { class: 'muted' }, "One page per student, with their marks, what they've handed in, attendance, points and badges, plus your comments. Comments aren't saved: they only go on the printed reports."),

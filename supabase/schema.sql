@@ -33,6 +33,9 @@ create table if not exists public.organizations (
 );
 alter table public.profiles add column if not exists org_id uuid references public.organizations (id) on delete set null;
 -- features the school or CCA has switched off, e.g. {"documents": false}; missing = on
+-- Letterhead for printed documents: { address, phone, principalTitle, beDates }.
+alter table public.organizations add column if not exists print jsonb not null default '{}'
+  check (jsonb_typeof(print) = 'object' and octet_length(print::text) <= 2000);
 alter table public.organizations add column if not exists features jsonb not null default '{}' check (jsonb_typeof(features) = 'object');
 -- the school's own logo (a small picture), shown next to ClassCode on certificates and the school's page
 alter table public.organizations add column if not exists logo text
@@ -472,6 +475,8 @@ language sql stable security definer set search_path = '' as $$
                                'teacherName', (select t.display_name from public.profiles t where t.id = c.teacher_id),
                                'orgId', c.org_id, 'orgName', (select o.name from public.organizations o where o.id = c.org_id),
                                'orgLogo', (select o.logo from public.organizations o where o.id = c.org_id),
+                               'orgColor', (select o.color from public.organizations o where o.id = c.org_id),
+                               'orgPrint', (select o.print from public.organizations o where o.id = c.org_id),
                                'features', coalesce((select o.features from public.organizations o where o.id = c.org_id), '{}'::jsonb),
                                'coTeachers', (select coalesce(json_agg(json_build_object('id', p.id, 'displayName', p.display_name) order by lower(p.display_name)), '[]'::json)
                                               from public.class_teachers x join public.profiles p on p.id = x.teacher_id where x.class_id = c.id)),
@@ -1500,7 +1505,7 @@ end $$;
 
 -- The version of this file, so the site's setup checklist can tell when it needs running again.
 create or replace function public.classcode_schema_version() returns int
-language sql immutable as $$ select 34 $$;
+language sql immutable as $$ select 35 $$;
 
 -- ---------------------------------------------------- published websites --
 
@@ -3250,3 +3255,23 @@ revoke all on function public.contest_attempt(uuid, text, boolean) from public, 
 grant execute on function public.contest_attempt(uuid, text, boolean) to authenticated;
 revoke all on function public.current_contest(uuid) from public, anon;
 grant execute on function public.current_contest(uuid) to authenticated;
+
+
+-- ------------------------------------------------- v35: official printing --
+-- The school's letterhead details, set by its admins.
+create or replace function public.set_org_print(p_org uuid, p_print jsonb) returns void
+language plpgsql security definer set search_path = '' as $$
+declare clean jsonb;
+begin
+  if p_org is null or not public.can_admin_org(p_org) then raise exception 'Only this school''s admins can change its settings'; end if;
+  clean := jsonb_strip_nulls(jsonb_build_object(
+    'address', left(nullif(trim(p_print->>'address'), ''), 300),
+    'phone', left(nullif(trim(p_print->>'phone'), ''), 60),
+    'email', left(nullif(trim(p_print->>'email'), ''), 120),
+    'principalTitle', left(nullif(trim(p_print->>'principalTitle'), ''), 80),
+    'beDates', case when (p_print->>'beDates')::boolean then true end));
+  update public.organizations set print = clean where id = p_org;
+  if not found then raise exception 'School or CCA not found'; end if;
+end $$;
+revoke all on function public.set_org_print(uuid, jsonb) from public, anon;
+grant execute on function public.set_org_print(uuid, jsonb) to authenticated;

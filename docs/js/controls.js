@@ -86,10 +86,8 @@ export function classControlsCard({ backend, classId, channel }) {
     'div',
     { class: 'card controls-card' },
     h('div', { class: 'row spread' }, h('h3', {}, '🎛 Class controls'), timerShow),
-    h('p', { class: 'muted' }, "These change every student's workspace right away."),
     h('div', { class: 'control-row' }, lockBtn, lockMsg),
-    h('div', { class: 'control-row' }, testBtn, h('span', { class: 'muted small' }, 'Hides learning materials during a test, and shows "Test mode" on every screen.')),
-    h('div', { class: 'control-row' }, timerBtn, mins, h('span', { class: 'muted small' }, 'minutes'), label),
+    h('div', { class: 'control-row' }, (testBtn.title = 'Hides learning materials during a test, and shows "Test mode" on every screen.', testBtn), h('span', { class: 'control-gap' }), timerBtn, mins, h('span', { class: 'muted small' }, 'min'), label),
     err,
   );
   return { el, stop: () => clearInterval(tick) };

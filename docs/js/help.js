@@ -228,7 +228,7 @@ export function helpRequestsCard({ backend, classId, channel, workspaceUrl }) {
               onReply: (x) => channel.send('help-reply', { workspaceId: x.workspaceId, requestId: x.id }),
             }),
           )
-        : [h('p', { class: 'muted small' }, 'No help requests right now. Students send them from the Help tab in their workspace.')]),
+        : [h('p', { class: 'muted small' }, 'No help requests right now.')]),
     );
   };
   showSolved.onchange = () => ((last = ''), load().catch(() => {}));

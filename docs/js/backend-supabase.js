@@ -508,13 +508,17 @@ export function create(url, anonKey) {
     },
 
     async getOrg(id) {
-      const o = ok(await sb.from('organizations').select('id, name, kind, slug, features, logo, safety, color, calendar').eq('id', id).maybeSingle());
+      const o = ok(await sb.from('organizations').select('id, name, kind, slug, features, logo, safety, color, calendar, print').eq('id', id).maybeSingle());
       if (!o) throw new Error('School or CCA not found');
       return o;
     },
 
     async setOrgLogo(orgId, logo) {
       ok(await sb.rpc('set_org_logo', { p_org: orgId, p_logo: logo || null }));
+    },
+
+    async setOrgPrint(orgId, print) {
+      ok(await sb.rpc('set_org_print', { p_org: orgId, p_print: print }));
     },
 
     async setOrgFeatures(orgId, features) {

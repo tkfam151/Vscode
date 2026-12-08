@@ -454,7 +454,7 @@ export function create({ tryDemo = false } = {}) {
       const name = (id) => db.users.find((u) => u.id === id)?.displayName || '';
       const coTeachers = (db.classTeachers || []).filter((t) => t.classId === c.id).map((t) => ({ id: t.teacherId, displayName: name(t.teacherId) }));
       return {
-        class: { id: c.id, name: c.name, joinCode: c.joinCode, archivedAt: c.archivedAt || null, teacherId: c.teacherId, teacherName: name(c.teacherId), orgId: c.orgId || null, orgName: (db.orgs || []).find((o) => o.id === c.orgId)?.name || '', orgLogo: (db.orgs || []).find((o) => o.id === c.orgId)?.logo || null, features: (db.orgs || []).find((o) => o.id === c.orgId)?.features || {}, coTeachers },
+        class: { id: c.id, name: c.name, joinCode: c.joinCode, archivedAt: c.archivedAt || null, teacherId: c.teacherId, teacherName: name(c.teacherId), orgId: c.orgId || null, orgName: (db.orgs || []).find((o) => o.id === c.orgId)?.name || '', orgLogo: (db.orgs || []).find((o) => o.id === c.orgId)?.logo || null, orgColor: (db.orgs || []).find((o) => o.id === c.orgId)?.color || null, orgPrint: (db.orgs || []).find((o) => o.id === c.orgId)?.print || {}, features: (db.orgs || []).find((o) => o.id === c.orgId)?.features || {}, coTeachers },
         students,
       };
     },
@@ -1169,7 +1169,17 @@ export function create({ tryDemo = false } = {}) {
       need('teacher');
       const o = (load().orgs || []).find((x) => x.id === id);
       if (!o || !(me.role === 'owner' || me.orgId === id)) throw new Error('School or CCA not found');
-      return { id: o.id, name: o.name, kind: o.kind, slug: o.slug || null, features: o.features || {}, logo: o.logo || null, safety: o.safety || {}, color: o.color || null, calendar: o.calendar || {} };
+      return { id: o.id, name: o.name, kind: o.kind, slug: o.slug || null, features: o.features || {}, logo: o.logo || null, safety: o.safety || {}, color: o.color || null, calendar: o.calendar || {}, print: o.print || {} };
+    },
+
+    async setOrgPrint(orgId, print) {
+      need('admin');
+      const db = load();
+      const o = (db.orgs || []).find((x) => x.id === orgId);
+      if (!o || !(me.role === 'owner' || me.orgId === orgId)) throw new Error("Only this school's admins can change its settings");
+      const t = (v, n) => String(v || '').trim().slice(0, n) || undefined;
+      o.print = JSON.parse(JSON.stringify({ address: t(print.address, 300), phone: t(print.phone, 60), email: t(print.email, 120), principalTitle: t(print.principalTitle, 80), beDates: print.beDates ? true : undefined }));
+      save(db);
     },
 
     async setOrgFeatures(orgId, features) {

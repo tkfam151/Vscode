@@ -57,7 +57,7 @@ export function pollCard({ backend, classId, channel }) {
   const err = errorBox();
   const question = h('input', { placeholder: 'Ask the class, e.g. "Did your loop work?"', maxlength: 300 });
   const kind = h('select', { 'aria-label': 'Answer type' }, h('option', { value: 'choice' }, 'Pick an answer'), h('option', { value: 'text' }, 'Type an answer'));
-  const options = h('textarea', { rows: 3, placeholder: 'One answer per line' });
+  const options = h('textarea', { rows: 2, placeholder: 'One answer per line' });
   options.value = 'Yes\nNo';
   const presets = h(
     'div',
@@ -157,9 +157,8 @@ export function pollCard({ backend, classId, channel }) {
   const el = h(
     'div',
     { class: 'card poll-card', 'data-feature': 'polls' },
-    h('h3', {}, '📊 Live poll'),
-    h('p', { class: 'muted' }, 'A quick question that pops up on every student\'s screen. Answers come in live.'),
-    h('form', { class: 'poll-form', onsubmit: start }, question, h('div', { class: 'row' }, kind), presets, options, h('div', { class: 'row' }, h('button', { class: 'btn primary' }, 'Ask the class'), h('button', { class: 'btn', type: 'button', 'data-feature': 'exittickets', title: 'End of lesson: confidence 1 to 5, one thing learned, one question', onclick: startExit }, '🎟 Exit ticket'))),
+    h('h3', { title: "A quick question that pops up on every student's screen. Answers come in live." }, '📊 Live poll'),
+    h('form', { class: 'poll-form', onsubmit: start }, question, h('div', { class: 'row' }, kind, presets), options, h('div', { class: 'row' }, h('button', { class: 'btn primary' }, 'Ask the class'), h('button', { class: 'btn', type: 'button', 'data-feature': 'exittickets', title: 'End of lesson: confidence 1 to 5, one thing learned, one question', onclick: startExit }, '🎟 Exit ticket'))),
     err,
     live,
   );

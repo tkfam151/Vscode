@@ -6,6 +6,7 @@
 // This is a tool to help a school meet its duties, not legal advice.
 
 import { h, when } from './assignments.js';
+import { printDocs, titleBlock } from './print.js';
 
 export const CONSENT_VERSION = 1;
 const errorBox = () => h('p', { class: 'error', role: 'alert', hidden: true });
@@ -197,18 +198,15 @@ export function myDataView({ backend, page, me }) {
 
 // ---------------------------------------------------- admin: data protection --
 
+// Fill-in documents (ROPA, agreement) on the school letterhead; the blanks are filled in by hand.
+let docOrg = {};
 const printDoc = (title, body) => {
-  const w = window.open('', '_blank');
-  if (!w) return alert('Allow pop-ups for this site to print.');
-  w.document.write(`<!doctype html><meta charset="utf-8"><title>${title}</title><style>
-    body{font:14px/1.6 Inter,system-ui,sans-serif;color:#1c2333;max-width:820px;margin:32px auto;padding:0 24px}
-    h1{font-size:24px}h2{font-size:17px;margin-top:26px}table{border-collapse:collapse;width:100%;margin:8px 0}
-    td,th{border:1px solid #cfd6e4;padding:6px 8px;text-align:left;vertical-align:top}th{background:#f1f4fa}
-    .blank{display:inline-block;min-width:220px;border-bottom:1px solid #1c2333}.note{color:#667089;font-size:12px}
-    .sign{display:flex;gap:40px;margin-top:40px}.sign div{flex:1}.sign .line{border-bottom:1px solid #1c2333;height:40px}
-    @media print{.tip{display:none}body{margin:0}}</style>
-    <p class="tip" style="background:#2563eb;color:#fff;padding:8px 12px;border-radius:6px">Fill in the blanks, then print or save as PDF. <button onclick="print()">Print</button></p>${body}`);
-  w.document.close();
+  const html = body.replace(/^<h1>([^<]*)<\/h1>/, (_, t) => titleBlock({ title: t, be: !!docOrg.print?.beDates }));
+  try {
+    printDocs({ title, org: docOrg, pages: [{ html }], flow: true, note: 'Fill in the blanks by hand, then sign', css: '.blank{display:inline-block;min-width:50mm;border-bottom:1px solid var(--ink)}.note{color:var(--soft);font-size:8.5pt}.sign{display:flex;gap:12mm;margin-top:12mm;break-inside:avoid}.sign div{flex:1;font-size:8.5pt;color:var(--soft)}.sign .line{border-bottom:1px solid var(--ink);height:14mm;margin-bottom:1mm}' });
+  } catch (e) {
+    alert(e.message);
+  }
 };
 
 const ROPA_ROWS = [
@@ -262,6 +260,8 @@ const BREACH_STEPS = [
 ];
 
 export function dataProtectionView({ backend, page, me, orgId, orgName }) {
+  docOrg = { name: orgName || '' };
+  if (orgId) backend.getOrg(orgId).then((o) => (docOrg = o)).catch(() => {});
   const err = errorBox();
   const tabs = [
     ['requests', '📮 Requests'],

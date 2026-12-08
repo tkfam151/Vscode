@@ -6,6 +6,7 @@ import { h, when } from './assignments.js';
 import { noteFrame, noteHtml } from './materials.js';
 import { TEMPLATES, fillTemplate } from './doc-templates.js';
 import { SCHOOL_NAME } from '../config.js';
+import { printDocs, titleBlock, orgFrom, esc as escP } from './print.js';
 
 const errorBox = () => h('p', { class: 'error', role: 'alert', hidden: true });
 const showError = (box, e) => {
@@ -110,28 +111,32 @@ export function signaturePad(label = 'Sign here') {
 // ------------------------------------------------------------- printing --
 
 /** Signed copies (one page per student) in a new window, ready to print or save as PDF. */
-export function printSigned(doc, sigs, nameOf = () => '') {
+export function printSigned(doc, sigs, nameOf = () => '', cls = {}) {
+  const org = orgFrom(cls);
   const pages = sigs.map((s) => {
     const body = new DOMParser().parseFromString(noteHtml(s.signedBody), 'text/html').body.innerHTML;
-    const block = (title, name, img) =>
-      `<div class="sigblock"><div class="lbl">${title}</div><img src="${img}" alt=""><div class="nm">${esc(name)}</div></div>`;
-    return `<section>${body}<div class="sigs">${block('Student signature', s.signerName + (nameOf(s.studentId) && nameOf(s.studentId) !== s.signerName ? ` (account: ${nameOf(s.studentId)})` : ''), s.signature)}${
-      s.guardianSignature ? block('Parent / guardian signature', s.guardianName, s.guardianSignature) : ''
-    }</div><p class="when">Signed electronically in ClassCode on ${esc(new Date(s.signedAt).toLocaleString())}</p></section>`;
+    const block = (title, name, img) => `<div class="sigblock"><img src="${img}" alt=""><div class="nm">${escP(name)}</div><div class="lbl">${title}</div></div>`;
+    const who = s.signerName + (nameOf(s.studentId) && nameOf(s.studentId) !== s.signerName ? ` (account: ${nameOf(s.studentId)})` : '');
+    const ref = `DOC-${String(s.id || s.studentId || '').replace(/-/g, '').slice(0, 8).toUpperCase()}`;
+    return {
+      ref,
+      html: `${titleBlock({ title: doc.title, ref, date: s.signedAt, be: !!org.print.beDates })}<div class="signed-text">${body}</div>
+        <div class="sigrow">${block('Student signature', who, s.signature)}${s.guardianSignature ? block('Parent / guardian signature', s.guardianName, s.guardianSignature) : ''}</div>
+        <p class="when">Signed electronically in ClassCode on ${escP(new Date(s.signedAt).toLocaleString())}. This copy shows the exact text that was signed.</p>`,
+    };
   });
-  const html = `<!doctype html><meta charset="utf-8"><title>${esc(doc.title)} – signed copies</title><style>
-    body{font:14px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif;color:#111827;margin:0}
-    section{padding:28px 36px;page-break-after:always;max-width:780px;margin:0 auto}
-    h1{font-size:22px}h2{font-size:16px;margin-top:18px}code{background:#f3f4f6;padding:1px 4px;border-radius:3px}
-    .sigs{display:flex;gap:40px;flex-wrap:wrap;margin-top:24px}.sigblock{min-width:240px}
-    .sigblock img{display:block;max-width:300px;max-height:110px;border-bottom:1px solid #111827;padding-bottom:4px}
-    .lbl{font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:#6b7280}.nm{font-weight:600;margin-top:4px}
-    .when{color:#6b7280;font-size:12px;margin-top:16px}@media print{.bar{display:none}}
-    .bar{position:sticky;top:0;background:#eef4ff;padding:10px 16px;text-align:center;font-weight:600}
-  </style><div class="bar">${sigs.length} signed cop${sigs.length === 1 ? 'y' : 'ies'} · use your browser's Print (choose "Save as PDF" to keep a file)</div>${pages.join('')}`;
-  const w = window.open(URL.createObjectURL(new Blob([html], { type: 'text/html' })), '_blank');
-  if (!w) alert('Allow pop-ups for this site to print signed copies.');
-  else setTimeout(() => w.print?.(), 800);
+  try {
+    printDocs({
+      title: `${doc.title} – signed copies`,
+      org,
+      pages,
+      flow: true,
+      note: `${sigs.length} signed cop${sigs.length === 1 ? 'y' : 'ies'}`,
+      css: '.signed-text h1{font-size:13pt}.signed-text h2{font-size:11pt}.signed-text code{background:#f3f4f6;padding:0 3px}.sigrow{display:flex;gap:10mm;flex-wrap:wrap;margin-top:8mm;break-inside:avoid}.sigblock{min-width:60mm}.sigblock img{display:block;max-width:70mm;max-height:24mm;border-bottom:1px solid var(--ink);padding-bottom:1mm}.nm{font-weight:600;margin-top:1mm}.lbl{font-size:8.5pt;color:var(--soft)}.when{color:var(--soft);font-size:8.5pt;margin-top:4mm}',
+    });
+  } catch (e) {
+    alert(e.message);
+  }
 }
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 
@@ -277,7 +282,7 @@ export function documentStatus({ backend, page, classId, docId }) {
     const signed = roster.students.filter((s) => byStudent.has(s.studentId));
     tools.replaceChildren(
       h('a', { class: 'btn', href: `#/doc-edit/${classId}/${docId}` }, '✎ Edit'),
-      h('button', { class: 'btn', disabled: !signed.length, onclick: () => printSigned(doc, signed.map((s) => byStudent.get(s.studentId)), nameOf) }, '🖨 Print / PDF signed copies'),
+      h('button', { class: 'btn', disabled: !signed.length, onclick: () => printSigned(doc, signed.map((s) => byStudent.get(s.studentId)), nameOf, roster.class) }, '🖨 Print / PDF signed copies'),
       h(
         'button',
         {
@@ -337,7 +342,7 @@ export function documentStatus({ backend, page, classId, docId }) {
               h(
                 'td',
                 { class: 'actions' },
-                s && h('button', { class: 'btn small', onclick: () => printSigned(doc, [s], nameOf) }, '🖨'),
+                s && h('button', { class: 'btn small', onclick: () => printSigned(doc, [s], nameOf, roster.class) }, '🖨'),
                 s &&
                   h(
                     'button',

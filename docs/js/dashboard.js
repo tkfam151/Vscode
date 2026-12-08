@@ -350,28 +350,34 @@ function studentHome() {
               nextSessionLine(c.sessions),
               spotlightLine(c.spot),
               c.latest && featureOn(c.features, 'messages') && h('div', { class: 'latest' }, h('span', { class: 'small muted' }, `📢 ${c.latest.authorName} · ${when(c.latest.createdAt)}`), h('div', { class: 'msg-body' }, c.latest.body)),
-              h(
-                'div',
-                { class: 'row' },
-                h('a', { class: 'btn primary', href: workspaceUrl(c.workspaceId) }, 'Open workspace'),
-                c.partner && h('a', { class: 'btn', href: workspaceUrl(c.partner.workspaceId), title: 'Code together in your partner\'s workspace' }, `👥 ${c.partner.name.split(' ')[0]}'s workspace`),
-                featureOn(c.features, 'assignments') && h('a', { class: 'btn', href: `#/work/${c.id}` }, '📝 Assignments'),
-                featureOn(c.features, 'materials') && h('a', { class: 'btn', href: `#/materials/${c.id}` }, '📚 Materials'),
-                featureOn(c.features, 'badges') && h('a', { class: 'btn', href: `#/progress/${c.id}` }, '🏅 Badges'),
-                c.contest && h('a', { class: c.contest.running ? 'btn sign-btn' : 'btn', href: `#/contest/${c.id}` }, c.contest.running ? '🏆 Contest is on!' : '🏆 Contest results'),
-                featureOn(c.features, 'journal') && h('a', { class: 'btn', href: `#/journal/${c.id}` }, '📓 Journal'),
-                featureOn(c.features, 'kudos') && h('a', { class: 'btn', href: `#/kudos/${c.id}` }, '🙌 Kudos'),
-                featureOn(c.features, 'publish') && h('a', { class: 'btn', href: `#/gallery/${c.id}` }, '🌐 Gallery'),
-                c.sessions.length > 0 && h('a', { class: 'btn', href: `#/calendar/${c.id}` }, '🗓 Sessions'),
-                featureOn(c.features, 'reporting') && h('button', { class: 'btn ghost', type: 'button', title: 'Tell your teacher privately about something unkind or unsafe', onclick: () => openReport({ backend, classId: c.id }) }, '🚩 Tell a teacher'),
-                c.hack && Date.now() - new Date(c.hack.endsAt) < 14 * 86400000 && h('a', { class: c.hack.stage === 'results' ? 'btn' : 'btn sign-btn', href: `#/hackathon/${c.id}` }, `🏁 ${c.hack.stage === 'voting' ? 'Vote now' : 'Hackathon'}`),
-                featureOn(c.features, 'documents') &&
-                  c.docs.length > 0 &&
-                  (() => {
-                    const todo = c.docs.filter((d) => !d.signedAt).length;
-                    return h('a', { class: todo ? 'btn sign-btn' : 'btn', href: todo === 1 ? `#/sign/${c.docs.find((d) => !d.signedAt).id}` : `#/docs/${c.id}` }, todo ? `✍️ To sign (${todo})` : '✍️ Signed');
-                  })(),
-              ),
+              (() => {
+                const todo = featureOn(c.features, 'documents') ? c.docs.filter((d) => !d.signedAt).length : 0;
+                const hackOn = c.hack && Date.now() - new Date(c.hack.endsAt) < 14 * 86400000;
+                // the few things used every lesson stay in view; everything else is under "More"
+                const more = [
+                  featureOn(c.features, 'materials') && h('a', { href: `#/materials/${c.id}` }, '📚 Materials'),
+                  featureOn(c.features, 'badges') && h('a', { href: `#/progress/${c.id}` }, '🏅 Badges'),
+                  featureOn(c.features, 'journal') && h('a', { href: `#/journal/${c.id}` }, '📓 Journal'),
+                  featureOn(c.features, 'kudos') && h('a', { href: `#/kudos/${c.id}` }, '🙌 Kudos'),
+                  featureOn(c.features, 'publish') && h('a', { href: `#/gallery/${c.id}` }, '🌐 Gallery'),
+                  c.sessions.length > 0 && h('a', { href: `#/calendar/${c.id}` }, '🗓 Sessions'),
+                  c.contest && !c.contest.running && h('a', { href: `#/contest/${c.id}` }, '🏆 Contest results'),
+                  hackOn && c.hack.stage === 'results' && h('a', { href: `#/hackathon/${c.id}` }, '🏁 Hackathon'),
+                  featureOn(c.features, 'documents') && c.docs.length > 0 && !todo && h('a', { href: `#/docs/${c.id}` }, '✍️ Signed'),
+                  featureOn(c.features, 'reporting') && h('button', { type: 'button', title: 'Tell your teacher privately about something unkind or unsafe', onclick: () => openReport({ backend, classId: c.id }) }, '🚩 Tell a teacher'),
+                ].filter(Boolean);
+                return h(
+                  'div',
+                  { class: 'row card-actions' },
+                  h('a', { class: 'btn primary', href: workspaceUrl(c.workspaceId) }, 'Open workspace'),
+                  c.partner && h('a', { class: 'btn', href: workspaceUrl(c.partner.workspaceId), title: "Code together in your partner's workspace" }, `👥 ${c.partner.name.split(' ')[0]}`),
+                  featureOn(c.features, 'assignments') && h('a', { class: 'btn', href: `#/work/${c.id}` }, '📝 Assignments'),
+                  c.contest?.running && h('a', { class: 'btn sign-btn', href: `#/contest/${c.id}` }, '🏆 Contest is on!'),
+                  hackOn && c.hack.stage !== 'results' && h('a', { class: 'btn sign-btn', href: `#/hackathon/${c.id}` }, `🏁 ${c.hack.stage === 'voting' ? 'Vote now' : 'Hackathon'}`),
+                  todo > 0 && h('a', { class: 'btn sign-btn', href: todo === 1 ? `#/sign/${c.docs.find((d) => !d.signedAt).id}` : `#/docs/${c.id}` }, `✍️ To sign (${todo})`),
+                  more.length > 0 && h('details', { class: 'more-menu' }, h('summary', { class: 'btn' }, 'More'), h('div', { class: 'more-list' }, more)),
+                );
+              })(),
             ),
           )
         : [h('p', { class: 'muted' }, past.length ? 'No classes this term yet. Ask your teacher for the new class code.' : 'You have not joined a class yet. Ask your teacher for the class code.')]),
@@ -594,7 +600,7 @@ function teacherClass(classId) {
     'Give to students already in the class',
   );
   // ---- broadcast a message to everyone in the class ----
-  const msgText = h('textarea', { rows: 3, maxlength: 2000, placeholder: 'Write a message to everyone in this class, e.g. "Open lesson3.py and finish the quiz before 10:30."' });
+  const msgText = h('textarea', { rows: 2, maxlength: 2000, placeholder: 'Write a message to everyone in this class, e.g. "Open lesson3.py and finish the quiz before 10:30."' });
   const msgList = h('ul', { class: 'msgs' });
   const msgErr = errorBox();
   let messages = [];
@@ -651,7 +657,7 @@ function teacherClass(classId) {
       },
     },
     msgText,
-    h('div', { class: 'row' }, sendBtn, h('span', { class: 'muted small' }, 'Students see it right away if their workspace is open, otherwise the next time they open it.')),
+    h('div', { class: 'row' }, (sendBtn.title = 'Students see it right away if their workspace is open, otherwise the next time they open it.', sendBtn)),
   );
   msgText.addEventListener('keydown', (ev) => {
     if (ev.key === 'Enter' && (ev.ctrlKey || ev.metaKey)) msgForm.requestSubmit();

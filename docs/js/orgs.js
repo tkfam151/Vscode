@@ -7,6 +7,7 @@ import { h } from './assignments.js';
 import { FEATURES, featureOn } from './features.js';
 import { safetySettingsCard } from './safety.js';
 import { lookCard } from './school.js';
+import { printDocs, titleBlock, signatures, longDate, refNo } from './print.js';
 
 const errorBox = () => h('p', { class: 'error', role: 'alert', hidden: true });
 const showError = (box, e) => {
@@ -194,7 +195,7 @@ export function orgsView({ backend, page }) {
 
 // ------------------------------------------------------------ setup checklist --
 
-export const SCHEMA_VERSION = 34; // classcode_schema_version() in supabase/schema.sql
+export const SCHEMA_VERSION = 35; // classcode_schema_version() in supabase/schema.sql
 
 export function setupView({ backend, page, me }) {
   const list = h('ul', { class: 'checklist' }, h('li', { class: 'muted' }, 'Checking…'));
@@ -258,6 +259,65 @@ async function logoDataUrl(file) {
   if (out.length > 400000) out = c.toDataURL('image/webp', 0.9);
   if (out.length > 400000) throw new Error('That picture is too big even after shrinking it. Try a simpler logo.');
   return out;
+}
+
+/** The letterhead on every printed document: address, phone, the principal's title and the date style. */
+function letterheadCard({ backend, org }) {
+  const p = { ...(org.print || {}) };
+  const field = (key, label, attrs = {}) => {
+    const input = h('input', { value: p[key] || '', maxlength: attrs.maxlength || 120, placeholder: attrs.placeholder || '', oninput: (e) => (p[key] = e.target.value) });
+    return h('label', {}, label, input);
+  };
+  const be = h('input', { type: 'checkbox', checked: !!p.beDates, onchange: (e) => ((p.beDates = e.target.checked), (sample.textContent = longDate(new Date(), p.beDates))) });
+  const sample = h('span', { class: 'muted small' }, longDate(new Date(), !!p.beDates));
+  const status = h('span', { class: 'muted small' });
+  const err = errorBox();
+  return h(
+    'div',
+    { class: 'card' },
+    h('h3', {}, '🖨 Letterhead for printing'),
+    h('p', { class: 'muted small' }, 'Printed certificates, reports and letters show the school logo, name and these details at the top, with the ClassCode logo.'),
+    h(
+      'div',
+      { class: 'form-grid' },
+      field('address', 'Address', { maxlength: 300, placeholder: 'e.g. 123 Sukhumvit Road, Bangkok 10110' }),
+      field('phone', 'Phone', { maxlength: 60, placeholder: 'e.g. 02 123 4567' }),
+      field('email', 'Email', { maxlength: 120, placeholder: 'e.g. office@school.ac.th' }),
+      field('principalTitle', "Principal's title on signature lines", { maxlength: 80, placeholder: 'e.g. Principal, Head of School' }),
+    ),
+    h('label', { class: 'inline' }, be, ' Buddhist-era years on printed dates ', sample),
+    h(
+      'div',
+      { class: 'row' },
+      h('button', {
+        class: 'btn primary',
+        type: 'button',
+        onclick: async () => {
+          err.hidden = true;
+          try {
+            await backend.setOrgPrint(org.id, p);
+            org.print = { ...p };
+            status.textContent = 'Saved ✓';
+          } catch (e) {
+            showError(err, e);
+          }
+        },
+      }, 'Save'),
+      h('button', {
+        class: 'btn',
+        type: 'button',
+        onclick: () => {
+          try {
+            printDocs({ title: 'Letterhead sample', org: { ...org, print: p }, pages: [{ ref: refNo(), html: titleBlock({ title: 'Sample document', ref: refNo(), be: !!p.beDates }) + '<p>This is how printed documents from ClassCode look for your school.</p>' + signatures([{ role: 'Class teacher' }, { role: p.principalTitle || 'Principal' }], { stamp: true }) }] });
+          } catch (e) {
+            showError(err, e);
+          }
+        },
+      }, 'Preview'),
+      status,
+    ),
+    err,
+  );
 }
 
 /** The school's logo: shown next to ClassCode on certificates and the school's own page. */
@@ -358,6 +418,7 @@ export function schoolSettingsView({ backend, page, orgId, me }) {
         ),
         saved,
         logoCard({ backend, org }),
+        letterheadCard({ backend, org }),
         lookCard({ backend, org }),
         safetySettingsCard({ backend, org }),
         exportButton({ backend, orgId, name: org.name }),

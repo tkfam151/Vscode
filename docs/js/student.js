@@ -2,6 +2,7 @@
 // teacher's spotlight on a published project, and a printable portfolio.
 
 import { h } from './assignments.js';
+import { longDate } from './print.js';
 import { siteLink } from './extras.js';
 import { badgesOf } from './progress.js';
 import { featureOn } from './features.js';
@@ -347,6 +348,7 @@ export function portfolioView({ backend, page, me }) {
     );
   })().catch((e) => showError(err, e));
   return page(
+    h('div', { class: 'print-only print-lh' }, h('span', {}, h('img', { src: 'logo.png', alt: '' }), ' ClassCode'), h('span', {}, `Printed ${longDate(new Date())}`)),
     h('p', { class: 'no-print' }, h('a', { href: '#' }, '← My classes')),
     h('div', { class: 'row spread' }, h('h2', {}, `🗂 ${me.displayName}'s coding portfolio`), h('button', { class: 'btn no-print', type: 'button', onclick: () => print() }, '🖨 Print or save as PDF')),
     h('p', { class: 'muted' }, `Everything I have made and earned on ClassCode · ${day(new Date().toISOString())}`),

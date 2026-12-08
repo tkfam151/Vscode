@@ -2,6 +2,7 @@
 // school admins), and printable certificates.
 
 import { h } from './assignments.js';
+import { longDate, refNo } from './print.js';
 import { reportButton } from './safety.js';
 import { BADGES, badgesOf } from './progress.js';
 import { spotlightButton } from './student.js';
@@ -150,31 +151,35 @@ export function certificatesView({ backend, page, classId, me }) {
       const print = () => {
         const chosen = picks.filter((p) => p.box.checked);
         if (!chosen.length) return showError(err, new Error('Pick at least one student.'));
-        const when = date.value ? new Date(date.value + 'T12:00').toLocaleDateString([], { day: 'numeric', month: 'long', year: 'numeric' }) : '';
+        const be = !!roster.class.orgPrint?.beDates;
+        const when = date.value ? longDate(date.value, be) : '';
+        const principal = roster.class.orgPrint?.principalTitle || 'Principal';
         const logo = new URL('logo.png', location.href).href;
         const org = roster.class.orgName || '';
         const schoolLogo = roster.class.orgLogo || '';
-        const year = date.value ? date.value.slice(0, 4) : String(new Date().getFullYear());
+        const year = String(Number(date.value ? date.value.slice(0, 4) : new Date().getFullYear()) + (be ? 543 : 0));
         const brandRow = `<div class="brands"><span class="cc"><img src="${logo}" alt="">ClassCode</span>${
-          schoolLogo ? `<span class="x">×</span><span class="school"><img src="${schoolLogo}" alt="">${esc(org)}</span>` : ''
+          org ? `<span class="x">×</span><span class="school">${schoolLogo ? `<img src="${schoolLogo}" alt="">` : ''}${esc(org)}</span>` : ''
         }</div>`;
         const pages = chosen.map(({ st }) => {
           const p = prog.students.find((x) => x.studentId === st.studentId);
           const b = showBadges.checked && p ? badgesOf(p) : [];
+          const ref = refNo('CERT');
           return `<section><div class="card"><div class="accent"></div><svg class="glyph" viewBox="0 0 240 160" aria-hidden="true"><path d="M72 32 24 80l48 48M136 22l-32 116M168 32l48 48-48 48"/></svg>
             <div class="code" aria-hidden="true">for step in learning:<br>&nbsp;&nbsp;&nbsp;&nbsp;practice(step)<br>&nbsp;&nbsp;&nbsp;&nbsp;build(something_new)<br>print("Well done!")</div>
-            <header>${brandRow}<div class="class">${esc(roster.class.name)}</div></header>
+            <header>${brandRow}<div class="right"><div class="class">${esc(roster.class.name)}</div><div class="ref">Ref. ${esc(ref)}</div></div></header>
             <main>
               <div class="eyebrow">${esc(heading.value)}</div>
               <p class="pre">This certifies that</p>
               <div class="name">${esc(st.displayName)}</div>
               <div class="bar"></div>
               <p class="text">${esc(text.value)}</p>
+              ${when ? `<p class="on">Awarded on ${esc(when)}</p>` : ''}
               ${b.length ? `<div class="awards">${b.map((x) => `<span>${x.icon} ${esc(x.name)}</span>`).join('')}</div>` : ''}
             </main>
             <footer>
               <div class="sig"><div class="blank"></div><div class="line"></div><div class="who">${esc(signer.value)}</div><span>Teacher's signature</span></div>
-              <div class="sig"><div class="date">${esc(when)}</div><div class="line"></div><div class="who">&nbsp;</div><span>Date</span></div>
+              <div class="sig"><div class="blank"></div><div class="line"></div><div class="who">&nbsp;</div><span>${esc(principal)}</span></div>
               <div class="seal"><img src="${logo}" alt=""><b>ClassCode</b><small>${esc(year)}</small></div>
             </footer>
           </div></section>`;
@@ -205,6 +210,8 @@ export function certificatesView({ backend, page, classId, me }) {
           .name{font-size:58px;line-height:1.1;font-weight:800;letter-spacing:-.02em;margin-top:2mm;color:#1c2333}
           .bar{width:38mm;height:2mm;border-radius:2mm;background:linear-gradient(90deg,#2563eb,#60a5fa);margin:6mm 0 5mm}
           .text{margin:0;font-size:19px;line-height:1.45;color:#3a4459}
+          .on{margin:3mm 0 0;font-size:14px;color:#667089}
+          .right{text-align:right}.ref{margin-top:1.5mm;font:500 10px "JetBrains Mono",monospace;color:#667089}
           .awards{display:flex;flex-wrap:wrap;gap:2mm;margin-top:5mm}
           .awards span{font-size:12px;font-weight:600;color:#1e40af;background:#eef4ff;border:.3mm solid #c7d6f5;border-radius:99px;padding:1.2mm 3.5mm}
           footer{display:flex;align-items:flex-end;gap:14mm}
