@@ -1263,3 +1263,7 @@ table.loans tr.overdue td { color: #b91c1c; }
 .common-errors .err-row p { margin: 2px 0; }
 
 .objective-bar { background: #ecfdf5; border-bottom: 1px solid #a7f3d0; color: #065f46; padding: 4px 14px; font-size: 13px; }
+
+.peer-helpers { border-top: 1px solid var(--border, #e5e7eb); margin-top: 10px; padding-top: 8px; display: flex; flex-direction: column; gap: 6px; }
+.peer-helpers h4 { margin: 0; }
+.peer-helpers .helper { margin: 0; }

@@ -21,7 +21,7 @@
 import { applyReading } from './aids.js';
 import { DATASETS } from './datasets.js';
 import { watchFocus } from './term.js';
-import { askChecklist } from './teach.js';
+import { askChecklist, peerHelpers } from './teach.js';
 import { debugPanel, snippetMenu } from './codetools.js';
 import { quietNow, quietScreen } from './safety.js';
 import { backend, demoMode, tryDemo } from './backend.js';
@@ -962,6 +962,7 @@ async function main() {
     msg.addEventListener('keydown', (ev) => ev.key === 'Enter' && (ev.ctrlKey || ev.metaKey) && form.requestSubmit());
     askPane.append(form, el('div', { class: 'small muted help-mine' }, 'My requests'), list);
     box.append(el('div', { class: 'segs help-segs' }, botTab, askTab), botPane, askPane);
+    if (on('helpers') && info.classId) box.append(peerHelpers({ backend, classId: info.classId, me: user }));
 
     let sig = '';
     async function load() {

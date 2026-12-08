@@ -1226,6 +1226,21 @@ export function create({ tryDemo = false } = {}) {
       return (db.focusEvents || []).filter((f) => f.classId === classId && f.leftAt > from).map((f) => ({ ...f, name: db.users.find((u) => u.id === f.studentId)?.displayName || '' })).sort((a, b) => (a.leftAt < b.leftAt ? 1 : -1));
     },
 
+    // ---- 🙋 peer helpers (an offer lasts 3 hours) ----
+    async listHelpers(classId) {
+      const db = load();
+      if (!db.enrollments.some((e) => e.classId === classId && e.studentId === me?.id) && !db.classes.some((c) => c.id === classId && teaches(c, db))) return [];
+      const from = new Date(Date.now() - 3 * 3600000).toISOString();
+      return (db.helpers || []).filter((x) => x.classId === classId && x.since > from).map((x) => ({ ...x, name: db.users.find((u) => u.id === x.studentId)?.displayName || '' }));
+    },
+    async setHelper(classId, topic) {
+      const db = load();
+      if (!db.enrollments.some((e) => e.classId === classId && e.studentId === me?.id && (e.kind || 'student') === 'student')) throw new Error('Only students in this class can offer help');
+      db.helpers = (db.helpers || []).filter((x) => !(x.classId === classId && x.studentId === me.id));
+      if (topic != null) db.helpers.push({ classId, studentId: me.id, topic: String(topic).trim().slice(0, 60), since: new Date().toISOString() });
+      save(db);
+    },
+
     // ---- 🔥 common errors right now ----
     async logError(classId, kind) {
       if (!/^[A-Za-z]{1,40}$/.test(kind || '')) return;

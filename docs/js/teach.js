@@ -149,3 +149,47 @@ export function commonErrorsCard({ backend, classId }) {
   const t = setInterval(() => (card.isConnected ? load().catch(() => {}) : clearInterval(t)), 30000);
   return card;
 }
+
+// ------------------------------------------------------- 🙋 peer helpers --
+
+/** In the workspace's Help tab: offer to help classmates, and see who can help. */
+export function peerHelpers({ backend, classId, me }) {
+  const list = h('div', { class: 'helpers-list' });
+  const topic = h('input', { maxlength: 60, placeholder: 'What you can help with, e.g. loops (optional)' });
+  const btn = h('button', { class: 'btn small', type: 'button' });
+  let mine = false;
+  const load = async () => {
+    const all = await backend.listHelpers(classId);
+    mine = all.some((x) => x.studentId === me.id);
+    btn.textContent = mine ? '✋ Stop offering help' : '🙋 I finished: I can help others';
+    topic.hidden = mine;
+    const others = all.filter((x) => x.studentId !== me.id);
+    list.replaceChildren(
+      ...(others.length
+        ? others.map((x) => h('p', { class: 'small helper' }, '🙋 ', h('strong', {}, x.name), x.topic ? ` · ${x.topic}` : ''))
+        : [h('p', { class: 'muted small' }, 'Nobody is offering help right now.')]),
+    );
+  };
+  btn.onclick = async () => {
+    btn.disabled = true;
+    try {
+      await backend.setHelper(classId, mine ? null : topic.value);
+      await load();
+    } catch (e) {
+      alert(e.message);
+    }
+    btn.disabled = false;
+  };
+  load().catch(() => {});
+  const t = setInterval(() => (box.isConnected ? load().catch(() => {}) : clearInterval(t)), 60000);
+  const box = h(
+    'div',
+    { class: 'peer-helpers', 'data-feature': 'helpers' },
+    h('h4', {}, '🙋 Classmates who can help'),
+    list,
+    h('p', { class: 'muted small' }, 'Ask a classmate first, then your teacher. Offers last 3 hours.'),
+    topic,
+    btn,
+  );
+  return box;
+}

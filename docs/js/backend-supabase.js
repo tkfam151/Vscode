@@ -555,6 +555,16 @@ export function create(url, anonKey) {
       return ok(await sb.rpc('focus_log', { p_class: classId, p_hours: hours })) || [];
     },
 
+    // ---- 🙋 peer helpers (an offer lasts 3 hours) ----
+    async listHelpers(classId) {
+      return ok(await sb.rpc('list_helpers', { p_class: classId })) || [];
+    },
+    async setHelper(classId, topic) {
+      const me = (await sb.auth.getUser()).data.user?.id;
+      if (topic == null) return ok(await sb.from('class_helpers').delete().eq('class_id', classId).eq('student_id', me));
+      ok(await sb.from('class_helpers').upsert({ class_id: classId, student_id: me, topic: String(topic).trim().slice(0, 60), since: new Date().toISOString() }));
+    },
+
     // ---- 🔥 common errors right now ----
     async logError(classId, kind) {
       await sb.rpc('log_error', { p_class: classId, p_kind: kind });

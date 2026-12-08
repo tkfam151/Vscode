@@ -3605,6 +3605,36 @@ language sql stable security definer set search_path = '' as $$
         group by x.kind) g;
 $$;
 
+-- 🙋 Peer helpers: students who have finished say they can help classmates (for 3 hours).
+create table if not exists public.class_helpers (
+  class_id uuid not null references public.classes (id) on delete cascade,
+  student_id uuid not null references public.profiles (id) on delete cascade,
+  topic text not null default '' check (char_length(topic) <= 60),
+  since timestamptz not null default now(),
+  primary key (class_id, student_id)
+);
+alter table public.class_helpers enable row level security;
+drop policy if exists "class sees helpers" on public.class_helpers;
+create policy "class sees helpers" on public.class_helpers for select to authenticated using (public.is_class_member(class_id));
+drop policy if exists "students offer help" on public.class_helpers;
+create policy "students offer help" on public.class_helpers for insert to authenticated
+  with check (student_id = (select auth.uid()) and exists (select 1 from public.enrollments e where e.class_id = class_helpers.class_id and e.student_id = (select auth.uid()) and e.kind = 'student'));
+drop policy if exists "students update their offer" on public.class_helpers;
+create policy "students update their offer" on public.class_helpers for update to authenticated
+  using (student_id = (select auth.uid())) with check (student_id = (select auth.uid()));
+drop policy if exists "students or teachers remove offers" on public.class_helpers;
+create policy "students or teachers remove offers" on public.class_helpers for delete to authenticated
+  using (student_id = (select auth.uid()) or public.is_class_teacher(class_id));
+grant select, insert, update, delete on public.class_helpers to authenticated;
+create or replace function public.list_helpers(p_class uuid) returns json
+language sql stable security definer set search_path = '' as $$
+  select coalesce(json_agg(json_build_object('studentId', x.student_id, 'name', p.display_name, 'topic', x.topic, 'since', x.since) order by x.since), '[]'::json)
+  from public.class_helpers x join public.profiles p on p.id = x.student_id
+  where x.class_id = p_class and public.is_class_member(p_class) and x.since > now() - interval '3 hours';
+$$;
+revoke all on function public.list_helpers(uuid) from public, anon;
+grant execute on function public.list_helpers(uuid) to authenticated;
+
 -- Equipment lent to students (robots, micro:bits, laptops).
 create table if not exists public.loans (
   id uuid primary key default gen_random_uuid(),
