@@ -35,6 +35,12 @@ function cleanSettings(x) {
   if (x?.shuffle) out.shuffle = true;
   const t = Math.round(Number(x?.timeLimit) || 0);
   if (t > 0) out.timeLimit = Math.min(t, 300);
+  // skills the assignment practises (for the skills map), and easier / challenge versions
+  const skills = Array.isArray(x?.skills) ? [...new Set(x.skills.map((k) => String(k || '').trim().slice(0, 30)).filter(Boolean))].slice(0, 8) : [];
+  if (skills.length) out.skills = skills;
+  const easy = String(x?.levels?.easy || '').trim().slice(0, 3000);
+  const hard = String(x?.levels?.hard || '').trim().slice(0, 3000);
+  if (easy || hard) out.levels = { ...(easy && { easy }), ...(hard && { hard }) };
   return out;
 }
 const cleanHints = (list) => (Array.isArray(list) ? list.map((x) => String(x || '').trim().slice(0, 2000)).filter(Boolean).slice(0, 5) : []);
@@ -1180,6 +1186,76 @@ export function create({ tryDemo = false } = {}) {
       const t = (v, n) => String(v || '').trim().slice(0, n) || undefined;
       o.print = JSON.parse(JSON.stringify({ address: t(print.address, 300), phone: t(print.phone, 60), email: t(print.email, 120), principalTitle: t(print.principalTitle, 80), beDates: print.beDates ? true : undefined }));
       save(db);
+    },
+
+    // ---- the school library: shared assignments, lessons, questions and comments ----
+    async libraryAdd(kind, title, data, tags = []) {
+      need('teacher');
+      const db = load();
+      const id = uid();
+      (db.library ||= []).unshift({ id, orgId: me.orgId || null, kind, title: String(title).trim().slice(0, 160), data: structuredClone(data || {}), tags: tags.slice(0, 10), createdBy: me.id, createdAt: new Date().toISOString() });
+      save(db);
+      return id;
+    },
+
+    async libraryList(kind = null) {
+      need('teacher');
+      const db = load();
+      return (db.library || [])
+        .filter((l) => (!kind || l.kind === kind) && ((l.orgId && l.orgId === me.orgId) || l.createdBy === me.id || me.role === 'owner'))
+        .map((l) => ({ ...structuredClone(l), author: db.users.find((u) => u.id === l.createdBy)?.displayName || '', mine: l.createdBy === me.id }));
+    },
+
+    async libraryDelete(id) {
+      const db = load();
+      const l = (db.library || []).find((x) => x.id === id);
+      if (!l || !(l.createdBy === me?.id || (l.orgId && adminOf(l.orgId)) || me?.role === 'owner')) throw new Error('Only the teacher who shared it, or a school admin, can remove it');
+      db.library = db.library.filter((x) => x.id !== id);
+      save(db);
+    },
+
+    // ---- cover (substitute) teacher links ----
+    async coverCreate(classId, note = '', hours = 8) {
+      const db = load();
+      ownClass(db, classId);
+      const token = uid().replace(/-/g, '');
+      (db.coverLinks ||= []).push({ token, classId, note: String(note).slice(0, 4000), createdAt: new Date().toISOString(), expiresAt: new Date(Date.now() + Math.min(48, Math.max(1, hours)) * 3600000).toISOString() });
+      save(db);
+      return token;
+    },
+
+    async coverList(classId) {
+      const db = load();
+      ownClass(db, classId);
+      return (db.coverLinks || []).filter((l) => l.classId === classId && l.expiresAt > new Date().toISOString()).map(({ token, note, expiresAt, createdAt }) => ({ token, note, expiresAt, createdAt }));
+    },
+
+    async coverDelete(token) {
+      const db = load();
+      const l = (db.coverLinks || []).find((x) => x.token === token);
+      if (!l) throw new Error('Link not found');
+      ownClass(db, l.classId);
+      db.coverLinks = db.coverLinks.filter((x) => x.token !== token);
+      save(db);
+    },
+
+    async coverView(token) {
+      const db = load();
+      const l = (db.coverLinks || []).find((x) => x.token === token && x.expiresAt > new Date().toISOString());
+      const c = l && db.classes.find((x) => x.id === l.classId);
+      if (!c) return null;
+      const org = (db.orgs || []).find((o) => o.id === c.orgId);
+      const weekAgo = new Date(Date.now() - 7 * 86400000).toISOString();
+      return {
+        className: c.name,
+        note: l.note,
+        expiresAt: l.expiresAt,
+        teacher: db.users.find((u) => u.id === c.teacherId)?.displayName || '',
+        school: org?.name || null,
+        logo: org?.logo || null,
+        students: db.enrollments.filter((e) => e.classId === c.id && (e.kind || 'student') === 'student').map((e) => db.users.find((u) => u.id === e.studentId)?.displayName || '').sort((a, b) => a.localeCompare(b)),
+        work: (db.assignments || []).filter((a) => a.classId === c.id && a.published !== false && (!a.dueAt || a.dueAt > weekAgo)).map((a) => ({ title: a.title, kind: a.kind, dueAt: a.dueAt || null })),
+      };
     },
 
     // ---- issued documents (official printouts with a reference number) ----

@@ -57,6 +57,12 @@ export const FEATURES = [
   ['quiethours', '🌙 Quiet hours', "Times students can't use their workspace, like late at night (set them under Safety below)."],
   ['weekly', '📬 Weekly summary email', "A ready-made weekly email for each student: what they handed in, marks, days they coded and missing work, sent from the teacher's Gmail."],
   ['certificates', '🎓 Certificates', 'Printable certificates of completion.'],
+  ['library', '🏫 School library', 'Teachers share assignments, lessons, quiz questions and feedback comments with the rest of the school.'],
+  ['commentbank', '💬 Comment bank', 'Saved feedback comments to insert while marking.'],
+  ['attention', '🔔 Needs attention', 'A list on the class page of students with missing work, low marks or a long gap.'],
+  ['skills', '🧭 Skills map', 'Assignments are tagged with skills; a map shows each student against each skill.'],
+  ['levels', '🌱 Three levels of a task', 'An easier and a challenge version of an assignment; students pick the level.'],
+  ['cover', '🧑‍🏫 Cover teacher link', "A page for a cover teacher with the plan, the students' names and current work, for a few hours, without an account."],
   ['printing', '🖨 Printing', 'Official paperwork on the school letterhead: mark sheets, attendance registers, letters to parents, completion records, paper quizzes, join slips and sign-in cards.'],
 ];
 

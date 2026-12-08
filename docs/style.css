@@ -1117,3 +1117,24 @@ table.issued { width: 100%; border-collapse: collapse; font-size: 13px; }
 table.issued th, table.issued td { text-align: left; padding: 4px 6px; border-bottom: 1px solid var(--border, #e5e7eb); }
 table.issued tr.revoked td { color: var(--muted); text-decoration: line-through; }
 table.issued tr.revoked td:last-child { text-decoration: none; }
+
+/* school library, question bank, comment bank, needs attention, skills map, cover */
+.lib-list { display: grid; gap: 8px; margin-top: 10px; }
+.lib-item { display: flex; justify-content: space-between; gap: 12px; align-items: center; background: var(--panel, #fff); border: 1px solid var(--border, #e5e7eb); border-radius: 8px; padding: 8px 12px; }
+.bank-dialog { max-width: 620px; width: calc(100% - 32px); max-height: 85vh; overflow: auto; display: grid; gap: 8px; }
+.bank-list { display: grid; gap: 4px; max-height: 50vh; overflow: auto; }
+.bank-q { align-items: flex-start; }
+.comment-bank { margin-top: 4px; }
+.cb-pick { max-width: 100%; flex: 1; }
+.attention summary { display: flex; gap: 8px; align-items: center; }
+.attention-list { margin: 6px 0; padding-left: 18px; }
+.skills-map td.skill { text-align: center; font-variant-numeric: tabular-nums; }
+.skills-map .hi { background: #dcfce7; } .skills-map .mid { background: #fef9c3; } .skills-map .lo { background: #fee2e2; } .skills-map .none { color: var(--muted); }
+.cover-link input { flex: 1; min-width: 0; font-size: 12px; }
+.page-narrow { max-width: 820px; margin: 0 auto; padding: 16px; }
+.pre-wrap { white-space: pre-wrap; }
+.cover-register { width: 100%; border-collapse: collapse; }
+.cover-register th, .cover-register td { border-bottom: 1px solid var(--border, #e5e7eb); padding: 5px 8px; text-align: left; }
+.cover-register td:nth-child(4) { width: 40%; }
+@media print { .cover-page .btn { display: none; } }
+.levels { display: flex; gap: 6px; margin-bottom: 6px; }

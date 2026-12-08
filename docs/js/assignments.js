@@ -9,6 +9,7 @@ import { noteFrame } from './materials.js';
 import { isImage, imageUrl } from './media.js';
 import { fillTags, tagValues } from './email.js';
 import { featureOn, applyFeatures } from './features.js';
+import { shareButton, openQuestionBank, commentBank } from './library.js';
 
 export function h(tag, attrs = {}, ...children) {
   const el = document.createElement(tag);
@@ -378,6 +379,10 @@ export function assignmentEditor({ backend, page, classId, id }) {
               h('span', { class: 'spacer' }),
               h('button', { type: 'button', class: 'icon', title: 'Move up', disabled: i === 0, onclick: () => ([quiz[i - 1], quiz[i]] = [quiz[i], quiz[i - 1]], drawQuiz()) }, '↑'),
               h('button', { type: 'button', class: 'icon', title: 'Delete question', onclick: () => (quiz.splice(i, 1), delete key[q.id], drawQuiz()) }, '🗑'),
+              shareButton({ backend, kind: 'question', label: '⤴', get: () => {
+                if (!q.text.trim()) throw new Error('Write the question first.');
+                return { title: q.text.trim().slice(0, 160), data: { question: { ...q, id: undefined }, key: key[q.id] ?? null } };
+              } }),
             ),
             h('textarea', { rows: 2, value: q.text, placeholder: 'Question (Markdown works, e.g. `code`)', oninput: (e) => (q.text = e.target.value) }),
             opts,
@@ -419,12 +424,50 @@ export function assignmentEditor({ backend, page, classId, id }) {
       h('p', { class: 'muted small' }, 'Up to 5 hints, from a small nudge to a big help. Students reveal them one at a time, and the gradebook shows how many each student used. They stay hidden until revealed.'),
       hintList,
     );
+    // ---- skills (for the skills map) and three levels of the task ----
+    const skillsIn = h('input', { value: (a.settings.skills || []).join(', '), maxlength: 250, placeholder: 'e.g. loops, functions, lists' });
+    const easyIn = h('textarea', { rows: 3, value: a.settings.levels?.easy || '', maxlength: 3000, placeholder: 'An easier version: more steps spelled out, or a smaller task. Leave empty for none.' });
+    const hardIn = h('textarea', { rows: 3, value: a.settings.levels?.hard || '', maxlength: 3000, placeholder: 'A challenge version for students who finish early. Leave empty for none.' });
+    const extraBox = h(
+      'fieldset',
+      { class: 'card' },
+      h('legend', {}, '🧭 Skills and levels (optional)'),
+      h('label', { 'data-feature': 'skills' }, 'Skills it practises (comma-separated, for the 🧭 skills map)', skillsIn),
+      h('div', { class: 'two', 'data-feature': 'levels' }, h('label', {}, '🌱 Easier version', easyIn), h('label', {}, '🌶 Challenge version', hardIn)),
+      h('p', { class: 'muted small', 'data-feature': 'levels' }, 'Students choose a level when they open the assignment. All levels are marked the same way.'),
+    );
     const quizBox = h(
       'fieldset',
       { class: 'card' },
       h('legend', {}, '❓ Quiz'),
       quizList,
-      h('div', { class: 'row' }, h('button', { type: 'button', class: 'btn', onclick: () => (quiz.push({ id: uid(), type: 'choice', text: '', options: ['', ''], points: 1 }), drawQuiz()) }, '＋ Add a question'), totalNote),
+      h(
+        'div',
+        { class: 'row' },
+        h('button', { type: 'button', class: 'btn', onclick: () => (quiz.push({ id: uid(), type: 'choice', text: '', options: ['', ''], points: 1 }), drawQuiz()) }, '＋ Add a question'),
+        h(
+          'button',
+          {
+            type: 'button',
+            class: 'btn',
+            'data-feature': 'library',
+            onclick: () =>
+              openQuestionBank({
+                backend,
+                onPick: (picked) => {
+                  for (const p of picked) {
+                    const q = { ...p.question, id: uid(), options: [...(p.question.options || [])] };
+                    quiz.push(q);
+                    if (p.key != null) key[q.id] = structuredClone(p.key);
+                  }
+                  drawQuiz();
+                },
+              }),
+          },
+          '📚 From the question bank',
+        ),
+        totalNote,
+      ),
       h('p', { class: 'muted small' }, 'Answers are kept secret from students. A quiz is marked as soon as it is handed in; you can change the mark and return it when you are ready.'),
       quizSettings,
     );
@@ -500,7 +543,11 @@ export function assignmentEditor({ backend, page, classId, id }) {
               rubric: rubric.filter((r) => r.text.trim()),
               key: isQuiz ? key : undefined,
               hints: hints.map((x) => x.trim()).filter(Boolean),
-              settings: isQuiz ? { shuffle: shuffle.checked || undefined, timeLimit: Number(timeLimit.value) > 0 ? Math.min(300, Math.round(Number(timeLimit.value))) : undefined } : {},
+              settings: {
+                ...(isQuiz ? { shuffle: shuffle.checked || undefined, timeLimit: Number(timeLimit.value) > 0 ? Math.min(300, Math.round(Number(timeLimit.value))) : undefined } : {}),
+                skills: skillsIn.value.split(',').map((x) => x.trim().toLowerCase().slice(0, 30)).filter(Boolean).slice(0, 8),
+                levels: easyIn.value.trim() || hardIn.value.trim() ? { easy: easyIn.value.trim() || undefined, hard: hardIn.value.trim() || undefined } : undefined,
+              },
             };
             if (!isQuiz && data.tests.length && !data.testFile) throw new Error('Say which file the checks should run, e.g. main.py');
             await backend.saveAssignment(classId, data);
@@ -521,6 +568,7 @@ export function assignmentEditor({ backend, page, classId, id }) {
       codeBox,
       quizBox,
       hintBox,
+      extraBox,
       rubricBox,
       h('label', { class: 'inline' }, published, ' Students can see it (untick to keep it as a draft)'),
       h(
@@ -545,6 +593,16 @@ export function assignmentEditor({ backend, page, classId, id }) {
             },
             'Delete assignment',
           ),
+        id !== 'new' &&
+          shareButton({
+            backend,
+            kind: 'assignment',
+            get: async () => {
+              const full = await backend.getAssignment(id);
+              const { mine, hintCount, className, ...rest } = full;
+              return { title: full.title, data: rest, tags: full.settings?.skills || [] };
+            },
+          }),
       ),
     );
     body.replaceChildren(form);
@@ -866,6 +924,7 @@ export function gradeView({ backend, page, classId, assignmentId, studentId, wor
       h('div', { class: 'row' }, h('label', { class: 'grow' }, 'Mark', h('span', { class: 'row' }, score, h('span', { class: 'muted' }, `/ ${fmtNum(a.points)}`))), a.kind === 'quiz' && s.autoScore != null && h('span', { class: 'muted small' }, `Quiz key: ${fmtNum(s.autoScore)}`)),
       rubricBox,
       h('label', {}, 'Feedback', feedback),
+      commentBank({ backend, textarea: feedback }),
       a.kind === 'code' && h('p', { class: 'muted small' }, 'Click a line of code to leave a comment on it. Students see comments in their editor once the work is returned.'),
       h(
         'div',
@@ -1038,7 +1097,27 @@ export function studentAssignment({ backend, page, id, workspaceUrl }) {
     ];
     if (s?.status === 'returned') parts.push(resultCard(a, s));
     if (a.peerReview != null) parts.push(h('div', { class: 'card peer-cta' }, h('p', {}, a.peerReview ? "🤝 Peer review is open: read classmates' work and give them kind, useful feedback." : '🤝 Peer review has closed. You can still read what classmates said about your work.'), h('a', { class: 'btn primary', href: `#/peer/${a.id}` }, a.peerReview ? 'Review classmates’ work' : 'See the feedback')));
-    if (a.instructions.trim()) parts.push(h('div', { class: 'card' }, noteFrame(a.instructions)));
+    const lv = a.settings.levels;
+    if (lv && (lv.easy || lv.hard) && featureOn(feats, 'levels')) {
+      // three levels of the same task: the student picks one (remembered on this device)
+      const LKEY = `classcode_level_${a.id}`;
+      const texts = { easy: lv.easy, standard: a.instructions, hard: lv.hard };
+      const frame = h('div', {});
+      const btns = h('div', { class: 'levels', role: 'group', 'aria-label': 'Level' });
+      const choose = (k) => {
+        try {
+          localStorage.setItem(LKEY, k);
+        } catch {}
+        btns.replaceChildren(...[['easy', '🌱 Easier'], ['standard', '⭐ Standard'], ['hard', '🌶 Challenge']].filter(([x]) => texts[x]?.trim()).map(([x, label]) => h('button', { type: 'button', class: `btn small${x === k ? ' primary' : ''}`, 'aria-pressed': String(x === k), onclick: () => choose(x) }, label)));
+        frame.replaceChildren(noteFrame(texts[k] || ''));
+      };
+      let start = 'standard';
+      try {
+        start = localStorage.getItem(LKEY) || 'standard';
+      } catch {}
+      choose(texts[start]?.trim() ? start : 'standard');
+      parts.push(h('div', { class: 'card' }, h('p', { class: 'muted small' }, 'Pick the level that suits you. You can change it any time.'), btns, frame));
+    } else if (a.instructions.trim()) parts.push(h('div', { class: 'card' }, noteFrame(a.instructions)));
     if (hintState?.total && s?.status !== 'returned') parts.push(hintCard());
     if (a.kind === 'quiz') parts.push(quizForm());
     else {

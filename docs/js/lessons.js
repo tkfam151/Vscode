@@ -3,6 +3,7 @@
 // their workspace, one step at a time.
 
 import { h } from './assignments.js';
+import { shareButton } from './library.js';
 import { noteFrame } from './materials.js';
 
 const errorBox = () => h('p', { class: 'error', role: 'alert', hidden: true });
@@ -232,7 +233,16 @@ export function lessonEditor({ backend, page, classId, id }) {
       stepsBox,
       h('label', { class: 'inline' }, published, ' Show this lesson to students'),
       err,
-      h('div', { class: 'row' }, h('button', { class: 'btn primary' }, 'Save lesson'), saved),
+      h(
+        'div',
+        { class: 'row' },
+        h('button', { class: 'btn primary' }, 'Save lesson'),
+        saved,
+        shareButton({ backend, kind: 'lesson', get: () => {
+          if (!title.value.trim()) throw new Error('Give the lesson a title first.');
+          return { title: title.value.trim(), data: { title: title.value.trim(), steps: lesson.steps.map(({ title: t, body, file, code, expected }) => ({ title: t, body, file, code, expected })) } };
+        } }),
+      ),
     ),
   );
 }

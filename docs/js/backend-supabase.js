@@ -527,6 +527,31 @@ export function create(url, anonKey) {
       ok(res);
     },
 
+    // ---- the school library ----
+    async libraryAdd(kind, title, data, tags = []) {
+      return ok(await sb.rpc('library_add', { p_kind: kind, p_title: title, p_data: data, p_tags: tags }));
+    },
+    async libraryList(kind = null) {
+      return ok(await sb.rpc('library_list', { p_kind: kind })) || [];
+    },
+    async libraryDelete(id) {
+      ok(await sb.rpc('library_delete', { p_id: id }));
+    },
+
+    // ---- cover teacher links ----
+    async coverCreate(classId, note = '', hours = 8) {
+      return ok(await sb.rpc('cover_create', { p_class: classId, p_note: note, p_hours: hours }));
+    },
+    async coverList(classId) {
+      return ok(await sb.rpc('cover_list', { p_class: classId })) || [];
+    },
+    async coverDelete(token) {
+      ok(await sb.rpc('cover_delete', { p_token: token }));
+    },
+    async coverView(token) {
+      return ok(await sb.rpc('cover_view', { p_token: token }));
+    },
+
     // ---- issued documents ----
     async issueDocuments(classId, kind, items) {
       const res = await sb.rpc('issue_documents', { p_class: classId, p_kind: kind, p_items: items });

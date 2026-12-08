@@ -39,6 +39,11 @@
 //   verifyDocument(ref) -> { ref, kind, title, studentName, className, schoolName, issuedAt, revoked, revokedAt, revokedReason } | null   anyone
 //   listIssued({ classId } | { orgId }) -> [{ ref, kind, title, studentName, className, issuedAt, printedCount, issuedBy, revoked, revokedReason }]
 //   revokeDocument(ref, reason)                      withdraws (or restores) a document
+//   School library (teachers; shared with their own school): libraryAdd(kind, title, data, tags) -> id
+//     kind: 'assignment' | 'lesson' | 'question' | 'comment';  libraryList(kind?) -> [{ id, kind, title, data, tags, author, mine, createdAt }]
+//     libraryDelete(id)   the teacher who shared it, or a school admin
+//   Cover teacher links: coverCreate(classId, note, hours) -> token   coverList(classId)   coverDelete(token)
+//     coverView(token) -> { className, note, expiresAt, teacher, school, logo, students: [name], work: [{ title, kind, dueAt }] } | null   anyone with the link
 //   Lessons: listLessons(classId) -> [{ id, title, steps: [{ title, body, code, file, expected }], published, done }]
 //     saveLesson(classId, { id?, title, steps, published }) -> { id }   deleteLesson(id)   lessonProgress(id) -> [{ name, done }]  teachers
 //     setLessonDone(id, n) -> n   students (only goes up)

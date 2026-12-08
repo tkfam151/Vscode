@@ -683,7 +683,7 @@ create index if not exists submissions_by_class on public.submissions (class_id)
 -- student started a timed quiz / how many hints they used.
 alter table public.assignments add column if not exists settings jsonb not null default '{}';
 alter table public.assignments drop constraint if exists assignments_settings_check;
-alter table public.assignments add constraint assignments_settings_check check (jsonb_typeof(settings) = 'object' and octet_length(settings::text) <= 2000);
+alter table public.assignments add constraint assignments_settings_check check (jsonb_typeof(settings) = 'object' and octet_length(settings::text) <= 8000);
 alter table public.assignment_keys add column if not exists hints jsonb not null default '[]';
 alter table public.assignment_keys drop constraint if exists assignment_keys_hints_check;
 alter table public.assignment_keys add constraint assignment_keys_hints_check check (jsonb_typeof(hints) = 'array' and jsonb_array_length(hints) <= 5 and octet_length(hints::text) <= 20000);
@@ -3368,3 +3368,126 @@ revoke all on function public.list_issued(uuid, uuid, int) from public, anon;
 grant execute on function public.list_issued(uuid, uuid, int) to authenticated;
 revoke all on function public.revoke_document(text, text) from public, anon;
 grant execute on function public.revoke_document(text, text) to authenticated;
+
+
+-- ===================================================================
+-- v35: the school library (shared assignments, lessons, quiz questions
+-- and feedback comments) and cover-teacher links
+-- ===================================================================
+
+create table if not exists public.school_library (
+  id uuid primary key default gen_random_uuid(),
+  org_id uuid references public.organizations (id) on delete cascade,
+  kind text not null check (kind in ('assignment', 'lesson', 'question', 'comment')),
+  title text not null check (char_length(title) between 1 and 160),
+  data jsonb not null default '{}' check (jsonb_typeof(data) = 'object' and octet_length(data::text) <= 300000),
+  tags text[] not null default '{}' check (cardinality(tags) <= 10),
+  created_by uuid references public.profiles (id) on delete set null,
+  created_at timestamptz not null default now()
+);
+create index if not exists school_library_by_org on public.school_library (org_id, kind, created_at desc);
+alter table public.school_library enable row level security;
+-- read and write only through the functions below
+drop policy if exists "no direct access" on public.school_library;
+
+-- Staff share with their own school (or, without one, keep it for themselves).
+create or replace function public.library_add(p_kind text, p_title text, p_data jsonb, p_tags text[] default '{}') returns uuid
+language plpgsql security definer set search_path = '' as $$
+declare v_id uuid; v_org uuid;
+begin
+  if not public.is_staff() then raise exception 'Only teachers can share to the school library'; end if;
+  select p.org_id into v_org from public.profiles p where p.id = (select auth.uid());
+  insert into public.school_library (org_id, kind, title, data, tags, created_by)
+  values (v_org, p_kind, left(trim(p_title), 160), coalesce(p_data, '{}'), coalesce(p_tags[1:10], '{}'), (select auth.uid()))
+  returning id into v_id;
+  return v_id;
+end $$;
+
+create or replace function public.library_list(p_kind text default null) returns json
+language sql stable security definer set search_path = '' as $$
+  select coalesce(json_agg(json_build_object('id', l.id, 'kind', l.kind, 'title', l.title, 'data', l.data, 'tags', l.tags, 'createdAt', l.created_at,
+           'author', (select p.display_name from public.profiles p where p.id = l.created_by), 'mine', l.created_by = (select auth.uid()))
+         order by l.created_at desc), '[]'::json)
+  from public.school_library l, public.profiles me
+  where me.id = (select auth.uid()) and me.role in ('teacher', 'admin', 'owner')
+    and (p_kind is null or l.kind = p_kind)
+    and ((l.org_id is not null and l.org_id = me.org_id) or l.created_by = me.id or me.role = 'owner');
+$$;
+
+create or replace function public.library_delete(p_id uuid) returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  delete from public.school_library l where l.id = p_id
+    and (l.created_by = (select auth.uid()) or (l.org_id is not null and public.can_admin_org(l.org_id)) or public.is_owner());
+  if not found then raise exception 'Only the teacher who shared it, or a school admin, can remove it'; end if;
+end $$;
+
+-- A link for a cover (substitute) teacher: the class's student names, the
+-- teacher's plan and the current work, for a few hours, without an account.
+create table if not exists public.cover_links (
+  token text primary key,
+  class_id uuid not null references public.classes (id) on delete cascade,
+  note text not null default '' check (char_length(note) <= 4000),
+  created_by uuid references public.profiles (id) on delete set null,
+  created_at timestamptz not null default now(),
+  expires_at timestamptz not null
+);
+create index if not exists cover_links_by_class on public.cover_links (class_id);
+alter table public.cover_links enable row level security;
+
+create or replace function public.cover_create(p_class uuid, p_note text, p_hours int default 8) returns text
+language plpgsql security definer set search_path = '' as $$
+declare v_token text := translate(encode(extensions.gen_random_bytes(18), 'base64'), '+/', '-_');
+begin
+  if not public.is_class_teacher(p_class) then raise exception 'Only this class''s teachers can make a cover link'; end if;
+  delete from public.cover_links where class_id = p_class and expires_at < now();
+  insert into public.cover_links (token, class_id, note, created_by, expires_at)
+  values (v_token, p_class, left(coalesce(p_note, ''), 4000), (select auth.uid()), now() + make_interval(hours => least(greatest(coalesce(p_hours, 8), 1), 48)));
+  return v_token;
+end $$;
+
+create or replace function public.cover_list(p_class uuid) returns json
+language sql stable security definer set search_path = '' as $$
+  select coalesce(json_agg(json_build_object('token', l.token, 'note', l.note, 'expiresAt', l.expires_at, 'createdAt', l.created_at) order by l.created_at desc), '[]'::json)
+  from public.cover_links l where l.class_id = p_class and l.expires_at > now() and public.is_class_teacher(p_class);
+$$;
+
+create or replace function public.cover_delete(p_token text) returns void
+language plpgsql security definer set search_path = '' as $$
+declare v_class uuid;
+begin
+  select class_id into v_class from public.cover_links where token = p_token;
+  if v_class is null or not public.is_class_teacher(v_class) then raise exception 'Link not found'; end if;
+  delete from public.cover_links where token = p_token;
+end $$;
+
+-- Anyone with the link, until it runs out.
+create or replace function public.cover_view(p_token text) returns json
+language sql stable security definer set search_path = '' as $$
+  select json_build_object(
+    'className', c.name, 'note', l.note, 'expiresAt', l.expires_at,
+    'teacher', (select p.display_name from public.profiles p where p.id = c.teacher_id),
+    'school', (select o.name from public.organizations o where o.id = c.org_id),
+    'logo', (select o.logo from public.organizations o where o.id = c.org_id),
+    'students', coalesce((select json_agg(p.display_name order by p.display_name) from public.enrollments e join public.profiles p on p.id = e.student_id
+                          where e.class_id = c.id and coalesce(e.kind, 'student') = 'student'), '[]'::json),
+    'work', coalesce((select json_agg(json_build_object('title', a.title, 'kind', a.kind, 'dueAt', a.due_at) order by a.due_at nulls last)
+                      from public.assignments a where a.class_id = c.id and a.published and (a.due_at is null or a.due_at > now() - interval '7 days')), '[]'::json))
+  from public.cover_links l join public.classes c on c.id = l.class_id
+  where l.token = p_token and l.expires_at > now();
+$$;
+
+revoke all on function public.library_add(text, text, jsonb, text[]) from public, anon;
+grant execute on function public.library_add(text, text, jsonb, text[]) to authenticated;
+revoke all on function public.library_list(text) from public, anon;
+grant execute on function public.library_list(text) to authenticated;
+revoke all on function public.library_delete(uuid) from public, anon;
+grant execute on function public.library_delete(uuid) to authenticated;
+revoke all on function public.cover_create(uuid, text, int) from public, anon;
+grant execute on function public.cover_create(uuid, text, int) to authenticated;
+revoke all on function public.cover_list(uuid) from public, anon;
+grant execute on function public.cover_list(uuid) to authenticated;
+revoke all on function public.cover_delete(text) from public, anon;
+grant execute on function public.cover_delete(text) to authenticated;
+revoke all on function public.cover_view(text) from public;
+grant execute on function public.cover_view(text) to anon, authenticated;
