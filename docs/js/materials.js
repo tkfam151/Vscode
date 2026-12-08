@@ -5,6 +5,8 @@
 /* global marked */
 
 import { isImage, mimeFor, sizeLabel } from './media.js';
+import { viewFile, present, canView, noteSlides } from './viewer.js';
+import { featureOn } from './features.js';
 
 export const MAX_FILE = 3_000_000; // bytes, before base64 (the database allows ~4.2M characters)
 export const ICON = { note: '📝', link: '🔗', file: '📄' };
@@ -105,7 +107,11 @@ const describe = (m) => (m.kind === 'link' ? m.body.replace(/^https?:\/\//i, '')
  *   onAdded(m)            after a teacher adds one (e.g. tell the class)
  * Returns { el, reload }.
  */
-export function materialsPanel({ backend, classId, canEdit = false, compact = false, onOpenNote, addToFiles, onAdded }) {
+export function materialsPanel({ backend, classId, canEdit = false, staff = canEdit, compact = false, onOpenNote, addToFiles, onAdded, features = null }) {
+  // students view files in the browser only (switch: viewonly); staff can also download and present
+  let feats = features;
+  const mayDownload = () => staff || !featureOn(feats, 'viewonly');
+  const mayPresent = () => staff && featureOn(feats, 'present');
   const list = h('ul', { class: 'materials' + (compact ? ' compact' : '') });
   const err = h('p', { class: 'error', role: 'alert', hidden: true });
   const fail = (e) => {
@@ -123,17 +129,30 @@ export function materialsPanel({ backend, classId, canEdit = false, compact = fa
   const fileBody = async (m) => (m._data ||= await backend.materialFile(m.id));
 
   function itemBody(m) {
-    if (m.kind === 'note') return h('div', { class: 'mat-body' }, noteFrame(m.body));
+    if (m.kind === 'note')
+      return h(
+        'div',
+        { class: 'mat-body' },
+        noteFrame(m.body),
+        mayPresent() && h('div', { class: 'row' }, h('button', { class: 'btn small', title: 'Full screen. A line with just --- starts a new slide.', onclick: () => present({ slides: noteSlides(m.body), title: m.title }) }, '📽 Present as slides')),
+      );
     if (m.kind === 'link') return null;
     const box = h('div', { class: 'mat-body' }, h('span', { class: 'muted small' }, 'Loading…'));
     fileBody(m)
       .then((data) => {
         const name = m.fileName || m.title;
+        const dl = () => downloadDataUrl(data, name);
+        const viewable = canView(name);
         const actions = h(
           'div',
           { class: 'row' },
-          h('button', { class: 'btn small primary', onclick: () => openDataUrl(data, name) }, 'Open'),
-          h('button', { class: 'btn small', onclick: () => downloadDataUrl(data, name) }, '⬇ Download'),
+          viewable
+            ? h('button', { class: 'btn small primary', onclick: () => viewFile({ data, name, title: m.title, canDownload: mayDownload(), canPresent: mayPresent(), onDownload: dl }) }, 'Open')
+            : mayDownload() && h('button', { class: 'btn small primary', onclick: () => openDataUrl(data, name) }, 'Open'),
+          mayPresent() && viewable && h('button', { class: 'btn small', onclick: () => present({ data, name, title: m.title }) }, '📽 Present'),
+          mayDownload() && h('button', { class: 'btn small', onclick: dl }, '⬇ Download'),
+          !viewable && !mayDownload() && h('span', { class: 'muted small' }, "This file can't be shown in the browser. Ask your teacher for a PDF."),
+          !viewable && staff && featureOn(feats, 'viewonly') && h('span', { class: 'muted small' }, 'Students can\'t open this kind of file in the browser: upload it as a PDF.'),
         );
         const content = addToFiles && asWorkspaceFile(data, name);
         if (content != null)
@@ -291,7 +310,7 @@ export function materialsPanel({ backend, classId, canEdit = false, compact = fa
     );
     const noteBox = h('div', { class: 'mat-field' }, note, h('div', { class: 'row' }, previewBtn), preview);
     const linkBox = h('div', { class: 'mat-field', hidden: true }, url);
-    const fileBox = h('div', { class: 'mat-field', hidden: true }, file, h('span', { class: 'muted small' }, 'PDFs, slides, worksheets, pictures or code files, up to 3 MB.'));
+    const fileBox = h('div', { class: 'mat-field', hidden: true }, file, h('span', { class: 'muted small' }, 'PDFs, pictures, videos or code files, up to 3 MB. Save slides and worksheets as PDF so students can view them in the browser.'));
     function setKind(k) {
       kind = k;
       for (const t of tabs) t.classList.toggle('active', t.dataset.kind === k);
@@ -352,5 +371,7 @@ export function materialsPanel({ backend, classId, canEdit = false, compact = fa
     );
   }
 
-  return { el, reload };
+  /** The class's feature switches (viewonly, present), when they arrive after the panel is made. */
+  const setFeatures = (f) => ((feats = f), draw());
+  return { el, reload, setFeatures };
 }

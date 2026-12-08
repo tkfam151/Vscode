@@ -2054,6 +2054,8 @@ async function main() {
         backend,
         classId: info.classId,
         compact: true,
+        staff: info.role === 'teacher' || ownTeacherSpace,
+        features: info.features || null,
         onOpenNote: (m) => {
           previewPath = null;
           showFrame();

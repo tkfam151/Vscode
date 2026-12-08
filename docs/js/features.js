@@ -5,6 +5,8 @@
 export const FEATURES = [
   ['assignments', '📝 Assignments, quizzes & gradebook', 'The Work tab, handing in, marking, and the exercise library.'],
   ['materials', '📚 Learning materials', 'Notes, links and files for each class (the Learn tab).'],
+  ['viewonly', '🔒 View-only learning files', 'Students open learning files (PDFs, pictures, videos) in the browser only, with no download button. Teachers can still download them.'],
+  ['present', '📽 Present mode', 'Teachers show PDFs, pictures and notes full screen on the board, page by page, with a pen to write on worksheets.'],
   ['documents', '✍️ Documents to sign', 'Agreements and forms students sign on their phone or iPad.'],
   ['help', '🙋 Help robot & Ask a teacher', 'The Help tab and help requests on the class page.'],
   ['hand', '✋ Raise hand', 'The "Ask for help" button in the workspace.'],

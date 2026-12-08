@@ -438,6 +438,7 @@ function studentMaterials(classId) {
       const c = classes.find((x) => x.id === classId);
       if (!c) throw new Error("You aren't in this class.");
       title.textContent = `${c.name} · Learning materials`;
+      panel.setFeatures(c.features);
       workspaceId = c.workspaceId;
       open.href = workspaceUrl(workspaceId);
       open.hidden = false;
@@ -854,6 +855,7 @@ function teacherClass(classId) {
 
   const load = async () => {
     const data = await backend.getRoster(classId);
+    materials.setFeatures(data.class.features);
     title.textContent = data.class.name;
     archived = !!data.class.archivedAt;
     archiveBtn.textContent = archived ? '↩ Restore class' : '📦 Archive';

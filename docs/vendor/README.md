@@ -9,6 +9,7 @@ Third-party libraries, copied unmodified from their npm packages so the site wor
 | `marked/` | marked (UMD build), Markdown preview | 18.2.0 | MIT |
 | `sqljs/` | sql.js (worker build + wasm), SQLite | 1.16.0 | MIT |
 | `fengari/` | fengari-web, Lua 5.3 | 0.1.4 | MIT |
+| `pdfjs/` | pdfjs-dist (`build/pdf.min.mjs`, `build/pdf.worker.min.mjs`), the in-browser file viewer | 5.4.394 | Apache-2.0 (`LICENSE`) |
 | `blockly/` | blockly (core, blocks, Python generator, English messages, media), block coding | 13.4.0 | Apache-2.0 (`LICENSE`) |
 
 If you update Pyodide, also update `PYODIDE_VERSION` in `docs/js/py-worker.js`.
