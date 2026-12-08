@@ -33,6 +33,8 @@ create table if not exists public.organizations (
 );
 alter table public.profiles add column if not exists org_id uuid references public.organizations (id) on delete set null;
 -- features the school or CCA has switched off, e.g. {"documents": false}; missing = on
+-- The school colour (set under School settings), used by class_roster below.
+alter table public.organizations add column if not exists color text check (color is null or color ~ '^#[0-9a-f]{6}$');
 -- Letterhead for printed documents: { address, phone, principalTitle, beDates }.
 alter table public.organizations add column if not exists print jsonb not null default '{}'
   check (jsonb_typeof(print) = 'object' and octet_length(print::text) <= 2000);
