@@ -8,6 +8,8 @@ import { studentProgress, badgesCard, reportsView } from './progress.js';
 import { printingView } from './printing.js';
 import { libraryView, skillsView, needsAttentionCard, coverCard } from './library.js';
 import { dueThisWeekCard, bell, readingMenu, applyReading, typingView } from './aids.js';
+import { focusLogCard, loansView, rolloverCard, surveysCard, answerSurveyDialog, installSearch } from './term.js';
+import { pictureSignIn, pictureSetupCard, rememberBeforeSignOut, keepFresh } from './pictures.js';
 import { installButton } from './install.js';
 import { galleryView, statsView, certificatesView } from './extras.js';
 import { dailyCard } from './daily.js';
@@ -208,7 +210,8 @@ function authView(startMode = 'login') {
       showError(err, { message: oauthProblem(`${back.get('error') || ''} ${back.get('error_description') || ''}`.trim()) });
       history.replaceState(null, '', location.pathname + (school ? `?school=${school.slug}` : '') + '#/signin');
     }
-    container.replaceChildren(form);
+    const pics = !signup ? pictureSignIn({ backend, onDone: (u) => ((me = u), (location.hash = ''), render()) }) : null;
+    container.replaceChildren(...(pics ? [h('div', { class: 'pic-wrap' }, pics, form)] : [form]));
   };
 
   const drawForgot = () => {
@@ -277,6 +280,7 @@ function page(...content) {
       isAdminRole(me) && h('a', { class: 'navlink', href: '#/safety' }, 'Safety'),
       isAdminRole(me) && h('a', { class: 'navlink', href: '#/data-protection' }, 'Data protection'),
       h('span', { class: 'spacer' }),
+      h('button', { class: 'btn small', title: 'Search (Ctrl+K)', 'aria-label': 'Search', onclick: () => openSearch() }, '🔍'),
       readingMenu(),
       bell({ backend, me }),
       h('span', { class: 'muted' }, `${me.displayName} · ${ROLE_NAME[me.role] || me.role}`),
@@ -285,7 +289,8 @@ function page(...content) {
         {
           class: 'btn',
           onclick: async () => {
-            await backend.signOut().catch(() => {});
+            const kept = await rememberBeforeSignOut(backend, me.id).catch(() => false);
+            await backend.signOut({ keepOnDevice: kept }).catch(() => {});
             await clearSnapshots();
             if (tryDemo) return exitTryDemo();
             me = null;
@@ -322,6 +327,7 @@ function studentHome() {
 
   const familyBtn = h('a', { class: 'btn small', href: '#/family', hidden: true, title: 'A private page for your parents or carers' }, '👪 Family view');
   const dailyWrap = h('div', {});
+  const picWrap = h('div', {});
   const typingBtn = h('a', { class: 'btn small', href: '#/typing', hidden: true, title: 'Practise typing real code' }, '⌨ Typing');
   const portfolioBtn = h('a', { class: 'btn small', href: '#/portfolio', hidden: true, title: 'Everything you have made and earned, ready to print' }, '🗂 My portfolio');
   const load = async () => {
@@ -333,6 +339,7 @@ function studentHome() {
     familyBtn.hidden = !classes.some((c) => featureOn(c.features, 'family'));
     portfolioBtn.hidden = !everything.some((c) => featureOn(c.features, 'portfolio'));
     typingBtn.hidden = !classes.some((c) => featureOn(c.features, 'typing'));
+    picWrap.replaceChildren(...(classes.some((c) => c.features?.picturesignin === true) ? [pictureSetupCard({ me })] : []));
     // each class card shows the teacher's latest message
     await Promise.all(
       classes.map(async (c) => {
@@ -342,6 +349,7 @@ function studentHome() {
         c.hack = featureOn(c.features, 'hackathon') ? await backend.currentHackathon(c.id).catch(() => null) : null;
         c.partner = featureOn(c.features, 'pairs') ? await backend.myPartner(c.id).catch(() => null) : null;
         c.contest = featureOn(c.features, 'contest') ? await backend.currentContest(c.id).catch(() => null) : null;
+        c.surveys = featureOn(c.features, 'survey') ? await backend.openSurveys(c.id).catch(() => []) : [];
         c.spot = featureOn(c.features, 'spotlight') && featureOn(c.features, 'publish') ? await backend.classSpotlight(c.id).catch(() => null) : null;
       }),
     );
@@ -380,6 +388,7 @@ function studentHome() {
                   c.partner && h('a', { class: 'btn', href: workspaceUrl(c.partner.workspaceId), title: "Code together in your partner's workspace" }, `👥 ${c.partner.name.split(' ')[0]}`),
                   featureOn(c.features, 'assignments') && h('a', { class: 'btn', href: `#/work/${c.id}` }, '📝 Assignments'),
                   c.contest?.running && h('a', { class: 'btn sign-btn', href: `#/contest/${c.id}` }, '🏆 Contest is on!'),
+                  c.surveys.filter((x) => !x.answered).map((sv) => h('button', { type: 'button', class: 'btn sign-btn', onclick: () => answerSurveyDialog({ backend, survey: sv, onDone: () => render() }) }, `📝 ${sv.title}`)),
                   hackOn && c.hack.stage !== 'results' && h('a', { class: 'btn sign-btn', href: `#/hackathon/${c.id}` }, `🏁 ${c.hack.stage === 'voting' ? 'Vote now' : 'Hackathon'}`),
                   todo > 0 && h('a', { class: 'btn sign-btn', href: todo === 1 ? `#/sign/${c.docs.find((d) => !d.signedAt).id}` : `#/docs/${c.id}` }, `✍️ To sign (${todo})`),
                   more.length > 0 && h('details', { class: 'more-menu' }, h('summary', { class: 'btn' }, 'More'), h('div', { class: 'more-list' }, more)),
@@ -428,6 +437,7 @@ function studentHome() {
     form,
     err,
     dueThisWeekCard({ backend, me }),
+    picWrap,
     dailyWrap,
     list,
     pastWrap,
@@ -1060,6 +1070,7 @@ function teacherClass(classId) {
       h('div', { class: 'card broadcast-card', 'data-feature': 'messages' }, h('h3', {}, 'Message the class'), msgForm, msgErr, msgList),
       reportsCard({ backend, classId }),
       classToolsCard({ backend, classId }),
+      focusLogCard({ backend, classId }),
     ),
     tabPanel('students',
       h(
@@ -1091,7 +1102,7 @@ function teacherClass(classId) {
       feat('invites', invitesCard({ backend, classId, onChange: () => load().catch(() => {}) })),
       needsAttentionCard({ backend, classId }),
       coverCard({ backend, classId }),
-      h('div', { class: 'row spread roster-head' }, h('h3', {}, 'Students'), h('div', { class: 'row' }, h('a', { class: 'btn', href: `#/gallery/${classId}`, 'data-feature': 'publish' }, '🌐 Gallery'), h('a', { class: 'btn', href: `#/certificates/${classId}`, 'data-feature': 'certificates' }, '🎓 Certificates'), h('a', { class: 'btn', href: `#/reports/${classId}`, 'data-feature': 'reports' }, '📄 Reports'), h('a', { class: 'btn', href: `#/printing/${classId}`, 'data-feature': 'printing' }, '🖨 Printing'), h('a', { class: 'btn', href: `#/attendance/${classId}`, 'data-feature': 'attendance' }, '🗓 Attendance'), h('a', { class: 'btn', href: `#/journals/${classId}`, 'data-feature': 'journal' }, '📓 Journals'), h('button', { class: 'btn', 'data-feature': 'email', title: 'Email every student, or some, with their own marks filled in', onclick: () => openEmailDialog({ backend, classId, me }) }, '✉ Email students'), zipBtn)),
+      h('div', { class: 'row spread roster-head' }, h('h3', {}, 'Students'), h('div', { class: 'row' }, h('a', { class: 'btn', href: `#/gallery/${classId}`, 'data-feature': 'publish' }, '🌐 Gallery'), h('a', { class: 'btn', href: `#/certificates/${classId}`, 'data-feature': 'certificates' }, '🎓 Certificates'), h('a', { class: 'btn', href: `#/reports/${classId}`, 'data-feature': 'reports' }, '📄 Reports'), h('a', { class: 'btn', href: `#/printing/${classId}`, 'data-feature': 'printing' }, '🖨 Printing'), h('a', { class: 'btn', href: `#/loans/${classId}`, 'data-feature': 'loans' }, '🎒 Loans'), h('a', { class: 'btn', href: `#/attendance/${classId}`, 'data-feature': 'attendance' }, '🗓 Attendance'), h('a', { class: 'btn', href: `#/journals/${classId}`, 'data-feature': 'journal' }, '📓 Journals'), h('button', { class: 'btn', 'data-feature': 'email', title: 'Email every student, or some, with their own marks filled in', onclick: () => openEmailDialog({ backend, classId, me }) }, '✉ Email students'), zipBtn)),
       h('table', {}, h('thead', {}, h('tr', {}, h('th', {}, 'Student'), h('th', {}, 'Workspace'), h('th', {}, ''))), body),
       empty,
       pairsCard({ backend, classId }),
@@ -1130,6 +1141,7 @@ function teacherClass(classId) {
     tabPanel('extras',
       feat('vex', robotCard({ backend, classId })),
       badgesCard({ backend, classId }),
+      surveysCard({ backend, classId }),
     ),
   );
   showTab(tab);
@@ -1407,6 +1419,7 @@ function render() {
     else if ((m = /^#\/printing\/([\w-]+)$/.exec(hash))) view = printingView({ backend, page, classId: m[1], me });
     else if ((m = /^#\/library\/([\w-]+)$/.exec(hash))) view = libraryView({ backend, page, classId: m[1] });
     else if ((m = /^#\/skills\/([\w-]+)$/.exec(hash))) view = skillsView({ backend, page, classId: m[1] });
+    else if ((m = /^#\/loans\/([\w-]+)$/.exec(hash))) view = loansView({ backend, page, classId: m[1] });
     else if ((m = /^#\/exercises\/([\w-]+)(?:\?kind=(\w+))?$/.exec(hash))) view = exerciseLibrary({ backend, page, classId: m[1], kind: m[2] });
     else if ((m = /^#\/attendance\/([\w-]+)$/.exec(hash))) view = attendanceView({ backend, page, classId: m[1] });
     else if ((m = /^#\/assignment-edit\/([\w-]+)\/([\w-]+)$/.exec(hash))) view = assignmentEditor({ backend, page, classId: m[1], id: m[2] });
@@ -1434,6 +1447,8 @@ if (tryDemo) {
 }
 window.addEventListener('hashchange', render);
 applyReading();
+keepFresh(backend);
+const openSearch = installSearch({ backend, getMe: () => me });
 // opened from a school's own link (classcode.net/<school>)?
 const slug = tryDemo ? null : schoolSlug();
 if (slug) {

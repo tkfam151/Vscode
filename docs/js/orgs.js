@@ -4,11 +4,12 @@ import { exportButton } from './live.js';
 import { applyBrand } from './brand.js';
 import * as config from '../config.js';
 import { h } from './assignments.js';
-import { FEATURES, featureOn } from './features.js';
+import { FEATURES, OFF_UNLESS_ON, featureOn } from './features.js';
 import { safetySettingsCard } from './safety.js';
 import { lookCard } from './school.js';
 import { printDocs, titleBlock, signatures, longDate, refNo } from './print.js';
 import { schoolRegisterCard, termReportCard } from './printing.js';
+import { rolloverCard } from './term.js';
 
 const errorBox = () => h('p', { class: 'error', role: 'alert', hidden: true });
 const showError = (box, e) => {
@@ -408,7 +409,8 @@ export function schoolSettingsView({ backend, page, orgId, me }) {
           FEATURES.map(([key, label, text]) => {
             const box = h('input', { type: 'checkbox', role: 'switch', checked: featureOn(features, key) });
             box.onchange = () => {
-              if (box.checked) delete features[key];
+              if (OFF_UNLESS_ON.has(key)) box.checked ? (features[key] = true) : delete features[key];
+              else if (box.checked) delete features[key];
               else features[key] = false;
               row.classList.toggle('off', !box.checked);
               save();
@@ -422,6 +424,7 @@ export function schoolSettingsView({ backend, page, orgId, me }) {
         letterheadCard({ backend, org }),
         schoolRegisterCard({ backend, orgId: org.id }),
         termReportCard({ backend, org }),
+        rolloverCard({ backend, org }),
         lookCard({ backend, org }),
         safetySettingsCard({ backend, org }),
         exportButton({ backend, orgId, name: org.name }),

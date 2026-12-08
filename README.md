@@ -78,6 +78,13 @@ Anyone can use it, run their own copy for their school or club, and help improve
 - **⌨ Typing practice**: real lines of Python, JavaScript and HTML, with words a minute, accuracy and a personal best.
 - **📊 Practice data** (workspace file toolbar): planets, ASEAN countries, class scores, a year of weather, shop sales (JSON) and a word list, to practise reading files and data. Made-up files say so.
 - **👪 Reports for parents**: the family page prints as a report, and **✉ Email students** can send to parents too (a "Report for parents" template). Parents' addresses are typed by the teacher and kept only in their browser.
+- **⏯ Code replay timeline**: drag through a student's code history, pause, and play at 1× to 8×.
+- **👀 Left the page during a test** (Live lesson tab): when test mode is on, ClassCode notes when a student's workspace was hidden (another tab or app) and for how long. Switch: `focuslog`.
+- **🎒 Equipment loans** (Students tab): lend robots, laptops or kits to students and tick them off when they come back.
+- **📆 New school year** (School settings): copy classes into the new year (renamed, e.g. Y7 → Y8) with their starter files, assignments (as drafts), lessons and materials, and archive the old ones.
+- **🖼 Picture sign-in** for young students on a shared class computer: after one normal sign-in, tap your animal and three pictures. Only on that device; off unless the school switches it on (`picturesignin`).
+- **📝 End-of-term survey** (Extras tab): a short anonymous survey; the teacher sees totals and comments without names.
+- **🔍 Search** (Ctrl+K or ⌘K): jump to any class, assignment, student or page.
 - **🔧 Robot builder**: on the VEX practice field, kids build their own robot: wheel size, gears, one or two motors a side, body size, sensors (distance, bumper, optical, inertial), arm, claw, colour and a name, with a live drawing and stats. The field uses the build: speed gears and big wheels really go faster, a wide robot may not fit through gaps, and using a sensor the robot doesn't have gives a friendly "add one in 🔧 Build" message. Part of the `vex` switch.
 - **🔒 View-only learning files**: students open PDFs, pictures, videos and text files in a built-in viewer, with no download button (PDFs are drawn page by page, so the browser's PDF toolbar never appears). Teachers can still download. Word and PowerPoint files need to be saved as PDF to be viewable. It keeps files in the browser; it can't stop a photo or screenshot of the screen. Switch: `viewonly`.
 - **📽 Present mode**: teachers show a PDF, picture or note full screen on the board, page by page (arrow keys or clicks), with a pen to write on worksheets. A note becomes slides by putting a line with just `---` between them. Switch: `present`.

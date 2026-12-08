@@ -68,11 +68,17 @@ export const FEATURES = [
   ['extratime', '⏱ Extra time', 'Teachers give a student extra time on timed quizzes (+25%, +50% or +100%), for special educational needs.'],
   ['typing', '⌨ Typing practice', 'Students practise typing real lines of Python, JavaScript and HTML, with speed and accuracy.'],
   ['datasets', '📊 Practice data', 'Ready-made data files (CSV, JSON, text) students add to their workspace to practise with.'],
+  ['focuslog', '🚪 Tab-leaving log', 'During test mode, a list for the teacher of when students switched to another tab or app, and for how long.'],
+  ['loans', '🎒 Equipment loans', 'Teachers keep track of robots, micro:bits and other kit lent to students.'],
+  ['survey', '📝 End-of-term survey', 'Students tell the teacher what they thought of the class; answers have no names.'],
+  ['picturesignin', '🖼 Picture sign-in (off unless switched on)', 'Young students on a shared class computer sign in by tapping an animal and three pictures, after signing in once with their password. The computer remembers their sign-in, so only use it on class devices.'],
   ['printing', '🖨 Printing', 'Official paperwork on the school letterhead: mark sheets, attendance registers, letters to parents, completion records, paper quizzes, join slips and sign-in cards.'],
 ];
 
 /** Is `key` switched on in these settings? */
-export const featureOn = (features, key) => !features || features[key] !== false;
+// Features that are off unless a school switches them on.
+export const OFF_UNLESS_ON = new Set(['picturesignin']);
+export const featureOn = (features, key) => (OFF_UNLESS_ON.has(key) ? features?.[key] === true : !features || features[key] !== false);
 
 /** Hide everything marked data-feature="key" inside `root` that is switched off. */
 export function applyFeatures(root, features) {

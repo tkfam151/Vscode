@@ -20,6 +20,7 @@
 
 import { applyReading } from './aids.js';
 import { DATASETS } from './datasets.js';
+import { watchFocus } from './term.js';
 import { quietNow, quietScreen } from './safety.js';
 import { backend, demoMode, tryDemo } from './backend.js';
 import { IDLE_MINUTES, SCHOOL_NAME } from '../config.js';
@@ -795,6 +796,7 @@ async function main() {
     );
     let tick = null;
     let ding = false;
+    let testOn = false;
     const apply = (st) => {
       if (!st) return;
       for (const fn of stateListeners) fn(st);
@@ -805,6 +807,7 @@ async function main() {
       term.options.disableStdin = locked;
       if (locked) document.activeElement?.blur?.();
       const test = !!st.testMode;
+      testOn = test;
       testPill.hidden = !test;
       if (isStudent) {
         $('viewLearn').hidden = test || ![...$('learnView').children].some((c) => c.childElementCount);
@@ -831,6 +834,8 @@ async function main() {
     };
     classChannel.on('state', apply);
     backend.classState(info.classId).then(apply).catch(() => {});
+    // test mode: note when a student's page is hidden (another tab or app)
+    if (isStudent && on('focuslog')) watchFocus({ backend, classId: info.classId, isOn: () => testOn });
 
     // attendance: the day the student had their workspace open, and roughly how long
     if (isStudent) {
@@ -1184,7 +1189,7 @@ async function main() {
     if (!path || isDataUrl(vfs.get(path) || '')) return alert('Pick a code or text file first, then press 🕘 to see its earlier versions.');
     const box = document.createElement('div');
     box.className = 'overlay light history';
-    box.innerHTML = '<div class="card history-card"><div class="row spread"><h2></h2><span class="row"><button class="btn small play">▶ Replay</button><button class="icon close" title="Close">✕</button></span></div><p class="muted small note"></p><div class="history-body"><ul class="versions"></ul><div class="diff"></div></div><div class="row"><button class="btn primary restore" disabled>Restore this version</button><span class="muted small which"></span></div></div>';
+    box.innerHTML = '<div class="card history-card"><div class="row spread"><h2></h2><span class="row"><button class="btn small play">▶ Replay</button><select class="speed" aria-label="Replay speed"><option value="1800">Slow</option><option value="900" selected>Normal</option><option value="350">Fast</option></select><button class="icon close" title="Close">✕</button></span></div><p class="muted small note"></p><input type="range" class="scrub" min="0" value="0" aria-label="Timeline: oldest on the left, newest on the right" hidden><div class="history-body"><ul class="versions"></ul><div class="diff"></div></div><div class="row"><button class="btn primary restore" disabled>Restore this version</button><span class="muted small which"></span></div></div>';
     document.body.append(box);
     const q = (s) => box.querySelector(s);
     q('h2').textContent = `🕘 History of ${path}`;
@@ -1224,8 +1229,21 @@ async function main() {
       current.dispose();
     };
     let pick = -1;
+    const scrub = q('.scrub');
+    scrub.max = String(versions.length - 1);
+    scrub.hidden = versions.length < 2;
+    const stop = () => {
+      clearInterval(timer);
+      timer = null;
+      q('.play').textContent = '▶ Replay';
+    };
+    scrub.oninput = () => {
+      stop();
+      show(versions.length - 1 - Number(scrub.value));
+    };
     const show = (i) => {
       pick = i;
+      scrub.value = String(versions.length - 1 - i);
       original.setValue(versions[i].content);
       for (const [j, li] of [...q('.versions').children].entries()) li.classList.toggle('active', j === i);
       q('.restore').disabled = false;
@@ -1237,7 +1255,7 @@ async function main() {
         const d = new Date(v.savedAt);
         li.textContent = `${d.toLocaleDateString([], { day: 'numeric', month: 'short' })} ${d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}${v.deleted ? ' (deleted)' : ''} · ${v.content.split('\n').length} lines`;
         li.onclick = () => {
-          clearInterval(timer);
+          stop();
           show(i);
         };
         return li;
@@ -1245,14 +1263,22 @@ async function main() {
     );
     show(0);
     // Replay: from the oldest version to now, like watching the code being written
+    // (from where the timeline is, or from the start; press again to pause)
     q('.play').onclick = () => {
-      clearInterval(timer);
-      let i = versions.length - 1;
+      if (timer) return stop();
+      let i = pick <= 0 ? versions.length - 1 : pick;
       show(i);
-      timer = setInterval(() => {
-        if (--i < 0) return clearInterval(timer);
+      q('.play').textContent = '⏸ Pause';
+      const tick = () => {
+        if (--i < 0) return stop();
         show(i);
-      }, 900);
+      };
+      timer = setInterval(tick, Number(q('.speed').value));
+      q('.speed').onchange = () => {
+        if (!timer) return;
+        clearInterval(timer);
+        timer = setInterval(tick, Number(q('.speed').value));
+      };
     };
     q('.restore').onclick = () => {
       if (pick < 0 || !confirm(`Put this version of ${path} back? The file as it is now is kept in the history too.`)) return;

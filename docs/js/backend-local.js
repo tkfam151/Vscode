@@ -1201,6 +1201,104 @@ export function create({ tryDemo = false } = {}) {
       save(db);
     },
 
+    // ---- test mode: when a student's page was hidden ----
+    async logFocus(classId, leftAt, seconds) {
+      const db = load();
+      const c = db.classes.find((x) => x.id === classId);
+      if (!c?.testMode && !(db.classState?.[classId]?.testMode)) return;
+      if (!db.enrollments.some((e) => e.classId === classId && e.studentId === me?.id)) return;
+      (db.focusEvents ||= []).push({ classId, studentId: me.id, leftAt, seconds: Math.max(1, Math.round(seconds)) });
+      save(db);
+    },
+    async focusLog(classId, hours = 12) {
+      const db = load();
+      ownClass(db, classId);
+      const from = new Date(Date.now() - hours * 3600000).toISOString();
+      return (db.focusEvents || []).filter((f) => f.classId === classId && f.leftAt > from).map((f) => ({ ...f, name: db.users.find((u) => u.id === f.studentId)?.displayName || '' })).sort((a, b) => (a.leftAt < b.leftAt ? 1 : -1));
+    },
+
+    // ---- equipment loans ----
+    async listLoans(classId) {
+      const db = load();
+      ownClass(db, classId);
+      return (db.loans || []).filter((l) => l.classId === classId).sort((a, b) => (a.outAt < b.outAt ? 1 : -1));
+    },
+    async addLoan(classId, { studentId = null, item, note = '', dueAt = null }) {
+      const db = load();
+      ownClass(db, classId);
+      if (!String(item || '').trim()) throw new Error('Say what is lent');
+      const l = { id: uid(), classId, studentId, item: String(item).trim().slice(0, 120), note: String(note).slice(0, 300), outAt: new Date().toISOString(), dueAt, backAt: null };
+      (db.loans ||= []).push(l);
+      save(db);
+      return l;
+    },
+    async returnLoan(id, back = true) {
+      const db = load();
+      const l = (db.loans || []).find((x) => x.id === id);
+      if (!l) throw new Error('Loan not found');
+      ownClass(db, l.classId);
+      l.backAt = back ? new Date().toISOString() : null;
+      save(db);
+    },
+    async deleteLoan(id) {
+      const db = load();
+      const l = (db.loans || []).find((x) => x.id === id);
+      if (!l) return;
+      ownClass(db, l.classId);
+      db.loans = db.loans.filter((x) => x.id !== id);
+      save(db);
+    },
+
+    // ---- end-of-term surveys ----
+    async saveSurvey(classId, { id = null, title, questions, open = true }) {
+      const db = load();
+      ownClass(db, classId);
+      const list = (db.surveys ||= []);
+      let sv = id && list.find((x) => x.id === id && x.classId === classId);
+      if (!sv) list.push((sv = { id: uid(), classId, createdAt: new Date().toISOString(), answers: {} }));
+      Object.assign(sv, { title: String(title).trim().slice(0, 120), questions: structuredClone(questions), open: !!open });
+      save(db);
+      return sv.id;
+    },
+    async deleteSurvey(id) {
+      const db = load();
+      const sv = (db.surveys || []).find((x) => x.id === id);
+      if (!sv) throw new Error('Survey not found');
+      ownClass(db, sv.classId);
+      db.surveys = db.surveys.filter((x) => x.id !== id);
+      save(db);
+    },
+    async classSurveys(classId) {
+      const db = load();
+      ownClass(db, classId);
+      return (db.surveys || []).filter((x) => x.classId === classId).map((sv) => ({ id: sv.id, title: sv.title, questions: sv.questions, open: sv.open, createdAt: sv.createdAt, count: Object.keys(sv.answers).length, answers: Object.values(sv.answers) }));
+    },
+    async openSurveys(classId) {
+      const db = load();
+      if (!db.enrollments.some((e) => e.classId === classId && e.studentId === me?.id && (e.kind || 'student') === 'student')) return [];
+      return (db.surveys || []).filter((x) => x.classId === classId && x.open).map((sv) => ({ id: sv.id, title: sv.title, questions: sv.questions, answered: !!sv.answers[me.id] }));
+    },
+    async answerSurvey(id, answers) {
+      const db = load();
+      const sv = (db.surveys || []).find((x) => x.id === id && x.open);
+      if (!sv || !db.enrollments.some((e) => e.classId === sv.classId && e.studentId === me?.id)) throw new Error('This survey is closed');
+      sv.answers[me.id] = structuredClone(answers);
+      save(db);
+    },
+
+    // ---- picture sign-in on a shared device ----
+    async deviceSession() {
+      return me ? JSON.stringify({ demo: me.id }) : null;
+    },
+    async resumeSession(s) {
+      const id = JSON.parse(s || '{}').demo;
+      const u = id && load().users.find((x) => x.id === id);
+      if (!u) throw new Error('Sign in with your password once more, then set up your picture sign-in again.');
+      sessionStorage.setItem(SESSION_KEY, u.id);
+      return (me = publicUser(u));
+    },
+    watchSession() {},
+
     // ---- the school library: shared assignments, lessons, questions and comments ----
     async libraryAdd(kind, title, data, tags = []) {
       need('teacher');

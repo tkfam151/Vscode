@@ -3521,3 +3521,146 @@ revoke all on function public.set_extra_time(uuid, uuid, int) from public, anon;
 grant execute on function public.set_extra_time(uuid, uuid, int) to authenticated;
 revoke all on function public.cc_time_limit(jsonb, uuid, uuid) from public, anon;
 grant execute on function public.cc_time_limit(jsonb, uuid, uuid) to authenticated;
+
+-- ===================================================================
+-- v35: test-mode tab log, equipment loans, end-of-term surveys
+-- ===================================================================
+
+-- While test mode is on, a student's page records when it was hidden
+-- (another tab or app) and for how long. Teachers of the class read it.
+create table if not exists public.focus_events (
+  id bigint generated always as identity primary key,
+  class_id uuid not null references public.classes (id) on delete cascade,
+  student_id uuid not null references public.profiles (id) on delete cascade,
+  left_at timestamptz not null,
+  seconds int not null check (seconds between 1 and 86400)
+);
+create index if not exists focus_events_by_class on public.focus_events (class_id, left_at desc);
+alter table public.focus_events enable row level security;
+
+create or replace function public.log_focus(p_class uuid, p_left timestamptz, p_seconds int) returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  if not exists (select 1 from public.enrollments e where e.class_id = p_class and e.student_id = (select auth.uid()) and e.kind = 'student') then return; end if;
+  if not exists (select 1 from public.classes c where c.id = p_class and c.test_mode) then return; end if;
+  if (select count(*) from public.focus_events f where f.class_id = p_class and f.student_id = (select auth.uid()) and f.left_at > now() - interval '1 hour') >= 200 then return; end if;
+  insert into public.focus_events (class_id, student_id, left_at, seconds)
+  values (p_class, (select auth.uid()), least(coalesce(p_left, now()), now()), least(greatest(coalesce(p_seconds, 1), 1), 86400));
+end $$;
+
+create or replace function public.focus_log(p_class uuid, p_hours int default 12) returns json
+language sql stable security definer set search_path = '' as $$
+  select coalesce(json_agg(json_build_object('studentId', f.student_id, 'name', p.display_name, 'leftAt', f.left_at, 'seconds', f.seconds) order by f.left_at desc), '[]'::json)
+  from public.focus_events f join public.profiles p on p.id = f.student_id
+  where f.class_id = p_class and public.is_class_teacher(p_class) and f.left_at > now() - make_interval(hours => least(greatest(p_hours, 1), 720));
+$$;
+
+-- Equipment lent to students (robots, micro:bits, laptops).
+create table if not exists public.loans (
+  id uuid primary key default gen_random_uuid(),
+  class_id uuid not null references public.classes (id) on delete cascade,
+  student_id uuid references public.profiles (id) on delete set null,
+  item text not null check (char_length(item) between 1 and 120),
+  note text not null default '' check (char_length(note) <= 300),
+  out_at timestamptz not null default now(),
+  due_at timestamptz,
+  back_at timestamptz
+);
+create index if not exists loans_by_class on public.loans (class_id, out_at desc);
+alter table public.loans enable row level security;
+drop policy if exists "teachers manage loans" on public.loans;
+create policy "teachers manage loans" on public.loans for all to authenticated
+  using (public.is_class_teacher(class_id)) with check (public.is_class_teacher(class_id));
+drop policy if exists "students see their loans" on public.loans;
+create policy "students see their loans" on public.loans for select to authenticated using (student_id = (select auth.uid()));
+grant select, insert, update, delete on public.loans to authenticated;
+
+-- End-of-term surveys: students answer once; teachers see totals and
+-- comments without names.
+create table if not exists public.surveys (
+  id uuid primary key default gen_random_uuid(),
+  class_id uuid not null references public.classes (id) on delete cascade,
+  title text not null check (char_length(title) between 1 and 120),
+  questions jsonb not null check (jsonb_typeof(questions) = 'array' and jsonb_array_length(questions) between 1 and 20 and octet_length(questions::text) <= 20000),
+  open boolean not null default true,
+  created_at timestamptz not null default now()
+);
+create index if not exists surveys_by_class on public.surveys (class_id, created_at desc);
+alter table public.surveys enable row level security;
+create table if not exists public.survey_answers (
+  survey_id uuid not null references public.surveys (id) on delete cascade,
+  student_id uuid not null references public.profiles (id) on delete cascade,
+  answers jsonb not null check (jsonb_typeof(answers) = 'object' and octet_length(answers::text) <= 20000),
+  created_at timestamptz not null default now(),
+  primary key (survey_id, student_id)
+);
+alter table public.survey_answers enable row level security;
+
+create or replace function public.save_survey(p_class uuid, p_id uuid, p_title text, p_questions jsonb, p_open boolean) returns uuid
+language plpgsql security definer set search_path = '' as $$
+declare v_id uuid := p_id;
+begin
+  if not public.is_class_teacher(p_class) then raise exception 'Only this class''s teachers can make surveys'; end if;
+  if v_id is null then
+    insert into public.surveys (class_id, title, questions, open) values (p_class, left(trim(p_title), 120), p_questions, coalesce(p_open, true)) returning id into v_id;
+  else
+    update public.surveys set title = left(trim(p_title), 120), questions = p_questions, open = coalesce(p_open, open) where id = v_id and class_id = p_class;
+    if not found then raise exception 'Survey not found'; end if;
+  end if;
+  return v_id;
+end $$;
+
+create or replace function public.delete_survey(p_id uuid) returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  delete from public.surveys s where s.id = p_id and public.is_class_teacher(s.class_id);
+  if not found then raise exception 'Survey not found'; end if;
+end $$;
+
+-- Teachers: every survey of the class with its results (no names).
+create or replace function public.class_surveys(p_class uuid) returns json
+language sql stable security definer set search_path = '' as $$
+  select coalesce(json_agg(json_build_object('id', s.id, 'title', s.title, 'questions', s.questions, 'open', s.open, 'createdAt', s.created_at,
+           'count', (select count(*) from public.survey_answers a where a.survey_id = s.id),
+           'answers', (select coalesce(json_agg(a.answers order by md5(a.student_id::text || s.id::text)), '[]'::json) from public.survey_answers a where a.survey_id = s.id))
+         order by s.created_at desc), '[]'::json)
+  from public.surveys s where s.class_id = p_class and public.is_class_teacher(p_class);
+$$;
+
+-- Students: the open surveys of a class, and whether they have answered.
+create or replace function public.open_surveys(p_class uuid) returns json
+language sql stable security definer set search_path = '' as $$
+  select coalesce(json_agg(json_build_object('id', s.id, 'title', s.title, 'questions', s.questions,
+           'answered', exists (select 1 from public.survey_answers a where a.survey_id = s.id and a.student_id = (select auth.uid())))
+         order by s.created_at desc), '[]'::json)
+  from public.surveys s
+  where s.class_id = p_class and s.open
+    and exists (select 1 from public.enrollments e where e.class_id = p_class and e.student_id = (select auth.uid()) and e.kind = 'student');
+$$;
+
+create or replace function public.answer_survey(p_survey uuid, p_answers jsonb) returns void
+language plpgsql security definer set search_path = '' as $$
+declare s public.surveys;
+begin
+  select * into s from public.surveys where id = p_survey and open;
+  if s.id is null or not exists (select 1 from public.enrollments e where e.class_id = s.class_id and e.student_id = (select auth.uid()) and e.kind = 'student') then
+    raise exception 'This survey is closed';
+  end if;
+  insert into public.survey_answers (survey_id, student_id, answers) values (p_survey, (select auth.uid()), p_answers)
+  on conflict (survey_id, student_id) do update set answers = excluded.answers, created_at = now();
+end $$;
+
+revoke all on function public.log_focus(uuid, timestamptz, int) from public, anon;
+grant execute on function public.log_focus(uuid, timestamptz, int) to authenticated;
+revoke all on function public.focus_log(uuid, int) from public, anon;
+grant execute on function public.focus_log(uuid, int) to authenticated;
+revoke all on function public.save_survey(uuid, uuid, text, jsonb, boolean) from public, anon;
+grant execute on function public.save_survey(uuid, uuid, text, jsonb, boolean) to authenticated;
+revoke all on function public.delete_survey(uuid) from public, anon;
+grant execute on function public.delete_survey(uuid) to authenticated;
+revoke all on function public.class_surveys(uuid) from public, anon;
+grant execute on function public.class_surveys(uuid) to authenticated;
+revoke all on function public.open_surveys(uuid) from public, anon;
+grant execute on function public.open_surveys(uuid) to authenticated;
+revoke all on function public.answer_survey(uuid, jsonb) from public, anon;
+grant execute on function public.answer_survey(uuid, jsonb) to authenticated;

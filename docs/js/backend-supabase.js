@@ -108,8 +108,24 @@ export function create(url, anonKey) {
       return profile(data.user);
     },
 
-    async signOut() {
-      await sb.auth.signOut();
+    // keepOnDevice: end only this browser's session, so a saved picture sign-in still works
+    async signOut({ keepOnDevice = false } = {}) {
+      await sb.auth.signOut(keepOnDevice ? { scope: 'local' } : undefined);
+    },
+
+    // ---- picture sign-in on a shared device: the session is kept on the device ----
+    async deviceSession() {
+      const { data } = await sb.auth.getSession();
+      const t = data.session;
+      return t ? JSON.stringify({ access_token: t.access_token, refresh_token: t.refresh_token }) : null;
+    },
+    async resumeSession(s) {
+      const { data, error } = await sb.auth.setSession(JSON.parse(s || '{}'));
+      if (error || !data.session) throw new Error('Your picture sign-in has run out. Sign in with your password once more, then set it up again.');
+      return profile(data.session.user);
+    },
+    watchSession(fn) {
+      sb.auth.onAuthStateChange((event, session) => session && (event === 'TOKEN_REFRESHED' || event === 'SIGNED_IN') && fn(session.user.id, JSON.stringify({ access_token: session.access_token, refresh_token: session.refresh_token })));
     },
 
     // ---- admin: teacher accounts (supabase/functions/admin-users) ----
@@ -529,6 +545,46 @@ export function create(url, anonKey) {
 
     async setExtraTime(classId, studentId, pct) {
       ok(await sb.rpc('set_extra_time', { p_class: classId, p_student: studentId, p_pct: pct }));
+    },
+
+    // ---- test mode tab log ----
+    async logFocus(classId, leftAt, seconds) {
+      await sb.rpc('log_focus', { p_class: classId, p_left: leftAt, p_seconds: Math.round(seconds) });
+    },
+    async focusLog(classId, hours = 12) {
+      return ok(await sb.rpc('focus_log', { p_class: classId, p_hours: hours })) || [];
+    },
+
+    // ---- equipment loans ----
+    async listLoans(classId) {
+      const rows = ok(await sb.from('loans').select('*').eq('class_id', classId).order('out_at', { ascending: false }));
+      return rows.map((l) => ({ id: l.id, classId: l.class_id, studentId: l.student_id, item: l.item, note: l.note, outAt: l.out_at, dueAt: l.due_at, backAt: l.back_at }));
+    },
+    async addLoan(classId, { studentId = null, item, note = '', dueAt = null }) {
+      return ok(await sb.from('loans').insert({ class_id: classId, student_id: studentId, item: String(item || '').trim(), note, due_at: dueAt }).select('id').single());
+    },
+    async returnLoan(id, back = true) {
+      ok(await sb.from('loans').update({ back_at: back ? new Date().toISOString() : null }).eq('id', id));
+    },
+    async deleteLoan(id) {
+      ok(await sb.from('loans').delete().eq('id', id));
+    },
+
+    // ---- surveys ----
+    async saveSurvey(classId, { id = null, title, questions, open = true }) {
+      return ok(await sb.rpc('save_survey', { p_class: classId, p_id: id, p_title: title, p_questions: questions, p_open: open }));
+    },
+    async deleteSurvey(id) {
+      ok(await sb.rpc('delete_survey', { p_id: id }));
+    },
+    async classSurveys(classId) {
+      return ok(await sb.rpc('class_surveys', { p_class: classId })) || [];
+    },
+    async openSurveys(classId) {
+      return ok(await sb.rpc('open_surveys', { p_class: classId })) || [];
+    },
+    async answerSurvey(id, answers) {
+      ok(await sb.rpc('answer_survey', { p_survey: id, p_answers: answers }));
     },
 
     // ---- the school library ----
