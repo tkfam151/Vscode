@@ -508,7 +508,11 @@ export function create(url, anonKey) {
     },
 
     async getOrg(id) {
-      const o = ok(await sb.from('organizations').select('id, name, kind, slug, features, logo, safety, color, calendar, print').eq('id', id).maybeSingle());
+      const cols = 'id, name, kind, slug, features, logo, safety, color, calendar';
+      let res = await sb.from('organizations').select(`${cols}, print`).eq('id', id).maybeSingle();
+      // a database not yet updated to version 35 has no letterhead column: still open the school
+      if (res.error && /print/.test(res.error.message || '')) res = await sb.from('organizations').select(cols).eq('id', id).maybeSingle();
+      const o = ok(res);
       if (!o) throw new Error('School or CCA not found');
       return o;
     },
@@ -518,7 +522,9 @@ export function create(url, anonKey) {
     },
 
     async setOrgPrint(orgId, print) {
-      ok(await sb.rpc('set_org_print', { p_org: orgId, p_print: print }));
+      const res = await sb.rpc('set_org_print', { p_org: orgId, p_print: print });
+      if (res.error && /set_org_print|schema cache|does not exist/i.test(res.error.message || '')) throw new Error('Saving the letterhead needs the database update: run supabase/schema.sql again in Supabase (version 35).');
+      ok(res);
     },
 
     async setOrgFeatures(orgId, features) {
