@@ -3287,6 +3287,10 @@ begin
     'phone', left(nullif(trim(p_print->>'phone'), ''), 60),
     'email', left(nullif(trim(p_print->>'email'), ''), 120),
     'principalTitle', left(nullif(trim(p_print->>'principalTitle'), ''), 80),
+    'principalName', left(nullif(trim(p_print->>'principalName'), ''), 120),
+    'dpoName', left(nullif(trim(p_print->>'dpoName'), ''), 120),
+    'dpoContact', left(nullif(trim(p_print->>'dpoContact'), ''), 160),
+    'dbRegion', left(nullif(trim(p_print->>'dbRegion'), ''), 80),
     'beDates', case when (p_print->>'beDates')::boolean then true end));
   update public.organizations set print = clean where id = p_org;
   if not found then raise exception 'School or CCA not found'; end if;

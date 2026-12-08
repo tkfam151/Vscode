@@ -1388,7 +1388,7 @@ function render() {
   else if (me.role === 'owner' && location.hash === '#/orgs') view = orgsView({ backend, page });
   else if (isAdminRole(me) && location.hash === '#/setup') view = setupView({ backend, page, me });
   else if (isAdminRole(me) && location.hash === '#/data-protection')
-    view = dataProtectionView({ backend, page, me, orgId: me.role === 'owner' ? school?.id || null : me.orgId || null, orgName: (school || homeOrg)?.name || '' });
+    view = dataProtectionView({ backend, page, me, orgId: me.role === 'owner' ? school?.id || null : me.orgId || null, orgName: (school || homeOrg)?.name || '', docOrgId: (school || homeOrg)?.id || me.orgId || null });
   else if (isAdminRole(me) && location.hash === '#/school')
     view = schoolDashboardView({ backend, page, orgId: me.role === 'owner' ? school?.id || null : me.orgId || null, pickOrg: me.role === 'owner' && !school, orgName: (school || homeOrg)?.name || '' });
   else if (isAdminRole(me) && location.hash === '#/bulk') view = bulkSetupView({ backend, page });

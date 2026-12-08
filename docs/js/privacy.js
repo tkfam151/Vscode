@@ -6,7 +6,7 @@
 // This is a tool to help a school meet its duties, not legal advice.
 
 import { h, when } from './assignments.js';
-import { printDocs, titleBlock } from './print.js';
+import { printDocs, titleBlock, signatures, refNo, longDate } from './print.js';
 
 export const CONSENT_VERSION = 1;
 const errorBox = () => h('p', { class: 'error', role: 'alert', hidden: true });
@@ -198,57 +198,93 @@ export function myDataView({ backend, page, me }) {
 
 // ---------------------------------------------------- admin: data protection --
 
-// Fill-in documents (ROPA, agreement) on the school letterhead; the blanks are filled in by hand.
+// Official PDPA papers (ROPA, agreement) on the school letterhead. They fill in
+// from School settings (principal, DPO, database region); anything missing is a
+// line to fill in by hand. Both are signed by hand and stamped.
 let docOrg = {};
-const printDoc = (title, body) => {
-  const html = body.replace(/^<h1>([^<]*)<\/h1>/, (_, t) => titleBlock({ title: t, be: !!docOrg.print?.beDates }));
+const DOC_CSS = `.blank{display:inline-block;min-width:45mm;border-bottom:1px solid var(--ink)}
+  .note{color:var(--soft);font-size:8pt;margin-top:6mm}
+  .control{width:100%;margin:0 0 4mm;font-size:8.5pt}.control td{border:1px solid var(--line);padding:3px 6px}.control td:nth-child(odd){background:#f3f4f6;color:var(--soft);width:22%}
+  .parties td:first-child{width:28%;background:#f9fafb;font-weight:600}
+  table.ropa{font-size:8.5pt;table-layout:fixed}.ropa th{background:var(--accent);color:#fff;border-color:var(--accent)}.ropa tr:nth-child(even) td{background:#f9fafb}
+  .ropa td:first-child{font-weight:600}
+  ol.tight,ul.tight{margin:1mm 0;padding-left:6mm}ol.tight li,ul.tight li{margin:.6mm 0}`;
+const fill = (v, w = 45) => (v ? esc(v) : `<span class="blank" style="min-width:${w}mm"></span>`);
+const esc = (x) => String(x ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const nextYear = () => new Date(Date.now() + 365 * 86400000);
+const control = (ref, be) =>
+  `<table class="control"><tr><td>Document no.</td><td><b>${esc(ref)}</b></td><td>Version</td><td>1.0</td></tr>
+  <tr><td>Effective from</td><td>${esc(longDate(new Date(), be, { weekday: false }))}</td><td>Next review</td><td>${esc(longDate(nextYear(), be, { weekday: false }))}</td></tr>
+  <tr><td>Classification</td><td>Confidential: internal record</td><td>Owner</td><td>Data protection officer</td></tr></table>`;
+const printDoc = (title, make) => {
+  const be = !!docOrg.print?.beDates;
+  const ref = refNo(title.startsWith('Record') ? 'ROPA' : 'DPA');
   try {
-    printDocs({ title, org: docOrg, pages: [{ html }], flow: true, note: 'Fill in the blanks by hand, then sign', css: '.blank{display:inline-block;min-width:50mm;border-bottom:1px solid var(--ink)}.note{color:var(--soft);font-size:8.5pt}.sign{display:flex;gap:12mm;margin-top:12mm;break-inside:avoid}.sign div{flex:1;font-size:8.5pt;color:var(--soft)}.sign .line{border-bottom:1px solid var(--ink);height:14mm;margin-bottom:1mm}' });
+    printDocs({ title, org: docOrg, pages: [{ html: make(docOrg, ref, be), ref }], flow: true, confidential: true, note: 'Check the details, sign, stamp and keep it with your PDPA records', css: DOC_CSS });
   } catch (e) {
     alert(e.message);
   }
 };
 
 const ROPA_ROWS = [
-  ['Account', 'Name, email, role, school or CCA', 'Signing in; knowing who is who', 'Contract / legitimate interest (running the class)', 'Until the account is deleted'],
-  ['Learning work', 'Code and files, earlier versions, handed-in work, quiz answers, automatic check results', 'Teaching coding; marking', 'Contract / legitimate interest; consent (students)', 'Until deleted by the student, teacher or school'],
-  ['Marks and feedback', 'Scores, rubric marks, comments, badges, progress reports, certificates', 'Assessment and reports to students and families', 'Legitimate interest of the school', 'As the school\'s record-keeping rules say'],
-  ['Class activity', 'Attendance (days and minutes active), help requests, poll answers, peer reviews, lesson progress, seating plan, pairs', 'Running and improving lessons; helping students', 'Legitimate interest; consent (students)', 'Until the class or account is deleted'],
-  ['Signed documents', 'Signatures (and a guardian\'s) on documents such as an AI-use agreement', 'Keeping a record of the agreement', 'Consent', 'Until the document or account is deleted'],
-  ['Family links', 'Private links a student makes for their family, and when they were opened', 'Letting families see progress', 'Consent', 'Until the student turns the link off'],
-  ['Published pages', 'Web pages a student chooses to publish', 'Sharing work', 'Consent', 'Until unpublished or deleted'],
-  ['Privacy records', 'Consent records, data requests and answers', 'Showing the school meets its PDPA duties', 'Legal obligation', 'While the account exists, then as the school decides'],
+  ['Account', 'Name, email, role, school or CCA; sign-in records', 'Signing in; knowing who is who', 'Contract; legitimate interest', 'Until the account is deleted'],
+  ['Learning work', 'Code and files, earlier versions (up to 60 per file), handed-in work, quiz answers, automatic check results', 'Teaching coding; marking', 'Contract; legitimate interest', 'Until deleted by the student, teacher or school'],
+  ['Marks and feedback', 'Scores, rubric marks, comments, badges, progress reports, certificates', 'Assessment; reports to students and families', 'Legitimate interest', "As the school's record-keeping rules say"],
+  ['Printed documents', 'Register of documents issued with a reference number: kind, title, student name, class, who printed it and when', 'Letting anyone check a document is genuine', 'Legitimate interest', 'While the school keeps the document'],
+  ['Class activity', 'Attendance (days, times, minutes active), help requests, polls, exit tickets, journals and goals, peer reviews, lesson progress, seating plan, pairs, teams', 'Running and improving lessons; helping students', 'Legitimate interest', 'Until the class or account is deleted'],
+  ['Tests and support', 'Extra time on timed quizzes; when a workspace was hidden during a test (test mode only)', 'Fair tests; special educational needs', 'Legitimate interest; consent for SEN details', 'Until the class is deleted'],
+  ['Loans and surveys', 'Equipment lent to students; end-of-term survey answers (shown to teachers without names)', 'Looking after equipment; improving teaching', 'Legitimate interest', 'Until the class is deleted'],
+  ['Cover links', 'Student names on a cover-teacher page', 'Registering the class when the teacher is away', 'Legitimate interest', 'At most 48 hours'],
+  ['Signed documents', "Signatures (and a guardian's) on agreements and forms", 'Keeping a record of the agreement', 'Consent', 'Until the document or account is deleted'],
+  ['Family links, published pages', 'Private family links and when they were opened; web pages a student publishes', 'Sharing progress and work', 'Consent', 'Until turned off, unpublished or deleted'],
+  ['Privacy records', 'Consent records, data requests and the answers', 'Showing the school meets the PDPA', 'Legal obligation', 'While the account exists, then as the school decides'],
 ];
 
-const ropaHtml = (org) => `<h1>Record of processing activities (ROPA)</h1>
-  <p><strong>Data controller:</strong> ${org || '<span class="blank"></span>'} &nbsp; <strong>Data protection officer / contact:</strong> <span class="blank"></span></p>
-  <p><strong>Data processor:</strong> ClassCode (classcode.net), an online coding classroom. Hosting: Supabase (database, sign-in) and GitHub Pages (website). Region of the database: <span class="blank"></span> (see your Supabase project settings).</p>
-  <p><strong>People:</strong> students, teachers and school staff. Students may be under 20 (minors under the PDPA).</p>
-  <table><tr><th>Data</th><th>What</th><th>Purpose</th><th>Lawful basis (PDPA)</th><th>How long</th></tr>
-  ${ROPA_ROWS.map((r) => `<tr>${r.map((c) => `<td>${c}</td>`).join('')}</tr>`).join('')}</table>
-  <h2>Security</h2><p>Encrypted connections (HTTPS); row-level security so each person only reaches what their role allows; admins can download and delete data; no advertising or tracking cookies; no sale of data.</p>
-  <h2>Transfers abroad</h2><p>The database and website may be hosted outside Thailand (for example in Singapore or the USA). Record where, and the safeguards (the providers' data processing terms), here: <span class="blank"></span></p>
-  <p class="note">Prepared with ClassCode on ${new Date().toLocaleDateString()}. Check it with your school's DPO or a lawyer: this is a starting point, not legal advice.</p>`;
+const parties = (o) => {
+  const p = o.print || {};
+  return `<table class="parties">
+  <tr><td>Data controller</td><td>${fill(o.name, 70)}${p.address ? `<br><span style="color:var(--soft)">${esc(p.address)}</span>` : ''}</td></tr>
+  <tr><td>Represented by</td><td>${fill(p.principalName, 60)}, ${esc(p.principalTitle || 'Principal')}</td></tr>
+  <tr><td>Data protection officer</td><td>${fill(p.dpoName, 60)} · ${fill(p.dpoContact, 45)}</td></tr>
+  <tr><td>Data processor</td><td>ClassCode (classcode.net), an online coding classroom</td></tr>
+  <tr><td>Hosting</td><td>Supabase (database, sign-in), region: ${fill(p.dbRegion, 40)}; GitHub Pages (website, no personal data)</td></tr></table>`;
+};
+const sigs = (o, other) => signatures([{ role: `Data controller: ${o.print?.principalTitle || 'Principal'}`, name: o.print?.principalName || '' }, other], { stamp: true });
 
-const dpaHtml = (org) => `<h1>Data processing agreement</h1>
-  <p>Between <strong>${org || '<span class="blank"></span>'}</strong> (the <em>school</em>, data controller) and <strong><span class="blank"></span></strong>, who runs ClassCode for the school (the <em>processor</em>).</p>
-  <h2>1. What is processed</h2><p>Personal data of students and staff listed in the school's record of processing (ROPA), only to provide the ClassCode online coding classroom, as the school instructs.</p>
-  <h2>2. The processor will</h2><ol>
+const ropaHtml = (o, ref, be) => `${titleBlock({ title: 'Record of processing activities', subtitle: 'Personal Data Protection Act B.E. 2562 (2019), section 39', ref, be })}
+  ${control(ref, be)}
+  <h2>1. Who is responsible</h2>${parties(o)}
+  <h2>2. Whose data</h2><p>Students, teachers and school staff who use ClassCode. Students may be under 20 (minors under the PDPA); a parent or guardian gives consent where it is needed.</p>
+  <h2>3. What is processed, why, and for how long</h2>
+  <table class="ropa"><colgroup><col style="width:15%"><col style="width:31%"><col style="width:20%"><col style="width:15%"><col style="width:19%"></colgroup>
+  <thead><tr><th>Data</th><th>What</th><th>Purpose</th><th>Lawful basis</th><th>Kept for</th></tr></thead><tbody>
+  ${ROPA_ROWS.map((r) => `<tr>${r.map((c) => `<td>${esc(c)}</td>`).join('')}</tr>`).join('')}</tbody></table>
+  <h2>4. Security measures</h2><ul class="tight"><li>Encrypted connections (HTTPS) and encrypted storage at the host.</li><li>Row-level security: each person reaches only what their role and class allow.</li><li>School admins can download, correct and delete data; old accounts are reviewed on the Data protection page.</li><li>No advertising, tracking cookies or sale of data.</li></ul>
+  <h2>5. Transfers outside Thailand</h2><p>The database is hosted in ${fill(o.print?.dbRegion, 40)}, under the provider's data processing terms (PDPA sections 28–29).</p>
+  <h2>6. People's rights</h2><p>Students and staff can see, download, correct and ask to delete their data on the <b>My data</b> page; requests are answered on the Data protection page within 30 days.</p>
+  ${sigs(o, { role: 'Data protection officer', name: o.print?.dpoName || '' })}
+  <p class="note">Prepared with ClassCode. Have it checked by your DPO or a lawyer: it is a starting point, not legal advice.</p>`;
+
+const dpaHtml = (o, ref, be) => `${titleBlock({ title: 'Data processing agreement', subtitle: 'Personal Data Protection Act B.E. 2562 (2019), section 40', ref, be })}
+  ${control(ref, be)}
+  <h2>1. The parties</h2>${parties(o)}
+  <h2>2. What is processed</h2><p>Personal data of students and staff listed in the school's record of processing, only to provide the ClassCode online coding classroom, as the school instructs.</p>
+  <h2>3. The processor will</h2><ol class="tight">
   <li>process the data only on the school's documented instructions, and not for its own purposes, advertising or sale;</li>
   <li>keep the data confidential, and make sure anyone with access is bound to confidentiality;</li>
   <li>use appropriate security (encrypted connections, access control, backups) and keep it up to date;</li>
-  <li>tell the school without delay, and within 24 hours of finding out, about any personal data breach, so the school can tell the PDPC within 72 hours where required;</li>
-  <li>help the school answer requests from people about their data (copy, correction, deletion, objection, withdrawal of consent);</li>
-  <li>use only the sub-processors listed below, and tell the school before changing them;</li>
-  <li>at the end of the service, delete or return all the school's data, as the school chooses, within <span class="blank" style="min-width:60px"></span> days;</li>
+  <li>tell the school within 24 hours of finding a personal data breach, so the school can tell the PDPC within 72 hours where required;</li>
+  <li>help the school answer requests from people about their data;</li>
+  <li>use only the sub-processors below, and tell the school before changing them;</li>
+  <li>at the end of the service, delete or return the school's data, as the school chooses, within ${fill('', 15)} days;</li>
   <li>give the school the information it needs to show it meets the PDPA.</li></ol>
-  <h2>3. Sub-processors</h2><table><tr><th>Who</th><th>For</th><th>Where</th></tr>
-  <tr><td>Supabase</td><td>Database, sign-in, live connections</td><td><span class="blank" style="min-width:120px"></span></td></tr>
-  <tr><td>GitHub Pages</td><td>Hosting the website (no personal data stored)</td><td>Worldwide CDN</td></tr>
-  <tr><td>Google (optional)</td><td>Google sign-in; teachers' own Gmail for emails they send</td><td>Worldwide</td></tr></table>
-  <h2>4. Transfers outside Thailand</h2><p>Allowed only with the safeguards the PDPA requires (section 28/29), such as the providers' data processing terms.</p>
-  <div class="sign"><div><div class="line"></div>For the school (name, position, date)</div><div><div class="line"></div>For the processor (name, date)</div></div>
-  <p class="note">A template prepared with ClassCode. Have it checked by your DPO or a lawyer before signing: this is not legal advice.</p>`;
+  <h2>4. Sub-processors</h2><table class="ropa"><thead><tr><th>Who</th><th>For</th><th>Where</th></tr></thead><tbody>
+  <tr><td>Supabase</td><td>Database, sign-in, live connections</td><td>${fill(o.print?.dbRegion, 40)}</td></tr>
+  <tr><td>GitHub Pages</td><td>Hosting the website (no personal data stored)</td><td>Worldwide</td></tr>
+  <tr><td>Google (optional)</td><td>Google sign-in; teachers' own Gmail for emails they send</td><td>Worldwide</td></tr></tbody></table>
+  <h2>5. Transfers outside Thailand</h2><p>Allowed only with the safeguards the PDPA requires (sections 28–29), such as the providers' data processing terms.</p>
+  ${sigs(o, { role: 'Data processor: for ClassCode', name: '' })}
+  <p class="note">A template prepared with ClassCode. Have it checked by your DPO or a lawyer before signing: it is not legal advice.</p>`;
 
 const BREACH_STEPS = [
   ['Stop it', 'Contain the problem: reset passwords, remove access, unpublish anything exposed. In Supabase, rotate keys if they leaked.'],
@@ -259,9 +295,9 @@ const BREACH_STEPS = [
   ['Fix the cause', 'Change what allowed it to happen, and add the breach to your records.'],
 ];
 
-export function dataProtectionView({ backend, page, me, orgId, orgName }) {
+export function dataProtectionView({ backend, page, me, orgId, orgName, docOrgId = orgId }) {
   docOrg = { name: orgName || '' };
-  if (orgId) backend.getOrg(orgId).then((o) => (docOrg = o)).catch(() => {});
+  if (docOrgId) backend.getOrg(docOrgId).then((o) => (docOrg = o)).catch(() => {});
   const err = errorBox();
   const tabs = [
     ['requests', '📮 Requests'],
@@ -436,8 +472,8 @@ export function dataProtectionView({ backend, page, me, orgId, orgName }) {
   panels.docs = h(
     'div',
     { class: 'doc-cards' },
-    h('div', { class: 'card' }, h('h3', {}, '📋 Record of processing (ROPA)'), h('p', { class: 'muted' }, 'The PDPA (section 39) asks the school to keep a record of what personal data it processes and why. This one is filled in for ClassCode; add your details and keep it with your records.'), h('button', { class: 'btn', type: 'button', onclick: () => printDoc('Record of processing', ropaHtml(orgName)) }, '🖨 Open and print')),
-    h('div', { class: 'card' }, h('h3', {}, '🤝 Data processing agreement'), h('p', { class: 'muted' }, 'The agreement between the school (data controller) and whoever runs ClassCode for it (data processor), as PDPA section 40 expects. A template to fill in and sign.'), h('button', { class: 'btn', type: 'button', onclick: () => printDoc('Data processing agreement', dpaHtml(orgName)) }, '🖨 Open and print')),
+    h('div', { class: 'card' }, h('h3', {}, '📋 Record of processing (ROPA)'), h('p', { class: 'muted' }, 'The PDPA (section 39) asks the school to keep a record of what personal data it processes and why. Filled in from School settings (principal, DPO and database region): sign, stamp and keep it with your records.'), h('button', { class: 'btn', type: 'button', onclick: () => printDoc('Record of processing', ropaHtml) }, '🖨 Open and print')),
+    h('div', { class: 'card' }, h('h3', {}, '🤝 Data processing agreement'), h('p', { class: 'muted' }, 'The agreement between the school (data controller) and whoever runs ClassCode for it (data processor), as PDPA section 40 expects. A template to fill in and sign.'), h('button', { class: 'btn', type: 'button', onclick: () => printDoc('Data processing agreement', dpaHtml) }, '🖨 Open and print')),
     h('div', { class: 'card' }, h('h3', {}, '🔐 Privacy notice'), h('p', { class: 'muted' }, "ClassCode's privacy notice, which everyone agrees to on sign-in. Link to it from your school's own privacy notice."), h('a', { class: 'btn', href: 'privacy.html', target: '_blank', rel: 'noopener' }, 'Open the privacy notice')),
     h('p', { class: 'muted small' }, 'These documents help you meet the PDPA; they are not legal advice. Have them checked by your data protection officer (DPO) or a lawyer.'),
   );

@@ -39,7 +39,7 @@ export function letterhead(org = {}) {
   const p = org.print || {};
   const contact = [p.address, p.phone && `Tel. ${p.phone}`, p.email].filter(Boolean).map(esc).join(' · ');
   return `<header class="lh">
-    <div class="lh-school">${org.logo ? `<img src="${esc(org.logo)}" alt="">` : ''}<div><div class="lh-name">${esc(org.name || 'ClassCode')}</div>${contact ? `<div class="lh-contact">${contact}</div>` : ''}</div></div>
+    <div class="lh-school">${org.logo ? `<img src="${esc(org.logo)}" alt="">` : ''}<div><div class="lh-name">${org.name ? esc(org.name) : '<span class="lh-blank">Name of the school</span>'}</div>${contact ? `<div class="lh-contact">${contact}</div>` : ''}</div></div>
     <div class="lh-cc"><img src="${ccLogo()}" alt=""><span>ClassCode</span></div>
   </header>`;
 }
@@ -105,7 +105,7 @@ export async function issue(backend, classId, kind, items) {
 
 export const PRINT_CSS = `
   :root{--accent:#1d4ed8;--ink:#111827;--soft:#4b5563;--line:#d1d5db}
-  *{box-sizing:border-box}
+  *{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}
   html,body{margin:0;background:#eef0f4}
   body{font:10.5pt/1.5 Inter,"Segoe UI",system-ui,-apple-system,sans-serif;color:var(--ink)}
   .sheet{background:#fff;width:210mm;min-height:297mm;margin:12px auto;padding:14mm 16mm 16mm;box-shadow:0 1px 4px rgba(0,0,0,.12);position:relative;display:flex;flex-direction:column}
@@ -114,6 +114,7 @@ export const PRINT_CSS = `
   .lh-school{display:flex;align-items:center;gap:10px}
   .lh-school img{height:15mm;max-width:30mm;object-fit:contain}
   .lh-name{font-size:14pt;font-weight:700;letter-spacing:.01em}
+  .lh-blank{display:inline-block;min-width:70mm;border-bottom:1px dotted var(--soft);color:#9ca3af;font-size:9pt;font-weight:400}
   .lh-contact{font-size:8.5pt;color:var(--soft)}
   .lh-cc{display:flex;align-items:center;gap:5px;font-size:8.5pt;font-weight:600;color:var(--soft)}
   .lh-cc img{height:6mm}
@@ -144,6 +145,10 @@ export const PRINT_CSS = `
   .foot{display:flex;justify-content:space-between;gap:8px;margin-top:8mm;padding-top:2mm;border-top:1px solid var(--line);font-size:7.5pt;color:#6b7280}
   .bar{position:sticky;top:0;z-index:5;display:flex;justify-content:center;align-items:center;gap:12px;background:#111827;color:#fff;padding:8px 12px;font:600 13px system-ui,sans-serif}
   .bar button{font:inherit;background:#fff;color:#111827;border:0;border-radius:6px;padding:5px 14px;cursor:pointer}
+  table.pg,table.pg>*>tr>td{border:0;padding:0;margin:0;width:100%}
+  table.pg>thead>tr>td{padding-bottom:2mm}
+  table.pg>tfoot>tr>td{padding-top:2mm}
+  table.pg>tbody>tr{break-inside:auto}
   @page{size:A4;margin:0}
   .landscape{--o:landscape}
   @media print{
@@ -152,7 +157,7 @@ export const PRINT_CSS = `
     .sheet{margin:0;box-shadow:none;break-after:page;min-height:0;height:297mm;overflow:hidden}
     .landscape .sheet{height:210mm}
     .sheet:last-child{break-after:auto}
-    .sheet.flow{height:auto;min-height:297mm;overflow:visible}
+    .sheet.flow{height:auto;min-height:0;overflow:visible;padding:0 16mm}
   }
 `;
 
@@ -161,18 +166,23 @@ export const PRINT_CSS = `
  * pages: [{ html, ref? }]: each page's body (the letterhead, title and footer are added).
  * flow: true lets a long page run onto more sheets (tables), instead of one sheet each.
  */
-export function printDocs({ title, org = {}, pages, landscape = false, flow = false, css = '', note = '' }) {
+export function printDocs({ title, org = {}, pages, landscape = false, flow = false, css = '', note = '', confidential = false }) {
   const be = !!org.print?.beDates;
   const accent = /^#[0-9a-f]{6}$/i.test(org.color || '') ? org.color : '#1d4ed8';
   const printed = longDate(new Date(), be, { weekday: false });
   const sheets = pages
     .map(
-      (p) => `<section class="sheet${flow ? ' flow' : ''}">${letterhead(org)}<div class="doc-body">${p.html}</div>
-      <div class="foot"><span>${esc(org.name || 'ClassCode')}${p.ref ? ` · Ref. ${esc(p.ref)}` : ''}</span><span>Printed ${esc(printed)} from ClassCode</span></div></section>`,
+      (p) => {
+        const foot = `<div class="foot"><span>${[org.name && esc(org.name), p.ref && `Ref. ${esc(p.ref)}`, confidential && '<b>Confidential: internal record</b>'].filter(Boolean).join(' · ')}</span><span>Printed ${esc(printed)} · ClassCode</span></div>`;
+        // A flowing document can run onto more pages: a table's head and foot repeat on every printed page.
+        return flow
+          ? `<section class="sheet flow"><table class="pg"><thead><tr><td>${letterhead(org)}</td></tr></thead><tfoot><tr><td>${foot}</td></tr></tfoot><tbody><tr><td><div class="doc-body">${p.html}</div></td></tr></tbody></table></section>`
+          : `<section class="sheet">${letterhead(org)}<div class="doc-body">${p.html}</div>${foot}</section>`;
+      },
     )
     .join('');
   const html = `<!doctype html><html lang="en"><meta charset="utf-8"><title>${esc(title)}</title>
-<style>${PRINT_CSS}:root{--accent:${accent}}${landscape ? '@page{size:A4 landscape;margin:0}' : ''}${css}</style>
+<style>${PRINT_CSS}:root{--accent:${accent}}${landscape ? '@page{size:A4 landscape;margin:0}' : ''}${flow ? `@page{margin:10mm 0 8mm}` : ''}${css}</style>
 <body class="${landscape ? 'landscape' : ''}"><div class="bar"><span>${esc(note || `${pages.length} page${pages.length === 1 ? '' : 's'} · A4${landscape ? ' landscape' : ''}`)}</span><button onclick="print()">🖨 Print / Save as PDF</button></div>${sheets}</body></html>`;
   const w = window.open(URL.createObjectURL(new Blob([html], { type: 'text/html' })), '_blank');
   if (!w) throw new Error('Allow pop-ups for this site to print.');

@@ -1188,7 +1188,7 @@ export function create({ tryDemo = false } = {}) {
       const o = (db.orgs || []).find((x) => x.id === orgId);
       if (!o || !(me.role === 'owner' || me.orgId === orgId)) throw new Error("Only this school's admins can change its settings");
       const t = (v, n) => String(v || '').trim().slice(0, n) || undefined;
-      o.print = JSON.parse(JSON.stringify({ address: t(print.address, 300), phone: t(print.phone, 60), email: t(print.email, 120), principalTitle: t(print.principalTitle, 80), beDates: print.beDates ? true : undefined }));
+      o.print = JSON.parse(JSON.stringify({ address: t(print.address, 300), phone: t(print.phone, 60), email: t(print.email, 120), principalTitle: t(print.principalTitle, 80), principalName: t(print.principalName, 120), dpoName: t(print.dpoName, 120), dpoContact: t(print.dpoContact, 160), dbRegion: t(print.dbRegion, 80), beDates: print.beDates ? true : undefined }));
       save(db);
     },
 

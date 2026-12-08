@@ -286,7 +286,12 @@ function letterheadCard({ backend, org }) {
       field('phone', 'Phone', { maxlength: 60, placeholder: 'e.g. 02 123 4567' }),
       field('email', 'Email', { maxlength: 120, placeholder: 'e.g. office@school.ac.th' }),
       field('principalTitle', "Principal's title on signature lines", { maxlength: 80, placeholder: 'e.g. Principal, Head of School' }),
+      field('principalName', "Principal's name (data controller)", { maxlength: 120, placeholder: 'e.g. Dr Somchai Jaidee' }),
+      field('dpoName', 'Data protection officer (DPO)', { maxlength: 120, placeholder: 'Name and position' }),
+      field('dpoContact', "DPO's email or phone", { maxlength: 160, placeholder: 'e.g. dpo@school.ac.th' }),
+      field('dbRegion', 'Where the database is (Supabase region)', { maxlength: 80, placeholder: 'e.g. Singapore (ap-southeast-1)' }),
     ),
+    h('p', { class: 'muted small' }, 'The last four fill in the PDPA papers (record of processing, data processing agreement) on the Data protection page.'),
     h('label', { class: 'inline' }, be, ' Buddhist-era years on printed dates ', sample),
     h(
       'div',
