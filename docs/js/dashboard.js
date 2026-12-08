@@ -8,7 +8,7 @@ import { studentProgress, badgesCard, reportsView } from './progress.js';
 import { printingView } from './printing.js';
 import { libraryView, skillsView, needsAttentionCard, coverCard } from './library.js';
 import { dueThisWeekCard, bell, readingMenu, applyReading, typingView } from './aids.js';
-import { calendarView } from './teach.js';
+import { calendarView, commonErrorsCard } from './teach.js';
 import { focusLogCard, loansView, rolloverCard, surveysCard, answerSurveyDialog, installSearch } from './term.js';
 import { pictureSignIn, pictureSetupCard, rememberBeforeSignOut, keepFresh } from './pictures.js';
 import { installButton } from './install.js';
@@ -1068,6 +1068,7 @@ function teacherClass(classId) {
     tabBar,
     tabPanel('live',
       feat('help', help.el),
+      commonErrorsCard({ backend, classId }),
       feat('controls', controls.el),
       poll.el,
       h('div', { class: 'card broadcast-card', 'data-feature': 'messages' }, h('h3', {}, 'Message the class'), msgForm, msgErr, msgList),

@@ -3570,6 +3570,39 @@ language sql stable security definer set search_path = '' as $$
   where f.class_id = p_class and public.is_class_teacher(p_class) and f.left_at > now() - make_interval(hours => least(greatest(p_hours, 1), 720));
 $$;
 
+-- 🔥 Common errors right now: the kind of error (e.g. IndentationError) when a
+-- student's program fails, kept for a day, for the live lesson.
+create table if not exists public.error_events (
+  id bigint generated always as identity primary key,
+  class_id uuid not null references public.classes (id) on delete cascade,
+  student_id uuid not null references public.profiles (id) on delete cascade,
+  kind text not null check (kind ~ '^[A-Za-z]{1,40}$'),
+  at timestamptz not null default now()
+);
+create index if not exists error_events_by_class on public.error_events (class_id, at desc);
+alter table public.error_events enable row level security;
+
+create or replace function public.log_error(p_class uuid, p_kind text) returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  if p_kind is null or p_kind !~ '^[A-Za-z]{1,40}$' then return; end if;
+  if not exists (select 1 from public.enrollments e where e.class_id = p_class and e.student_id = (select auth.uid()) and e.kind = 'student') then return; end if;
+  if (select count(*) from public.error_events x where x.class_id = p_class and x.student_id = (select auth.uid()) and x.at > now() - interval '1 hour') >= 120 then return; end if;
+  delete from public.error_events x where x.class_id = p_class and x.at < now() - interval '1 day';
+  insert into public.error_events (class_id, student_id, kind) values (p_class, (select auth.uid()), p_kind);
+end $$;
+
+create or replace function public.class_errors(p_class uuid, p_minutes int default 20) returns json
+language sql stable security definer set search_path = '' as $$
+  select coalesce(json_agg(json_build_object('kind', g.kind, 'n', g.n, 'students', g.names) order by g.people desc, g.n desc), '[]'::json)
+  from (select x.kind, count(*) as n, count(distinct x.student_id) as people,
+               json_agg(distinct p.display_name) as names
+        from public.error_events x join public.profiles p on p.id = x.student_id
+        where x.class_id = p_class and public.is_class_teacher(p_class)
+          and x.at > now() - make_interval(mins => least(greatest(p_minutes, 1), 240))
+        group by x.kind) g;
+$$;
+
 -- Equipment lent to students (robots, micro:bits, laptops).
 create table if not exists public.loans (
   id uuid primary key default gen_random_uuid(),
@@ -3667,6 +3700,10 @@ end $$;
 
 revoke all on function public.log_focus(uuid, timestamptz, int) from public, anon;
 grant execute on function public.log_focus(uuid, timestamptz, int) to authenticated;
+revoke all on function public.log_error(uuid, text) from public, anon;
+grant execute on function public.log_error(uuid, text) to authenticated;
+revoke all on function public.class_errors(uuid, int) from public, anon;
+grant execute on function public.class_errors(uuid, int) to authenticated;
 revoke all on function public.focus_log(uuid, int) from public, anon;
 grant execute on function public.focus_log(uuid, int) to authenticated;
 revoke all on function public.save_survey(uuid, uuid, text, jsonb, boolean) from public, anon;

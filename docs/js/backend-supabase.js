@@ -555,6 +555,14 @@ export function create(url, anonKey) {
       return ok(await sb.rpc('focus_log', { p_class: classId, p_hours: hours })) || [];
     },
 
+    // ---- 🔥 common errors right now ----
+    async logError(classId, kind) {
+      await sb.rpc('log_error', { p_class: classId, p_kind: kind });
+    },
+    async classErrors(classId, minutes = 20) {
+      return ok(await sb.rpc('class_errors', { p_class: classId, p_minutes: minutes })) || [];
+    },
+
     // ---- equipment loans ----
     async listLoans(classId) {
       const rows = ok(await sb.from('loans').select('*').eq('class_id', classId).order('out_at', { ascending: false }));

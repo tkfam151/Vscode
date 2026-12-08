@@ -46,6 +46,7 @@
 //     coverView(token) -> { className, note, expiresAt, teacher, school, logo, students: [name], work: [{ title, kind, dueAt }] } | null   anyone with the link
 //   setExtraTime(classId, studentId, percent)   extra time on timed quizzes (0 to 200%); getRoster students carry extraTime  teachers
 //   Test mode tab log: logFocus(classId, leftAt, seconds) student;  focusLog(classId, hours) -> [{ studentId, name, leftAt, seconds }] teachers
+//   Common errors: logError(classId, kind) student;  classErrors(classId, minutes) -> [{ kind, n, students: [name] }] teachers
 //   Loans: listLoans(classId) / addLoan(classId, { studentId, item, note, dueAt }) / returnLoan(id, back) / deleteLoan(id)   teachers
 //   Surveys: saveSurvey(classId, { id?, title, questions: [{ id, type: 'rating'|'text'|'choice', text, options? }], open }) / deleteSurvey(id)
 //     classSurveys(classId) -> [{ id, title, questions, open, count, answers: [{ qid: value }] }] teachers (no names)

@@ -1240,3 +1240,24 @@ table.loans tr.overdue td { color: #b91c1c; }
 .late-hint { background: #fff7ed; border: 1px solid #fed7aa; border-radius: 6px; padding: 6px 8px; }
 .chip-row { display: flex; flex-wrap: wrap; gap: 6px; }
 .chip-row .chip { border: 1px solid var(--border, #d1d5db); border-radius: 999px; padding: 2px 10px; }
+
+/* 🐞 step through, 🧷 snippets */
+.dbg-panel { display: flex; flex-direction: column; gap: 6px; padding: 10px; height: 100%; overflow: auto; font-size: 13px; }
+.dbg-head { display: flex; justify-content: space-between; align-items: center; }
+.dbg-input { width: 100%; font-family: ui-monospace, monospace; font-size: 12px; }
+.dbg-controls { display: flex; gap: 4px; flex-wrap: wrap; }
+.dbg-where { font-weight: 600; }
+.dbg-vars { width: 100%; border-collapse: collapse; font-family: ui-monospace, monospace; font-size: 12px; }
+.dbg-vars th, .dbg-vars td { border: 1px solid var(--border, #e5e7eb); padding: 2px 6px; text-align: left; vertical-align: top; word-break: break-all; }
+.dbg-vars tr.changed td { background: #fef9c3; }
+.dbg-out { background: #0f172a; color: #e2e8f0; padding: 6px 8px; border-radius: 6px; min-height: 40px; max-height: 160px; overflow: auto; margin: 0; white-space: pre-wrap; }
+.dbg-line { background: rgba(250, 204, 21, 0.28); }
+.dbg-glyph { background: #f59e0b; border-radius: 50%; margin-left: 4px; width: 8px !important; height: 8px !important; margin-top: 6px; }
+.snip-wrap { position: relative; }
+.snip-menu { position: absolute; top: 100%; right: 0; z-index: 50; background: #fff; border: 1px solid var(--border, #d1d5db); border-radius: 8px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12); padding: 4px; min-width: 180px; max-height: 60vh; overflow: auto; display: flex; flex-direction: column; }
+.snip-menu[hidden] { display: none; }
+.snip-menu button { text-align: left; background: none; border: 0; padding: 6px 10px; border-radius: 6px; cursor: pointer; font: inherit; }
+.snip-menu button:hover { background: #f1f5f9; }
+
+.common-errors .err-row { border-top: 1px solid var(--border, #e5e7eb); padding: 6px 0; }
+.common-errors .err-row p { margin: 2px 0; }

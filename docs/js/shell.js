@@ -249,7 +249,8 @@ export class Session {
    * @param {string} [o.user]  name in the prompt
    * @param {string} [o.host]
    */
-  constructor({ write, vfs, onPreview, onOpen, compileTs, onRobot, robotConfig, explain, user = 'student', host = 'classcode' }) {
+  constructor({ write, vfs, onPreview, onOpen, compileTs, onRobot, robotConfig, explain, onError, user = 'student', host = 'classcode' }) {
+    this.onError = onError;
     this.onRobot = onRobot;
     this.explain = explain; // () => true to explain errors in plain English
     this.robotConfig = robotConfig;
@@ -734,6 +735,9 @@ export class Session {
 
   /** After a failed run: what the error means, in plain English (yellow). */
   explainLast(output, lang) {
+    // the kind of error, e.g. IndentationError, for the teacher's "common errors right now"
+    const kinds = String(output || '').replace(/\x1b\[[0-9;]*m/g, '').match(/\b([A-Z][A-Za-z]*(?:Error|Exception))\b/g);
+    if (kinds) this.onError?.(kinds[kinds.length - 1], lang);
     if (!this.explain?.()) return;
     const text = explainError(output, lang);
     if (text) this.print(`\x1b[33m💡 ${text}\x1b[0m\n`);

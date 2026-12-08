@@ -1226,6 +1226,32 @@ export function create({ tryDemo = false } = {}) {
       return (db.focusEvents || []).filter((f) => f.classId === classId && f.leftAt > from).map((f) => ({ ...f, name: db.users.find((u) => u.id === f.studentId)?.displayName || '' })).sort((a, b) => (a.leftAt < b.leftAt ? 1 : -1));
     },
 
+    // ---- 🔥 common errors right now ----
+    async logError(classId, kind) {
+      if (!/^[A-Za-z]{1,40}$/.test(kind || '')) return;
+      const db = load();
+      if (!db.enrollments.some((e) => e.classId === classId && e.studentId === me?.id && (e.kind || 'student') === 'student')) return;
+      const dayAgo = new Date(Date.now() - 86400000).toISOString();
+      db.errorEvents = (db.errorEvents || []).filter((x) => x.at > dayAgo);
+      db.errorEvents.push({ classId, studentId: me.id, kind, at: new Date().toISOString() });
+      save(db);
+    },
+    async classErrors(classId, minutes = 20) {
+      const db = load();
+      ownClass(db, classId);
+      const from = new Date(Date.now() - minutes * 60000).toISOString();
+      const groups = {};
+      for (const x of db.errorEvents || []) {
+        if (x.classId !== classId || x.at <= from) continue;
+        const g = (groups[x.kind] ||= { kind: x.kind, n: 0, ids: new Set() });
+        g.n++;
+        g.ids.add(x.studentId);
+      }
+      return Object.values(groups)
+        .sort((a, b) => b.ids.size - a.ids.size || b.n - a.n)
+        .map((g) => ({ kind: g.kind, n: g.n, students: [...g.ids].map((id) => db.users.find((u) => u.id === id)?.displayName || '') }));
+    },
+
     // ---- equipment loans ----
     async listLoans(classId) {
       const db = load();

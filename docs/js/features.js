@@ -78,6 +78,9 @@ export const FEATURES = [
   ['multiclass', '📋 One assignment, several classes', 'When making an assignment, add it to other classes at the same time.'],
   ['markqueue', '✍ Marking queue', 'When marking, Save, return & next opens the next hand-in waiting for a mark (Ctrl+Enter).'],
   ['duecalendar', '🗓 My calendar', "A month calendar on students' home page of everything due, with school holidays."],
+  ['debugger', '🐞 Step through', 'In the workspace, run Python one line at a time and watch each variable change.'],
+  ['snippets', '🧷 Code snippets', 'A menu of ready-made pieces of code (loops, if/else, functions, reading files) to insert at the cursor.'],
+  ['commonerrors', '🔥 Common errors right now', "On the Live lesson tab: which errors students' programs stopped with in the last 20 minutes (e.g. IndentationError), who, and what it means."],
   ['printing', '🖨 Printing', 'Official paperwork on the school letterhead: mark sheets, attendance registers, letters to parents, completion records, paper quizzes, join slips and sign-in cards.'],
 ];
 

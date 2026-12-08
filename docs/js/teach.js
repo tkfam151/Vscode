@@ -103,3 +103,49 @@ export function calendarView({ backend, page, me }) {
     list,
   );
 }
+
+// ------------------------------------------- 🔥 common errors right now --
+
+const WHAT = {
+  SyntaxError: 'Python could not read a line: often a missing bracket, quote or colon.',
+  IndentationError: 'The spaces at the start of a line are wrong: lines inside if, for, while and def need 4 more spaces.',
+  TabError: 'Tabs and spaces are mixed at the start of lines. Use spaces only.',
+  NameError: 'A name is used before it is made, or it is spelled differently (Python cares about capital letters).',
+  TypeError: 'Two kinds of value that do not go together, e.g. adding a number to text. Use int() or str().',
+  ValueError: 'The right kind of value but a wrong one, e.g. int("hello").',
+  IndexError: 'Asking for an item past the end of a list. Lists start at 0.',
+  KeyError: 'Asking a dictionary for a key it does not have.',
+  ZeroDivisionError: 'Dividing by zero.',
+  AttributeError: 'Using a method or property that this kind of value does not have.',
+  ModuleNotFoundError: 'Importing a module that does not exist, or is spelled wrong.',
+  FileNotFoundError: 'Opening a file that is not there: check the name and the folder.',
+  RecursionError: 'A function kept calling itself without stopping.',
+  UnboundLocalError: 'A variable is used inside a function before it gets a value there.',
+  ReferenceError: 'JavaScript: a name is used before it is made, or is spelled differently.',
+};
+
+/** Live lesson: which errors the class is hitting in the last 20 minutes, with who and what it means. */
+export function commonErrorsCard({ backend, classId }) {
+  const body = h('div', {}, h('p', { class: 'muted small' }, 'Loading…'));
+  const card = h('details', { class: 'card common-errors', 'data-feature': 'commonerrors', open: true }, h('summary', {}, h('strong', {}, '🔥 Common errors right now')), body);
+  const load = async () => {
+    const list = await backend.classErrors(classId, 20);
+    body.replaceChildren(
+      ...(list.length
+        ? list.slice(0, 6).map((x) =>
+            h(
+              'div',
+              { class: 'err-row' },
+              h('div', { class: 'row spread' }, h('code', {}, x.kind), h('span', { class: 'pill' }, `${x.students.length} student${x.students.length === 1 ? '' : 's'}`)),
+              WHAT[x.kind] && h('p', { class: 'small' }, `💡 ${WHAT[x.kind]}`),
+              h('p', { class: 'muted small' }, x.students.join(', ')),
+            ),
+          )
+        : [h('p', { class: 'muted small' }, 'No errors in the last 20 minutes. 🎉')]),
+      h('p', { class: 'muted small' }, 'From students\' programs that stopped with an error in the last 20 minutes. Updates every 30 seconds.'),
+    );
+  };
+  load().catch(() => body.replaceChildren(h('p', { class: 'muted small' }, 'Could not load the errors.')));
+  const t = setInterval(() => (card.isConnected ? load().catch(() => {}) : clearInterval(t)), 30000);
+  return card;
+}

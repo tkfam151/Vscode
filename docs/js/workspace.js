@@ -22,6 +22,7 @@ import { applyReading } from './aids.js';
 import { DATASETS } from './datasets.js';
 import { watchFocus } from './term.js';
 import { askChecklist } from './teach.js';
+import { debugPanel, snippetMenu } from './codetools.js';
 import { quietNow, quietScreen } from './safety.js';
 import { backend, demoMode, tryDemo } from './backend.js';
 import { IDLE_MINUTES, SCHOOL_NAME } from '../config.js';
@@ -189,6 +190,7 @@ async function main() {
     },
     robotConfig: () => (on('vex') ? robot()?.config() : {}),
     explain: () => on('explain'),
+    onError: (kind) => info.role === 'student' && info.classId && on('commonerrors') && backend.logError?.(info.classId, kind).catch(() => {}),
   };
   let robotSession = null;
   let robotUi = null;
@@ -2154,6 +2156,8 @@ async function main() {
     $('newRobot').hidden = !on('vex') || !on('blocks');
     $('picoBtn').hidden = !on('pico');
     $('datasetsBtn').hidden = !on('datasets');
+    $('stepBtn').hidden = !on('debugger');
+    $('snipBtn').hidden = !on('snippets');
     $('historyBtn').onclick = () => showHistory();
 
     // ---- sidebar: the help robot and help requests (students) ----
@@ -2485,6 +2489,23 @@ async function main() {
   }
   $('upload').onclick = () => $('uploadInput').click();
   // 📊 practice data: pick a ready-made file and add it to the selected folder
+  // 🐞 step through Python, and 🧷 snippets
+  let dbg = null;
+  $('stepBtn').onclick = () => {
+    dbg ||= debugPanel({
+      editor,
+      monaco,
+      getCode: () => {
+        const path = active && isBlocks(active) ? pyFor(active) : active;
+        return path && /\.py$/i.test(path) ? { code: vfs.get(path) || '', name: path } : null;
+      },
+      onClose: () => (($('preview').hidden = true), fit()),
+    });
+    showSidePanel(dbg.el);
+  };
+  const snips = snippetMenu({ editor, getPath: () => active || '' });
+  $('snipBtn').after(snips.menu);
+  $('snipBtn').onclick = () => snips.toggle();
   $('datasetsBtn').onclick = () => {
     const dlg = document.createElement('dialog');
     dlg.className = 'datasets-dialog';
