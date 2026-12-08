@@ -1194,7 +1194,7 @@ export function studentAssignment({ backend, page, id, workspaceUrl }) {
       return h(
         'div',
         { class: 'card quiz-start' },
-        h('h3', {}, `⏱ This quiz has a ${a.settings.timeLimit}-minute time limit`),
+        h('h3', {}, `⏱ This quiz has a ${a.settings.timeLimit}-minute time limit${a.settings.extraTime ? ` (with your ${a.settings.extraTime}% extra time)` : ''}`),
         h('p', {}, `The clock starts when you press Start and keeps going even if you close the page. When time is up, your answers are handed in automatically. ${a.quiz.length} question${a.quiz.length === 1 ? '' : 's'}.`),
         h(
           'button',

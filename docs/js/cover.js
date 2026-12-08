@@ -2,6 +2,7 @@
 // for a few hours: the plan, the students' names (a register to tick on paper)
 // and the current work. Needs no account; the link stops working by itself.
 
+import { applyReading } from './aids.js';
 import { backend } from './backend.js';
 import { applyBrand } from './brand.js';
 import { h } from './assignments.js';
@@ -34,3 +35,5 @@ if (!c) {
     h('p', { class: 'muted small' }, `This link works until ${fmt(c.expiresAt)}. Please don't share it.`),
   );
 }
+
+applyReading();

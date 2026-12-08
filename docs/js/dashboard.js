@@ -7,6 +7,7 @@ import { exerciseLibrary } from './exercises.js';
 import { studentProgress, badgesCard, reportsView } from './progress.js';
 import { printingView } from './printing.js';
 import { libraryView, skillsView, needsAttentionCard, coverCard } from './library.js';
+import { dueThisWeekCard, bell, readingMenu, applyReading, typingView } from './aids.js';
 import { installButton } from './install.js';
 import { galleryView, statsView, certificatesView } from './extras.js';
 import { dailyCard } from './daily.js';
@@ -276,6 +277,8 @@ function page(...content) {
       isAdminRole(me) && h('a', { class: 'navlink', href: '#/safety' }, 'Safety'),
       isAdminRole(me) && h('a', { class: 'navlink', href: '#/data-protection' }, 'Data protection'),
       h('span', { class: 'spacer' }),
+      readingMenu(),
+      bell({ backend, me }),
       h('span', { class: 'muted' }, `${me.displayName} · ${ROLE_NAME[me.role] || me.role}`),
       h(
         'button',
@@ -319,6 +322,7 @@ function studentHome() {
 
   const familyBtn = h('a', { class: 'btn small', href: '#/family', hidden: true, title: 'A private page for your parents or carers' }, '👪 Family view');
   const dailyWrap = h('div', {});
+  const typingBtn = h('a', { class: 'btn small', href: '#/typing', hidden: true, title: 'Practise typing real code' }, '⌨ Typing');
   const portfolioBtn = h('a', { class: 'btn small', href: '#/portfolio', hidden: true, title: 'Everything you have made and earned, ready to print' }, '🗂 My portfolio');
   const load = async () => {
     const everything = await backend.listClasses();
@@ -328,6 +332,7 @@ function studentHome() {
     applySchoolColor(classes.find((c) => c.orgColor)?.orgColor || null);
     familyBtn.hidden = !classes.some((c) => featureOn(c.features, 'family'));
     portfolioBtn.hidden = !everything.some((c) => featureOn(c.features, 'portfolio'));
+    typingBtn.hidden = !classes.some((c) => featureOn(c.features, 'typing'));
     // each class card shows the teacher's latest message
     await Promise.all(
       classes.map(async (c) => {
@@ -418,10 +423,11 @@ function studentHome() {
 
   load().catch((e) => showError(err, e));
   return page(
-    h('div', { class: 'row spread' }, h('h2', {}, 'My classes'), h('div', { class: 'row' }, portfolioBtn, familyBtn)),
+    h('div', { class: 'row spread' }, h('h2', {}, 'My classes'), h('div', { class: 'row' }, typingBtn, portfolioBtn, familyBtn)),
     h('p', { class: 'muted' }, `Your workspace closes after ${IDLE_MINUTES} minutes without activity. Your files are kept — just open it again.`),
     form,
     err,
+    dueThisWeekCard({ backend, me }),
     dailyWrap,
     list,
     pastWrap,
@@ -813,7 +819,31 @@ function teacherClass(classId) {
         return h(
           'tr',
           { class: up ? 'hand-up' : '' },
-          h('td', {}, h('strong', {}, s.displayName)),
+          h(
+            'td',
+            {},
+            h('strong', {}, s.displayName),
+            ' ',
+            h(
+              'select',
+              {
+                class: `extra-time${s.extraTime ? ' on' : ''}`,
+                'data-feature': 'extratime',
+                'aria-label': `Extra time on timed quizzes for ${s.displayName}`,
+                title: 'Extra time on timed quizzes (for special educational needs)',
+                onchange: async (e) => {
+                  try {
+                    await backend.setExtraTime(classId, s.studentId, Number(e.target.value));
+                    s.extraTime = Number(e.target.value);
+                    e.target.classList.toggle('on', !!s.extraTime);
+                  } catch (x) {
+                    showError(err, x);
+                  }
+                },
+              },
+              [0, 25, 50, 100].map((n) => h('option', { value: n, selected: (s.extraTime || 0) === n }, n ? `⏱ +${n}%` : '⏱ –')),
+            ),
+          ),
           h('td', {}, up ? h('span', { class: 'pill hand' }, '✋ Needs help') : h('span', { class: on ? 'pill on' : 'pill' }, on ? 'Open now' : 'Closed')),
           h(
             'td',
@@ -1330,6 +1360,7 @@ function render() {
     else if ((m = /^#\/calendar\/([\w-]+)$/.exec(hash))) view = studentCalendar({ backend, page, classId: m[1] });
     else if (hash === '#/family') view = familyLinksView({ backend, page });
     else if (hash === '#/portfolio') view = portfolioView({ backend, page, me });
+    else if (hash === '#/typing') view = typingView({ page });
     else if ((m = /^#\/journal\/([\w-]+)$/.exec(hash))) view = journalView({ backend, page, classId: m[1] });
     else if ((m = /^#\/kudos\/([\w-]+)$/.exec(hash))) view = kudosView({ backend, page, classId: m[1] });
     else if ((m = /^#\/contest\/([\w-]+)$/.exec(hash))) view = contestView({ backend, page, classId: m[1] });
@@ -1402,6 +1433,7 @@ if (tryDemo) {
   banner.classList.add('try-banner');
 }
 window.addEventListener('hashchange', render);
+applyReading();
 // opened from a school's own link (classcode.net/<school>)?
 const slug = tryDemo ? null : schoolSlug();
 if (slug) {

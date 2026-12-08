@@ -18,6 +18,8 @@
 
 /* global Terminal, FitAddon, monaco, require, marked */
 
+import { applyReading } from './aids.js';
+import { DATASETS } from './datasets.js';
 import { quietNow, quietScreen } from './safety.js';
 import { backend, demoMode, tryDemo } from './backend.js';
 import { IDLE_MINUTES, SCHOOL_NAME } from '../config.js';
@@ -2122,6 +2124,7 @@ async function main() {
     $('newBlocks').hidden = !on('blocks');
     $('newRobot').hidden = !on('vex') || !on('blocks');
     $('picoBtn').hidden = !on('pico');
+    $('datasetsBtn').hidden = !on('datasets');
     $('historyBtn').onclick = () => showHistory();
 
     // ---- sidebar: the help robot and help requests (students) ----
@@ -2452,6 +2455,46 @@ async function main() {
     if (problems.length) alert(problems.join('\n'));
   }
   $('upload').onclick = () => $('uploadInput').click();
+  // 📊 practice data: pick a ready-made file and add it to the selected folder
+  $('datasetsBtn').onclick = () => {
+    const dlg = document.createElement('dialog');
+    dlg.className = 'datasets-dialog';
+    const title = document.createElement('h3');
+    title.textContent = '📊 Practice data';
+    const note = document.createElement('p');
+    note.className = 'muted small';
+    note.textContent = 'Add a data file to practise reading files, averages, charts and searching.';
+    dlg.append(title, note);
+    for (const d of DATASETS) {
+      const b = document.createElement('button');
+      b.className = 'dataset';
+      b.type = 'button';
+      const t = document.createElement('strong');
+      t.textContent = `${d.title} · ${d.file}`;
+      const a = document.createElement('span');
+      a.className = 'muted small';
+      a.textContent = d.about;
+      b.append(t, a);
+      b.onclick = () => {
+        const base = baseDir();
+        const path = clean((base ? base + '/' : '') + d.file);
+        if (vfs.has(path) && !confirm(`${path} already exists. Replace it?`)) return;
+        vfs.set(path, d.make());
+        dlg.close();
+        dlg.remove();
+        openFile(path);
+      };
+      dlg.append(b);
+    }
+    const close = document.createElement('button');
+    close.className = 'btn small';
+    close.type = 'button';
+    close.textContent = 'Cancel';
+    close.onclick = () => (dlg.close(), dlg.remove());
+    dlg.append(close);
+    document.body.append(dlg);
+    dlg.showModal();
+  };
   $('uploadInput').onchange = async () => {
     await addUploads([...$('uploadInput').files]);
     $('uploadInput').value = '';
@@ -2796,3 +2839,5 @@ main().catch((e) => {
   console.error(e);
   fatal(e.message || String(e));
 });
+
+applyReading();

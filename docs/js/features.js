@@ -63,6 +63,11 @@ export const FEATURES = [
   ['skills', '🧭 Skills map', 'Assignments are tagged with skills; a map shows each student against each skill.'],
   ['levels', '🌱 Three levels of a task', 'An easier and a challenge version of an assignment; students pick the level.'],
   ['cover', '🧑‍🏫 Cover teacher link', "A page for a cover teacher with the plan, the students' names and current work, for a few hours, without an account."],
+  ['duesoon', '📅 Due this week', "A list on students' home page of work due in the next 7 days, and overdue work."],
+  ['reading', 'Aa Reading support', 'An easy-read font, bigger text, high contrast, more line spacing and read aloud, for anyone who needs them.'],
+  ['extratime', '⏱ Extra time', 'Teachers give a student extra time on timed quizzes (+25%, +50% or +100%), for special educational needs.'],
+  ['typing', '⌨ Typing practice', 'Students practise typing real lines of Python, JavaScript and HTML, with speed and accuracy.'],
+  ['datasets', '📊 Practice data', 'Ready-made data files (CSV, JSON, text) students add to their workspace to practise with.'],
   ['printing', '🖨 Printing', 'Official paperwork on the school letterhead: mark sheets, attendance registers, letters to parents, completion records, paper quizzes, join slips and sign-in cards.'],
 ];
 

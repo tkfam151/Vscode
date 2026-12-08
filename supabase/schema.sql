@@ -114,6 +114,19 @@ alter table public.enrollments add column if not exists kind text not null defau
 alter table public.enrollments drop constraint if exists enrollments_kind_check;
 alter table public.enrollments add constraint enrollments_kind_check check (kind in ('student', 'teacher'));
 
+-- Extra time for a student on timed quizzes (special educational needs), in
+-- percent: 25 means a 20-minute quiz gives them 25 minutes. Set by teachers.
+alter table public.enrollments add column if not exists extra_time smallint not null default 0;
+alter table public.enrollments drop constraint if exists enrollments_extra_time_check;
+alter table public.enrollments add constraint enrollments_extra_time_check check (extra_time between 0 and 200);
+
+-- A student's own time limit for a quiz, in minutes (null: no limit).
+create or replace function public.cc_time_limit(p_settings jsonb, p_class uuid, p_student uuid) returns int
+language sql stable security definer set search_path = '' as $$
+  select case when (p_settings ->> 'timeLimit') is null then null
+    else ceil((p_settings ->> 'timeLimit')::int * (100 + coalesce((select e.extra_time from public.enrollments e where e.class_id = p_class and e.student_id = p_student and e.kind = 'student' limit 1), 0)) / 100.0)::int end;
+$$;
+
 -- Learning materials a teacher adds to a class: a note (Markdown), a link, or
 -- a file (kept as a data URL, up to about 3 MB).
 create table if not exists public.materials (
@@ -484,7 +497,7 @@ language sql stable security definer set search_path = '' as $$
                                               from public.class_teachers x join public.profiles p on p.id = x.teacher_id where x.class_id = c.id)),
     'students', (
       select coalesce(json_agg(json_build_object(
-               'workspaceId', e.id, 'studentId', s.id, 'displayName', s.display_name, 'email', u.email)
+               'workspaceId', e.id, 'studentId', s.id, 'displayName', s.display_name, 'email', u.email, 'extraTime', e.extra_time)
              order by lower(s.display_name)), '[]'::json)
       from public.enrollments e join public.profiles s on s.id = e.student_id join auth.users u on u.id = s.id
       where e.class_id = c.id and e.kind = 'student'))
@@ -853,7 +866,7 @@ language sql stable security definer set search_path = '' as $$
     'files', s.files, 'answers', s.answers, 'checkResults', s.check_results,
     'startedAt', s.started_at, 'hintsUsed', s.hints_used,
     'overtime', (select s.started_at is not null and s.turned_in_at is not null and (a.settings ->> 'timeLimit') is not null
-                   and s.turned_in_at > s.started_at + make_interval(mins => (a.settings ->> 'timeLimit')::int) + interval '1 minute'
+                   and s.turned_in_at > s.started_at + make_interval(mins => public.cc_time_limit(a.settings, a.class_id, s.student_id)) + interval '1 minute'
                  from public.assignments a where a.id = s.assignment_id),
     'score', case when p_full or s.status = 'returned' then s.score end,
     'autoScore', case when p_full or s.status = 'returned' then s.auto_score end,
@@ -891,7 +904,10 @@ language sql stable security definer set search_path = '' as $$
   select json_build_object(
     'id', a.id, 'classId', a.class_id, 'className', c.name, 'title', a.title, 'instructions', a.instructions, 'kind', a.kind,
     'dueAt', a.due_at, 'points', a.points, 'folder', a.folder, 'starter', a.starter, 'tests', a.tests, 'testFile', a.test_file,
-    'quiz', a.quiz, 'rubric', a.rubric, 'published', a.published, 'position', a.position, 'createdAt', a.created_at, 'settings', a.settings,
+    'quiz', a.quiz, 'rubric', a.rubric, 'published', a.published, 'position', a.position, 'createdAt', a.created_at,
+    'settings', case when public.is_class_teacher(a.class_id) or (a.settings ->> 'timeLimit') is null then a.settings
+                     else a.settings || jsonb_build_object('timeLimit', public.cc_time_limit(a.settings, a.class_id, (select auth.uid())),
+                                                           'extraTime', (select e.extra_time from public.enrollments e where e.class_id = a.class_id and e.student_id = (select auth.uid()) and e.kind = 'student' limit 1)) end,
     'key', case when public.is_class_teacher(a.class_id) then (select k.answers from public.assignment_keys k where k.assignment_id = a.id) end,
     'hints', case when public.is_class_teacher(a.class_id) then (select k.hints from public.assignment_keys k where k.assignment_id = a.id) end,
     'hintCount', coalesce((select jsonb_array_length(k.hints) from public.assignment_keys k where k.assignment_id = a.id), 0),
@@ -3491,3 +3507,17 @@ revoke all on function public.cover_delete(text) from public, anon;
 grant execute on function public.cover_delete(text) to authenticated;
 revoke all on function public.cover_view(text) from public;
 grant execute on function public.cover_view(text) to anon, authenticated;
+
+-- v35: extra time on timed quizzes for a student (percent, 0 to 200).
+create or replace function public.set_extra_time(p_class uuid, p_student uuid, p_pct int) returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  if not public.is_class_teacher(p_class) then raise exception 'Only this class''s teachers can change extra time'; end if;
+  update public.enrollments set extra_time = least(greatest(coalesce(p_pct, 0), 0), 200)
+  where class_id = p_class and student_id = p_student and kind = 'student';
+  if not found then raise exception 'Student not found in this class'; end if;
+end $$;
+revoke all on function public.set_extra_time(uuid, uuid, int) from public, anon;
+grant execute on function public.set_extra_time(uuid, uuid, int) to authenticated;
+revoke all on function public.cc_time_limit(jsonb, uuid, uuid) from public, anon;
+grant execute on function public.cc_time_limit(jsonb, uuid, uuid) to authenticated;

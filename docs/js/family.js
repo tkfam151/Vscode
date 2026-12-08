@@ -1,6 +1,7 @@
 // The family view: family.html?t=<link>. A read-only page a student shares
 // with their parents or carers: classes, work, marks and how often they code.
 
+import { applyReading } from './aids.js';
 import { backend } from './backend.js';
 import { applyBrand } from './brand.js';
 import { h, when } from './assignments.js';
@@ -83,3 +84,5 @@ function printReport(r) {
     alert(e.message);
   }
 }
+
+applyReading();

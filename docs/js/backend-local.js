@@ -454,7 +454,7 @@ export function create({ tryDemo = false } = {}) {
         .filter((e) => e.classId === classId && (e.kind || 'student') === 'student')
         .map((e) => {
           const u = db.users.find((x) => x.id === e.studentId);
-          return { workspaceId: e.id, studentId: e.studentId, displayName: u?.displayName || '', email: u?.email || '' };
+          return { workspaceId: e.id, studentId: e.studentId, displayName: u?.displayName || '', email: u?.email || '', extraTime: e.extraTime || 0 };
         })
         .sort((a, b) => a.displayName.localeCompare(b.displayName));
       const name = (id) => db.users.find((u) => u.id === id)?.displayName || '';
@@ -587,7 +587,10 @@ export function create({ tryDemo = false } = {}) {
       if (!teacher && !(a.published && db.enrollments.some((e) => e.classId === a.classId && e.studentId === me.id))) throw new Error('Assignment not found');
       const mine = (db.submissions || []).find((s) => s.assignmentId === id && s.studentId === me.id);
       const hints = db.hints?.[id] || [];
-      return { settings: {}, ...structuredClone(a), className: c.name, key: teacher ? structuredClone(db.keys?.[id] || {}) : null, hints: teacher ? [...hints] : null, hintCount: hints.length, mine: mine ? subView(mine, false) : null };
+      const out = { settings: {}, ...structuredClone(a) };
+      const extra = teacher ? 0 : db.enrollments.find((e) => e.classId === a.classId && e.studentId === me.id)?.extraTime || 0;
+      if (out.settings.timeLimit && extra) Object.assign(out.settings, { timeLimit: Math.ceil((out.settings.timeLimit * (100 + extra)) / 100), extraTime: extra });
+      return { ...out, className: c.name, key: teacher ? structuredClone(db.keys?.[id] || {}) : null, hints: teacher ? [...hints] : null, hintCount: hints.length, mine: mine ? subView(mine, false) : null };
     },
 
     async saveAssignment(classId, data) {
@@ -883,7 +886,8 @@ export function create({ tryDemo = false } = {}) {
         submissions: (db.submissions || [])
           .filter((s) => s.classId === classId)
           .map((s) => {
-            const lim = (db.assignments || []).find((x) => x.id === s.assignmentId)?.settings?.timeLimit;
+            const lim0 = (db.assignments || []).find((x) => x.id === s.assignmentId)?.settings?.timeLimit;
+            const lim = lim0 && Math.ceil((lim0 * (100 + (db.enrollments.find((e) => e.classId === classId && e.studentId === s.studentId)?.extraTime || 0))) / 100);
             const overtime = !!(lim && s.startedAt && s.turnedInAt && new Date(s.turnedInAt) - new Date(s.startedAt) > (lim + 1) * 60000);
             return { ...(({ files, answers, ...m }) => m)(subView(s, true)), overtime };
           }),
@@ -1185,6 +1189,15 @@ export function create({ tryDemo = false } = {}) {
       if (!o || !(me.role === 'owner' || me.orgId === orgId)) throw new Error("Only this school's admins can change its settings");
       const t = (v, n) => String(v || '').trim().slice(0, n) || undefined;
       o.print = JSON.parse(JSON.stringify({ address: t(print.address, 300), phone: t(print.phone, 60), email: t(print.email, 120), principalTitle: t(print.principalTitle, 80), beDates: print.beDates ? true : undefined }));
+      save(db);
+    },
+
+    async setExtraTime(classId, studentId, pct) {
+      const db = load();
+      ownClass(db, classId);
+      const e = db.enrollments.find((x) => x.classId === classId && x.studentId === studentId && (x.kind || 'student') === 'student');
+      if (!e) throw new Error('Student not found in this class');
+      e.extraTime = Math.min(200, Math.max(0, Math.round(Number(pct) || 0)));
       save(db);
     },
 

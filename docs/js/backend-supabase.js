@@ -527,6 +527,10 @@ export function create(url, anonKey) {
       ok(res);
     },
 
+    async setExtraTime(classId, studentId, pct) {
+      ok(await sb.rpc('set_extra_time', { p_class: classId, p_student: studentId, p_pct: pct }));
+    },
+
     // ---- the school library ----
     async libraryAdd(kind, title, data, tags = []) {
       return ok(await sb.rpc('library_add', { p_kind: kind, p_title: title, p_data: data, p_tags: tags }));
