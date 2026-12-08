@@ -1,0 +1,326 @@
+// The class's 🖨 Printing page: official paperwork from the class's own data.
+// Mark sheet, monthly attendance register, join-code slips, sign-in cards,
+// letters to parents, course completion records, paper copies of quizzes (with
+// an answer key) and the register of issued documents. Everything prints on the
+// school's letterhead (print.js); documents about one student get a reference
+// number and a QR code that verify.html checks.
+
+import { h } from './assignments.js';
+import { printDocs, titleBlock, signatures, orgFrom, refNo, longDate, esc, verifyBlock, qrSvg, qrReady, issue } from './print.js';
+
+const errorBox = () => h('p', { class: 'error', role: 'alert', hidden: true });
+const showError = (box, e) => {
+  box.textContent = e?.message || String(e);
+  box.hidden = false;
+};
+const siteUrl = () => new URL('./', location.href).href;
+const pct = (got, max) => (max ? Math.round((got / max) * 1000) / 10 : null);
+const COPY_CSS = '.sheet::after{content:"COPY";position:absolute;top:40%;left:50%;transform:translate(-50%,-50%) rotate(-30deg);font:800 70pt system-ui,sans-serif;color:rgba(220,38,38,.12);letter-spacing:.1em;pointer-events:none}';
+const ORIGINAL_CSS = '.sheet::before{content:"ORIGINAL";position:absolute;top:6mm;right:16mm;font:700 7.5pt system-ui,sans-serif;letter-spacing:.2em;color:var(--accent);border:1px solid var(--accent);padding:.5mm 2mm;border-radius:2px}';
+
+export function printingView({ backend, page, classId, me }) {
+  const err = errorBox();
+  const title = h('h2', {}, '🖨 Printing');
+  const body = h('div', {}, h('p', { class: 'muted' }, 'Loading…'));
+  Promise.all([backend.getRoster(classId), backend.gradebook(classId).catch(() => ({ students: [], assignments: [], submissions: [] })), backend.attendance(classId, 366).catch(() => [])])
+    .then(([roster, gb, att]) => {
+      const cls = roster.class;
+      const org = orgFrom(cls);
+      const be = !!org.print.beDates;
+      const teacher = cls.teacherName || me.displayName;
+      const principal = org.print.principalTitle || 'Principal';
+      title.textContent = `🖨 ${cls.name} · Printing`;
+      const students = roster.students;
+      const published = gb.assignments.filter((a) => a.published !== false);
+      const subOf = (a, st) => gb.submissions.find((s) => s.assignmentId === a.id && s.studentId === st.studentId);
+      const marked = (s) => s && s.score != null && (s.status === 'returned' || s.gradedAt);
+
+      // which students the per-student documents are for (item 8: the whole class at once)
+      const picks = students.map((st) => ({ st, box: h('input', { type: 'checkbox', checked: true }) }));
+      const chosen = () => picks.filter((p) => p.box.checked).map((p) => p.st);
+      const copyMode = h('select', { 'aria-label': 'Original or copy' }, h('option', { value: '' }, 'Plain'), h('option', { value: 'original' }, 'Mark as ORIGINAL'), h('option', { value: 'copy' }, 'Mark as COPY'));
+      const markCss = () => (copyMode.value === 'copy' ? COPY_CSS : copyMode.value === 'original' ? ORIGINAL_CSS : '');
+      const run = async (fn) => {
+        err.hidden = true;
+        try {
+          await qrReady();
+          await fn();
+        } catch (e) {
+          showError(err, e);
+        }
+      };
+      const needStudents = () => {
+        const list = chosen();
+        if (!list.length) throw new Error('Pick at least one student (Students, above).');
+        return list;
+      };
+
+      // ---- mark sheet: every student × every assignment ----
+      const markSheet = () => {
+        const ref = refNo('MKS');
+        const rows = students.map((st, i) => {
+          let got = 0;
+          let max = 0;
+          const cells = published.map((a) => {
+            const s = subOf(a, st);
+            if (!marked(s)) return `<td class="num">${s && s.status !== 'working' ? '●' : '–'}</td>`;
+            got += Number(s.score);
+            max += Number(a.points);
+            return `<td class="num">${esc(s.score)}</td>`;
+          });
+          const p = pct(got, max);
+          return `<tr><td class="num">${i + 1}</td><td>${esc(st.displayName)}</td>${cells.join('')}<td class="num"><b>${max ? `${got}/${max}` : '–'}</b></td><td class="num"><b>${p == null ? '–' : `${p}%`}</b></td></tr>`;
+        });
+        const html = `${titleBlock({ title: 'Mark sheet', subtitle: `${cls.name} · teacher: ${teacher}`, ref, be })}
+          <table class="marks"><thead><tr><th>#</th><th>Student</th>${published.map((a) => `<th class="num" title="${esc(a.title)}">${esc(a.title)}<br><small>/${esc(a.points)}</small></th>`).join('')}<th class="num">Total</th><th class="num">%</th></tr></thead>
+          <tbody>${rows.join('') || `<tr><td colspan="${published.length + 4}">No students yet.</td></tr>`}</tbody></table>
+          <p class="legend">– not handed in · ● handed in, not marked yet. Totals count marked work only.</p>
+          ${signatures([{ role: 'Class teacher', name: teacher }, { role: 'Head of department' }, { role: principal }])}`;
+        printDocs({ title: `${cls.name} – mark sheet`, org, pages: [{ html, ref }], landscape: true, flow: true, css: `.marks{font-size:8pt}.marks th{font-size:7.5pt;max-width:24mm;overflow-wrap:anywhere}.legend{font-size:8pt;color:var(--soft)}${markCss()}` });
+        issue(backend, classId, 'marksheet', [{ ref, title: `Mark sheet – ${cls.name}`.slice(0, 120) }]);
+      };
+
+      // ---- monthly attendance register ----
+      const month = h('input', { type: 'month', value: new Date().toISOString().slice(0, 7), 'aria-label': 'Month' });
+      const register = () => {
+        const [y, m] = month.value.split('-').map(Number);
+        if (!y) throw new Error('Pick a month.');
+        const days = new Date(y, m, 0).getDate();
+        const ref = refNo('REG');
+        const dayNums = [...Array(days)].map((_, i) => i + 1);
+        const key = (d) => `${month.value}-${String(d).padStart(2, '0')}`;
+        const weekend = (d) => [0, 6].includes(new Date(y, m - 1, d).getDay());
+        const rows = students.map((st, i) => {
+          const here = new Set(att.filter((a) => a.workspaceId === st.workspaceId).map((a) => a.day));
+          const n = dayNums.filter((d) => here.has(key(d))).length;
+          return `<tr><td class="num">${i + 1}</td><td class="nm">${esc(st.displayName)}</td>${dayNums.map((d) => `<td class="d${weekend(d) ? ' we' : ''}">${here.has(key(d)) ? '✓' : ''}</td>`).join('')}<td class="num"><b>${n}</b></td></tr>`;
+        });
+        const monthName = longDate(`${month.value}-01`, be, { weekday: false }).replace(/^1 /, '');
+        const html = `${titleBlock({ title: 'Attendance register', subtitle: `${cls.name} · ${monthName}`, ref, be })}
+          <table class="reg"><thead><tr><th>#</th><th>Student</th>${dayNums.map((d) => `<th class="d${weekend(d) ? ' we' : ''}">${d}</th>`).join('')}<th class="num">Days</th></tr></thead><tbody>${rows.join('')}</tbody></table>
+          <p class="legend">✓ = opened ClassCode in class that day (recorded automatically). Shaded columns are weekends. Teachers may add marks by hand.</p>
+          ${signatures([{ role: 'Class teacher', name: teacher }, { role: principal }])}`;
+        printDocs({ title: `${cls.name} – register ${month.value}`, org, pages: [{ html, ref }], landscape: true, flow: true, css: `.reg{font-size:7.5pt}.reg th,.reg td{padding:2px 3px}.reg .d{width:5mm;text-align:center}.reg .we{background:#f3f4f6}.reg .nm{white-space:nowrap}.legend{font-size:8pt;color:var(--soft)}${markCss()}` });
+        issue(backend, classId, 'register', [{ ref, title: `Attendance register – ${cls.name}, ${month.value}` }]);
+      };
+
+      // ---- join-code slips: 10 per A4 page, to cut out ----
+      const slips = () => {
+        const url = siteUrl();
+        const qr = qrSvg(url, 20);
+        const slip = `<div class="slip">${qr}<div><div class="s-cls">${esc(cls.name)}</div><div class="s-lbl">Join code</div><div class="s-code">${esc(cls.joinCode)}</div><div class="s-how">1. Open <b>${esc(url.replace(/^https?:\/\//, ''))}</b> and sign in<br>2. Choose <b>Join a class</b> and type the code</div></div></div>`;
+        printDocs({ title: `${cls.name} – join slips`, org, pages: [{ html: `<div class="slips">${slip.repeat(10)}</div>` }], note: '10 slips · cut along the dashed lines', css: '.slips{display:grid;grid-template-columns:1fr 1fr;grid-auto-rows:46mm;margin-top:3mm}.slip{display:flex;gap:4mm;align-items:center;border:1px dashed #9ca3af;padding:3mm 4mm}.s-cls{font-weight:700}.s-lbl{font-size:7.5pt;color:var(--soft);text-transform:uppercase;letter-spacing:.1em;margin-top:1mm}.s-code{font:700 17pt ui-monospace,monospace;letter-spacing:.12em}.s-how{font-size:7.5pt;color:var(--soft);margin-top:1mm}' });
+      };
+
+      // ---- sign-in cards: one per student, with the class code and a QR to the site ----
+      const cards = () => {
+        const list = needStudents();
+        const url = siteUrl();
+        const qr = qrSvg(url, 18);
+        const card = (st) => `<div class="cardp">${qr}<div><div class="c-name">${esc(st.displayName)}</div><div class="c-cls">${esc(cls.name)}</div><div class="c-row">Site: <b>${esc(url.replace(/^https?:\/\//, ''))}</b></div>${st.email ? `<div class="c-row">Sign in as: <b>${esc(st.email)}</b></div>` : ''}<div class="c-row">Class code: <b class="mono">${esc(cls.joinCode)}</b></div><div class="c-row small">Password: your own. Never write it on this card.</div></div></div>`;
+        const pages = [];
+        for (let i = 0; i < list.length; i += 8) pages.push({ html: `<div class="cards">${list.slice(i, i + 8).map(card).join('')}</div>` });
+        printDocs({ title: `${cls.name} – sign-in cards`, org, pages, note: `${list.length} card${list.length === 1 ? '' : 's'} · 8 per page`, css: '.cards{display:grid;grid-template-columns:1fr 1fr;grid-auto-rows:58mm;gap:0;margin-top:3mm}.cardp{display:flex;gap:4mm;align-items:center;border:1px dashed #9ca3af;padding:3mm 4mm}.c-name{font-size:13pt;font-weight:700}.c-cls{color:var(--accent);font-weight:600;margin-bottom:1.5mm}.c-row{font-size:8.5pt}.c-row.small{color:var(--soft);font-size:7.5pt;margin-top:1mm}.mono{font-family:ui-monospace,monospace;letter-spacing:.08em}' });
+      };
+
+      // ---- letter to parents ----
+      const subject = h('input', { maxlength: 120, value: `${cls.name}: coding class`, 'aria-label': 'Subject' });
+      const letterText = h('textarea', { rows: 6, 'aria-label': 'Letter' });
+      letterText.value = `Dear parent or guardian of {name},\n\n{name} is taking part in ${cls.name}${org.name ? ` at ${org.name}` : ''}. In this class students learn to code in ClassCode, a website used in lessons and at home.\n\n[Write your message here.]\n\nIf you have any questions, please contact me through the school.\n\nYours sincerely,`;
+      const reply = h('input', { type: 'checkbox', checked: true });
+      const letters = () => {
+        const list = needStudents();
+        const issued = [];
+        const pages = list.map((st) => {
+          const ref = refNo('LTR');
+          issued.push({ ref, studentId: st.studentId, title: subject.value.slice(0, 120) || 'Letter to parents' });
+          const text = esc(letterText.value).replaceAll('{name}', esc(st.displayName)).replaceAll('{class}', esc(cls.name));
+          return {
+            ref,
+            html: `${titleBlock({ title: subject.value || 'Letter to parents', ref, be })}<div class="letter">${text}</div>${signatures([{ role: 'Class teacher', name: teacher }])}
+              ${reply.checked ? `<div class="reply"><div class="cut">✂ - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -</div><b>Reply slip</b> · ${esc(subject.value)} · Ref. ${esc(ref)}<p>Student: <b>${esc(st.displayName)}</b> (${esc(cls.name)})</p><p>☐ I have read this letter.&nbsp;&nbsp; ☐ I have a question: please contact me.</p><p>Parent / guardian name ______________________________ Signature ____________________ Date ______________</p></div>` : ''}`,
+          };
+        });
+        printDocs({ title: `${cls.name} – letters`, org, pages, note: `${pages.length} letter${pages.length === 1 ? '' : 's'} · one per student`, css: `.letter{white-space:pre-wrap;margin-top:4mm;line-height:1.6}.reply{margin-top:auto;padding-top:4mm;font-size:9pt}.reply p{margin:2mm 0}.cut{color:#9ca3af;overflow:hidden;white-space:nowrap;margin-bottom:2mm}${markCss()}` });
+        issue(backend, classId, 'letter', issued);
+      };
+
+      // ---- course completion record ----
+      const recordNote = h('textarea', { rows: 2, 'aria-label': 'What the course covered', placeholder: 'What the course covered (optional), e.g. "Python basics: variables, loops, functions, lists and a final project."' });
+      const records = () => {
+        const list = needStudents();
+        const issued = [];
+        const pages = list.map((st) => {
+          const ref = refNo('REC');
+          issued.push({ ref, studentId: st.studentId, title: `Course record – ${cls.name}`.slice(0, 120) });
+          const days = att.filter((a) => a.workspaceId === st.workspaceId).map((a) => a.day).sort();
+          let got = 0;
+          let max = 0;
+          let handed = 0;
+          const lines = published.map((a) => {
+            const s = subOf(a, st);
+            if (s && s.status !== 'working') handed++;
+            if (marked(s)) {
+              got += Number(s.score);
+              max += Number(a.points);
+            }
+            return `<tr><td>${esc(a.title)}</td><td>${s && s.status !== 'working' ? 'Handed in' : 'Not handed in'}</td><td class="num">${marked(s) ? `${esc(s.score)} / ${esc(a.points)}` : '–'}</td></tr>`;
+          });
+          const p = pct(got, max);
+          return {
+            ref,
+            html: `${titleBlock({ title: 'Course completion record', ref, be })}
+              <dl class="kv"><dt>Student</dt><dd>${esc(st.displayName)}</dd><dt>Course</dt><dd>${esc(cls.name)}</dd><dt>Teacher</dt><dd>${esc(teacher)}</dd>${org.name ? `<dt>School</dt><dd>${esc(org.name)}</dd>` : ''}
+              <dt>Attended</dt><dd>${days.length ? `${days.length} day${days.length === 1 ? '' : 's'}, ${esc(longDate(days[0], be, { weekday: false }))} to ${esc(longDate(days[days.length - 1], be, { weekday: false }))}` : '–'}</dd>
+              <dt>Work handed in</dt><dd>${handed} of ${published.length}</dd><dt>Overall mark</dt><dd>${p == null ? '–' : `${p}%`}</dd></dl>
+              ${recordNote.value.trim() ? `<h2>The course</h2><p class="pre">${esc(recordNote.value)}</p>` : ''}
+              <h2>Work</h2><table><thead><tr><th>Assignment</th><th>Status</th><th class="num">Mark</th></tr></thead><tbody>${lines.join('') || '<tr><td colspan="3">No assignments.</td></tr>'}</tbody></table>
+              ${signatures([{ role: 'Class teacher', name: teacher }, { role: principal }], { stamp: true })}${verifyBlock(ref)}`,
+          };
+        });
+        printDocs({ title: `${cls.name} – completion records`, org, pages, flow: true, note: `${pages.length} record${pages.length === 1 ? '' : 's'} · one per student`, css: `.pre{white-space:pre-wrap}${markCss()}` });
+        issue(backend, classId, 'record', issued);
+      };
+
+      // ---- a paper copy of a quiz, with an answer key ----
+      const quizzes = published.filter((a) => a.kind === 'quiz');
+      const quizPick = h('select', { 'aria-label': 'Quiz' }, quizzes.length ? quizzes.map((a) => h('option', { value: a.id }, a.title)) : h('option', { value: '' }, 'No quizzes yet'));
+      const withKey = h('input', { type: 'checkbox', checked: true });
+      const paperQuiz = async () => {
+        if (!quizPick.value) throw new Error('This class has no quizzes yet (Work tab → add a quiz).');
+        const a = await backend.getAssignment(quizPick.value);
+        const qs = a.quiz || [];
+        const key = a.key || {};
+        const L = (j) => String.fromCharCode(65 + j);
+        const total = qs.reduce((n, q) => n + Number(q.points ?? 1), 0);
+        const paper = `${titleBlock({ title: a.title, subtitle: `${cls.name} · ${total} mark${total === 1 ? '' : 's'}`, be })}
+          <div class="who">Name ________________________________________ Class ____________ No. ______ Date ________________</div>
+          ${a.instructions ? `<p class="instr">${esc(a.instructions)}</p>` : ''}
+          <ol class="qs">${qs
+            .map(
+              (q) => `<li><div class="qt">${esc(q.text)} <span class="pts">[${esc(q.points ?? 1)}]</span></div>${
+                q.type === 'short'
+                  ? '<div class="ans"></div><div class="ans"></div>'
+                  : `<p class="hint">${q.type === 'multi' ? 'Tick every correct answer.' : 'Tick one answer.'}</p><ol class="opts">${(q.options || []).map((o, j) => `<li>☐ <b>${L(j)}</b>&nbsp; ${esc(o)}</li>`).join('')}</ol>`
+              }</li>`,
+            )
+            .join('')}</ol>`;
+        const keyPage = `${titleBlock({ title: `Answer key: ${a.title}`, subtitle: 'For teachers only. Do not hand out.', be })}
+          <table><thead><tr><th>#</th><th>Question</th><th>Answer</th><th class="num">Marks</th></tr></thead><tbody>${qs
+            .map((q, i) => {
+              const k = key[q.id];
+              const ans = q.type === 'short' ? (k || []).join(' / ') : (Array.isArray(k) ? k : [k]).filter((x) => x != null).map((j) => `${L(j)}. ${q.options?.[j] ?? ''}`).join('; ');
+              return `<tr><td class="num">${i + 1}</td><td>${esc(q.text)}</td><td><b>${esc(ans || '–')}</b></td><td class="num">${esc(q.points ?? 1)}</td></tr>`;
+            })
+            .join('')}</tbody></table>`;
+        printDocs({ title: `${a.title} – paper copy`, org, pages: [{ html: paper }, ...(withKey.checked ? [{ html: keyPage }] : [])], flow: true, note: withKey.checked ? 'The question paper, then the answer key on its own page' : 'The question paper', css: '.who{margin:3mm 0 4mm;font-size:9.5pt}.instr{white-space:pre-wrap}.qs>li{margin:0 0 5mm;break-inside:avoid}.qt{font-weight:600}.pts{color:var(--soft);font-weight:400}.hint{margin:0;font-size:8pt;color:var(--soft)}.opts{list-style:none;padding-left:2mm;margin:1mm 0}.opts li{margin:1mm 0}.ans{border-bottom:1px solid #9ca3af;height:9mm}' });
+      };
+
+      // ---- register of issued documents (with withdraw) ----
+      const regBox = h('div', {}, h('p', { class: 'muted small' }, 'Loading…'));
+      const loadRegister = () =>
+        backend
+          .listIssued({ classId })
+          .then((list) => {
+            if (!list.length) return regBox.replaceChildren(h('p', { class: 'muted small' }, 'Nothing printed with a reference number yet.'));
+            regBox.replaceChildren(
+              h(
+                'table',
+                { class: 'issued' },
+                h('thead', {}, h('tr', {}, h('th', {}, 'Ref.'), h('th', {}, 'Document'), h('th', {}, 'Student'), h('th', {}, 'Issued'), h('th', {}, ''))),
+                h(
+                  'tbody',
+                  {},
+                  list.map((d) =>
+                    h(
+                      'tr',
+                      { class: d.revoked ? 'revoked' : '' },
+                      h('td', {}, h('code', {}, d.ref)),
+                      h('td', {}, d.title, d.printedCount > 1 ? h('span', { class: 'muted small' }, ` · printed ${d.printedCount}×`) : null),
+                      h('td', {}, d.studentName || '–'),
+                      h('td', {}, longDate(d.issuedAt, be, { weekday: false })),
+                      h(
+                        'td',
+                        {},
+                        h(
+                          'button',
+                          {
+                            class: 'btn small',
+                            title: d.revoked ? 'Make this document valid again' : 'verify.html will say this document was withdrawn',
+                            onclick: async () => {
+                              const reason = d.revoked ? '' : prompt('Why is this document being withdrawn? (shown on the check page)', 'Replaced by a corrected copy');
+                              if (reason === null) return;
+                              try {
+                                await backend.revokeDocument(d.ref, reason);
+                                loadRegister();
+                              } catch (e) {
+                                showError(err, e);
+                              }
+                            },
+                          },
+                          d.revoked ? 'Restore' : 'Withdraw',
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            );
+          })
+          .catch(() => regBox.replaceChildren(h('p', { class: 'muted small' }, 'The register needs the latest database update (run supabase/schema.sql again).')));
+      loadRegister();
+
+      const item = (icon, name, text, controls, fn) =>
+        h('div', { class: 'print-item' }, h('div', {}, h('strong', {}, `${icon} ${name}`), h('p', { class: 'muted small' }, text)), h('div', { class: 'print-controls' }, ...(controls ? [].concat(controls) : [])), h('button', { class: 'btn small primary', onclick: () => run(fn).then(() => setTimeout(loadRegister, 800)) }, 'Print'));
+
+      body.replaceChildren(
+        h('p', { class: 'muted' }, 'Official paperwork on your school letterhead. Documents about one student get a reference number and a QR code anyone can scan to check they are genuine. Set the letterhead in School settings.'),
+        h(
+          'details',
+          { class: 'card print-students' },
+          h('summary', {}, `Students: ${picks.length} (for letters, records and sign-in cards)`),
+          h('div', { class: 'row' }, h('button', { class: 'btn small', onclick: () => picks.forEach((p) => (p.box.checked = true)) }, 'Select all'), h('button', { class: 'btn small', onclick: () => picks.forEach((p) => (p.box.checked = false)) }, 'Select none')),
+          h('div', { class: 'cert-list' }, picks.length ? picks.map((p) => h('label', { class: 'inline' }, p.box, p.st.displayName)) : h('p', { class: 'muted' }, 'No students yet.')),
+        ),
+        h('div', { class: 'row' }, h('label', { class: 'inline' }, 'Marking ', copyMode)),
+        h(
+          'div',
+          { class: 'card print-items' },
+          item('📊', 'Mark sheet', 'Every student and assignment, with totals, for the head of department. A4 landscape.', null, markSheet),
+          item('🗓', 'Attendance register', 'One month, a column for each day.', month, register),
+          item('📋', 'Completion records', 'One page per student: attendance, work and marks, with a QR check.', recordNote, records),
+          item('✉', 'Letter to parents', 'One letter per student. {name} becomes the student\'s name.', [subject, letterText, h('label', { class: 'inline small' }, reply, ' Add a reply slip')], letters),
+          item('📝', 'Paper quiz', 'A quiz as a question paper, for a test without computers.', [quizPick, h('label', { class: 'inline small' }, withKey, ' With the answer key')], paperQuiz),
+          item('🎫', 'Join-code slips', '10 slips per page with the class code, to cut out and hand round.', null, slips),
+          item('🪪', 'Sign-in cards', 'A card per student with their sign-in email and the class code.', null, cards),
+        ),
+        h('h3', {}, '📒 Issued documents'),
+        h('p', { class: 'muted small' }, 'Everything printed with a reference number. Withdraw one if it was replaced or printed by mistake: its QR check will then say so.'),
+        regBox,
+      );
+    })
+    .catch((e) => showError(err, e));
+  return page(h('p', {}, h('a', { href: `#/class/${classId}` }, '← Back to the class')), title, err, body);
+}
+
+/** The whole school's register of issued documents (School settings, for admins). */
+export function schoolRegisterCard({ backend, orgId }) {
+  const box = h('div', {}, h('p', { class: 'muted small' }, 'Loading…'));
+  const card = h('details', { class: 'card' }, h('summary', {}, h('strong', {}, '📒 Register of issued documents')), h('p', { class: 'muted small' }, 'Every certificate, report, record and letter printed with a reference number in this school.'), box);
+  card.addEventListener(
+    'toggle',
+    () =>
+      backend
+        .listIssued({ orgId })
+        .then((list) =>
+          box.replaceChildren(
+            list.length
+              ? h('table', { class: 'issued' }, h('thead', {}, h('tr', {}, h('th', {}, 'Ref.'), h('th', {}, 'Document'), h('th', {}, 'Student'), h('th', {}, 'Class'), h('th', {}, 'Issued by'), h('th', {}, 'Date'))), h('tbody', {}, list.map((d) => h('tr', { class: d.revoked ? 'revoked' : '' }, h('td', {}, h('code', {}, d.ref)), h('td', {}, d.title + (d.revoked ? ' (withdrawn)' : '')), h('td', {}, d.studentName || '–'), h('td', {}, d.className), h('td', {}, d.issuedBy || '–'), h('td', {}, longDate(d.issuedAt, false, { weekday: false }))))))
+              : h('p', { class: 'muted small' }, 'Nothing issued yet.'),
+          ),
+        )
+        .catch(() => box.replaceChildren(h('p', { class: 'muted small' }, 'The register needs the latest database update (run supabase/schema.sql again).'))),
+    { once: true },
+  );
+  return card;
+}

@@ -3277,3 +3277,94 @@ begin
 end $$;
 revoke all on function public.set_org_print(uuid, jsonb) from public, anon;
 grant execute on function public.set_org_print(uuid, jsonb) to authenticated;
+
+-- Issued documents: every certificate, report and record that is printed gets
+-- a reference number here, so anyone holding the paper can check it is genuine
+-- (verify.html?ref=...). The page shows the student's full name, the school,
+-- the class, the document and the date, nothing else.
+create table if not exists public.issued_documents (
+  ref text primary key check (ref ~ '^[A-Z]{2,5}-[0-9]{4}-[A-Z0-9]{6,12}$'),
+  org_id uuid references public.organizations (id) on delete cascade,
+  class_id uuid references public.classes (id) on delete set null,
+  student_id uuid references public.profiles (id) on delete cascade,
+  kind text not null check (kind in ('certificate', 'report', 'record', 'marksheet', 'register', 'letter', 'other')),
+  title text not null check (char_length(title) between 1 and 120),
+  student_name text not null default '' check (char_length(student_name) <= 120),
+  class_name text not null default '' check (char_length(class_name) <= 120),
+  school_name text not null default '' check (char_length(school_name) <= 160),
+  issued_by uuid references public.profiles (id) on delete set null,
+  issued_at timestamptz not null default now(),
+  printed_count int not null default 1,
+  revoked_at timestamptz,
+  revoked_reason text not null default '' check (char_length(revoked_reason) <= 300)
+);
+create index if not exists issued_documents_by_class on public.issued_documents (class_id, issued_at desc);
+create index if not exists issued_documents_by_org on public.issued_documents (org_id, issued_at desc);
+alter table public.issued_documents enable row level security;
+drop policy if exists "staff read issued documents" on public.issued_documents;
+create policy "staff read issued documents" on public.issued_documents for select to authenticated
+  using ((class_id is not null and public.is_class_teacher(class_id)) or (org_id is not null and public.can_admin_org(org_id)) or public.is_owner());
+
+-- A teacher records the documents they are printing: [{ ref, studentId, title }].
+create or replace function public.issue_documents(p_class uuid, p_kind text, p_items jsonb) returns int
+language plpgsql security definer set search_path = '' as $$
+declare c public.classes; it jsonb; n int := 0;
+begin
+  select * into c from public.classes where id = p_class;
+  if c.id is null or not public.is_class_teacher(p_class) then raise exception 'Only this class''s teachers can issue its documents'; end if;
+  if jsonb_typeof(p_items) <> 'array' or jsonb_array_length(p_items) > 300 then raise exception 'Up to 300 documents at a time'; end if;
+  for it in select * from jsonb_array_elements(p_items) loop
+    insert into public.issued_documents (ref, org_id, class_id, student_id, kind, title, student_name, class_name, school_name, issued_by)
+    values (it->>'ref', c.org_id, c.id, nullif(it->>'studentId', '')::uuid, p_kind, left(coalesce(nullif(it->>'title', ''), 'Document'), 120),
+            coalesce((select p.display_name from public.profiles p join public.enrollments e on e.student_id = p.id
+                      where p.id = nullif(it->>'studentId', '')::uuid and e.class_id = c.id), ''),
+            c.name, coalesce((select o.name from public.organizations o where o.id = c.org_id), ''), (select auth.uid()))
+    on conflict (ref) do update set printed_count = public.issued_documents.printed_count + 1
+      where public.issued_documents.class_id = c.id;
+    n := n + 1;
+  end loop;
+  return n;
+end $$;
+
+-- Anyone (signed in or not) can check one reference number.
+create or replace function public.verify_document(p_ref text) returns json
+language sql stable security definer set search_path = '' as $$
+  select json_build_object('ref', d.ref, 'kind', d.kind, 'title', d.title, 'studentName', d.student_name, 'className', d.class_name,
+                           'schoolName', d.school_name, 'issuedAt', d.issued_at, 'revoked', d.revoked_at is not null,
+                           'revokedAt', d.revoked_at, 'revokedReason', d.revoked_reason)
+  from public.issued_documents d where d.ref = upper(trim(p_ref));
+$$;
+
+-- The school's register of issued documents (teachers see their classes'; admins the whole school).
+create or replace function public.list_issued(p_class uuid default null, p_org uuid default null, p_limit int default 300) returns json
+language sql stable security definer set search_path = '' as $$
+  select coalesce(json_agg(json_build_object('ref', d.ref, 'kind', d.kind, 'title', d.title, 'studentName', d.student_name, 'className', d.class_name,
+                           'issuedAt', d.issued_at, 'printedCount', d.printed_count, 'issuedBy', (select p.display_name from public.profiles p where p.id = d.issued_by),
+                           'revoked', d.revoked_at is not null, 'revokedReason', d.revoked_reason) order by d.issued_at desc), '[]'::json)
+  from (select * from public.issued_documents d
+        where ((p_class is not null and d.class_id = p_class and public.is_class_teacher(p_class))
+            or (p_org is not null and d.org_id = p_org and public.can_admin_org(p_org)))
+        order by d.issued_at desc limit least(greatest(p_limit, 1), 2000)) d;
+$$;
+
+create or replace function public.revoke_document(p_ref text, p_reason text default '') returns void
+language plpgsql security definer set search_path = '' as $$
+declare d public.issued_documents;
+begin
+  select * into d from public.issued_documents where ref = p_ref;
+  if d.ref is null or not ((d.class_id is not null and public.is_class_teacher(d.class_id)) or (d.org_id is not null and public.can_admin_org(d.org_id)) or public.is_owner()) then
+    raise exception 'Document not found';
+  end if;
+  update public.issued_documents set revoked_at = case when revoked_at is null then now() end, revoked_reason = case when revoked_at is null then left(coalesce(p_reason, ''), 300) else '' end
+  where ref = p_ref;
+end $$;
+
+grant select on public.issued_documents to authenticated;
+revoke all on function public.issue_documents(uuid, text, jsonb) from public, anon;
+grant execute on function public.issue_documents(uuid, text, jsonb) to authenticated;
+revoke all on function public.verify_document(text) from public;
+grant execute on function public.verify_document(text) to anon, authenticated;
+revoke all on function public.list_issued(uuid, uuid, int) from public, anon;
+grant execute on function public.list_issued(uuid, uuid, int) to authenticated;
+revoke all on function public.revoke_document(text, text) from public, anon;
+grant execute on function public.revoke_document(text, text) to authenticated;

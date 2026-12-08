@@ -35,6 +35,10 @@
 //   Session calendar: listSessions(classId) -> [{ id, startsAt, endsAt, title, location }]
 //     saveSessions(classId, [{ startsAt, endsAt, title, location }])   deleteSession(id)   teachers
 //   schoolExport(orgId) -> { school, exportedAt, classes, students, marks, attendance }   the school's admins, owners
+//   issueDocuments(classId, kind, [{ ref, studentId, title }]) -> count  records printed documents (teachers of the class)
+//   verifyDocument(ref) -> { ref, kind, title, studentName, className, schoolName, issuedAt, revoked, revokedAt, revokedReason } | null   anyone
+//   listIssued({ classId } | { orgId }) -> [{ ref, kind, title, studentName, className, issuedAt, printedCount, issuedBy, revoked, revokedReason }]
+//   revokeDocument(ref, reason)                      withdraws (or restores) a document
 //   Lessons: listLessons(classId) -> [{ id, title, steps: [{ title, body, code, file, expected }], published, done }]
 //     saveLesson(classId, { id?, title, steps, published }) -> { id }   deleteLesson(id)   lessonProgress(id) -> [{ name, done }]  teachers
 //     setLessonDone(id, n) -> n   students (only goes up)

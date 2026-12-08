@@ -1092,3 +1092,28 @@ textarea.mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; fon
 .robot-name { max-width: 120px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bseg { font: inherit; font-size: 14px; font-weight: 600; padding: 6px 12px; border: 1px solid var(--line); border-radius: 99px; background: var(--card); color: var(--text); cursor: pointer; }
 .bseg.active { background: #eef4ff; border-color: var(--primary); color: var(--primary); }
+
+/* verify.html: check a printed document */
+.verify-card { max-width: 520px; }
+.verify-card .brand { font-weight: 700; text-decoration: none; }
+.verify-card form input { flex: 1; font-family: ui-monospace, monospace; text-transform: uppercase; }
+.verify-result { margin: 12px 0; padding: 10px 12px; border-radius: 8px; border: 1px solid var(--border, #d1d5db); }
+.verify-result.good { background: #ecfdf3; border-color: #86efac; }
+.verify-result.bad { background: #fef2f2; border-color: #fca5a5; }
+.verify-head { margin: 0 0 6px; font-weight: 700; }
+.verify-result .kv { display: grid; grid-template-columns: 90px 1fr; gap: 2px 10px; margin: 0; }
+.verify-result .kv dt { color: var(--muted); }
+.verify-result .kv dd { margin: 0; font-weight: 600; }
+
+/* 🖨 Printing page */
+.print-items { display: grid; gap: 0; padding: 0; }
+.print-item { display: grid; grid-template-columns: minmax(180px, 1fr) minmax(0, 1.4fr) auto; gap: 10px; align-items: start; padding: 10px 12px; border-top: 1px solid var(--border, #e5e7eb); }
+.print-item:first-child { border-top: 0; }
+.print-item p { margin: 2px 0 0; }
+.print-controls { display: grid; gap: 6px; }
+.print-controls textarea, .print-controls input:not([type=checkbox]), .print-controls select { width: 100%; }
+@media (max-width: 700px) { .print-item { grid-template-columns: 1fr; } }
+table.issued { width: 100%; border-collapse: collapse; font-size: 13px; }
+table.issued th, table.issued td { text-align: left; padding: 4px 6px; border-bottom: 1px solid var(--border, #e5e7eb); }
+table.issued tr.revoked td { color: var(--muted); text-decoration: line-through; }
+table.issued tr.revoked td:last-child { text-decoration: none; }

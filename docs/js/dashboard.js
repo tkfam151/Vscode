@@ -5,6 +5,7 @@ import { landingView, OSS, GITHUB } from './landing.js';
 import { orgsView, setupView, schoolSlug, limitToSchool, leaveSchool, schoolLink } from './orgs.js';
 import { exerciseLibrary } from './exercises.js';
 import { studentProgress, badgesCard, reportsView } from './progress.js';
+import { printingView } from './printing.js';
 import { installButton } from './install.js';
 import { galleryView, statsView, certificatesView } from './extras.js';
 import { dailyCard } from './daily.js';
@@ -1057,7 +1058,7 @@ function teacherClass(classId) {
           ),
       ),
       feat('invites', invitesCard({ backend, classId, onChange: () => load().catch(() => {}) })),
-      h('div', { class: 'row spread roster-head' }, h('h3', {}, 'Students'), h('div', { class: 'row' }, h('a', { class: 'btn', href: `#/gallery/${classId}`, 'data-feature': 'publish' }, '🌐 Gallery'), h('a', { class: 'btn', href: `#/certificates/${classId}`, 'data-feature': 'certificates' }, '🎓 Certificates'), h('a', { class: 'btn', href: `#/reports/${classId}`, 'data-feature': 'reports' }, '📄 Reports'), h('a', { class: 'btn', href: `#/attendance/${classId}`, 'data-feature': 'attendance' }, '🗓 Attendance'), h('a', { class: 'btn', href: `#/journals/${classId}`, 'data-feature': 'journal' }, '📓 Journals'), h('button', { class: 'btn', 'data-feature': 'email', title: 'Email every student, or some, with their own marks filled in', onclick: () => openEmailDialog({ backend, classId, me }) }, '✉ Email students'), zipBtn)),
+      h('div', { class: 'row spread roster-head' }, h('h3', {}, 'Students'), h('div', { class: 'row' }, h('a', { class: 'btn', href: `#/gallery/${classId}`, 'data-feature': 'publish' }, '🌐 Gallery'), h('a', { class: 'btn', href: `#/certificates/${classId}`, 'data-feature': 'certificates' }, '🎓 Certificates'), h('a', { class: 'btn', href: `#/reports/${classId}`, 'data-feature': 'reports' }, '📄 Reports'), h('a', { class: 'btn', href: `#/printing/${classId}`, 'data-feature': 'printing' }, '🖨 Printing'), h('a', { class: 'btn', href: `#/attendance/${classId}`, 'data-feature': 'attendance' }, '🗓 Attendance'), h('a', { class: 'btn', href: `#/journals/${classId}`, 'data-feature': 'journal' }, '📓 Journals'), h('button', { class: 'btn', 'data-feature': 'email', title: 'Email every student, or some, with their own marks filled in', onclick: () => openEmailDialog({ backend, classId, me }) }, '✉ Email students'), zipBtn)),
       h('table', {}, h('thead', {}, h('tr', {}, h('th', {}, 'Student'), h('th', {}, 'Workspace'), h('th', {}, ''))), body),
       empty,
       pairsCard({ backend, classId }),
@@ -1368,6 +1369,7 @@ function render() {
     else if ((m = /^#\/similar\/([\w-]+)(?:\/([\w-]+))?$/.exec(hash))) view = similarityView({ backend, page, classId: m[1], assignmentId: m[2] });
     else if ((m = /^#\/certificates\/([\w-]+)$/.exec(hash))) view = certificatesView({ backend, page, classId: m[1], me });
     else if ((m = /^#\/reports\/([\w-]+)$/.exec(hash))) view = reportsView({ backend, page, classId: m[1], me });
+    else if ((m = /^#\/printing\/([\w-]+)$/.exec(hash))) view = printingView({ backend, page, classId: m[1], me });
     else if ((m = /^#\/exercises\/([\w-]+)(?:\?kind=(\w+))?$/.exec(hash))) view = exerciseLibrary({ backend, page, classId: m[1], kind: m[2] });
     else if ((m = /^#\/attendance\/([\w-]+)$/.exec(hash))) view = attendanceView({ backend, page, classId: m[1] });
     else if ((m = /^#\/assignment-edit\/([\w-]+)\/([\w-]+)$/.exec(hash))) view = assignmentEditor({ backend, page, classId: m[1], id: m[2] });

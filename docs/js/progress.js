@@ -3,7 +3,7 @@
 // time, up to +10 per returned mark, +2 per day present.
 
 import { h, letter, percent, statusOf } from './assignments.js';
-import { printDocs, titleBlock, signatures, orgFrom, refNo } from './print.js';
+import { printDocs, titleBlock, signatures, orgFrom, refNo, verifyBlock, qrReady, issue } from './print.js';
 
 export const BADGES = [
   { icon: '🚀', name: 'First hand-in', how: 'Hand in your first assignment', got: (s) => s.handIns >= 1 },
@@ -130,9 +130,11 @@ export function reportsView({ backend, page, classId, me }) {
         const note = h('textarea', { rows: 2, placeholder: `Comment for ${st.displayName} (optional)` });
         return { st, pick, note, el: h('div', { class: 'report-row' }, h('label', { class: 'inline' }, pick, h('strong', {}, st.displayName)), note) };
       });
-      const print = () => {
+      const print = async () => {
         const chosen = rows.filter((r) => r.pick.checked);
         if (!chosen.length) return showError(err, new Error('Pick at least one student.'));
+        await qrReady();
+        const issued = [];
         const esc = (x) => String(x ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
         const pages = chosen.map(({ st, note }) => {
           const subOf = (a) => gb.submissions.find((s) => s.assignmentId === a.id && s.studentId === st.studentId);
@@ -154,6 +156,7 @@ export function reportsView({ backend, page, classId, me }) {
           const p = prog.students.find((x) => x.studentId === st.studentId);
           const badges = p ? badgesOf(p) : [];
           const ref = refNo('RPT');
+          issued.push({ ref, studentId: st.studentId, title: `Progress report – ${roster.class.name}`.slice(0, 120) });
           const org = orgFrom(roster.class);
           return { ref, html: `${titleBlock({ title: 'Progress report', subtitle: roster.class.name, ref, be: !!org.print.beDates })}
             <dl class="kv"><dt>Student</dt><dd>${esc(st.displayName)}</dd><dt>Class</dt><dd>${esc(roster.class.name)}</dd><dt>Teacher</dt><dd>${esc(roster.class.teacherName || me.displayName)}</dd></dl>
@@ -163,7 +166,7 @@ export function reportsView({ backend, page, classId, me }) {
             ${badges.length ? `<p class="badges">Badges: ${badges.map((b) => `${b.icon} ${esc(b.name)}`).join(' · ')}</p>` : ''}
             ${general.value.trim() ? `<div class="note"><b>About the class</b><p>${esc(general.value)}</p></div>` : ''}
             ${note.value.trim() ? `<div class="note"><b>Teacher's comment</b><p>${esc(note.value)}</p></div>` : ''}
-            ${signatures([{ role: 'Class teacher', name: roster.class.teacherName || me.displayName }, { role: org.print.principalTitle || 'Principal' }], { stamp: true })}` };
+            ${signatures([{ role: 'Class teacher', name: roster.class.teacherName || me.displayName }, { role: org.print.principalTitle || 'Principal' }], { stamp: true })}${verifyBlock(ref)}` };
         });
         try {
           printDocs({
@@ -171,8 +174,9 @@ export function reportsView({ backend, page, classId, me }) {
             org: orgFrom(roster.class),
             pages,
             note: `${pages.length} report${pages.length === 1 ? '' : 's'} · one student per page`,
-            css: '.stats{display:flex;gap:3mm;margin:3mm 0 4mm}.stats div{flex:1;border:1px solid var(--line);border-radius:3px;padding:2mm;text-align:center}.stats b{display:block;font-size:14pt}.stats span{color:var(--soft);font-size:8pt}.note{margin-top:3mm;border-left:2px solid var(--accent);padding:1mm 3mm}.note p{margin:1mm 0 0;white-space:pre-wrap}.badges{margin-top:3mm}',
+            css: '.verify{margin-top:4mm}.stats{display:flex;gap:3mm;margin:3mm 0 4mm}.stats div{flex:1;border:1px solid var(--line);border-radius:3px;padding:2mm;text-align:center}.stats b{display:block;font-size:14pt}.stats span{color:var(--soft);font-size:8pt}.note{margin-top:3mm;border-left:2px solid var(--accent);padding:1mm 3mm}.note p{margin:1mm 0 0;white-space:pre-wrap}.badges{margin-top:3mm}',
           });
+          issue(backend, classId, 'report', issued);
         } catch (e) {
           showError(err, e);
         }

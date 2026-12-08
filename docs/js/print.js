@@ -20,7 +20,7 @@ export function longDate(when = new Date(), be = false, { weekday = true } = {})
 /** A reference number like CC-2026-4F7K2Q. Unique enough to quote on the phone; not a secret. */
 export function refNo(prefix = 'CC') {
   const abc = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ'; // no 0/O, 1/I
-  const r = crypto.getRandomValues(new Uint8Array(6));
+  const r = crypto.getRandomValues(new Uint8Array(8)); // 32^8 combinations: references can't be guessed
   return `${prefix}-${new Date().getFullYear()}-${[...r].map((b) => abc[b % abc.length]).join('')}`;
 }
 
@@ -55,6 +55,52 @@ export function signatures(list = [], { stamp = false } = {}) {
   return `<div class="sigs">${list
     .map((s) => `<div class="sig"><div class="sig-line"></div><div class="sig-name">${s.name ? esc(s.name) : '&nbsp;'}</div><div class="sig-role">${esc(s.role)}</div><div class="sig-date">Date ____________________</div></div>`)
     .join('')}${stamp ? '<div class="stamp">School stamp</div>' : ''}</div>`;
+}
+
+// ---- QR codes that link to the public check page (verify.html) ----
+let qrLib = globalThis.qrcode || null;
+/** Loads the QR library (docs/vendor/qrcode). Printing calls this first; it's loaded once. */
+export const qrReady = () =>
+  qrLib
+    ? Promise.resolve()
+    : new Promise((done) => {
+        const s = document.createElement('script');
+        s.src = new URL('vendor/qrcode/qrcode.js', location.href).href;
+        s.onload = () => { qrLib = globalThis.qrcode || null; done(); };
+        s.onerror = () => done(); // print without the QR code
+        document.head.append(s);
+      });
+if (typeof document !== 'undefined') qrReady();
+
+/** An SVG QR code for text ('' if the library didn't load). */
+export function qrSvg(text, size = 22) {
+  if (!qrLib) return '';
+  const q = qrLib(0, 'M');
+  q.addData(String(text));
+  q.make();
+  const n = q.getModuleCount();
+  let d = '';
+  for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (q.isDark(r, c)) d += `M${c} ${r}h1v1h-1z`;
+  return `<svg class="qr" viewBox="-2 -2 ${n + 4} ${n + 4}" width="${size}mm" height="${size}mm" role="img" aria-label="QR code"><rect x="-2" y="-2" width="${n + 4}" height="${n + 4}" fill="#fff"/><path d="${d}" fill="#000"/></svg>`;
+}
+
+/** The public address that checks a reference number. */
+export const verifyUrl = (ref) => new URL(`verify.html?ref=${encodeURIComponent(ref)}`, location.href).href;
+
+/** A QR code plus "check this document" text, for the bottom of a document. */
+export function verifyBlock(ref) {
+  const url = verifyUrl(ref);
+  return `<div class="verify">${qrSvg(url)}<div><b>Check this document</b><br>Scan the code, or open <span class="verify-url">${esc(url.replace(/^https?:\/\//, '').replace(/\?.*$/, ''))}</span> and enter Ref. <b>${esc(ref)}</b>.</div></div>`;
+}
+
+/** Records printed documents in the school's register, so verify.html can check them. Never stops printing. */
+export async function issue(backend, classId, kind, items) {
+  if (!classId || !items.length) return;
+  try {
+    await backend.issueDocuments(classId, kind, items);
+  } catch (e) {
+    console.warn('Could not record the documents', e);
+  }
 }
 
 export const PRINT_CSS = `
@@ -92,6 +138,9 @@ export const PRINT_CSS = `
   .sig-name{font-weight:600;margin-top:1.5mm}
   .sig-role,.sig-date{font-size:8.5pt;color:var(--soft)}
   .stamp{width:30mm;height:30mm;border:1px dashed #9ca3af;border-radius:50%;display:grid;place-items:center;font-size:8pt;color:#9ca3af;margin-left:auto}
+  .verify{display:flex;gap:4mm;align-items:center;margin-top:6mm;font-size:8pt;color:var(--soft);break-inside:avoid}
+  .verify .qr{flex:none}
+  .verify-url{font-family:ui-monospace,monospace}
   .foot{display:flex;justify-content:space-between;gap:8px;margin-top:8mm;padding-top:2mm;border-top:1px solid var(--line);font-size:7.5pt;color:#6b7280}
   .bar{position:sticky;top:0;z-index:5;display:flex;justify-content:center;align-items:center;gap:12px;background:#111827;color:#fff;padding:8px 12px;font:600 13px system-ui,sans-serif}
   .bar button{font:inherit;background:#fff;color:#111827;border:0;border-radius:6px;padding:5px 14px;cursor:pointer}

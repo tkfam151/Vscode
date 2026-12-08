@@ -57,6 +57,7 @@ export const FEATURES = [
   ['quiethours', '🌙 Quiet hours', "Times students can't use their workspace, like late at night (set them under Safety below)."],
   ['weekly', '📬 Weekly summary email', "A ready-made weekly email for each student: what they handed in, marks, days they coded and missing work, sent from the teacher's Gmail."],
   ['certificates', '🎓 Certificates', 'Printable certificates of completion.'],
+  ['printing', '🖨 Printing', 'Official paperwork on the school letterhead: mark sheets, attendance registers, letters to parents, completion records, paper quizzes, join slips and sign-in cards.'],
 ];
 
 /** Is `key` switched on in these settings? */

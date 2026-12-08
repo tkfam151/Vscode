@@ -2,7 +2,7 @@
 // school admins), and printable certificates.
 
 import { h } from './assignments.js';
-import { longDate, refNo } from './print.js';
+import { longDate, refNo, qrSvg, qrReady, verifyUrl, issue } from './print.js';
 import { reportButton } from './safety.js';
 import { BADGES, badgesOf } from './progress.js';
 import { spotlightButton } from './student.js';
@@ -148,9 +148,11 @@ export function certificatesView({ backend, page, classId, me }) {
       const showBadges = h('input', { type: 'checkbox', checked: true });
       const picks = roster.students.map((st) => ({ st, box: h('input', { type: 'checkbox', checked: true }) }));
       const esc = (x) => String(x ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
-      const print = () => {
+      const print = async () => {
         const chosen = picks.filter((p) => p.box.checked);
         if (!chosen.length) return showError(err, new Error('Pick at least one student.'));
+        await qrReady();
+        const issued = [];
         const be = !!roster.class.orgPrint?.beDates;
         const when = date.value ? longDate(date.value, be) : '';
         const principal = roster.class.orgPrint?.principalTitle || 'Principal';
@@ -165,6 +167,7 @@ export function certificatesView({ backend, page, classId, me }) {
           const p = prog.students.find((x) => x.studentId === st.studentId);
           const b = showBadges.checked && p ? badgesOf(p) : [];
           const ref = refNo('CERT');
+          issued.push({ ref, studentId: st.studentId, title: heading.value || 'Certificate' });
           return `<section><div class="card"><div class="accent"></div><svg class="glyph" viewBox="0 0 240 160" aria-hidden="true"><path d="M72 32 24 80l48 48M136 22l-32 116M168 32l48 48-48 48"/></svg>
             <div class="code" aria-hidden="true">for step in learning:<br>&nbsp;&nbsp;&nbsp;&nbsp;practice(step)<br>&nbsp;&nbsp;&nbsp;&nbsp;build(something_new)<br>print("Well done!")</div>
             <header>${brandRow}<div class="right"><div class="class">${esc(roster.class.name)}</div><div class="ref">Ref. ${esc(ref)}</div></div></header>
@@ -180,6 +183,7 @@ export function certificatesView({ backend, page, classId, me }) {
             <footer>
               <div class="sig"><div class="blank"></div><div class="line"></div><div class="who">${esc(signer.value)}</div><span>Teacher's signature</span></div>
               <div class="sig"><div class="blank"></div><div class="line"></div><div class="who">&nbsp;</div><span>${esc(principal)}</span></div>
+              <div class="check">${qrSvg(verifyUrl(ref), 19)}<span>Scan to check</span></div>
               <div class="seal"><img src="${logo}" alt=""><b>ClassCode</b><small>${esc(year)}</small></div>
             </footer>
           </div></section>`;
@@ -221,7 +225,8 @@ export function certificatesView({ backend, page, classId, me }) {
           .sig .date{font-size:16px;font-weight:600;min-height:14mm;display:flex;align-items:flex-end;padding-bottom:.5mm}
           .sig .line{height:.35mm;background:#1c2333;margin:1.5mm 0}
           .sig span{font-size:10px;font-weight:600;letter-spacing:.18em;text-transform:uppercase;color:#667089}
-          .seal{margin-left:auto;width:30mm;height:30mm;border-radius:50%;background:linear-gradient(145deg,#3b82f6,#1d4ed8);color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;box-shadow:0 0 0 1.4mm #fff,0 0 0 1.8mm #bfd3fb}
+          .check{margin-left:auto;text-align:center;font-size:8px;font-weight:600;letter-spacing:.12em;text-transform:uppercase;color:#667089}.check svg{display:block;margin:0 auto 1mm}
+          .seal{width:30mm;height:30mm;border-radius:50%;background:linear-gradient(145deg,#3b82f6,#1d4ed8);color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;box-shadow:0 0 0 1.4mm #fff,0 0 0 1.8mm #bfd3fb}
           .seal img{height:8mm;filter:brightness(0) invert(1)}
           .seal b{font-size:10px;letter-spacing:.06em;margin-top:.8mm}
           .seal small{font-size:9px;opacity:.85}
@@ -234,7 +239,8 @@ export function certificatesView({ backend, page, classId, me }) {
         ${pages.join('')}
         <script>(document.fonts ? document.fonts.ready : Promise.resolve()).then(() => Promise.all([...document.images].map((i) => i.complete || new Promise((r) => (i.onload = i.onerror = r))))).then(() => setTimeout(() => print(), 400));<\/script>`;
         const w = window.open(URL.createObjectURL(new Blob([html], { type: 'text/html' })), '_blank');
-        if (!w) showError(err, new Error('Allow pop-ups for this site to print the certificates.'));
+        if (!w) return showError(err, new Error('Allow pop-ups for this site to print the certificates.'));
+        issue(backend, classId, 'certificate', issued);
       };
       body.replaceChildren(
         h('div', { class: 'card cert-form' }, h('label', {}, 'Title', heading), h('label', {}, 'Text (after the student\'s name)', text), h('div', { class: 'two' }, h('label', {}, 'Date', date), h('label', {}, 'Teacher\'s name (printed under the line you sign)', signer)), h('label', { class: 'inline' }, showBadges, ' Show the badges each student earned')),

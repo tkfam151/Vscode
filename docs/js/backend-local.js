@@ -1182,6 +1182,49 @@ export function create({ tryDemo = false } = {}) {
       save(db);
     },
 
+    // ---- issued documents (official printouts with a reference number) ----
+    async issueDocuments(classId, kind, items) {
+      const db = load();
+      const c = ownClass(db, classId);
+      const reg = (db.issuedDocs ||= []);
+      const org = (db.orgs || []).find((o) => o.id === c.orgId);
+      for (const it of items.slice(0, 300)) {
+        const old = reg.find((d) => d.ref === it.ref);
+        if (old) { if (old.classId === classId) old.printedCount++; continue; }
+        const enrolled = db.enrollments.some((e) => e.classId === classId && e.studentId === it.studentId);
+        const stu = enrolled ? db.users.find((u) => u.id === it.studentId) : null;
+        reg.push({ ref: it.ref, classId, orgId: c.orgId || null, studentId: stu?.id || null, kind, title: String(it.title || 'Document').slice(0, 120), studentName: stu?.displayName || '', className: c.name, schoolName: org?.name || '', issuedBy: me.displayName, issuedAt: new Date().toISOString(), printedCount: 1, revoked: false, revokedReason: '' });
+      }
+      save(db);
+      return items.length;
+    },
+
+    async verifyDocument(ref) {
+      const d = (load().issuedDocs || []).find((x) => x.ref === String(ref || '').trim().toUpperCase());
+      if (!d) return null;
+      const { ref: r, kind, title, studentName, className, schoolName, issuedAt, revoked, revokedAt = null, revokedReason } = d;
+      return { ref: r, kind, title, studentName, className, schoolName, issuedAt, revoked, revokedAt, revokedReason };
+    },
+
+    async listIssued({ classId = null, orgId = null } = {}) {
+      need('teacher');
+      const db = load();
+      if (classId) ownClass(db, classId);
+      else if (!adminOf(orgId)) throw new Error("Only this school's admins can see its register");
+      return (db.issuedDocs || []).filter((d) => (classId ? d.classId === classId : d.orgId === orgId)).sort((a, b) => (a.issuedAt < b.issuedAt ? 1 : -1));
+    },
+
+    async revokeDocument(ref, reason = '') {
+      const db = load();
+      const d = (db.issuedDocs || []).find((x) => x.ref === ref);
+      const c = d && db.classes.find((x) => x.id === d.classId);
+      if (!d || !(teaches(c, db) || adminOf(d.orgId))) throw new Error('Document not found');
+      d.revoked = !d.revoked;
+      d.revokedAt = d.revoked ? new Date().toISOString() : null;
+      d.revokedReason = d.revoked ? String(reason).slice(0, 300) : '';
+      save(db);
+    },
+
     async setOrgFeatures(orgId, features) {
       const db = load();
       const o = (db.orgs || []).find((x) => x.id === orgId);

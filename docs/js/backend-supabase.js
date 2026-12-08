@@ -527,6 +527,26 @@ export function create(url, anonKey) {
       ok(res);
     },
 
+    // ---- issued documents ----
+    async issueDocuments(classId, kind, items) {
+      const res = await sb.rpc('issue_documents', { p_class: classId, p_kind: kind, p_items: items });
+      // a database below version 35 can't keep a register yet: still print
+      if (res.error && /issue_documents|schema cache|does not exist/i.test(res.error.message || '')) return 0;
+      return ok(res);
+    },
+
+    async verifyDocument(ref) {
+      return ok(await sb.rpc('verify_document', { p_ref: ref }));
+    },
+
+    async listIssued({ classId = null, orgId = null } = {}) {
+      return ok(await sb.rpc('list_issued', { p_class: classId, p_org: orgId, p_limit: 500 })) || [];
+    },
+
+    async revokeDocument(ref, reason = '') {
+      ok(await sb.rpc('revoke_document', { p_ref: ref, p_reason: reason }));
+    },
+
     async setOrgFeatures(orgId, features) {
       ok(await sb.rpc('set_org_features', { p_org: orgId, p_features: features }));
     },
