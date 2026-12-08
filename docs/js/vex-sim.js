@@ -93,6 +93,22 @@ _SIZE = 260 if _kit == 'IQ' else 330
 _RADIUS = _SIZE / 2
 _MAX_SPEED = 420.0 if _kit == 'IQ' else 800.0  # mm/s at 100%
 _TRACK = 173.0 if _kit == 'IQ' else 295.0
+# the robot the student built (🔧 Build): speed, size and which sensors it has
+_build = _cfg.get('build') or {}
+def _num(key, lo, hi, default):
+    try:
+        return max(lo, min(hi, float(_build.get(key, default))))
+    except (TypeError, ValueError):
+        return default
+_SIZE = _num('size', 150, 450, _SIZE)
+_RADIUS = _SIZE / 2
+_MAX_SPEED = _num('speed', 100, 2000, _MAX_SPEED)
+_TRACK = _num('track', 100, 400, _TRACK)
+_PARTS = set(_build['parts']) if isinstance(_build.get('parts'), list) else {'distance', 'bumper', 'optical', 'inertial', 'arm', 'claw'}
+_PART_NAMES = {'distance': 'a Distance Sensor', 'bumper': 'a Bumper Switch', 'optical': 'an Optical Sensor', 'inertial': 'an Inertial Sensor'}
+def _need(part):
+    if part not in _PARTS:
+        raise RuntimeError("Your robot doesn't have " + _PART_NAMES[part] + ". Click 🔧 Build to add one, then run your program again.")
 _FIELDS = {
     'empty': {'walls': [], 'zones': []},
     'obstacles': {'walls': [[500, 600, 300, 300], [1500, 400, 400, 200], [1100, 1300, 250, 500], [300, 1500, 450, 200]], 'zones': []},
@@ -727,5 +743,17 @@ def sleep(time, units=MSEC):
     wait(time, units)
 
 # --------------------------------------------------------------------- start --
-_emit('start', field=_cfg.get('field') or 'empty', kit=_kit, x=_bot.x, y=_bot.y, h=_bot.h, size=_SIZE, fieldSize=_FIELD, walls=_field['walls'], zones=_field['zones'])
+# a sensor the built robot doesn't have: using it explains what's missing
+def _guard(cls, part):
+    for k, v in list(vars(cls).items()):
+        if callable(v) and not k.startswith('_') and k != 'installed':
+            def w(*a, _f=v, **kw):
+                _need(part)
+                return _f(*a, **kw)
+            setattr(cls, k, w)
+    cls.installed = lambda self: part in _PARTS
+for _c, _p in ((Inertial, 'inertial'), (Distance, 'distance'), (Bumper, 'bumper'), (Optical, 'optical')):
+    _guard(_c, _p)
+
+_emit('start', field=_cfg.get('field') or 'empty', kit=_kit, x=_bot.x, y=_bot.y, h=_bot.h, size=_SIZE, build={'parts': sorted(_PARTS), 'color': _build.get('color'), 'name': _build.get('name')}, fieldSize=_FIELD, walls=_field['walls'], zones=_field['zones'])
 `;

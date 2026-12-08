@@ -3,6 +3,7 @@
 // and the teacher's Robotics card with starters and challenges.
 
 import { h } from './assignments.js';
+import { openBuilder, buildStats, drawRobot, cleanBuild } from './robot-builder.js';
 
 // ----------------------------------------------------------- practice field --
 
@@ -39,6 +40,17 @@ export function robotPanel({ onKeys, getCode, onClose }) {
   const kit = h('select', { 'aria-label': 'Robot', title: 'Which VEX robot to practise with' }, KITS.map(([v, l]) => h('option', { value: v }, l)));
   field.value = pref('field', 'empty');
   kit.value = pref('kit', 'V5');
+  // each kit has its own robot build, made in the builder
+  const builds = {};
+  for (const k of ['V5', 'IQ']) {
+    try {
+      builds[k] = cleanBuild(JSON.parse(pref(`build-${k}`, '{}')));
+    } catch {
+      builds[k] = cleanBuild({});
+    }
+  }
+  const buildName = h('span', { class: 'muted small robot-name' });
+  const showName = () => (buildName.textContent = builds[kit.value].name);
   const canvas = h('canvas', { class: 'robot-field', tabindex: 0, 'aria-label': 'Practice field. Click here, then use the arrow keys to drive with the controller.' });
   const screen = h('pre', { class: 'robot-brain', 'aria-live': 'polite' });
   const motors = h('div', { class: 'robot-motors muted small' });
@@ -103,23 +115,7 @@ export function robotPanel({ onKeys, getCode, onClose }) {
     ctx.save();
     ctx.translate(state.x * k, state.y * k);
     ctx.rotate((state.h * Math.PI) / 180);
-    ctx.fillStyle = state.bump ? '#fecaca' : '#dbeafe';
-    ctx.strokeStyle = state.bump ? '#dc2626' : '#1d4ed8';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.roundRect(-s / 2, -s / 2, s, s, s * 0.15);
-    ctx.fill();
-    ctx.stroke();
-    ctx.fillStyle = '#1c2333';
-    ctx.fillRect(-s / 2 - s * 0.08, -s * 0.35, s * 0.1, s * 0.7);
-    ctx.fillRect(s / 2 - s * 0.02, -s * 0.35, s * 0.1, s * 0.7);
-    ctx.fillStyle = state.bump ? '#dc2626' : '#1d4ed8';
-    ctx.beginPath();
-    ctx.moveTo(0, -s / 2 - s * 0.12);
-    ctx.lineTo(-s * 0.18, -s * 0.22);
-    ctx.lineTo(s * 0.18, -s * 0.22);
-    ctx.closePath();
-    ctx.fill();
+    drawRobot(ctx, s, builds[state.kit] || state.build || {}, { bump: state.bump });
     ctx.restore();
   };
 
@@ -210,7 +206,17 @@ export function robotPanel({ onKeys, getCode, onClose }) {
     status.textContent = 'Field changed. Run your program again.';
     draw();
   };
-  kit.onchange = () => setPref('kit', kit.value);
+  kit.onchange = () => (setPref('kit', kit.value), showName());
+  const buildBtn = h('button', { class: 'btn small', type: 'button', title: 'Choose wheels, gears, sensors and more', onclick: () =>
+    openBuilder({ kit: kit.value, build: builds[kit.value], onSave: (b) => {
+      builds[kit.value] = b;
+      setPref(`build-${kit.value}`, JSON.stringify(b));
+      showName();
+      state = null;
+      status.textContent = `${b.name} is ready. Run your program to drive it.`;
+      draw();
+    } }) }, '🔧 Build');
+  showName();
   new ResizeObserver(() => draw()).observe(canvas);
 
   const copied = h('span', { class: 'muted small' });
@@ -223,6 +229,8 @@ export function robotPanel({ onKeys, getCode, onClose }) {
       h('strong', {}, '🤖 Practice field'),
       field,
       kit,
+      buildBtn,
+      buildName,
       h('button', { class: 'icon', type: 'button', title: 'Clear the path and put the robot back', onclick: () => ((state = null), (screen.textContent = ''), (motors.textContent = ''), draw()) }, '↺'),
       onClose ? h('button', { class: 'icon', type: 'button', title: 'Close', onclick: onClose }, '✕') : '',
     ),
@@ -247,7 +255,7 @@ export function robotPanel({ onKeys, getCode, onClose }) {
     ),
   );
   draw();
-  return { el, handle, config: () => ({ field: field.value, kit: kit.value }), setKit: (k) => ((kit.value = k), setPref('kit', k)), focus: () => canvas.focus(), draw };
+  return { el, handle, config: () => ({ field: field.value, kit: kit.value, build: buildStats(builds[kit.value], kit.value) }), setKit: (k) => ((kit.value = k), setPref('kit', k), showName()), focus: () => canvas.focus(), draw };
 }
 
 /** A VEXcode project file: .v5python or .iqpython (VEXcode keeps the code as text in JSON). */
