@@ -216,6 +216,138 @@ export function printingView({ backend, page, classId, me }) {
         printDocs({ title: `${a.title} – paper copy`, org, pages: [{ html: paper }, ...(withKey.checked ? [{ html: keyPage }] : [])], flow: true, note: withKey.checked ? 'The question paper, then the answer key on its own page' : 'The question paper', css: '.who{margin:3mm 0 4mm;font-size:9.5pt}.instr{white-space:pre-wrap}.qs>li{margin:0 0 5mm;break-inside:avoid}.qt{font-weight:600}.pts{color:var(--soft);font-weight:400}.hint{margin:0;font-size:8pt;color:var(--soft)}.opts{list-style:none;padding-left:2mm;margin:1mm 0}.opts li{margin:1mm 0}.ans{border-bottom:1px solid #9ca3af;height:9mm}' });
       };
 
+      // ---- coursework evidence pack: each student's handed-in code, marks and feedback ----
+      const evidence = async () => {
+        const list = needStudents();
+        const work = published.filter((a) => a.kind !== 'quiz');
+        if (!work.length) throw new Error('This class has no coding assignments yet.');
+        const pages = [];
+        for (const st of list) {
+          const parts = [];
+          for (const a of work) {
+            const s = await backend.getSubmission(a.id, st.studentId).catch(() => null);
+            if (!s || s.status === 'working') continue;
+            const files = (s.files || []).filter((f) => typeof f.content === 'string' && !f.content.startsWith('data:')).slice(0, 12);
+            parts.push(`<h2>${esc(a.title)}</h2><p class="meta">Handed in ${esc(longDate(s.turnedInAt, be))}${marked(s) ? ` · Mark ${esc(s.score)} / ${esc(a.points)}` : ''}</p>
+              ${s.feedback ? `<div class="box"><b>Teacher's feedback:</b> ${esc(s.feedback)}</div>` : ''}
+              ${files.map((f) => { const lines = f.content.split('\n'); return `<div class="file"><div class="fname">${esc(f.path)}</div><pre>${esc(lines.slice(0, 220).join('\n'))}${lines.length > 220 ? `\n… ${lines.length - 220} more lines` : ''}</pre></div>`; }).join('') || '<p class="meta">(no text files)</p>'}`);
+          }
+          const ref = refNo('EVD');
+          pages.push({ ref, html: `${titleBlock({ title: 'Coursework evidence', subtitle: `${st.displayName} · ${cls.name}`, ref, be })}${parts.join('') || '<p>No work handed in yet.</p>'}${signatures([{ role: 'Class teacher', name: teacher }, { role: 'Moderator' }])}` });
+        }
+        printDocs({ title: `${cls.name} – coursework evidence`, org, pages, flow: true, note: `${pages.length} pack${pages.length === 1 ? '' : 's'} · one student each`, css: `.meta{color:var(--soft);font-size:8.5pt;margin:0 0 2mm}.file{margin:2mm 0 4mm;break-inside:auto}.fname{font:600 8.5pt ui-monospace,monospace;background:#f3f4f6;border:1px solid var(--line);border-bottom:0;padding:1mm 2mm}pre{margin:0;border:1px solid var(--line);padding:2mm;font:7.5pt/1.35 ui-monospace,monospace;white-space:pre-wrap;overflow-wrap:anywhere}${markCss()}` });
+      };
+
+      // ---- honour roll ----
+      const honourMin = h('input', { type: 'number', min: 0, max: 100, value: 80, class: 'pts', 'aria-label': 'Lowest overall mark' });
+      const honourRoll = () => {
+        const list = students
+          .map((st) => {
+            let got = 0;
+            let max = 0;
+            for (const a of published) {
+              const s = subOf(a, st);
+              if (marked(s)) {
+                got += Number(s.score);
+                max += Number(a.points);
+              }
+            }
+            return { st, p: pct(got, max) };
+          })
+          .filter((x) => x.p != null && x.p >= Number(honourMin.value))
+          .sort((a, b) => b.p - a.p);
+        if (!list.length) throw new Error(`No student has an overall mark of ${honourMin.value}% or more yet.`);
+        const ref = refNo('HON');
+        const html = `${titleBlock({ title: 'Honour roll', subtitle: `${cls.name} · overall mark of ${honourMin.value}% or more`, ref, be })}
+          <ol class="honour">${list.map((x) => `<li><span>${esc(x.st.displayName)}</span><b>${x.p}%</b></li>`).join('')}</ol>
+          <p class="meta">Congratulations to every student on this list for their hard work.</p>${signatures([{ role: 'Class teacher', name: teacher }, { role: principal }], { stamp: true })}`;
+        printDocs({ title: `${cls.name} – honour roll`, org, pages: [{ html, ref }], css: '.honour{font-size:13pt;columns:2;column-gap:12mm;margin:6mm 0}.honour li{display:flex;justify-content:space-between;border-bottom:1px dotted var(--line);padding:1.5mm 0;break-inside:avoid}.meta{color:var(--soft)}' });
+        issue(backend, classId, 'other', [{ ref, title: `Honour roll – ${cls.name}`.slice(0, 120) }]);
+      };
+
+      // ---- parent meeting sheet ----
+      const meeting = () => {
+        const list = needStudents();
+        const pages = list.map((st) => {
+          let got = 0;
+          let max = 0;
+          const missing = [];
+          const recent = [];
+          for (const a of published) {
+            const s = subOf(a, st);
+            if (marked(s)) {
+              got += Number(s.score);
+              max += Number(a.points);
+              recent.push(`<tr><td>${esc(a.title)}</td><td class="num">${esc(s.score)} / ${esc(a.points)}</td></tr>`);
+            } else if ((!s || s.status === 'working') && a.dueAt && new Date(a.dueAt) < Date.now()) missing.push(esc(a.title));
+          }
+          const days = att.filter((a) => a.workspaceId === st.workspaceId);
+          const last30 = days.filter((a) => new Date(a.day) > Date.now() - 30 * 86400000).length;
+          const p = pct(got, max);
+          return {
+            html: `${titleBlock({ title: 'Parent meeting', subtitle: `${st.displayName} · ${cls.name}`, be })}
+              <dl class="kv"><dt>Overall mark</dt><dd>${p == null ? '–' : `${p}%`}</dd><dt>Days in class</dt><dd>${days.length} (${last30} in the last 30 days)</dd><dt>Missing work</dt><dd>${missing.length ? missing.join(', ') : 'None'}</dd></dl>
+              <h2>Recent marks</h2><table><tbody>${recent.slice(-8).join('') || '<tr><td>No marked work yet.</td></tr>'}</tbody></table>
+              <h2>Strengths</h2><div class="lines"></div><h2>To work on</h2><div class="lines"></div><h2>Agreed next steps</h2><div class="lines"></div>
+              ${signatures([{ role: 'Class teacher', name: teacher }, { role: 'Parent / guardian' }])}`,
+          };
+        });
+        printDocs({ title: `${cls.name} – parent meetings`, org, pages, note: `${pages.length} sheet${pages.length === 1 ? '' : 's'} · one per student`, css: '.lines{height:22mm;background:repeating-linear-gradient(transparent 0 6.5mm,#d1d5db 6.5mm 6.8mm)}' });
+      };
+
+      // ---- scheme of work: lessons and assignments in date order ----
+      const scheme = async () => {
+        const lessons = await backend.listLessons(classId).catch(() => []);
+        const rows = [
+          ...published.map((a) => ({ when: a.dueAt || null, kind: a.kind === 'quiz' ? 'Quiz' : 'Assignment', title: a.title })),
+          ...lessons.filter((l) => l.published !== false).map((l) => ({ when: null, kind: 'Lesson', title: `${l.title} (${l.steps?.length || 0} steps)` })),
+        ].sort((a, b) => (a.when || '9') < (b.when || '9') ? -1 : 1);
+        const html = `${titleBlock({ title: 'Scheme of work', subtitle: `${cls.name} · ${teacher}`, be })}
+          <table><thead><tr><th>#</th><th>Due / date</th><th>Type</th><th>Topic</th><th style="width:38%">Learning objectives</th></tr></thead><tbody>${rows.map((r, i) => `<tr><td class="num">${i + 1}</td><td>${r.when ? esc(longDate(r.when, be, { weekday: false })) : '–'}</td><td>${r.kind}</td><td>${esc(r.title)}</td><td></td></tr>`).join('') || '<tr><td colspan="5">Nothing planned yet.</td></tr>'}</tbody></table>
+          ${signatures([{ role: 'Class teacher', name: teacher }, { role: 'Head of department' }])}`;
+        printDocs({ title: `${cls.name} – scheme of work`, org, pages: [{ html }], landscape: true, flow: true });
+      };
+
+      // ---- incident record (not kept in ClassCode: printed only) ----
+      const incWho = h('select', { 'aria-label': 'Student' }, students.map((st) => h('option', { value: st.studentId }, st.displayName)));
+      const incWhat = h('textarea', { rows: 3, 'aria-label': 'What happened', placeholder: 'What happened (facts only: when, where, who was involved)' });
+      const incDone = h('textarea', { rows: 2, 'aria-label': 'Action taken', placeholder: 'Action taken so far' });
+      const incident = () => {
+        const st = students.find((x) => x.studentId === incWho.value);
+        if (!st) throw new Error('Pick the student.');
+        const ref = refNo('INC');
+        const html = `${titleBlock({ title: 'Incident record', subtitle: 'Confidential', ref, be })}
+          <dl class="kv"><dt>Student</dt><dd>${esc(st.displayName)}</dd><dt>Class</dt><dd>${esc(cls.name)}</dd><dt>Recorded by</dt><dd>${esc(me.displayName)}</dd><dt>Date and time</dt><dd>${esc(longDate(new Date(), be))}, ____:____</dd></dl>
+          <h2>What happened</h2><div class="box">${esc(incWhat.value) || '<div class="lines"></div>'}</div>
+          <h2>Action taken</h2><div class="box">${esc(incDone.value) || '<div class="lines"></div>'}</div>
+          <h2>Follow-up</h2><div class="lines"></div>
+          <p class="meta">☐ Parent / guardian informed on ______________ by ______________</p>
+          ${signatures([{ role: 'Teacher', name: me.displayName }, { role: 'Head of year' }, { role: 'Parent / guardian' }])}
+          <p class="meta">This record is printed only; ClassCode does not keep a copy. File it under the school's own procedures.</p>`;
+        printDocs({ title: `Incident record – ${st.displayName}`, org, pages: [{ html, ref }], css: `.lines{height:26mm;background:repeating-linear-gradient(transparent 0 6.5mm,#d1d5db 6.5mm 6.8mm)}.meta{color:var(--soft);font-size:8.5pt}${markCss()}` });
+      };
+
+      // ---- exam seating chart ----
+      const seatRows = h('input', { type: 'number', min: 1, max: 20, value: 5, class: 'pts', 'aria-label': 'Rows' });
+      const seatCols = h('input', { type: 'number', min: 1, max: 12, value: 6, class: 'pts', 'aria-label': 'Desks per row' });
+      const seatOrder = h('select', { 'aria-label': 'Order' }, h('option', { value: 'az' }, 'A to Z'), h('option', { value: 'random' }, 'Mixed up'), h('option', { value: 'gap' }, 'A to Z, an empty desk between'));
+      const seating = () => {
+        const r = Math.max(1, Math.min(20, Number(seatRows.value) || 5));
+        const c = Math.max(1, Math.min(12, Number(seatCols.value) || 6));
+        let order = [...students];
+        if (seatOrder.value === 'random') for (let i = order.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [order[i], order[j]] = [order[j], order[i]]; }
+        if (seatOrder.value === 'gap') order = order.flatMap((x) => [x, null]);
+        if (order.filter(Boolean).length && order.length > r * c) throw new Error(`${r} × ${c} = ${r * c} desks is not enough for this order. Add rows or desks.`);
+        const seats = [...Array(r * c)].map((_, i) => order[i] || null);
+        const label = (i) => `${String.fromCharCode(65 + Math.floor(i / c))}${(i % c) + 1}`;
+        const html = `${titleBlock({ title: 'Exam seating', subtitle: `${cls.name} · ${students.length} student${students.length === 1 ? "" : "s"}`, be })}
+          <div class="front">FRONT · teacher's desk / board</div>
+          <div class="grid" style="grid-template-columns:repeat(${c},1fr)">${seats.map((st, i) => `<div class="desk${st ? '' : ' empty'}"><small>${label(i)}</small>${st ? esc(st.displayName) : ''}</div>`).join('')}</div>
+          <h2>Seat list</h2><p class="list">${seats.map((st, i) => (st ? `<span><b>${label(i)}</b> ${esc(st.displayName)}</span>` : '')).filter(Boolean).join('')}</p>
+          ${signatures([{ role: 'Invigilator' }])}`;
+        printDocs({ title: `${cls.name} – exam seating`, org, pages: [{ html }], landscape: c > 6, flow: true, css: '.front{text-align:center;border:1px solid var(--ink);padding:1.5mm;font-weight:700;letter-spacing:.15em;margin:3mm 25% 4mm}.grid{display:grid;gap:2mm}.desk{border:1px solid var(--ink);border-radius:2px;min-height:13mm;padding:1mm 1.5mm;font-size:8.5pt;font-weight:600;break-inside:avoid}.desk small{display:block;color:var(--soft);font-weight:400}.desk.empty{border-style:dashed;border-color:#d1d5db}.list{columns:3;font-size:8.5pt}.list span{display:block}' });
+      };
+
       // ---- register of issued documents (with withdraw) ----
       const regBox = h('div', {}, h('p', { class: 'muted small' }, 'Loading…'));
       const loadRegister = () =>
@@ -278,7 +410,7 @@ export function printingView({ backend, page, classId, me }) {
         h(
           'details',
           { class: 'card print-students' },
-          h('summary', {}, `Students: ${picks.length} (for letters, records and sign-in cards)`),
+          h('summary', {}, `Students: ${picks.length} (for letters, records, evidence, meeting sheets and cards)`),
           h('div', { class: 'row' }, h('button', { class: 'btn small', onclick: () => picks.forEach((p) => (p.box.checked = true)) }, 'Select all'), h('button', { class: 'btn small', onclick: () => picks.forEach((p) => (p.box.checked = false)) }, 'Select none')),
           h('div', { class: 'cert-list' }, picks.length ? picks.map((p) => h('label', { class: 'inline' }, p.box, p.st.displayName)) : h('p', { class: 'muted' }, 'No students yet.')),
         ),
@@ -293,6 +425,12 @@ export function printingView({ backend, page, classId, me }) {
           item('📝', 'Paper quiz', 'A quiz as a question paper, for a test without computers.', [quizPick, h('label', { class: 'inline small' }, withKey, ' With the answer key')], paperQuiz),
           item('🎫', 'Join-code slips', '10 slips per page with the class code, to cut out and hand round.', null, slips),
           item('🪪', 'Sign-in cards', 'A card per student with their sign-in email and the class code.', null, cards),
+          item('📚', 'Coursework evidence', "One pack per student: the code they handed in for each assignment, with marks and feedback, for moderators.", null, evidence),
+          item('🏆', 'Honour roll', 'Students with a high overall mark, best first.', h('label', { class: 'inline small' }, 'From ', honourMin, ' %'), honourRoll),
+          item('🤝', 'Parent meeting sheet', 'One page per student with marks, attendance and missing work, and space for notes.', null, meeting),
+          item('🗂', 'Scheme of work', 'Your lessons and assignments in date order, with a column for objectives.', null, scheme),
+          item('⚠', 'Incident record', 'A confidential form for the school file. Printed only: ClassCode keeps no copy.', [incWho, incWhat, incDone], incident),
+          item('🪑', 'Exam seating', 'Desks in rows with names, for a test.', h('div', { class: 'row' }, h('label', { class: 'inline small' }, 'Rows ', seatRows), h('label', { class: 'inline small' }, 'Desks per row ', seatCols), seatOrder), seating),
         ),
         h('h3', {}, '📒 Issued documents'),
         h('p', { class: 'muted small' }, 'Everything printed with a reference number. Withdraw one if it was replaced or printed by mistake: its QR check will then say so.'),
@@ -323,4 +461,41 @@ export function schoolRegisterCard({ backend, orgId }) {
     { once: true },
   );
   return card;
+}
+
+/** The principal's term report: every class in the school, with marks, hand-ins and attendance (School settings). */
+export function termReportCard({ backend, org }) {
+  const err = errorBox();
+  const from = h('input', { type: 'date', value: new Date(Date.now() - 120 * 86400000).toISOString().slice(0, 10), 'aria-label': 'Term started' });
+  const go = async () => {
+    err.hidden = true;
+    try {
+      const x = await backend.schoolExport(org.id);
+      const be = !!org.print?.beDates;
+      const start = from.value || '0000';
+      const rows = x.classes.map((c) => {
+        const marks = x.marks.filter((m) => m.class === c.class);
+        const due = marks.filter((m) => !m.dueAt || m.dueAt <= new Date().toISOString());
+        const handed = due.filter((m) => ['turned_in', 'returned', 'late'].includes(m.status)).length;
+        const byStudent = new Map();
+        for (const m of marks) if (m.score != null && m.outOf) { const t = byStudent.get(m.student) || [0, 0]; t[0] += Number(m.score); t[1] += Number(m.outOf); byStudent.set(m.student, t); }
+        const avgs = [...byStudent.values()].map(([g, o]) => (g / o) * 100);
+        const days = x.attendance.filter((a) => a.class === c.class && a.day >= start);
+        return { ...c, avg: avgs.length ? Math.round(avgs.reduce((a, b) => a + b, 0) / avgs.length) : null, handIn: due.length ? Math.round((handed / due.length) * 100) : null, days: c.students ? Math.round((days.length / c.students) * 10) / 10 : 0, minutes: days.reduce((t, a) => t + (Number(a.minutes) || 0), 0) };
+      });
+      const students = rows.reduce((t, r) => t + r.students, 0);
+      const ref = refNo('TRM');
+      const html = `${titleBlock({ title: 'Term report', subtitle: `Coding classes since ${longDate(start, be, { weekday: false })}`, ref, be })}
+        <div class="stats"><div><b>${rows.length}</b><span>classes</span></div><div><b>${students}</b><span>student places</span></div><div><b>${Math.round(rows.reduce((t, r) => t + r.minutes, 0) / 60)}</b><span>hours of coding</span></div></div>
+        <table><thead><tr><th>Class</th><th>Teacher</th><th class="num">Students</th><th class="num">Average mark</th><th class="num">Work handed in</th><th class="num">Days per student</th></tr></thead>
+        <tbody>${rows.map((r) => `<tr><td>${esc(r.class)}</td><td>${esc(r.teacher)}</td><td class="num">${r.students}</td><td class="num">${r.avg == null ? '–' : `${r.avg}%`}</td><td class="num">${r.handIn == null ? '–' : `${r.handIn}%`}</td><td class="num">${r.days}</td></tr>`).join('') || '<tr><td colspan="6">No classes yet.</td></tr>'}</tbody></table>
+        <p class="meta">Average mark: the mean of each student's overall mark on marked work. Work handed in: of the work that is due. Days: days a student opened ClassCode in class since the start date.</p>
+        <h2>Comments</h2><div class="lines"></div>
+        ${signatures([{ role: 'Head of department' }, { role: org.print?.principalTitle || 'Principal' }], { stamp: true })}`;
+      printDocs({ title: `${org.name} – term report`, org, pages: [{ html, ref }], flow: true, css: '.stats{display:flex;gap:3mm;margin:3mm 0 4mm}.stats div{flex:1;border:1px solid var(--line);border-radius:3px;padding:2mm;text-align:center}.stats b{display:block;font-size:15pt}.stats span{color:var(--soft);font-size:8pt}.meta{color:var(--soft);font-size:8pt}.lines{height:26mm;background:repeating-linear-gradient(transparent 0 6.5mm,#d1d5db 6.5mm 6.8mm)}' });
+    } catch (e) {
+      showError(err, e);
+    }
+  };
+  return h('details', { class: 'card', 'data-feature': 'printing' }, h('summary', {}, h('strong', {}, "🏫 Term report for the principal")), h('p', { class: 'muted small' }, 'One page with every class in the school: students, average marks, work handed in and attendance.'), h('div', { class: 'row' }, h('label', { class: 'inline' }, 'Term started ', from), h('button', { class: 'btn small primary', onclick: go }, '🖨 Print')), err);
 }

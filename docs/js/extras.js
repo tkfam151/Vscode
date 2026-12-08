@@ -137,12 +137,29 @@ export function certificatesView({ backend, page, classId, me }) {
   const err = errorBox();
   const title = h('h2', {}, '🎓 Certificates');
   const body = h('div', {}, h('p', { class: 'muted' }, 'Loading…'));
-  Promise.all([backend.getRoster(classId), backend.classProgress(classId).catch(() => ({ students: [] }))])
-    .then(([roster, prog]) => {
+  Promise.all([backend.getRoster(classId), backend.classProgress(classId).catch(() => ({ students: [] })), backend.attendance(classId, 366).catch(() => [])])
+    .then(([roster, prog, att]) => {
       title.textContent = `🎓 ${roster.class.name} · Certificates`;
       const heading = h('input', { value: 'Certificate of Completion', maxlength: 60 });
       const text = h('textarea', { rows: 2 });
       text.value = `has successfully completed ${roster.class.name}${roster.class.orgName ? ` at ${roster.class.orgName}` : ''}.`;
+      // kinds of certificate: {hours} and {sessions} come from each student's attendance
+      const at = roster.class.orgName ? ` at ${roster.class.orgName}` : '';
+      const KINDS = {
+        completion: ['Certificate of Completion', `has successfully completed ${roster.class.name}${at}.`],
+        participation: ['Certificate of Participation', `has taken part in ${roster.class.name}${at} for {hours} hours over {sessions} sessions.`],
+        contest: ['Coding Contest Award', `is awarded 1st place in the ${roster.class.name} coding contest${at}.`],
+        hackathon: ['Hackathon Award', `is recognised for an outstanding project in the ${roster.class.name} hackathon${at}.`],
+        merit: ['Certificate of Merit', `is recognised for excellent effort and progress in ${roster.class.name}${at}.`],
+      };
+      const kind = h('select', { 'aria-label': 'Kind of certificate' }, Object.entries(KINDS).map(([k, [t]]) => h('option', { value: k }, t)));
+      kind.onchange = () => {
+        [heading.value, text.value] = KINDS[kind.value];
+      };
+      const hoursOf = (st) => {
+        const days = att.filter((a) => a.workspaceId === st.workspaceId);
+        return { hours: String(Math.max(0, Math.round(days.reduce((t, a) => t + (Number(a.minutes) || 0), 0) / 6) / 10)), sessions: String(days.length) };
+      };
       const date = h('input', { type: 'date', value: new Date().toISOString().slice(0, 10) });
       const signer = h('input', { value: roster.class.teacherName || me.displayName, maxlength: 60 });
       const showBadges = h('input', { type: 'checkbox', checked: true });
@@ -176,7 +193,7 @@ export function certificatesView({ backend, page, classId, me }) {
               <p class="pre">This certifies that</p>
               <div class="name">${esc(st.displayName)}</div>
               <div class="bar"></div>
-              <p class="text">${esc(text.value)}</p>
+              <p class="text">${esc(text.value.replaceAll('{hours}', hoursOf(st).hours).replaceAll('{sessions}', hoursOf(st).sessions))}</p>
               ${when ? `<p class="on">Awarded on ${esc(when)}</p>` : ''}
               ${b.length ? `<div class="awards">${b.map((x) => `<span>${x.icon} ${esc(x.name)}</span>`).join('')}</div>` : ''}
             </main>
@@ -243,7 +260,7 @@ export function certificatesView({ backend, page, classId, me }) {
         issue(backend, classId, 'certificate', issued);
       };
       body.replaceChildren(
-        h('div', { class: 'card cert-form' }, h('label', {}, 'Title', heading), h('label', {}, 'Text (after the student\'s name)', text), h('div', { class: 'two' }, h('label', {}, 'Date', date), h('label', {}, 'Teacher\'s name (printed under the line you sign)', signer)), h('label', { class: 'inline' }, showBadges, ' Show the badges each student earned')),
+        h('div', { class: 'card cert-form' }, h('label', {}, 'Kind', kind), h('label', {}, 'Title', heading), h('label', {}, 'Text (after the student\'s name). {hours} and {sessions} become each student\'s time in class.', text), h('div', { class: 'two' }, h('label', {}, 'Date', date), h('label', {}, 'Teacher\'s name (printed under the line you sign)', signer)), h('label', { class: 'inline' }, showBadges, ' Show the badges each student earned')),
         h('div', { class: 'row' }, h('button', { class: 'btn small', onclick: () => picks.forEach((p) => (p.box.checked = true)) }, 'Select all'), h('button', { class: 'btn small', onclick: () => picks.forEach((p) => (p.box.checked = false)) }, 'Select none')),
         h('div', { class: 'cert-list' }, picks.length ? picks.map((p) => h('label', { class: 'inline' }, p.box, p.st.displayName)) : h('p', { class: 'muted' }, 'No students yet.')),
         h('div', { class: 'row' }, h('button', { class: 'btn primary', onclick: print, disabled: !picks.length }, '🖨 Print / save as PDF')),

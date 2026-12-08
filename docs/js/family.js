@@ -4,6 +4,7 @@
 import { backend } from './backend.js';
 import { applyBrand } from './brand.js';
 import { h, when } from './assignments.js';
+import { printDocs, titleBlock, esc } from './print.js';
 
 const root = document.getElementById('family');
 const token = new URLSearchParams(location.search).get('t') || '';
@@ -19,6 +20,7 @@ if (!r) {
   root.replaceChildren(
     h('h1', {}, `${r.name}'s coding`),
     h('p', { class: 'muted' }, 'What they are working on in ClassCode. This page is private to your family and cannot change anything.'),
+    r.classes.length > 0 && h('p', {}, h('button', { class: 'btn small', onclick: () => printReport(r) }, '🖨 Print or save as PDF')),
     ...(r.classes.length
       ? r.classes.map((c) => {
           const due = c.work.filter((w) => w.status !== 'turned_in' && w.status !== 'returned' && w.dueAt && new Date(w.dueAt) > Date.now());
@@ -64,3 +66,20 @@ if (!r) {
   );
 }
 applyBrand(root);
+
+/** A printable copy of this page, one class per page, on the school's letterhead. */
+function printReport(r) {
+  const status = (w) => (STATUS[w.status] || [w.status])[0];
+  try {
+    const byOrg = r.classes.map((c) => ({
+      html: `${titleBlock({ title: 'Report for families', subtitle: `${r.name} · ${c.name}` })}
+        <dl class="kv"><dt>Student</dt><dd>${esc(r.name)}</dd><dt>Class</dt><dd>${esc(c.name)}</dd>${c.teacher ? `<dt>Teacher</dt><dd>${esc(c.teacher)}</dd>` : ''}<dt>Days coding</dt><dd>${c.daysActive30} in the last 30 days</dd></dl>
+        <table><thead><tr><th>Work</th><th>Due</th><th>Status</th><th class="num">Mark</th></tr></thead><tbody>${c.work.map((w) => `<tr><td>${esc(w.title)}${w.feedback ? `<br><small>Teacher: ${esc(w.feedback)}</small>` : ''}</td><td>${w.dueAt ? esc(when(w.dueAt)) : '–'}</td><td>${esc(status(w))}</td><td class="num">${w.score != null ? `${esc(num(w.score))} / ${esc(num(w.points))}` : '–'}</td></tr>`).join('') || '<tr><td colspan="4">No work set yet.</td></tr>'}</tbody></table>
+        <p style="color:var(--soft);font-size:8.5pt">Printed from the family view. It shows the same information as the family page.</p>`,
+    }));
+    const c0 = r.classes[0];
+    printDocs({ title: `${r.name} – report`, org: { name: c0.school || '', logo: c0.logo || null }, pages: byOrg, flow: true });
+  } catch (e) {
+    alert(e.message);
+  }
+}

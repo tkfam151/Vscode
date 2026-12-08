@@ -8,7 +8,7 @@ import { FEATURES, featureOn } from './features.js';
 import { safetySettingsCard } from './safety.js';
 import { lookCard } from './school.js';
 import { printDocs, titleBlock, signatures, longDate, refNo } from './print.js';
-import { schoolRegisterCard } from './printing.js';
+import { schoolRegisterCard, termReportCard } from './printing.js';
 
 const errorBox = () => h('p', { class: 'error', role: 'alert', hidden: true });
 const showError = (box, e) => {
@@ -421,6 +421,7 @@ export function schoolSettingsView({ backend, page, orgId, me }) {
         logoCard({ backend, org }),
         letterheadCard({ backend, org }),
         schoolRegisterCard({ backend, orgId: org.id }),
+        termReportCard({ backend, org }),
         lookCard({ backend, org }),
         safetySettingsCard({ backend, org }),
         exportButton({ backend, orgId, name: org.name }),

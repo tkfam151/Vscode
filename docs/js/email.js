@@ -188,6 +188,11 @@ const TEMPLATES = {
     subject: '{{class}}: your week in coding',
     body: 'Hi {{first_name}},\n\nHere is your week in {{class}}.\n\nDays you coded: {{week_days}} ({{week_minutes}} minutes)\n\nHanded in:\n{{week_handed_in}}\n\nMarks given back:\n{{week_marked}}\n\nStill to hand in ({{missing_count}}):\n{{missing_list}}\n\nOverall so far: {{average}} (grade {{overall_grade}})\n\nKeep it up!\n{{teacher}}',
   },
+  parents: {
+    label: '👪 Report for parents',
+    subject: '{{class}}: progress report for {{name}}',
+    body: 'Dear parent or guardian of {{name}},\n\nHere is how {{first_name}} is doing in {{class}}.\n\nOverall mark so far: {{average}} (grade {{overall_grade}})\nDays coding in the last week: {{week_days}} ({{week_minutes}} minutes)\n\nWork handed in this week:\n{{week_handed_in}}\n\nWork still to hand in ({{missing_count}}):\n{{missing_list}}\n\nIf you have any questions, please reply to this email.\n\nKind regards,\n{{teacher}}',
+  },
   report: {
     label: 'Progress report',
     subject: '{{class}}: your progress',
@@ -226,6 +231,31 @@ export async function openEmailDialog({ backend, classId, me }) {
     err.hidden = false;
   };
   const who = h('select', {}, h('option', { value: 'all' }, 'Everyone in the class'), h('option', { value: 'pick' }, 'Students I choose'), h('option', { value: 'missing' }, 'Students who haven\'t handed in the assignment'), h('option', { value: 'below' }, 'Students below a mark on the assignment'), h('option', { value: 'anymissing' }, 'Students with any missing work'));
+  // parents' addresses: typed by the teacher, kept only in this browser (never uploaded)
+  const sendTo = h('select', { 'aria-label': 'Who receives it' }, h('option', { value: 'students' }, 'Students'), h('option', { value: 'parents' }, 'Parents'), h('option', { value: 'both' }, 'Students and parents'));
+  const PKEY = `classcode_parents_${classId}`;
+  const parentsBox = h('textarea', { rows: 3, hidden: true, 'aria-label': "Parents' email addresses", placeholder: "One student per line: the student's email or full name, then the parent's email\nalex@school.ac.th, mum@example.com, dad@example.com" });
+  try {
+    parentsBox.value = localStorage.getItem(PKEY) || '';
+  } catch {}
+  const parentsNote = h('p', { class: 'muted small', hidden: true }, "Parents' addresses are kept only in this browser, not in ClassCode.");
+  const parentMap = () => {
+    const m = new Map();
+    for (const line of parentsBox.value.split('\n')) {
+      const [who, ...rest] = line.split(/[,;\t]+/).map((x) => x.trim()).filter(Boolean);
+      const mails = rest.flatMap((x) => x.split(/\s+/)).filter((x) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(x));
+      if (who && mails.length) m.set(who.toLowerCase(), [...(m.get(who.toLowerCase()) || []), ...mails]);
+    }
+    return m;
+  };
+  /** Each student becomes one email per address: theirs, their parents', or both. */
+  const expand = (list) => {
+    const m = sendTo.value === 'students' ? null : parentMap();
+    return list.flatMap((s) => [
+      ...(sendTo.value !== 'parents' && s.email ? [{ ...s, to: s.email, toName: s.displayName }] : []),
+      ...(m ? m.get((s.email || '').toLowerCase()) || m.get(s.displayName.toLowerCase()) || [] : []).map((to) => ({ ...s, to, toName: `Parent of ${s.displayName}` })),
+    ]);
+  };
   const asg = h('select', {}, h('option', { value: '' }, '(no assignment)'), gb.assignments.map((a) => h('option', { value: a.id }, a.title)));
   const below = h('input', { type: 'number', min: 0, max: 100, value: 50, class: 'pts' });
   const belowWrap = h('label', { class: 'inline small', hidden: true }, 'Below', below, '%');
@@ -305,8 +335,10 @@ export async function openEmailDialog({ backend, classId, me }) {
     pickList.hidden = who.value !== 'pick';
     belowWrap.hidden = who.value !== 'below';
     const list = recipients();
-    const noEmail = list.filter((s) => !s.email);
-    count.textContent = `${list.length} student${list.length === 1 ? '' : 's'}`;
+    parentsBox.hidden = parentsNote.hidden = sendTo.value === 'students';
+    const noEmail = list.filter((s) => !expand([s]).length);
+    const n = expand(list).length;
+    count.textContent = `${list.length} student${list.length === 1 ? '' : 's'}${n !== list.length ? ` (${n} email${n === 1 ? '' : 's'})` : ''}`;
     const keep = previewWho.value;
     previewWho.replaceChildren(...list.map((s) => h('option', { value: s.studentId }, s.displayName)));
     if (list.some((s) => s.studentId === keep)) previewWho.value = keep;
@@ -316,7 +348,7 @@ export async function openEmailDialog({ backend, classId, me }) {
     const unknown = unknownTags(subject.value + body.value);
     if (unknown.length) problems.push(`Unknown tag${unknown.length === 1 ? '' : 's'}: ${unknown.map((t) => `{{${t}}}`).join(', ')}`);
     if (!a() && /\{\{\s*(assignment|score|max|percent|grade|status|due|feedback)\s*\}\}/i.test(subject.value + body.value)) problems.push('Assignment tags like {{score}} are empty until you pick an assignment.');
-    if (noEmail.length) problems.push(`No email address for: ${noEmail.map((x) => x.displayName).join(', ')}`);
+    if (noEmail.length) problems.push(`No ${sendTo.value === 'parents' ? "parent's " : ''}email address for: ${noEmail.map((x) => x.displayName).join(', ')}`);
     warn.textContent = problems.join(' ');
     warn.hidden = !problems.length;
     if (!s) {
@@ -324,21 +356,27 @@ export async function openEmailDialog({ backend, classId, me }) {
     } else {
       const v = valuesFor(s);
       preview.replaceChildren(
-        h('div', { class: 'small muted' }, `To: ${s.displayName} <${s.email || 'no email'}>`),
+        h('div', { class: 'small muted' }, `To: ${expand([s]).map((t) => `${t.toName} <${t.to}>`).join(', ') || `${s.displayName} (no email)`}`),
         h('div', { class: 'small' }, h('strong', {}, 'Subject: '), fillTags(subject.value, v)),
         h('div', { class: 'msg-body' }, fillTags(body.value, v)),
       );
     }
-    sendBtn.disabled = sending || !list.filter((x) => x.email).length || !subject.value.trim() || !body.value.trim() || ((who.value === 'missing' || who.value === 'below') && !a());
+    sendBtn.disabled = sending || !n || !subject.value.trim() || !body.value.trim() || ((who.value === 'missing' || who.value === 'below') && !a());
   }
-  for (const el of [who, asg, below, previewWho]) el.addEventListener('change', refresh);
+  for (const el of [who, asg, below, previewWho, sendTo]) el.addEventListener('change', refresh);
+  parentsBox.addEventListener('input', () => {
+    try {
+      localStorage.setItem(PKEY, parentsBox.value);
+    } catch {}
+    refresh();
+  });
   for (const el of [subject, body, below]) el.addEventListener('input', refresh);
 
   sendBtn.onclick = async () => {
-    const list = recipients().filter((s) => s.email);
+    const list = expand(recipients());
     if (!list.length) return;
     if (!GOOGLE_CLIENT_ID) return fail(new Error('Sending needs GOOGLE_CLIENT_ID in config.js (see README.md). Until then, use "Copy addresses" or "Download for mail merge".'));
-    if (!confirm(`Send ${list.length} email${list.length === 1 ? '' : 's'} from your Gmail? Each student gets their own email.`)) return;
+    if (!confirm(`Send ${list.length} email${list.length === 1 ? '' : 's'} from your Gmail? Each ${sendTo.value === 'students' ? 'student' : 'person'} gets their own email.`)) return;
     err.hidden = true;
     sending = true;
     refresh();
@@ -355,7 +393,7 @@ export async function openEmailDialog({ backend, classId, me }) {
     for (const s of list) {
       progress.textContent = `Sending ${sent + failed.length + 1} of ${list.length}…`;
       const v = valuesFor(s);
-      const msg = { to: s.email, toName: s.displayName, subject: fillTags(subject.value, v), body: fillTags(body.value, v) };
+      const msg = { to: s.to, toName: s.toName, subject: fillTags(subject.value, v), body: fillTags(body.value, v) };
       try {
         try {
           await sendOne(accessToken, msg);
@@ -366,7 +404,7 @@ export async function openEmailDialog({ backend, classId, me }) {
         }
         sent++;
       } catch (e) {
-        failed.push(`${s.displayName}: ${e.message}`);
+        failed.push(`${s.toName}: ${e.message}`);
         if (e.status === 429) await new Promise((r) => setTimeout(r, 2000));
       }
       await new Promise((r) => setTimeout(r, 150)); // gentle on Gmail's limits
@@ -383,7 +421,7 @@ export async function openEmailDialog({ backend, classId, me }) {
       class: 'btn',
       title: 'Copy the email addresses, to paste into the BCC box of any email',
       onclick: async () => {
-        const list = recipients().filter((s) => s.email).map((s) => s.email).join(', ');
+        const list = [...new Set(expand(recipients()).map((s) => s.to))].join(', ');
         try {
           await navigator.clipboard.writeText(list);
           progress.textContent = 'Addresses copied. Paste them into BCC.';
@@ -403,9 +441,9 @@ export async function openEmailDialog({ backend, classId, me }) {
       onclick: () => {
         const q = (x) => (/[",\n]/.test(x) ? '"' + x.replace(/"/g, '""') + '"' : x);
         const rows = [['Name', 'Email', 'Subject', 'Message'].join(',')].concat(
-          recipients().map((s) => {
+          expand(recipients()).map((s) => {
             const v = valuesFor(s);
-            return [s.displayName, s.email || '', fillTags(subject.value, v), fillTags(body.value, v)].map(q).join(',');
+            return [s.toName, s.to, fillTags(subject.value, v), fillTags(body.value, v)].map(q).join(',');
           }),
         );
         const link = h('a', { href: URL.createObjectURL(new Blob(['﻿' + rows.join('\r\n')], { type: 'text/csv' })), download: `${className.replace(/[^\w.-]+/g, '_')}-emails.csv` });
@@ -421,7 +459,9 @@ export async function openEmailDialog({ backend, classId, me }) {
     ...[
     h('div', { class: 'row spread' }, h('h2', {}, `✉ Email students · ${className}`), h('button', { class: 'icon', title: 'Close', onclick: () => !sending && close() }, '✕')),
     !GOOGLE_CLIENT_ID && h('p', { class: 'notice-box small' }, 'Sending from Gmail is not set up yet (GOOGLE_CLIENT_ID in config.js, see README.md). You can still write and preview the emails, copy the addresses, or download them for a mail-merge tool.'),
-    h('div', { class: 'email-grid' }, h('label', {}, 'Send to', who), h('label', {}, 'Assignment (for {{score}} and similar)', asg)),
+    h('div', { class: 'email-grid' }, h('label', {}, 'Who receives it', sendTo), h('label', {}, 'About', who), h('label', {}, 'Assignment (for {{score}} and similar)', asg)),
+    parentsBox,
+    parentsNote,
     belowWrap,
     pickList,
     h('label', {}, 'Template', tpl),
