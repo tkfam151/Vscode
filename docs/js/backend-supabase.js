@@ -398,6 +398,20 @@ export function create(url, anonKey) {
       return ok(await sb.rpc('contest_attempt', { p_contest: id, p_problem: problemId, p_passed: passed }));
     },
 
+    // ---- ⚔️ code battles: the server compares the outputs and picks the winner ----
+    async classBattles(classId) {
+      return ok(await sb.rpc('class_battles', { p_class: classId }));
+    },
+    async battleChallenge(classId, opponentId, problem, tests) {
+      return ok(await sb.rpc('battle_challenge', { p_class: classId, p_opponent: opponentId, p_problem: problem, p_tests: tests }));
+    },
+    async battleRespond(id, action) {
+      return ok(await sb.rpc('battle_respond', { p_id: id, p_action: action }));
+    },
+    async battleSubmit(id, outputs) {
+      return ok(await sb.rpc('battle_submit', { p_id: id, p_outputs: outputs }));
+    },
+
     // ---- kudos ----
     async giveKudos(classId, toId, reason) {
       ok(await sb.rpc('give_kudos', { p_class: classId, p_to: toId, p_reason: reason }));

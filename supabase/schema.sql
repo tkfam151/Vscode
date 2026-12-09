@@ -4383,3 +4383,207 @@ grant execute on function public.cc_out_norm(text) to authenticated;
 grant execute on function public.check_hidden(uuid, jsonb) to authenticated;
 grant execute on function public.challenge_board(uuid) to authenticated;
 grant execute on function public.hidden_checks(uuid) to authenticated;
+
+-- ------------------------------------------------- v35: ⚔️ code battles --
+-- Two classmates race on the same short problem. The challenger's page sends
+-- the problem's checks once; after that both players only send what their
+-- program printed, and the server compares, keeps the score and picks the winner.
+create table if not exists public.battles (
+  id uuid primary key default gen_random_uuid(),
+  class_id uuid not null references public.classes (id) on delete cascade,
+  problem jsonb not null check (jsonb_typeof(problem) = 'object' and octet_length(problem::text) <= 20000),
+  tests jsonb not null check (jsonb_typeof(tests) = 'array' and jsonb_array_length(tests) between 1 and 10 and octet_length(tests::text) <= 20000),
+  a uuid not null references public.profiles (id) on delete cascade,
+  b uuid not null references public.profiles (id) on delete cascade,
+  status text not null default 'invited' check (status in ('invited', 'running', 'done', 'declined', 'cancelled')),
+  created_at timestamptz not null default now(),
+  started_at timestamptz,
+  a_passed integer not null default 0,
+  b_passed integer not null default 0,
+  a_at timestamptz,
+  b_at timestamptz,
+  a_tries integer not null default 0,
+  b_tries integer not null default 0,
+  winner uuid,
+  ended_at timestamptz,
+  check (a <> b)
+);
+create index if not exists battles_by_class on public.battles (class_id, created_at desc);
+alter table public.battles enable row level security;
+drop policy if exists "no direct access" on public.battles;
+create policy "no direct access" on public.battles for select to authenticated using (false);
+
+-- A battle lasts up to 10 minutes after the 5-second countdown; then the one with more checks passed wins (a draw if equal).
+create or replace function public.cc_battle_settle(p_id uuid) returns void
+language sql security definer set search_path = '' as $$
+  update public.battles set status = 'done', ended_at = started_at + interval '10 minutes 5 seconds',
+    winner = case when a_passed > b_passed then a when b_passed > a_passed then b end
+  where id = p_id and status = 'running' and now() > started_at + interval '10 minutes 5 seconds';
+  update public.battles set status = 'cancelled', ended_at = now()
+  where id = p_id and status = 'invited' and now() > created_at + interval '10 minutes';
+$$;
+
+create or replace function public.cc_battle_json(b public.battles) returns json
+language sql stable security definer set search_path = '' as $$
+  select json_build_object('id', b.id, 'classId', b.class_id, 'problem', b.problem,
+    'inputs', (select coalesce(json_agg(json_build_object('id', t ->> 'id', 'input', t ->> 'input')), '[]'::json) from jsonb_array_elements(b.tests) t),
+    'total', jsonb_array_length(b.tests), 'status', b.status, 'createdAt', b.created_at, 'startsAt', b.started_at, 'endedAt', b.ended_at,
+    'a', json_build_object('id', b.a, 'name', (select p.display_name from public.profiles p where p.id = b.a), 'passed', b.a_passed, 'at', b.a_at, 'tries', b.a_tries),
+    'b', json_build_object('id', b.b, 'name', (select p.display_name from public.profiles p where p.id = b.b), 'passed', b.b_passed, 'at', b.b_at, 'tries', b.b_tries),
+    'winner', b.winner, 'me', (select auth.uid()));
+$$;
+
+create or replace function public.battle_challenge(p_class uuid, p_opponent uuid, p_problem jsonb, p_tests jsonb) returns json
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_me uuid := (select auth.uid());
+  v_b public.battles;
+  v_t jsonb;
+  v_clean jsonb := '[]';
+  v_i integer := 0;
+begin
+  if not exists (select 1 from public.enrollments e where e.class_id = p_class and e.student_id = v_me and e.kind = 'student')
+     or not exists (select 1 from public.enrollments e where e.class_id = p_class and e.student_id = p_opponent and e.kind = 'student') then
+    raise exception 'Pick a classmate from this class';
+  end if;
+  if p_opponent = v_me then raise exception 'Pick a classmate, not yourself'; end if;
+  if not public.feature_on((select c.org_id from public.classes c where c.id = p_class), 'battle') then raise exception 'Code battles are switched off for this class'; end if;
+  if jsonb_typeof(coalesce(p_tests, 'null')) <> 'array' or jsonb_array_length(p_tests) not between 1 and 10 then raise exception 'A battle needs 1 to 10 checks'; end if;
+  for v_t in select * from jsonb_array_elements(p_tests) loop
+    v_i := v_i + 1;
+    v_clean := v_clean || jsonb_build_object('id', 't' || v_i, 'input', left(coalesce(v_t ->> 'input', ''), 2000), 'expected', left(coalesce(v_t ->> 'expected', ''), 4000));
+  end loop;
+  delete from public.battles x where x.class_id = p_class and x.created_at < now() - interval '90 days';
+  update public.battles x set status = 'cancelled', ended_at = now()
+    where x.status = 'invited' and x.created_at < now() - interval '10 minutes' and x.class_id = p_class;
+  if exists (select 1 from public.battles x where x.class_id = p_class and x.status in ('invited', 'running')
+               and (x.a in (v_me, p_opponent) or x.b in (v_me, p_opponent))
+               and not (x.status = 'running' and now() > x.started_at + interval '10 minutes 5 seconds')) then
+    raise exception 'One of you is already in a battle. Finish it first!';
+  end if;
+  if (select count(*) from public.battles x where x.a = v_me and x.created_at > now() - interval '1 hour') >= 20 then
+    raise exception 'That is a lot of battles! Take a break and try again later.';
+  end if;
+  insert into public.battles (class_id, problem, tests, a, b)
+  values (p_class, jsonb_build_object('id', left(p_problem ->> 'id', 60), 'title', left(coalesce(p_problem ->> 'title', 'Battle'), 120),
+            'text', left(coalesce(p_problem ->> 'text', ''), 2000), 'starter', left(coalesce(p_problem ->> 'starter', ''), 2000), 'level', (p_problem ->> 'level')::int),
+          v_clean, v_me, p_opponent)
+  returning * into v_b;
+  return public.cc_battle_json(v_b);
+end $$;
+
+create or replace function public.battle_respond(p_id uuid, p_action text) returns json
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_me uuid := (select auth.uid());
+  v_b public.battles;
+begin
+  perform public.cc_battle_settle(p_id);
+  select * into v_b from public.battles x where x.id = p_id and v_me in (x.a, x.b) for update;
+  if not found then raise exception 'Battle not found'; end if;
+  if p_action = 'accept' and v_b.status = 'invited' and v_me = v_b.b then
+    update public.battles set status = 'running', started_at = now() + interval '5 seconds' where id = p_id returning * into v_b;
+  elsif p_action = 'decline' and v_b.status = 'invited' and v_me = v_b.b then
+    update public.battles set status = 'declined', ended_at = now() where id = p_id returning * into v_b;
+  elsif p_action = 'cancel' and v_b.status = 'invited' and v_me = v_b.a then
+    update public.battles set status = 'cancelled', ended_at = now() where id = p_id returning * into v_b;
+  elsif p_action = 'give_up' and v_b.status = 'running' then
+    update public.battles set status = 'done', ended_at = now(), winner = case when v_me = a then b else a end where id = p_id returning * into v_b;
+  else
+    raise exception 'That battle has already started or ended';
+  end if;
+  return public.cc_battle_json(v_b);
+end $$;
+
+create or replace function public.battle_submit(p_id uuid, p_outputs jsonb) returns json
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_me uuid := (select auth.uid());
+  v_b public.battles;
+  v_t jsonb;
+  v_got text;
+  v_want text;
+  v_pass boolean;
+  v_why text;
+  v_out jsonb := '[]';
+  v_passed integer := 0;
+  v_total integer := 0;
+  v_is_a boolean;
+begin
+  perform public.cc_battle_settle(p_id);
+  select * into v_b from public.battles x where x.id = p_id and v_me in (x.a, x.b) for update;
+  if not found then raise exception 'Battle not found'; end if;
+  if v_b.status <> 'running' then raise exception 'This battle has ended'; end if;
+  if now() < v_b.started_at then raise exception 'Wait for the countdown!'; end if;
+  if jsonb_typeof(coalesce(p_outputs, '{}')) <> 'object' or octet_length(p_outputs::text) > 100000 then raise exception 'Bad results'; end if;
+  v_is_a := v_me = v_b.a;
+  if (case when v_is_a then v_b.a_tries else v_b.b_tries end) >= 100 then raise exception 'That is a lot of tries! Read the problem again slowly.'; end if;
+  for v_t in select * from jsonb_array_elements(v_b.tests) loop
+    v_total := v_total + 1;
+    v_got := public.cc_out_norm(p_outputs ->> (v_t ->> 'id'));
+    v_want := public.cc_out_norm(v_t ->> 'expected');
+    v_pass := v_got = v_want;
+    v_why := case
+      when v_pass then null
+      when v_got = '' then 'nothing'
+      when lower(v_got) = lower(v_want) then 'case'
+      when regexp_replace(v_got, '\s', '', 'g') = regexp_replace(v_want, '\s', '', 'g') then 'space'
+      when position(v_want in v_got) > 0 then 'extra'
+      when position(v_got in v_want) = 1 then 'missing'
+      when array_length(string_to_array(v_got, E'\n'), 1) <> array_length(string_to_array(v_want, E'\n'), 1) then 'lines'
+      else 'different' end;
+    if v_pass then v_passed := v_passed + 1; end if;
+    v_out := v_out || jsonb_build_object('id', v_t ->> 'id', 'input', v_t ->> 'input', 'pass', v_pass, 'why', v_why);
+  end loop;
+  if v_is_a then
+    update public.battles set a_tries = a_tries + 1,
+      a_at = case when v_passed > a_passed then now() else a_at end, a_passed = greatest(a_passed, v_passed)
+    where id = p_id returning * into v_b;
+  else
+    update public.battles set b_tries = b_tries + 1,
+      b_at = case when v_passed > b_passed then now() else b_at end, b_passed = greatest(b_passed, v_passed)
+    where id = p_id returning * into v_b;
+  end if;
+  if v_passed = v_total then
+    update public.battles set status = 'done', ended_at = now(), winner = v_me where id = p_id returning * into v_b;
+  end if;
+  return json_build_object('passed', v_passed, 'total', v_total, 'results', v_out, 'battle', public.cc_battle_json(v_b));
+end $$;
+
+-- Students: their classmates and their own battles; teachers: every battle in the class.
+create or replace function public.class_battles(p_class uuid) returns json
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_me uuid := (select auth.uid());
+  v_teacher boolean := public.is_class_teacher(p_class);
+  v_id uuid;
+begin
+  if not v_teacher and not exists (select 1 from public.enrollments e where e.class_id = p_class and e.student_id = v_me and e.kind = 'student') then
+    raise exception 'Class not found';
+  end if;
+  for v_id in select x.id from public.battles x where x.class_id = p_class and x.status in ('invited', 'running') loop
+    perform public.cc_battle_settle(v_id);
+  end loop;
+  return json_build_object(
+    'mates', case when v_teacher then null else (select coalesce(json_agg(json_build_object('id', p.id, 'name', p.display_name) order by lower(p.display_name)), '[]'::json)
+              from public.enrollments e join public.profiles p on p.id = e.student_id
+              where e.class_id = p_class and e.kind = 'student' and e.student_id <> v_me) end,
+    'battles', (select coalesce(json_agg(public.cc_battle_json(x) order by x.created_at desc), '[]'::json) from (
+              select * from public.battles x where x.class_id = p_class and (v_teacher or v_me in (x.a, x.b))
+                and x.created_at > now() - interval '7 days' order by x.created_at desc limit 50) x),
+    'wins', (select coalesce(json_agg(w order by w.wins desc, w.name), '[]'::json) from (
+              select p.display_name as name, count(*) as wins from public.battles x join public.profiles p on p.id = x.winner
+              where x.class_id = p_class and x.status = 'done' and x.created_at > now() - interval '30 days'
+              group by p.display_name order by count(*) desc limit 10) w));
+end $$;
+
+revoke all on function public.cc_battle_settle(uuid) from public, anon, authenticated;
+revoke all on function public.cc_battle_json(public.battles) from public, anon, authenticated;
+revoke all on function public.battle_challenge(uuid, uuid, jsonb, jsonb) from public, anon;
+revoke all on function public.battle_respond(uuid, text) from public, anon;
+revoke all on function public.battle_submit(uuid, jsonb) from public, anon;
+revoke all on function public.class_battles(uuid) from public, anon;
+grant execute on function public.battle_challenge(uuid, uuid, jsonb, jsonb) to authenticated;
+grant execute on function public.battle_respond(uuid, text) to authenticated;
+grant execute on function public.battle_submit(uuid, jsonb) to authenticated;
+grant execute on function public.class_battles(uuid) to authenticated;

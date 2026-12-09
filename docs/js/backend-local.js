@@ -177,6 +177,35 @@ export function create({ tryDemo = false } = {}) {
   }
   let me = null;
 
+  // ⚔️ battles: a race lasts 10 minutes after a 5-second countdown; open invites end after 10 minutes.
+  const BATTLE_MS = 605000;
+  function settleBattle(b) {
+    if (b.status === 'running' && Date.now() > Date.parse(b.startedAt) + BATTLE_MS) {
+      Object.assign(b, { status: 'done', endedAt: new Date(Date.parse(b.startedAt) + BATTLE_MS).toISOString(), winner: b.aPassed > b.bPassed ? b.a : b.bPassed > b.aPassed ? b.b : null });
+    } else if (b.status === 'invited' && Date.now() > Date.parse(b.createdAt) + 600000) Object.assign(b, { status: 'cancelled', endedAt: new Date().toISOString() });
+  }
+  const battleView = (db, b) => {
+    const name = (id) => db.users.find((u) => u.id === id)?.displayName || '';
+    return {
+      id: b.id, classId: b.classId, problem: b.problem, inputs: b.tests.map((t) => ({ id: t.id, input: t.input })), total: b.tests.length,
+      status: b.status, createdAt: b.createdAt, startsAt: b.startedAt || null, endedAt: b.endedAt || null,
+      a: { id: b.a, name: name(b.a), passed: b.aPassed, at: b.aAt || null, tries: b.aTries },
+      b: { id: b.b, name: name(b.b), passed: b.bPassed, at: b.bAt || null, tries: b.bTries },
+      winner: b.winner || null, me: me?.id,
+    };
+  };
+  const outNorm = (s) => String(s ?? '').replace(/\r/g, '').replace(/[ \t]+(\n|$)/g, '$1').replace(/^[ \n\t]+|[ \n\t]+$/g, '');
+  function whyDiff(got, want) {
+    if (!got) return 'nothing';
+    if (got.toLowerCase() === want.toLowerCase()) return 'case';
+    if (got.replace(/\s/g, '') === want.replace(/\s/g, '')) return 'space';
+    if (got.includes(want)) return 'extra';
+    if (want.startsWith(got)) return 'missing';
+    if (got.split('\n').length !== want.split('\n').length) return 'lines';
+    return 'different';
+  }
+
+
   // Roles: owner (everything, every school), admin (one school or CCA), teacher, student.
   const isStaff = (u) => u && ['teacher', 'admin', 'owner'].includes(u.role);
   const isAdmin = (u) => u && (u.role === 'admin' || u.role === 'owner');
@@ -986,6 +1015,88 @@ export function create({ tryDemo = false } = {}) {
       if (mine.some((k) => k.toId === toId && k.classId === classId)) throw new Error('You already thanked them today');
       (db.kudos ||= []).push({ id: uid(), classId, fromId: me.id, toId, reason, at: new Date().toISOString() });
       save(db);
+    },
+
+    // ---- ⚔️ code battles (the server version compares on the server) ----
+    async classBattles(classId) {
+      need();
+      const db = load();
+      const c = db.classes.find((x) => x.id === classId);
+      const teacher = c && teaches(c, db);
+      const isStudent = (id) => db.enrollments.some((e) => e.classId === classId && e.studentId === id && (e.kind || 'student') === 'student');
+      if (!c || (!teacher && !isStudent(me.id))) throw new Error('Class not found');
+      const list = (db.battles ||= []).filter((x) => x.classId === classId);
+      list.forEach(settleBattle);
+      save(db);
+      const name = (id) => db.users.find((u) => u.id === id)?.displayName || '';
+      const wins = {};
+      for (const x of list) if (x.status === 'done' && x.winner) wins[name(x.winner)] = (wins[name(x.winner)] || 0) + 1;
+      return {
+        mates: teacher ? null : db.enrollments.filter((e) => e.classId === classId && (e.kind || 'student') === 'student' && e.studentId !== me.id).map((e) => ({ id: e.studentId, name: name(e.studentId) })).sort((a, b) => a.name.localeCompare(b.name)),
+        battles: list.filter((x) => teacher || [x.a, x.b].includes(me.id)).sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 50).map((x) => battleView(db, x)),
+        wins: Object.entries(wins).map(([n, w]) => ({ name: n, wins: w })).sort((a, b) => b.wins - a.wins).slice(0, 10),
+      };
+    },
+
+    async battleChallenge(classId, opponentId, problem, tests) {
+      need('student');
+      const db = load();
+      const isStudent = (id) => db.enrollments.some((e) => e.classId === classId && e.studentId === id && (e.kind || 'student') === 'student');
+      if (!isStudent(me.id) || !isStudent(opponentId)) throw new Error('Pick a classmate from this class');
+      if (opponentId === me.id) throw new Error('Pick a classmate, not yourself');
+      if (!featOn(orgOf(db, classId), 'battle')) throw new Error('Code battles are switched off for this class');
+      if (!Array.isArray(tests) || !tests.length || tests.length > 10) throw new Error('A battle needs 1 to 10 checks');
+      const list = (db.battles ||= []);
+      list.forEach(settleBattle);
+      if (list.some((x) => x.classId === classId && ['invited', 'running'].includes(x.status) && [x.a, x.b].some((p) => p === me.id || p === opponentId))) throw new Error('One of you is already in a battle. Finish it first!');
+      const b = {
+        id: uid(), classId, a: me.id, b: opponentId, status: 'invited', createdAt: new Date().toISOString(),
+        problem: { id: problem.id, title: problem.title, text: problem.text, starter: problem.starter, level: problem.level },
+        tests: tests.map((t, i) => ({ id: `t${i + 1}`, input: String(t.input ?? ''), expected: String(t.expected ?? '') })),
+        aPassed: 0, bPassed: 0, aTries: 0, bTries: 0,
+      };
+      list.push(b);
+      save(db);
+      return battleView(db, b);
+    },
+
+    async battleRespond(id, action) {
+      need();
+      const db = load();
+      const b = (db.battles || []).find((x) => x.id === id && [x.a, x.b].includes(me.id));
+      if (!b) throw new Error('Battle not found');
+      settleBattle(b);
+      const now = new Date().toISOString();
+      if (action === 'accept' && b.status === 'invited' && me.id === b.b) Object.assign(b, { status: 'running', startedAt: new Date(Date.now() + 5000).toISOString() });
+      else if (action === 'decline' && b.status === 'invited' && me.id === b.b) Object.assign(b, { status: 'declined', endedAt: now });
+      else if (action === 'cancel' && b.status === 'invited' && me.id === b.a) Object.assign(b, { status: 'cancelled', endedAt: now });
+      else if (action === 'give_up' && b.status === 'running') Object.assign(b, { status: 'done', endedAt: now, winner: me.id === b.a ? b.b : b.a });
+      else throw new Error('That battle has already started or ended');
+      save(db);
+      return battleView(db, b);
+    },
+
+    async battleSubmit(id, outputs) {
+      need();
+      const db = load();
+      const b = (db.battles || []).find((x) => x.id === id && [x.a, x.b].includes(me.id));
+      if (!b) throw new Error('Battle not found');
+      settleBattle(b);
+      if (b.status !== 'running') throw new Error('This battle has ended');
+      if (Date.now() < Date.parse(b.startedAt)) throw new Error('Wait for the countdown!');
+      const side = me.id === b.a ? 'a' : 'b';
+      const results = b.tests.map((t) => {
+        const got = outNorm(outputs?.[t.id]);
+        const want = outNorm(t.expected);
+        const pass = got === want;
+        return { id: t.id, input: t.input, pass, why: pass ? null : whyDiff(got, want) };
+      });
+      const passed = results.filter((r) => r.pass).length;
+      b[side + 'Tries']++;
+      if (passed > b[side + 'Passed']) Object.assign(b, { [side + 'Passed']: passed, [side + 'At']: new Date().toISOString() });
+      if (passed === results.length) Object.assign(b, { status: 'done', endedAt: new Date().toISOString(), winner: me.id });
+      save(db);
+      return { passed, total: results.length, results, battle: battleView(db, b) };
     },
 
     async classKudos(classId) {

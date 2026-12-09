@@ -47,6 +47,7 @@ export function classToolsCard({ backend, classId }) {
       'div',
       { class: 'row' },
       h('a', { class: 'btn', href: `#/watch/${classId}`, 'data-feature': 'watch', title: "See every student's code at once, live" }, '👀 Watch the class'),
+      h('a', { class: 'btn', href: `#/battle/${classId}`, 'data-feature': 'battle', title: 'See the code battles in this class, live' }, '⚔️ Battles'),
       h('a', { class: 'btn', href: `#/seating/${classId}`, 'data-feature': 'seating', title: 'Where everyone sits, with who is online and who needs help' }, '🪑 Seating plan'),
       h('button', { class: 'btn', type: 'button', 'data-feature': 'picker', onclick: () => openPicker({ backend, classId }) }, '🎲 Pick a name / make groups'),
       h('a', { class: 'btn', href: `#/similar/${classId}`, 'data-feature': 'similarity', title: 'Find handed-in work that looks very alike' }, '🔍 Check for copied work'),

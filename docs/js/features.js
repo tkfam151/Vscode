@@ -49,6 +49,7 @@ export const FEATURES = [
   ['sound', '🎵 Sound & music', 'Python programs playing notes, tunes and tones (import sound) and saying text out loud.'],
   ['pyui', '🪟 Python apps', 'Python programs making a simple app window with buttons, text boxes, sliders and more (import ui).'],
   ['contest', '🏆 Coding contest', 'Timed Python races in class: students solve short problems and a live board ranks them.'],
+  ['battle', '⚔️ Code battles', 'Two classmates race on the same short Python problem, live; the server checks the answers and picks the winner.'],
   ['vex', '🤖 VEX robotics', 'VEX robot blocks and Python with a practice field, robot challenges, and downloads for VEXcode.'],
   ['pico', '🍓 Pico & micro:bit', 'Running MicroPython on a Raspberry Pi Pico or micro:bit plugged in by USB.'],
   ['consent', '🔐 Privacy consent on sign-in', "Everyone agrees to the privacy notice the first time they sign in (students also confirm a parent's or guardian's agreement). Switch off if your school collects consent on its own forms."],

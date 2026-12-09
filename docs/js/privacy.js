@@ -228,7 +228,7 @@ const printDoc = (title, make) => {
 
 const ROPA_ROWS = [
   ['Account', 'Name, email, role, school or CCA; sign-in records', 'Signing in; knowing who is who', 'Contract; legitimate interest', 'Until the account is deleted'],
-  ['Learning work', 'Code and files, earlier versions (up to 60 per file), handed-in work, quiz answers, automatic check results (including hidden checks)', 'Teaching coding; marking', 'Contract; legitimate interest', 'Until deleted by the student, teacher or school'],
+  ['Learning work', 'Code and files, earlier versions (up to 60 per file), handed-in work, quiz answers, automatic check results (including hidden checks and code battles)', 'Teaching coding; marking', 'Contract; legitimate interest', 'Until deleted by the student, teacher or school'],
   ['Guest trial accounts', 'A sign-in word, a name and a password chosen by a school admin; what the guest makes', 'Letting someone try ClassCode', 'Legitimate interest', '48 hours, unless the admin extends it, then deleted'],
   ['Marks and feedback', 'Scores, rubric marks, comments, badges, progress reports, certificates', 'Assessment; reports to students and families', 'Legitimate interest', "As the school's record-keeping rules say"],
   ['Printed documents', 'Register of documents issued with a reference number: kind, title, student name, class, who printed it and when', 'Letting anyone check a document is genuine', 'Legitimate interest', 'While the school keeps the document'],

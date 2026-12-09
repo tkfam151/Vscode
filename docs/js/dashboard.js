@@ -16,6 +16,7 @@ import { installButton } from './install.js';
 import { galleryView, statsView, certificatesView } from './extras.js';
 import { dailyCard } from './daily.js';
 import { contestCard, contestView } from './contest.js';
+import { battleView } from './battle.js';
 import { clearSnapshots } from './offline.js';
 import { journalView, classJournalsView, kudosView, kudosCard, spotlightLine, portfolioView } from './student.js';
 import { featureOn, applyFeatures } from './features.js';
@@ -389,6 +390,7 @@ function studentHome() {
         c.hack = featureOn(c.features, 'hackathon') ? await backend.currentHackathon(c.id).catch(() => null) : null;
         c.partner = featureOn(c.features, 'pairs') ? await backend.myPartner(c.id).catch(() => null) : null;
         c.contest = featureOn(c.features, 'contest') ? await backend.currentContest(c.id).catch(() => null) : null;
+        c.battles = featureOn(c.features, 'battle') ? await backend.classBattles(c.id).catch(() => null) : null;
         c.surveys = featureOn(c.features, 'survey') ? await backend.openSurveys(c.id).catch(() => []) : [];
         c.spot = featureOn(c.features, 'spotlight') && featureOn(c.features, 'publish') ? await backend.classSpotlight(c.id).catch(() => null) : null;
       }),
@@ -414,6 +416,7 @@ function studentHome() {
                   featureOn(c.features, 'badges') && h('a', { href: `#/progress/${c.id}` }, '🏅 Badges'),
                   featureOn(c.features, 'journal') && h('a', { href: `#/journal/${c.id}` }, '📓 Journal'),
                   featureOn(c.features, 'kudos') && h('a', { href: `#/kudos/${c.id}` }, '🙌 Kudos'),
+                  c.battles && h('a', { href: `#/battle/${c.id}` }, '⚔️ Battle'),
                   featureOn(c.features, 'publish') && h('a', { href: `#/gallery/${c.id}` }, '🌐 Gallery'),
                   c.sessions.length > 0 && h('a', { href: `#/calendar/${c.id}` }, '🗓 Sessions'),
                   c.contest && !c.contest.running && h('a', { href: `#/contest/${c.id}` }, '🏆 Contest results'),
@@ -430,6 +433,10 @@ function studentHome() {
                   featureOn(c.features, 'stream') && h('a', { class: 'btn', href: `#/stream/${c.id}` }, '💬 Stream'),
                   c.meetLink && featureOn(c.features, 'videocall') && h('a', { class: 'btn', href: c.meetLink, target: '_blank', rel: 'noopener noreferrer', title: 'Opens the video call in a new tab' }, '🎥 Join video call'),
                   c.contest?.running && h('a', { class: 'btn sign-btn', href: `#/contest/${c.id}` }, '🏆 Contest is on!'),
+                  (() => {
+                    const b = c.battles?.battles.find((x) => ['invited', 'running'].includes(x.status) && (x.status === 'running' || x.b.id === x.me));
+                    return b && h('a', { class: 'btn sign-btn', href: `#/battle/${c.id}` }, b.status === 'running' ? '⚔️ Back to your battle' : `⚔️ ${b.a.name.split(' ')[0]} challenged you!`);
+                  })(),
                   c.surveys.filter((x) => !x.answered).map((sv) => h('button', { type: 'button', class: 'btn sign-btn', onclick: () => answerSurveyDialog({ backend, survey: sv, onDone: () => render() }) }, `📝 ${sv.title}`)),
                   hackOn && c.hack.stage !== 'results' && h('a', { class: 'btn sign-btn', href: `#/hackathon/${c.id}` }, `🏁 ${c.hack.stage === 'voting' ? 'Vote now' : 'Hackathon'}`),
                   todo > 0 && h('a', { class: 'btn sign-btn', href: todo === 1 ? `#/sign/${c.docs.find((d) => !d.signedAt).id}` : `#/docs/${c.id}` }, `✍️ To sign (${todo})`),
@@ -1551,6 +1558,7 @@ function render() {
     else if ((m = /^#\/journal\/([\w-]+)$/.exec(hash))) view = journalView({ backend, page, classId: m[1] });
     else if ((m = /^#\/kudos\/([\w-]+)$/.exec(hash))) view = kudosView({ backend, page, classId: m[1] });
     else if ((m = /^#\/contest\/([\w-]+)$/.exec(hash))) view = contestView({ backend, page, classId: m[1] });
+    else if ((m = /^#\/battle\/([\w-]+)$/.exec(hash))) view = battleView({ backend, page, classId: m[1] });
     else if ((m = /^#\/peer\/([\w-]+)$/.exec(hash))) view = studentPeerView({ backend, page, assignmentId: m[1] });
     else if ((m = /^#\/hackathon\/([\w-]+)$/.exec(hash))) view = hackathonView({ backend, page, classId: m[1], me });
     else if ((m = /^#\/docs\/([\w-]+)$/.exec(hash))) view = studentDocuments({ backend, page, classId: m[1] });
@@ -1588,6 +1596,7 @@ function render() {
     else if ((m = /^#\/peer-reviews\/([\w-]+)\/([\w-]+)$/.exec(hash))) view = peerReviewsView({ backend, page, classId: m[1], assignmentId: m[2] });
     else if ((m = /^#\/hackathon\/([\w-]+)$/.exec(hash))) view = hackathonView({ backend, page, classId: m[1], me });
     else if ((m = /^#\/watch\/([\w-]+)$/.exec(hash))) view = watchView({ backend, page, classId: m[1], workspaceUrl });
+    else if ((m = /^#\/battle\/([\w-]+)$/.exec(hash))) view = battleView({ backend, page, classId: m[1] });
     else if ((m = /^#\/replay\/([\w-]+)\/([\w-]+)$/.exec(hash))) view = replayView({ backend, page, classId: m[1], workspaceId: m[2] });
     else if ((m = /^#\/seating\/([\w-]+)$/.exec(hash))) view = seatingView({ backend, page, classId: m[1], workspaceUrl });
     else if ((m = /^#\/similar\/([\w-]+)(?:\/([\w-]+))?$/.exec(hash))) view = similarityView({ backend, page, classId: m[1], assignmentId: m[2] });
