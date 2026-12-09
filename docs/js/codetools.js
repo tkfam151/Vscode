@@ -15,7 +15,7 @@ const el = (tag, attrs = {}, ...kids) => {
 
 // ------------------------------------------------------------- debugger --
 
-const MAX_STEPS = 400;
+const MAX_STEPS = 600;
 // Runs the student's code under sys.settrace and prints the steps as JSON at the end.
 const TRACER = (src) => `
 import sys, json, io
@@ -34,13 +34,31 @@ def _cc_show(v):
     except Exception:
         r = '?'
     return r if len(r) <= 80 else r[:77] + '...'
-def _cc_vars(f):
+def _cc_shape(v):
+    t = type(v).__name__
+    try:
+        if isinstance(v, (list, tuple)):
+            return [_cc_show(v), t, [_cc_show(x) for x in v[:30]], len(v)]
+        if isinstance(v, (set, frozenset)):
+            return [_cc_show(v), t, [_cc_show(x) for x in list(v)[:30]], len(v)]
+        if isinstance(v, dict):
+            return [_cc_show(v), t, [[_cc_show(k), _cc_show(x)] for k, x in list(v.items())[:30]], len(v)]
+    except Exception:
+        pass
+    return [_cc_show(v), t]
+def _cc_vars(f, d=None):
     out = {}
-    for k, v in list(f.f_locals.items()):
+    for k, v in list((d if d is not None else f.f_locals).items()):
         if k.startswith('__') or type(v).__name__ in ('module', 'function', 'type', 'builtin_function_or_method'):
             continue
-        out[k] = _cc_show(v)
+        out[k] = _cc_shape(v)
     return out
+def _cc_stack(f):
+    s = []
+    while f is not None and f.f_code.co_filename == '<your code>':
+        s.append([f.f_code.co_name, f.f_lineno])
+        f = f.f_back
+    return s[::-1]
 class _CcStop(Exception):
     pass
 def _cc_trace(frame, event, arg):
@@ -49,7 +67,7 @@ def _cc_trace(frame, event, arg):
     if event in ('line', 'return', 'exception'):
         if len(_cc_steps) >= ${MAX_STEPS}:
             raise _CcStop()
-        _cc_steps.append([frame.f_lineno, frame.f_code.co_name, _cc_vars(frame), len(_cc_out.getvalue()), event, _cc_show(arg) if event == 'return' else ''])
+        _cc_steps.append([frame.f_lineno, frame.f_code.co_name, _cc_vars(frame), len(_cc_out.getvalue()), event, _cc_show(arg) if event == 'return' else '', _cc_stack(frame), None if frame.f_code.co_name == '<module>' else _cc_vars(frame, _cc_g)])
     return _cc_trace
 _cc_g = {'__name__': '__main__'}
 _cc_err = ''
@@ -101,6 +119,91 @@ function trace(code, input) {
   });
 }
 
+// A step is [line, function, vars, outputLength, event, returned, stack, globals].
+// vars: { name: [repr, type, items?, length?] }.
+const SPEEDS = { slow: 1200, normal: 600, fast: 200 };
+const kindOf = (v) => (v?.[2] ? (v[1] === 'dict' ? 'dict' : 'seq') : 'plain');
+const fnName = (f) => (f === '<module>' ? 'the main program' : `${f}()`);
+const short = (t, n = 40) => (t.length > n ? t.slice(0, n - 1) + '…' : t);
+
+/** What happened in plain words, comparing a step with the one before it. */
+export function explainStep(steps, at, out, err) {
+  const s = steps[at];
+  if (!s) return '';
+  const p = steps[at - 1];
+  const depth = (x) => x[6]?.length || 1;
+  const parts = [];
+  if (s[4] === 'exception') return `💥 Something went wrong on line ${s[0]}. Read the red message below.`;
+  if (s[4] === 'return' && s[1] === '<module>' && at === steps.length - 1 && err) return `💥 The program stopped because of an error on line ${s[0]}. Read the red message below.`;
+  // the step before in the same function: just before, or before a call that has now come back
+  let base = null;
+  for (let i = at - 1; i >= 0; i--) {
+    const x = steps[i];
+    if (depth(x) < depth(s)) break;
+    if (depth(x) === depth(s) && x[1] === s[1]) {
+      if (x[4] !== 'return') base = x;
+      break;
+    }
+  }
+  if (base) {
+    const before = base[2] || {};
+    for (const [k, v] of Object.entries(s[2] || {})) {
+      if (!(k in before)) parts.push(`made a new variable ${k} = ${short(v[0])}`);
+      else if (before[k][0] !== v[0]) parts.push(kindOf(v) === 'plain' ? `changed ${k} from ${short(before[k][0], 20)} to ${short(v[0], 20)}` : `changed the ${v[1]} ${k}`);
+    }
+  }
+  if (p) {
+    const printed = (out || '').slice(p[3], s[3]);
+    if (printed.trim()) parts.push(`printed ${short(JSON.stringify(printed.replace(/\n$/, '')), 50)}`);
+  }
+  let msg = '';
+  if (p && p[4] === 'return' && p[1] !== '<module>') msg += `↩️ ${p[1]}() gave back ${short(p[5], 30)}. `;
+  if (parts.length) msg += `Line ${(base || p)[0]} ${parts.join(', ')}. `;
+  if (p && depth(s) > depth(p)) {
+    const args = Object.entries(s[2] || {}).map(([k, v]) => `${k} = ${short(v[0], 20)}`).join(', ');
+    msg += `📞 Calling ${s[1]}()${args ? ' with ' + args : ''}. `;
+  }
+  if (s[4] === 'return') return msg + (s[1] === '<module>' ? '🏁 The program finished.' : `↩️ ${s[1]}() is done and gives back ${short(s[5], 30)}.`);
+  const times = steps.slice(0, at + 1).filter((x) => x[0] === s[0] && x[1] === s[1] && x[4] === 'line').length;
+  msg += `👉 Next: line ${s[0]}${s[1] === '<module>' ? '' : ` in ${s[1]}()`}`;
+  if (times > 1) msg += ` (time ${times}: we are going round a loop 🔁)`;
+  return msg + '.';
+}
+
+/** A variable drawn as a box; lists as a row of numbered cells, dicts as key → value. */
+function varBox(name, v, was) {
+  const changed = !!was && was[0] !== v[0];
+  const fresh = was === undefined;
+  const head = el('div', { class: 'viz-name' }, name, el('span', { class: 'viz-type' }, v[1]));
+  let body;
+  if (kindOf(v) === 'seq') {
+    const old = was?.[2] || [];
+    body = el(
+      'div',
+      { class: 'viz-cells' },
+      v[2].length ? v[2].map((x, i) => el('div', { class: `viz-cell${was && old[i] !== x ? ' hot' : ''}` }, el('span', { class: 'viz-val' }, x), v[1] === 'set' ? '' : el('span', { class: 'viz-i' }, String(i)))) : el('span', { class: 'muted small' }, 'empty'),
+      v[3] > v[2].length ? el('span', { class: 'muted small' }, ` …${v[3]} in all`) : '',
+    );
+  } else if (kindOf(v) === 'dict') {
+    const old = Object.fromEntries(was?.[2] || []);
+    body = el('div', { class: 'viz-dict' }, v[2].length ? v[2].map(([k, x]) => el('div', { class: `viz-pair${was && old[k] !== x ? ' hot' : ''}` }, el('span', { class: 'viz-key' }, k), '→', el('span', { class: 'viz-val' }, x))) : el('span', { class: 'muted small' }, 'empty'));
+  } else body = el('div', { class: 'viz-plain' }, el('span', { class: 'viz-val' }, v[0]), changed && kindOf(was) === 'plain' ? el('span', { class: 'viz-was' }, `was ${short(was[0], 24)}`) : '');
+  return el('div', { class: `viz-var${kindOf(v) === 'plain' ? '' : ' wide'}${changed ? ' changed' : ''}${fresh ? ' fresh' : ''}` }, head, body);
+}
+
+// "🔁 ×N" at the end of a line that has run N times: one small CSS rule per N.
+const counted = new Set();
+function countClass(n) {
+  const c = `dbg-count dbg-count-${n}`;
+  if (!counted.has(n)) {
+    counted.add(n);
+    let tag = document.getElementById('dbg-count-css');
+    if (!tag) document.head.append((tag = Object.assign(document.createElement('style'), { id: 'dbg-count-css' })));
+    tag.append(`.dbg-count-${n}::after { content: "  🔁 ×${n}"; }\n`);
+  }
+  return c;
+}
+
 /** The 🐞 panel. getCode() → { code, name }; editor and monaco highlight the current line. */
 export function debugPanel({ getCode, editor, monaco, onClose }) {
   let steps = [];
@@ -111,34 +214,53 @@ export function debugPanel({ getCode, editor, monaco, onClose }) {
   const input = el('textarea', { rows: 2, class: 'dbg-input', placeholder: 'Input for the program, one line each (if it uses input())' });
   const status = el('div', { class: 'dbg-status small' });
   const slider = el('input', { type: 'range', min: 0, max: 0, value: 0, 'aria-label': 'Step' });
-  const vars = el('table', { class: 'dbg-vars' });
+  const story = el('div', { class: 'viz-story', 'aria-live': 'polite' });
+  const stack = el('div', { class: 'viz-stack' });
+  const frames = el('div', { class: 'viz-frames' });
   const out = el('pre', { class: 'dbg-out' });
   const where = el('div', { class: 'dbg-where' });
+  const speed = el('select', { class: 'small', 'aria-label': 'Speed', onchange: () => playing && (stop(), play()) }, el('option', { value: 'slow' }, '🐢 Slow'), el('option', { value: 'normal', selected: true }, 'Normal'), el('option', { value: 'fast' }, '🐇 Fast'));
   const mark = () => {
     const s = steps[at];
     if (!s || !editor) return;
-    deco = editor.deltaDecorations(deco, [{ range: new monaco.Range(s[0], 1, s[0], 1), options: { isWholeLine: true, className: 'dbg-line', glyphMarginClassName: 'dbg-glyph' } }]);
+    // how many times each line has run so far, shown at the end of the line
+    const runs = new Map();
+    for (const x of steps.slice(0, at + 1)) if (x[4] === 'line') runs.set(x[0], (runs.get(x[0]) || 0) + 1);
+    const counts = [...runs].filter(([, n]) => n > 1).map(([line, n]) => ({ range: new monaco.Range(line, 1, line, 1), options: { isWholeLine: true, afterContentClassName: countClass(n) } }));
+    deco = editor.deltaDecorations(deco, [{ range: new monaco.Range(s[0], 1, s[0], 1), options: { isWholeLine: true, className: s[4] === 'exception' ? 'dbg-line err' : 'dbg-line', glyphMarginClassName: 'dbg-glyph' } }, ...counts]);
     editor.revealLineInCenterIfOutsideViewport(s[0]);
+  };
+  const frameCard = (title, vars, prev) => {
+    const names = Object.keys(vars || {});
+    return el('div', { class: 'viz-frame' }, el('div', { class: 'viz-frame-head' }, title), names.length ? el('div', { class: 'viz-vars' }, names.map((k) => varBox(k, vars[k], prev ? prev[k] : null))) : el('p', { class: 'muted small' }, 'No variables yet'));
   };
   const show = () => {
     const s = steps[at];
     slider.value = at;
     if (!s) {
       where.textContent = result?.err || 'No steps.';
-      vars.replaceChildren();
+      story.textContent = '';
+      frames.replaceChildren();
+      stack.replaceChildren();
       out.textContent = result?.out || '';
       return;
     }
-    const prev = steps[at - 1]?.[2] || {};
-    const fn = s[1] === '<module>' ? '' : ` in ${s[1]}()`;
-    where.textContent = `Step ${at + 1} of ${steps.length} · line ${s[0]}${fn}${s[4] === 'return' ? (s[1] === '<module>' ? ' · finished' : ` · returns ${s[5]}`) : s[4] === 'exception' ? ' · error here' : ''}`;
-    const names = Object.keys(s[2]);
-    vars.replaceChildren(
-      el('tr', {}, el('th', {}, 'Variable'), el('th', {}, 'Value')),
-      ...(names.length ? names.map((k) => el('tr', { class: prev[k] !== s[2][k] ? 'changed' : '' }, el('td', {}, k), el('td', {}, s[2][k]))) : [el('tr', {}, el('td', { colspan: 2, class: 'muted' }, 'No variables yet'))]),
+    const p = steps[at - 1];
+    const sameFrame = p && p[1] === s[1] && (p[6]?.length || 1) === (s[6]?.length || 1);
+    where.textContent = `Step ${at + 1} of ${steps.length} · line ${s[0]}`;
+    story.textContent = explainStep(steps, at, result.out, result.err);
+    const st = s[6] || [[s[1], s[0]]];
+    stack.replaceChildren(...(st.length > 1 ? [el('span', { class: 'muted small' }, 'Calls: '), ...st.map((f, i) => el('span', { class: `viz-call${i === st.length - 1 ? ' now' : ''}` }, f[0] === '<module>' ? 'main' : `${f[0]}()`))] : []));
+    frames.replaceChildren(
+      frameCard(s[1] === '<module>' ? '🌍 Variables' : `📦 Inside ${fnName(s[1])}`, s[2], sameFrame ? p[2] : p ? {} : null),
+      s[7] && Object.keys(s[7]).length ? frameCard('🌍 Main program', s[7], p && (p[7] || (p[1] === '<module>' ? p[2] : null))) : '',
     );
-    out.textContent = (result.out || '').slice(0, s[3]) || ' ';
-    if (at === steps.length - 1 && result.err) out.textContent += `\n${result.err}`;
+    const all = result.out || '';
+    const before = p ? all.slice(0, p[3]) : '';
+    const fresh = all.slice(before.length, s[3]);
+    out.replaceChildren(before, fresh ? el('span', { class: 'dbg-new' }, fresh) : '');
+    if (!all.slice(0, s[3])) out.textContent = ' ';
+    if (at === steps.length - 1 && result.err) out.append(el('span', { class: 'dbg-err' }, `\n${result.err}`));
     mark();
   };
   const go = (n) => {
@@ -150,8 +272,13 @@ export function debugPanel({ getCode, editor, monaco, onClose }) {
     playing = null;
     playBtn.textContent = '▶ Play';
   };
+  const play = () => {
+    if (at >= steps.length - 1) go(0);
+    playBtn.textContent = '⏸ Pause';
+    playing = setInterval(() => (at >= steps.length - 1 ? stop() : go(at + 1)), SPEEDS[speed.value] || 600);
+  };
   slider.oninput = () => (stop(), go(Number(slider.value)));
-  const playBtn = el('button', { class: 'btn small', type: 'button', onclick: () => (playing ? stop() : at >= steps.length - 1 ? null : ((playBtn.textContent = '⏸ Pause'), (playing = setInterval(() => (at >= steps.length - 1 ? stop() : go(at + 1)), 600)))) }, '▶ Play');
+  const playBtn = el('button', { class: 'btn small', type: 'button', onclick: () => (playing ? stop() : steps.length && play()) }, '▶ Play');
   const startBtn = el(
     'button',
     {
@@ -167,7 +294,7 @@ export function debugPanel({ getCode, editor, monaco, onClose }) {
         startBtn.disabled = false;
         steps = result.steps || [];
         slider.max = Math.max(0, steps.length - 1);
-        status.textContent = `${steps.length} step${steps.length === 1 ? '' : 's'}${steps.length >= MAX_STEPS ? ' (the first ' + MAX_STEPS + ')' : ''}. Use the arrows or the slider.`;
+        status.textContent = `${steps.length} step${steps.length === 1 ? '' : 's'}${steps.length >= MAX_STEPS ? ' (the first ' + MAX_STEPS + ')' : ''}. Press Play, or use the arrows.`;
         go(0);
       },
     },
@@ -176,8 +303,8 @@ export function debugPanel({ getCode, editor, monaco, onClose }) {
   const box = el(
     'div',
     { class: 'dbg-panel' },
-    el('div', { class: 'dbg-head' }, el('strong', {}, '🐞 Step through'), el('button', { class: 'icon', type: 'button', title: 'Close', onclick: () => (stop(), editor && (deco = editor.deltaDecorations(deco, [])), onClose?.()) }, '✕')),
-    el('p', { class: 'muted small' }, 'Watch your program run one line at a time, and see how each variable changes.'),
+    el('div', { class: 'dbg-head' }, el('strong', {}, '🐞 Visual run'), el('button', { class: 'icon', type: 'button', title: 'Close', onclick: () => (stop(), editor && (deco = editor.deltaDecorations(deco, [])), onClose?.()) }, '✕')),
+    el('p', { class: 'muted small' }, 'Watch your program run one line at a time: see each variable, list and loop change.'),
     input,
     el('div', { class: 'row' }, startBtn),
     status,
@@ -189,17 +316,20 @@ export function debugPanel({ getCode, editor, monaco, onClose }) {
       el('button', { class: 'btn small', type: 'button', title: 'Next step', onclick: () => (stop(), go(at + 1)) }, '▶'),
       el('button', { class: 'btn small', type: 'button', title: 'Last step', onclick: () => (stop(), go(steps.length - 1)) }, '⏭'),
       playBtn,
+      speed,
     ),
     slider,
     where,
-    vars,
+    story,
+    stack,
+    frames,
     el('div', { class: 'small muted' }, 'Output so far'),
     out,
   );
   box.addEventListener('keydown', (e) => {
-    if (e.target === input) return;
-    if (e.key === 'ArrowRight') go(at + 1);
-    if (e.key === 'ArrowLeft') go(at - 1);
+    if (e.target === input || e.target === speed) return;
+    if (e.key === 'ArrowRight') (stop(), go(at + 1));
+    if (e.key === 'ArrowLeft') (stop(), go(at - 1));
   });
   return { el: box, clear: () => editor && (deco = editor.deltaDecorations(deco, [])) };
 }
