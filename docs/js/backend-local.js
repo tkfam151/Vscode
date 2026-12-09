@@ -16,7 +16,7 @@ const load = () => {
 };
 const save = (db) => localStorage.setItem(DB_KEY, JSON.stringify(db));
 const uid = () => crypto.randomUUID();
-const publicUser = (u) => ({ id: u.id, displayName: u.displayName, role: u.role, email: u.email, orgId: u.orgId || null, guestUntil: u.guestUntil || null });
+const publicUser = (u) => ({ id: u.id, displayName: u.displayName, role: u.role, email: u.email, orgId: u.orgId || null, guestUntil: u.guestUntil || null, mustChangePassword: !!u.mustChangePassword });
 const GUEST_DOMAIN = 'guest.classcode.net';
 const GUEST_HOURS = 48;
 
@@ -1015,6 +1015,29 @@ export function create({ tryDemo = false } = {}) {
       if (mine.some((k) => k.toId === toId && k.classId === classId)) throw new Error('You already thanked them today');
       (db.kudos ||= []).push({ id: uid(), classId, fromId: me.id, toId, reason, at: new Date().toISOString() });
       save(db);
+    },
+
+    // ---- 🔑 teacher sets a student's password ----
+    async setStudentPassword(classId, studentId, password) {
+      need();
+      const db = load();
+      const c = db.classes.find((x) => x.id === classId);
+      if (!c || !teaches(c, db)) throw new Error("Only this class's teachers can do that");
+      if (!db.enrollments.some((e) => e.classId === classId && e.studentId === studentId && (e.kind || 'student') === 'student')) throw new Error('Student not found in this class');
+      if (String(password).length < 6 || String(password).length > 72) throw new Error('The password needs 6 to 72 characters');
+      const u = db.users.find((x) => x.id === studentId);
+      Object.assign(u, { password, mustChangePassword: true });
+      save(db);
+      return {};
+    },
+    async chooseOwnPassword(password) {
+      need();
+      if (String(password).length < 8) throw new Error('Use at least 8 characters');
+      const db = load();
+      const u = db.users.find((x) => x.id === me.id);
+      Object.assign(u, { password, mustChangePassword: false });
+      save(db);
+      me = publicUser(u);
     },
 
     // ---- ⚔️ code battles (the server version compares on the server) ----

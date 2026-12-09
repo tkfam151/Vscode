@@ -69,9 +69,33 @@ Deno.serve(async (req: Request) => {
     const { data: caller } = await admin.auth.getUser(token);
     if (!caller?.user) fail(401, 'Please sign in again');
     const { data: me } = await admin.from('profiles').select('role, org_id').eq('id', caller.user.id).maybeSingle();
+
+    // 🔑 A teacher sets a new password for a student in one of their classes
+    // (for young students who forget it and have no email). The student must
+    // choose their own after signing in.
+    if (body0.action === 'student_password') {
+      const id = body0.id;
+      const classId = body0.classId;
+      const password = String(body0.password ?? '');
+      if (typeof id !== 'string' || !id || typeof classId !== 'string' || !classId) fail(400, 'Missing student or class');
+      if (password.length < 6 || password.length > 72) fail(400, 'The password needs 6 to 72 characters');
+      const { data: cls } = await admin.from('classes').select('id, teacher_id, org_id').eq('id', classId).maybeSingle();
+      if (!cls) fail(404, 'Class not found');
+      const { data: co } = await admin.from('class_teachers').select('teacher_id').eq('class_id', classId).eq('teacher_id', caller.user.id).maybeSingle();
+      const schoolAdmin = (me?.role === 'admin' && cls.org_id && cls.org_id === me.org_id) || me?.role === 'owner';
+      if (cls.teacher_id !== caller.user.id && !co && !schoolAdmin) fail(403, 'Only this class\'s teachers can do that');
+      const { data: enr } = await admin.from('enrollments').select('student_id').eq('class_id', classId).eq('student_id', id).eq('kind', 'student').maybeSingle();
+      const { data: student } = await admin.from('profiles').select('id, role').eq('id', id).maybeSingle();
+      if (!enr || student?.role !== 'student') fail(404, 'Student not found in this class');
+      const { error } = await admin.auth.admin.updateUserById(id, { password });
+      if (error) fail(400, friendly(error.message));
+      await admin.from('profiles').update({ must_change_password: true }).eq('id', id);
+      return json(200, {});
+    }
+
     if (me?.role !== 'admin' && me?.role !== 'owner') fail(403, 'Only admins can manage teacher accounts');
     const isOwner = me.role === 'owner';
-    if (body0.action === 'ping') return json(200, { ok: true, version: 4 });
+    if (body0.action === 'ping') return json(200, { ok: true, version: 5 });
 
     const body = body0;
     const redirectTo = typeof body.redirectTo === 'string' && /^https?:\/\//.test(body.redirectTo) ? body.redirectTo : undefined;

@@ -64,7 +64,7 @@ export function create(url, anonKey) {
   const profile = async (authUser) => {
     if (!authUser) return null;
     const row = ok(await sb.from('profiles').select('*').eq('id', authUser.id).maybeSingle());
-    return row ? { id: row.id, displayName: row.display_name, role: row.role, email: authUser.email, orgId: row.org_id, guestUntil: row.guest_until || null } : null;
+    return row ? { id: row.id, displayName: row.display_name, role: row.role, email: authUser.email, orgId: row.org_id, guestUntil: row.guest_until || null, mustChangePassword: !!row.must_change_password } : null;
   };
 
   return {
@@ -184,6 +184,15 @@ export function create(url, anonKey) {
 
     async setPassword(password) {
       ok(await sb.auth.updateUser({ password }));
+    },
+
+    // 🔑 a teacher sets a password for a student in their class; the student chooses their own after signing in
+    async setStudentPassword(classId, studentId, password) {
+      return adminCall({ action: 'student_password', classId, id: studentId, password });
+    },
+    async chooseOwnPassword(password) {
+      ok(await sb.auth.updateUser({ password }));
+      ok(await sb.rpc('password_changed'));
     },
 
     async listClasses() {
@@ -1071,7 +1080,7 @@ export function create(url, anonKey) {
       out.schemaVersion = v.error ? 0 : Number(v.data) || 0;
       try {
         const r = await adminCall({ action: 'ping' });
-        out.adminFunction = r?.version >= 4 ? 'ok' : 'old';
+        out.adminFunction = r?.version >= 5 ? 'ok' : 'old';
       } catch (e) {
         out.adminFunction = /Unknown action/i.test(e.message) ? 'old' : /deployed|reach/i.test(e.message) ? 'missing' : 'error';
         out.adminFunctionError = e.message;

@@ -1519,3 +1519,9 @@ table.loans tr.overdue td { color: #b91c1c; }
 .dbg-new { background: rgba(250, 204, 21, 0.35); border-radius: 2px; }
 .dbg-err { color: #fca5a5; }
 @media (prefers-reduced-motion: reduce) { .viz-var.changed, .viz-var.fresh { animation: none; } }
+
+/* 📱 code symbols for tablets */
+.symbol-bar { display: flex; gap: 4px; overflow-x: auto; padding: 4px 6px; background: #f1f5f9; border-top: 1px solid var(--line, #e5e7eb); flex: none; scrollbar-width: thin; }
+.symbol-bar button { flex: none; min-width: 38px; height: 36px; font: 600 16px ui-monospace, monospace; border: 1px solid #cbd5e1; border-radius: 6px; background: #fff; color: #0f172a; touch-action: manipulation; }
+.symbol-bar button:active { background: #e0e7ff; }
+#symbolsBtn.on { font-weight: 700; color: var(--accent, #2563eb); }

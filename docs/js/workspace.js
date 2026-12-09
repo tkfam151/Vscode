@@ -356,6 +356,40 @@ async function main() {
     insertSpaces: true,
     smoothScrolling: true,
   });
+  // 📱 a row of code symbols for tablets and phones, where they are hard to type
+  const SYMBOLS = [['⇥', '    ', 'Indent'], ['(', '('], [')', ')'], [':', ':'], ['"', '"'], ["'", "'"], ['[', '['], [']', ']'], ['{', '{'], ['}', '}'], ['=', '='], ['<', '<'], ['>', '>'], ['+', '+'], ['-', '-'], ['*', '*'], ['/', '/'], ['#', '#'], ['_', '_'], [',', ','], ['.', '.'], ['←', 'left', 'Move left'], ['→', 'right', 'Move right'], ['↶', 'undo', 'Undo']];
+  let symbolsWanted = false;
+  try {
+    symbolsWanted = localStorage.getItem('cc-symbols') ? localStorage.getItem('cc-symbols') === '1' : matchMedia('(pointer: coarse)').matches;
+  } catch {}
+  for (const [label, text, title] of SYMBOLS) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = label;
+    b.title = title || `Type ${text}`;
+    b.addEventListener('pointerdown', (e) => e.preventDefault()); // keep the keyboard open
+    b.addEventListener('click', () => {
+      if (text === 'undo') editor.trigger('symbols', 'undo');
+      else if (text === 'left' || text === 'right') editor.trigger('symbols', text === 'left' ? 'cursorLeft' : 'cursorRight');
+      else editor.trigger('symbols', 'type', { text });
+      editor.focus();
+    });
+    $('symbolBar').append(b);
+  }
+  function showSymbols() {
+    $('symbolBar').hidden = !(on('symbolbar') && symbolsWanted && !$('editor').hidden);
+    $('symbolsBtn').classList.toggle('on', symbolsWanted);
+  }
+  $('symbolsBtn').hidden = !on('symbolbar');
+  $('symbolsBtn').onclick = () => {
+    symbolsWanted = !symbolsWanted;
+    try {
+      localStorage.setItem('cc-symbols', symbolsWanted ? '1' : '0');
+    } catch {}
+    showSymbols();
+  };
+  showSymbols();
+
 
   // code hints: wavy underlines for common beginner mistakes in Python
   const hintSoon = (m) => {
@@ -483,6 +517,7 @@ async function main() {
     const blocks = path && isBlocks(path);
     editor.setModel(path && !picture && !blocks ? modelFor(path) : null);
     $('editor').hidden = !!picture || !!blocks || !path;
+    showSymbols();
     $('imageView').hidden = !picture;
     $('blocksView').hidden = !blocks;
     $('emptyState').hidden = !!path;
@@ -1373,6 +1408,20 @@ async function main() {
       if (!added && !(x.starter || []).length && f) alert(`Made the folder ${f}/. Put your work for "${x.title}" in it.`);
     }
 
+    // ↺ put the task's starter files back as they were (the old versions stay in Code history)
+    async function startAgain(a) {
+      const x = await get(a.id);
+      const f = folderOf(x);
+      const files = (x.starter || []).filter((sf) => !sf.path.endsWith('/'));
+      if (!files.length) return;
+      if (!confirm(`Start "${x.title}" again?\n\nThese files go back to how they were at the start:\n${files.map((sf) => '• ' + (f ? f + '/' : '') + sf.path).join('\n')}\n\nYour old code is kept in 🕘 Code history, and your other files are not touched.`)) return;
+      if (f) vfs.mkdir(f, 'editor');
+      for (const sf of files) vfs.set((f ? f + '/' : '') + sf.path, sf.content, 'reset');
+      sideView('files');
+      openFile((f ? f + '/' : '') + files[0].path);
+      return x.title;
+    }
+
     // Runs each check in a copy of the files, so nothing the program writes changes the real ones.
     // list: run these instead of the assignment's checks (the hidden ones: only what was printed is kept)
     async function runChecks(a, out, list) {
@@ -1478,6 +1527,8 @@ async function main() {
         if (!handedIn) d.append(el('button', { class: 'btn small', title: 'Get the folder and starter files (files you already have are kept)', onclick: act(() => start(a)) }, folderOf(a) ? `▶ Start (${folderOf(a)}/)` : '▶ Start'));
         get(a.id)
           .then(async (x) => {
+            if (!handedIn && on('startagain') && (x.starter || []).some((sf) => !sf.path.endsWith('/')))
+              d.children[1]?.after(el('button', { class: 'btn small', title: 'Put the starter code back (your old code stays in Code history)', onclick: act(async () => { const t = await startAgain(a); if (t) say(`↺ ${t} is back to its starter code.`); }) }, '↺ Start again'));
             // 🔒 hidden checks: answers stay on the server
             const hidden = x.testFile ? await backend.hiddenChecks?.(a.id).catch(() => []) : [];
             if (hidden?.length && on('hiddenchecks'))

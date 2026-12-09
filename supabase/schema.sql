@@ -4587,3 +4587,14 @@ grant execute on function public.battle_challenge(uuid, uuid, jsonb, jsonb) to a
 grant execute on function public.battle_respond(uuid, text) to authenticated;
 grant execute on function public.battle_submit(uuid, jsonb) to authenticated;
 grant execute on function public.class_battles(uuid) to authenticated;
+
+-- ------------------------------------------- v35: teacher sets a password --
+-- When a teacher sets a student's password (admin-users function, service
+-- role), the student must choose their own after signing in.
+alter table public.profiles add column if not exists must_change_password boolean not null default false;
+create or replace function public.password_changed() returns void
+language sql security definer set search_path = '' as $$
+  update public.profiles set must_change_password = false where id = (select auth.uid());
+$$;
+revoke all on function public.password_changed() from public, anon;
+grant execute on function public.password_changed() to authenticated;

@@ -922,6 +922,7 @@ function teacherClass(classId) {
                 'Lower hand',
               ),
             h('a', { class: 'btn primary small', href: workspaceUrl(s.workspaceId) }, on ? 'Join live' : 'Open workspace'),
+            h('button', { class: 'btn small', type: 'button', 'data-feature': 'setpassword', title: `Give ${s.displayName} a new password (they choose their own after signing in)`, onclick: () => setPasswordDialog(s) }, '🔑'),
             h(
               'button',
               {
@@ -942,6 +943,45 @@ function teacherClass(classId) {
         );
       }),
     );
+  };
+
+  const setPasswordDialog = (s) => {
+    const dlg = h('dialog', { class: 'pw-dialog' });
+    const box = h('input', { value: kidPassword(), minlength: 6, maxlength: 72, 'aria-label': 'New password', class: 'mono' });
+    const msg = h('p', { class: 'small', role: 'status' });
+    dlg.append(
+      h('h3', {}, `🔑 New password for ${s.displayName}`),
+      h('p', { class: 'muted small' }, 'For a student who forgot their password. They sign in with it once, then choose their own.'),
+      h('div', { class: 'row' }, box, h('button', { class: 'btn small', type: 'button', title: 'Make another', onclick: () => (box.value = kidPassword()) }, '🎲')),
+      msg,
+      h(
+        'div',
+        { class: 'row' },
+        h(
+          'button',
+          {
+            class: 'btn primary',
+            type: 'button',
+            onclick: async (e) => {
+              e.currentTarget.disabled = true;
+              try {
+                await backend.setStudentPassword(classId, s.studentId, box.value.trim());
+                msg.className = 'ok-line small';
+                msg.textContent = `Done. Tell ${s.displayName.split(' ')[0]}: sign in with ${s.email || 'their email'} and the password ${box.value.trim()}`;
+              } catch (x) {
+                msg.className = 'error small';
+                msg.textContent = x.message;
+                e.currentTarget.disabled = false;
+              }
+            },
+          },
+          'Set password',
+        ),
+        h('button', { class: 'btn', type: 'button', onclick: () => (dlg.close(), dlg.remove()) }, 'Close'),
+      ),
+    );
+    document.body.append(dlg);
+    dlg.showModal();
   };
 
   const load = async () => {
@@ -1517,6 +1557,40 @@ function render() {
     backend.signOut().catch(() => {});
     me = null;
     view = h('div', { class: 'center' }, h('div', { class: 'card auth' }, h('h1', { class: 'auth-hello' }, '🎟 Your trial has ended'), h('p', {}, 'Thanks for trying ClassCode! Guest accounts last 48 hours. Ask the person who gave you the account if you need more time.'), h('a', { class: 'btn primary wide', href: '#/signin' }, 'Back to sign in')));
+  }
+  else if (me.mustChangePassword) {
+    // a teacher set this password: the student chooses their own first
+    const pw = passwordBox({ name: 'password', required: true, minlength: 8, autocomplete: 'new-password' });
+    const again = passwordBox({ name: 'again', required: true, minlength: 8, autocomplete: 'new-password' });
+    const err = h('p', { class: 'error', role: 'alert', hidden: true });
+    view = h(
+      'div',
+      { class: 'center' },
+      h(
+        'form',
+        {
+          class: 'card auth',
+          onsubmit: async (e) => {
+            e.preventDefault();
+            const a = pw.querySelector('input').value;
+            if (a !== again.querySelector('input').value) return Object.assign(err, { hidden: false, textContent: 'The two passwords are not the same. Try again.' });
+            try {
+              await backend.chooseOwnPassword(a);
+              me.mustChangePassword = false;
+              render();
+            } catch (x) {
+              Object.assign(err, { hidden: false, textContent: x.message });
+            }
+          },
+        },
+        h('h1', { class: 'auth-hello' }, '🔑 Choose your own password'),
+        h('p', {}, `Hi ${me.displayName.split(' ')[0]}! Your teacher gave you a password to get in. Now make your own secret one (at least 8 letters or numbers) that only you know.`),
+        h('label', {}, 'New password', pw),
+        h('label', {}, 'Type it again', again),
+        err,
+        h('button', { class: 'btn primary wide big-go', type: 'submit' }, 'Save my password'),
+      ),
+    );
   }
   else if (location.hash === '#/my-data') view = myDataView({ backend, page, me });
   else if (consentNeeded === undefined || consentFor !== me.id) {

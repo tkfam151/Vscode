@@ -18,6 +18,12 @@ const pct = (got, max) => (max ? Math.round((got / max) * 1000) / 10 : null);
 const COPY_CSS = '.sheet::after{content:"COPY";position:absolute;top:40%;left:50%;transform:translate(-50%,-50%) rotate(-30deg);font:800 70pt system-ui,sans-serif;color:rgba(220,38,38,.12);letter-spacing:.1em;pointer-events:none}';
 const ORIGINAL_CSS = '.sheet::before{content:"ORIGINAL";position:absolute;top:6mm;right:16mm;font:700 7.5pt system-ui,sans-serif;letter-spacing:.2em;color:var(--accent);border:1px solid var(--accent);padding:.5mm 2mm;border-radius:2px}';
 
+const firstPassword = () => {
+  const words = ['tiger', 'mango', 'rocket', 'panda', 'river', 'cloud', 'pixel', 'comet', 'lotus', 'koala', 'maple', 'robot', 'ocean', 'zebra'];
+  const n = () => crypto.getRandomValues(new Uint32Array(1))[0];
+  return `${words[n() % words.length]}-${words[n() % words.length]}-${10 + (n() % 90)}`;
+};
+
 export function printingView({ backend, page, classId, me }) {
   const err = errorBox();
   const title = h('h2', {}, '🖨 Printing');
@@ -113,11 +119,45 @@ export function printingView({ backend, page, classId, me }) {
       };
 
       // ---- sign-in cards: one per student, with the class code and a QR to the site ----
+      // 🔑 optional first passwords, printed on the cards (the student chooses their own after signing in)
+      const firstPw = new Map();
+      const pwNote = h('span', { class: 'small muted', role: 'status' });
+      const makePw = h(
+        'button',
+        {
+          class: 'btn small',
+          type: 'button',
+          'data-feature': 'setpassword',
+          title: 'Sets a new password for each chosen student and prints it on their card. They choose their own after signing in.',
+          onclick: async () => {
+            const list = chosen();
+            if (!list.length) return showError(err, new Error('Pick at least one student (Students, above).'));
+            if (!confirm(`Give ${list.length} student${list.length === 1 ? '' : 's'} a new first password? Their old passwords stop working.`)) return;
+            makePw.disabled = true;
+            let done = 0;
+            const failed = [];
+            for (const st of list) {
+              const pw = firstPassword();
+              try {
+                await backend.setStudentPassword(classId, st.studentId, pw);
+                firstPw.set(st.studentId, pw);
+                done++;
+              } catch (e) {
+                failed.push(`${st.displayName}: ${e.message}`);
+              }
+              pwNote.textContent = `${done} of ${list.length}…`;
+            }
+            pwNote.textContent = `✓ ${done} first password${done === 1 ? '' : 's'} made. Now press Print.${failed.length ? ' Not done: ' + failed.join('; ') : ''}`;
+            makePw.disabled = false;
+          },
+        },
+        '🔑 Make first passwords',
+      );
       const cards = () => {
         const list = needStudents();
         const url = siteUrl();
         const qr = qrSvg(url, 18);
-        const card = (st) => `<div class="cardp">${qr}<div><div class="c-name">${esc(st.displayName)}</div><div class="c-cls">${esc(cls.name)}</div><div class="c-row">Site: <b>${esc(url.replace(/^https?:\/\//, ''))}</b></div>${st.email ? `<div class="c-row">Sign in as: <b>${esc(st.email)}</b></div>` : ''}<div class="c-row">Class code: <b class="mono">${esc(cls.joinCode)}</b></div><div class="c-row small">Password: your own. Never write it on this card.</div></div></div>`;
+        const card = (st) => `<div class="cardp">${qr}<div><div class="c-name">${esc(st.displayName)}</div><div class="c-cls">${esc(cls.name)}</div><div class="c-row">Site: <b>${esc(url.replace(/^https?:\/\//, ''))}</b></div>${st.email ? `<div class="c-row">Sign in as: <b>${esc(st.email)}</b></div>` : ''}<div class="c-row">Class code: <b class="mono">${esc(cls.joinCode)}</b></div>${firstPw.has(st.studentId) ? `<div class="c-row">First password: <b class="mono">${esc(firstPw.get(st.studentId))}</b></div><div class="c-row small">You will choose your own secret password after you sign in.</div>` : '<div class="c-row small">Password: your own. Never write it on this card.</div>'}</div></div>`;
         const pages = [];
         for (let i = 0; i < list.length; i += 8) pages.push({ html: `<div class="cards">${list.slice(i, i + 8).map(card).join('')}</div>` });
         printDocs({ title: `${cls.name} – sign-in cards`, org, pages, note: `${list.length} card${list.length === 1 ? '' : 's'} · 8 per page`, css: '.cards{display:grid;grid-template-columns:1fr 1fr;grid-auto-rows:58mm;gap:0;margin-top:3mm}.cardp{display:flex;gap:4mm;align-items:center;border:1px dashed #9ca3af;padding:3mm 4mm}.c-name{font-size:13pt;font-weight:700}.c-cls{color:var(--accent);font-weight:600;margin-bottom:1.5mm}.c-row{font-size:8.5pt}.c-row.small{color:var(--soft);font-size:7.5pt;margin-top:1mm}.mono{font-family:ui-monospace,monospace;letter-spacing:.08em}' });
@@ -424,7 +464,7 @@ export function printingView({ backend, page, classId, me }) {
           item('✉', 'Letter to parents', 'One letter per student. {name} becomes the student\'s name.', [subject, letterText, h('label', { class: 'inline small' }, reply, ' Add a reply slip')], letters),
           item('📝', 'Paper quiz', 'A quiz as a question paper, for a test without computers.', [quizPick, h('label', { class: 'inline small' }, withKey, ' With the answer key')], paperQuiz),
           item('🎫', 'Join-code slips', '10 slips per page with the class code, to cut out and hand round.', null, slips),
-          item('🪪', 'Sign-in cards', 'A card per student with their sign-in email and the class code.', null, cards),
+          item('🪪', 'Sign-in cards', 'A card per student with their sign-in email and the class code. Press 🔑 first to print a new first password on each card.', [makePw, pwNote], cards),
           item('📚', 'Coursework evidence', "One pack per student: the code they handed in for each assignment, with marks and feedback, for moderators.", null, evidence),
           item('🏆', 'Honour roll', 'Students with a high overall mark, best first.', h('label', { class: 'inline small' }, 'From ', honourMin, ' %'), honourRoll),
           item('🤝', 'Parent meeting sheet', 'One page per student with marks, attendance and missing work, and space for notes.', null, meeting),
