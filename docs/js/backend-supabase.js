@@ -304,7 +304,7 @@ export function create(url, anonKey) {
 
     async saveAssignment(classId, a) {
       const row = {
-        class_id: classId, title: String(a.title || '').trim(), instructions: a.instructions || '', kind: ['code', 'quiz', 'written', 'worksheet', 'drawing', 'media', 'video'].includes(a.kind) ? a.kind : 'code',
+        class_id: classId, title: String(a.title || '').trim(), instructions: a.instructions || '', kind: ['code', 'quiz'].includes(a.kind) ? a.kind : 'code',
         due_at: a.dueAt || null, points: Number(a.points ?? 100), folder: a.folder || null, starter: a.starter || [], tests: a.tests || [],
         test_file: a.testFile || null, quiz: a.quiz || [], rubric: a.rubric || [], published: a.published !== false, settings: a.settings || {},
         topic: String(a.topic || '').trim() || null, assignees: a.assignees?.length ? a.assignees : null, attachments: a.attachments || [],
@@ -327,23 +327,6 @@ export function create(url, anonKey) {
 
     async setClasswork(classId, topics, order) {
       ok(await sb.rpc('set_classwork', { p_class: classId, p_topics: topics, p_order: order }));
-    },
-
-    // ---- flashcards ----
-    async flashSets(classId) {
-      return ok(await sb.rpc('flash_sets', { p_class: classId })) || [];
-    },
-    async flashSaveSet(classId, { id = null, title, cards, published = true }) {
-      return ok(await sb.rpc('flash_save_set', { p_class: classId, p_id: id, p_title: title, p_cards: cards, p_published: published }));
-    },
-    async flashDeleteSet(id) {
-      ok(await sb.rpc('flash_delete_set', { p_id: id }));
-    },
-    async flashSaveProgress(setId, progress) {
-      ok(await sb.rpc('flash_save_progress', { p_set: setId, p_progress: progress }));
-    },
-    async flashClassProgress(setId) {
-      return ok(await sb.rpc('flash_class_progress', { p_set: setId })) || [];
     },
 
     async classGrading(classId) {

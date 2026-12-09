@@ -49,15 +49,9 @@ function cleanSettings(x) {
   if (per || x?.late?.closed) out.late = { ...(per && { perDay: per }), ...(x.late.closed && { closed: true }) };
   const list = Array.isArray(x?.checklist) ? x.checklist.map((k) => String(k || '').trim().slice(0, 120)).filter(Boolean).slice(0, 6) : [];
   if (list.length) out.checklist = list;
-  const wmin = Math.max(0, Math.min(20000, Math.round(Number(x?.words?.min) || 0)));
-  const wmax = Math.max(0, Math.min(20000, Math.round(Number(x?.words?.max) || 0)));
-  if (wmin || wmax) out.words = { ...(wmin && { min: wmin }), ...(wmax && { max: wmax }) };
   const cat = String(x?.category || '').trim().slice(0, 40);
   if (cat) out.category = cat;
   if (x?.board) out.board = true;
-  // drawing background, and the voice / video answer's kind and length
-  if (['blank', 'grid', 'lines', 'dots', 'picture'].includes(x?.drawing?.bg)) out.drawing = { bg: x.drawing.bg, ...(x.drawing.bg === 'picture' && { ratio: Math.min(3, Math.max(0.2, Number(x.drawing.ratio) || 0.65)) }) };
-  if (['audio', 'video', 'either'].includes(x?.media?.mode)) out.media = { mode: x.media.mode, maxSecs: Math.min(300, Math.max(10, Math.round(Number(x.media.maxSecs) || 120))) };
   return out;
 }
 // Students see an assignment once it is published and its scheduled time has come.
@@ -106,7 +100,7 @@ function checkAssignment(a) {
     classId: a.classId,
     title: String(a.title || '').trim(),
     instructions: String(a.instructions || ''),
-    kind: ['code', 'quiz', 'written', 'worksheet', 'drawing', 'media', 'video'].includes(a.kind) ? a.kind : 'code',
+    kind: ['code', 'quiz'].includes(a.kind) ? a.kind : 'code',
     dueAt: a.dueAt || null,
     points: Number(a.points ?? 100),
     folder: a.folder ? String(a.folder).trim() : null,
@@ -2682,69 +2676,6 @@ export function create({ tryDemo = false } = {}) {
         if (Number.isFinite(x.position)) a.position = x.position;
       }
       save(db);
-    },
-
-    // ---- flashcards ----
-    async flashSets(classId) {
-      need();
-      const db = load();
-      const c = db.classes.find((x) => x.id === classId);
-      const teacher = c && teaches(c, db);
-      if (!c || !(teacher || db.enrollments.some((e) => e.classId === classId && e.studentId === me.id))) return [];
-      return (db.flashSets || [])
-        .filter((f) => f.classId === classId && (teacher || f.published))
-        .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
-        .map((f) => ({ ...structuredClone(f), mine: structuredClone((db.flashProgress || {})[`${f.id}:${me.id}`] || null) }));
-    },
-
-    async flashSaveSet(classId, { id, title, cards, published = true }) {
-      const db = load();
-      ownClass(db, classId);
-      const t = String(title || '').trim();
-      if (!t || t.length > 120) throw new Error('A title must be 1 to 120 characters');
-      if (!Array.isArray(cards) || cards.length < 2) throw new Error('A set needs at least two cards');
-      if (cards.length > 300) throw new Error('A set can have up to 300 cards');
-      if (cards.some((c) => !c.id || !String(c.front || '').trim() || !String(c.back || '').trim() || c.front.length > 500 || c.back.length > 1000)) throw new Error('Every card needs a front (up to 500 characters) and a back (up to 1000)');
-      db.flashSets ||= [];
-      let f = id && db.flashSets.find((x) => x.id === id && x.classId === classId);
-      if (id && !f) throw new Error('Set not found');
-      if (!f) db.flashSets.push((f = { id: uid(), classId, createdAt: new Date().toISOString() }));
-      Object.assign(f, { title: t, cards: structuredClone(cards), published: !!published });
-      save(db);
-      return f.id;
-    },
-
-    async flashDeleteSet(id) {
-      const db = load();
-      const f = (db.flashSets || []).find((x) => x.id === id);
-      if (!f) return;
-      ownClass(db, f.classId);
-      db.flashSets = db.flashSets.filter((x) => x.id !== id);
-      save(db);
-    },
-
-    async flashSaveProgress(setId, progress) {
-      need();
-      const db = load();
-      const f = (db.flashSets || []).find((x) => x.id === setId && x.published);
-      if (!f || !db.enrollments.some((e) => e.classId === f.classId && e.studentId === me.id)) throw new Error('Set not found');
-      (db.flashProgress ||= {})[`${setId}:${me.id}`] = structuredClone(progress);
-      save(db);
-    },
-
-    async flashClassProgress(setId) {
-      const db = load();
-      const f = (db.flashSets || []).find((x) => x.id === setId);
-      if (!f) return [];
-      ownClass(db, f.classId);
-      return db.enrollments
-        .filter((e) => e.classId === f.classId && (e.kind || 'student') === 'student')
-        .map((e) => {
-          const p = (db.flashProgress || {})[`${setId}:${e.studentId}`] || {};
-          const cards = Object.values(p).filter((v) => v && typeof v === 'object');
-          return { studentId: e.studentId, name: db.users.find((u) => u.id === e.studentId)?.displayName || '', learnt: cards.filter((v) => v.box >= 4).length, seen: cards.length, best: p.best ?? null };
-        })
-        .sort((a, b) => a.name.localeCompare(b.name));
     },
 
     async classGrading(classId) {

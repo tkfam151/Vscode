@@ -89,12 +89,7 @@ export const FEATURES = [
   ['assignsome', '👥 Work for some students', 'Give an assignment to only some students in a class, e.g. extension work or a catch-up task.'],
   ['reuse', '♻ Reuse work', 'Copy work from any of your classes, past classes too, into another class as a draft.'],
   ['attachments', '📎 Attachments', 'Attach links, YouTube videos and small files to work, or give each student their own copy of a file.'],
-  ['written', '✍️ Written work', 'Assignments where students write an answer (an essay, report or short answer) in a simple editor that saves as they type, with an optional word count.'],
-  ['worksheet', '📄 PDF worksheets', 'Upload a PDF worksheet; students write, draw, highlight and type on its pages, then hand it in.'],
-  ['drawing', '🎨 Drawing board', 'Assignments where students draw (diagrams, maps, sketches) with a pen, shapes and text, on a blank, squared, lined or picture background.'],
-  ['media', '🎙 Voice and video answers', 'Assignments where students record their voice or a short video (up to 3 minutes), listen back and hand it in.'],
   ['quiztypes', '🧩 More quiz types', 'Fill in the blanks, matching, put in order, label a picture and number answers (maths, with a tolerance and fractions), with part marks.'],
-  ['flashcards', '🃏 Flashcards', 'Card sets for any subject: students study with spaced review (cards they know come back days later) and a timed match game; teachers see how many cards each student has learnt.'],
   ['todo', '📋 Student to-do', 'One list of work across every class: assigned, missing and done.'],
   ['toreview', '📥 Teacher to-review', 'Work waiting to be marked or returned, across all your classes, on one page.'],
   ['gradecategories', '⚖ Grade categories and periods', 'Weighted grade categories (e.g. Homework 40%, Tests 60%), grading periods such as terms, and an overall grade students can be allowed to see.'],
@@ -109,8 +104,7 @@ export const FEATURES = [
 
 /** Is `key` switched on in these settings? */
 // Features that are off unless a school switches them on.
-// ClassCode is for coding classes: the non-coding kinds of work are off unless a school wants them.
-export const OFF_UNLESS_ON = new Set(['picturesignin', 'written', 'worksheet', 'drawing', 'media', 'flashcards']);
+export const OFF_UNLESS_ON = new Set(['picturesignin']);
 export const featureOn = (features, key) => (OFF_UNLESS_ON.has(key) ? features?.[key] === true : !features || features[key] !== false);
 
 /** Hide everything marked data-feature="key" inside `root` that is switched off. */

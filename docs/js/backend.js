@@ -99,9 +99,6 @@
 //     a.attachments ([{ kind: 'link'|'youtube', title, url } | { kind: 'file', title, name, data }])
 //   classTopics(classId) -> [topic names in order]
 //   setClasswork(classId, topics, [{ id, topic, position }])   (teacher) topic order and where work sits
-//   flashSets(classId) -> [{ id, title, cards: [{ id, front, back }], published, mine }]
-//   flashSaveSet(classId, { id?, title, cards, published }) -> id   flashDeleteSet(id)   (teacher)
-//   flashSaveProgress(setId, { <cardId>: { box, due }, best })   (student)   flashClassProgress(setId) (teacher)
 //   classGrading(classId) -> { mode: 'total'|'weighted', categories: [{ id, name, weight }],
 //     periods: [{ id, name, start, end }], showOverall }     setGrading(classId, g)   (teacher)
 //   listAssignments also gives teachers toMark (handed in, no mark) and toReturn (marked, not returned)

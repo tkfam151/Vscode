@@ -59,7 +59,7 @@ const slug = (title) =>
     .slice(0, 60) || 'assignment';
 
 /** The icon for a kind of work. */
-export const kindIcon = (a) => ({ quiz: '❓', code: '💻', written: '✍️', worksheet: '📄', drawing: '🎨', media: '🎙', video: '🎬' })[a?.kind] || '💻';
+export const kindIcon = (a) => (a?.kind === 'quiz' ? '❓' : '💻');
 
 /** A letter grade from a percentage (used by the gradebook and the {{grade}} email tag). */
 export const letter = (pct) => (pct == null ? '' : pct >= 80 ? 'A' : pct >= 70 ? 'B' : pct >= 60 ? 'C' : pct >= 50 ? 'D' : 'F');
