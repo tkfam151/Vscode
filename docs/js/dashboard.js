@@ -40,6 +40,7 @@ import { peerCard, peerReviewsView, studentPeerView } from './peer.js';
 import { hackathonCard, hackathonView } from './hackathon.js';
 import { pairsCard, familyLinksView } from './together.js';
 import { classToolsCard, watchView, similarityView, seatingView } from './classtools.js';
+import { replayView } from './replay.js';
 import { robotCard } from './robot.js';
 import { consentView, myDataView, dataProtectionView, CONSENT_VERSION } from './privacy.js';
 import { materialsPanel } from './materials.js';
@@ -1591,6 +1592,7 @@ function render() {
     else if ((m = /^#\/peer-reviews\/([\w-]+)\/([\w-]+)$/.exec(hash))) view = peerReviewsView({ backend, page, classId: m[1], assignmentId: m[2] });
     else if ((m = /^#\/hackathon\/([\w-]+)$/.exec(hash))) view = hackathonView({ backend, page, classId: m[1], me });
     else if ((m = /^#\/watch\/([\w-]+)$/.exec(hash))) view = watchView({ backend, page, classId: m[1], workspaceUrl });
+    else if ((m = /^#\/replay\/([\w-]+)\/([\w-]+)$/.exec(hash))) view = replayView({ backend, page, classId: m[1], workspaceId: m[2] });
     else if ((m = /^#\/seating\/([\w-]+)$/.exec(hash))) view = seatingView({ backend, page, classId: m[1], workspaceUrl });
     else if ((m = /^#\/similar\/([\w-]+)(?:\/([\w-]+))?$/.exec(hash))) view = similarityView({ backend, page, classId: m[1], assignmentId: m[2] });
     else if ((m = /^#\/certificates\/([\w-]+)$/.exec(hash))) view = certificatesView({ backend, page, classId: m[1], me });

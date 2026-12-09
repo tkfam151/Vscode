@@ -526,6 +526,10 @@ export function create(url, anonKey) {
       return ok(await sb.rpc('claim_invites')) || 0;
     },
 
+    async workspaceTimeline(workspaceId) {
+      return ok(await sb.rpc('workspace_timeline', { p_ws: workspaceId })) || [];
+    },
+
     async fileHistory(workspaceId, path) {
       return ok(await sb.rpc('file_history', { p_ws: workspaceId, p_path: path })) || [];
     },

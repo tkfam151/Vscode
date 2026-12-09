@@ -4326,3 +4326,37 @@ revoke all on function public.my_guest_until() from public, anon;
 grant execute on function public.purge_expired_guests() to anon, authenticated;
 grant execute on function public.admin_list_guests() to authenticated;
 grant execute on function public.my_guest_until() to authenticated;
+
+-- ----------------------------------------- v35: whole-workspace code replay --
+-- Every kept version of every file, plus the files as they are now, in time
+-- order, for a teacher to scrub through. The analysis is done here on the
+-- server: how many characters each step added, and flags for a likely paste
+-- (text arriving faster than about 3 characters a second, 200 or more at once)
+-- and pauses of 10 minutes or more.
+create or replace function public.workspace_timeline(p_ws uuid) returns json
+language plpgsql stable security definer set search_path = '' as $$
+declare
+  v_steps json;
+begin
+  if public.workspace_role(p_ws) is distinct from 'teacher' then raise exception 'Workspace not found'; end if;
+  with snaps as (
+    select v.path, v.content, v.deleted, v.saved_at as at from public.file_versions v where v.workspace_id = p_ws
+    union all
+    select f.path, f.content, false, f.updated_at from public.files f
+    where f.workspace_id = p_ws and f.path not like '%/' and f.content not like 'data:%' and octet_length(f.content) <= 300000
+  ), steps as (
+    select s.*, length(s.content) - coalesce(lag(length(s.content)) over w, 0) as delta,
+           extract(epoch from s.at - lag(s.at) over w) as gap_file,
+           extract(epoch from s.at - lag(s.at) over (order by s.at, s.path)) as gap
+    from snaps s window w as (partition by s.path order by s.at)
+  )
+  select coalesce(json_agg(json_build_object('path', st.path, 'at', st.at, 'content', st.content, 'deleted', st.deleted,
+           'delta', st.delta, 'lines', array_length(string_to_array(st.content, E'\n'), 1),
+           'flag', case when st.delta >= 200 and st.gap_file > 0 and st.delta / st.gap_file > 3 then 'paste'
+                        when coalesce(st.gap, 0) >= 600 then 'pause' end,
+           'gap', st.gap) order by st.at, st.path), '[]'::json)
+  into v_steps from steps st;
+  return v_steps;
+end $$;
+revoke all on function public.workspace_timeline(uuid) from public, anon;
+grant execute on function public.workspace_timeline(uuid) to authenticated;

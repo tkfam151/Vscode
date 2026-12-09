@@ -24,7 +24,7 @@ function watchPresence(backend, classId, el, onChange) {
   channel.ready
     .then(() =>
       channel.onPresence((states) =>
-        onChange({ online: new Set(states.map((s) => s.workspaceId).filter(Boolean)), hands: new Set(states.filter((s) => s.hand).map((s) => s.workspaceId)) }),
+        onChange({ online: new Set(states.map((s) => s.workspaceId).filter(Boolean)), hands: new Set(states.filter((s) => s.hand).map((s) => s.workspaceId)), runs: new Map(states.filter((s) => s.run).map((s) => [s.workspaceId, s.run])) }),
       ),
     )
     .catch(() => {});
@@ -56,42 +56,88 @@ export function classToolsCard({ backend, classId }) {
 
 // --------------------------------------------------------------- watch grid --
 
+const RUN_LOOK = {
+  error: ['st-error', '❌'],
+  fail: ['st-error', '❌'],
+  some: ['st-some', '🟨'],
+  pass: ['st-pass', '✅'],
+  ok: ['st-ok', '▶'],
+};
+const runText = (r) =>
+  !r ? 'Not run yet' : r.s === 'error' ? `${r.msg || 'Error'}${r.line ? ` · line ${r.line}` : ''}` : r.checks ? `${r.checks} checks passed` : 'Ran without errors';
+
+/** The code on a tile, with the line the error was on marked. */
+function tileCode(content, mark) {
+  const pre = h('pre', { class: 'watch-code' });
+  if (!mark) {
+    pre.textContent = content ?? '';
+    return pre;
+  }
+  const lines = String(content ?? '').split('\n');
+  pre.append(...lines.map((l, i) => (i + 1 === mark ? h('span', { class: 'err-line' }, `${l}\n`) : `${l}\n`)));
+  return pre;
+}
+
 export function watchView({ backend, page, classId, workspaceUrl }) {
   const err = errorBox();
   const title = h('h2', {}, '👀 Watch the class');
   const grid = h('div', { class: 'watch-grid' }, h('p', { class: 'muted' }, 'Loading…'));
+  const summary = h('div', { class: 'watch-summary', role: 'status' });
   const onlyOnline = h('input', { type: 'checkbox' });
-  const sort = h('select', { 'aria-label': 'Sort' }, h('option', { value: 'name' }, 'Sort by name'), h('option', { value: 'recent' }, 'Most recent change first'), h('option', { value: 'idle' }, 'Longest without a change first'));
+  const show = h('select', { 'aria-label': 'Show' }, h('option', { value: 'all' }, 'Everyone'), h('option', { value: 'error' }, '❌ Only errors'), h('option', { value: 'help' }, '✋ Hands up and errors'), h('option', { value: 'pass' }, '✅ Only passing'));
+  const sort = h('select', { 'aria-label': 'Sort' }, h('option', { value: 'name' }, 'Sort by name'), h('option', { value: 'status' }, 'Errors first'), h('option', { value: 'recent' }, 'Most recent change first'), h('option', { value: 'idle' }, 'Longest without a change first'));
   const size = h('select', { 'aria-label': 'Tile size' }, h('option', { value: 'm' }, 'Medium tiles'), h('option', { value: 's' }, 'Small tiles'), h('option', { value: 'l' }, 'Large tiles'));
   let rows = [];
-  let presence = { online: new Set(), hands: new Set() };
+  let presence = { online: new Set(), hands: new Set(), runs: new Map() };
   const draw = () => {
     grid.className = `watch-grid size-${size.value}`;
+    const runOf = (r) => presence.runs?.get(r.workspaceId) || null;
+    const bad = (r) => ['error', 'fail'].includes(runOf(r)?.s);
+    // the room at a glance
+    const count = (fn) => rows.filter(fn).length;
+    summary.replaceChildren(
+      h('span', { class: 'chip st-error' }, `❌ ${count(bad)} error${count(bad) === 1 ? '' : 's'}`),
+      h('span', { class: 'chip st-pass' }, `✅ ${count((r) => runOf(r)?.s === 'pass')} passing`),
+      h('span', { class: 'chip st-some' }, `🟨 ${count((r) => runOf(r)?.s === 'some')} some passing`),
+      h('span', { class: 'chip st-ok' }, `▶ ${count((r) => runOf(r)?.s === 'ok')} ran OK`),
+      h('span', { class: 'chip' }, `⬜ ${count((r) => !runOf(r))} not run`),
+      h('span', { class: 'chip' }, `✋ ${count((r) => presence.hands.has(r.workspaceId))}`),
+    );
     let list = rows.filter((r) => !onlyOnline.checked || presence.online.has(r.workspaceId));
+    if (show.value === 'error') list = list.filter(bad);
+    if (show.value === 'help') list = list.filter((r) => bad(r) || presence.hands.has(r.workspaceId));
+    if (show.value === 'pass') list = list.filter((r) => runOf(r)?.s === 'pass');
     const t = (r) => (r.updatedAt ? new Date(r.updatedAt).getTime() : 0);
+    const rank = (r) => (presence.hands.has(r.workspaceId) ? 0 : bad(r) ? 1 : runOf(r)?.s === 'some' ? 2 : !runOf(r) ? 3 : 4);
     if (sort.value === 'recent') list = [...list].sort((a, b) => t(b) - t(a));
     if (sort.value === 'idle') list = [...list].sort((a, b) => t(a) - t(b));
+    if (sort.value === 'status') list = [...list].sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name));
     grid.replaceChildren(
       ...(list.length
         ? list.map((r) => {
             const online = presence.online.has(r.workspaceId);
             const idle = online && r.updatedAt && Date.now() - new Date(r.updatedAt) > 5 * 60_000;
+            const run = runOf(r);
+            const [cls, icon] = RUN_LOOK[run?.s] || ['st-none', '⬜'];
+            const mark = run?.s === 'error' && run.line && (!run.file || run.file === r.path) ? run.line : null;
             return h(
-              'a',
-              { class: 'watch-tile' + (online ? ' online' : '') + (presence.hands.has(r.workspaceId) ? ' hand' : '') + (idle ? ' idle' : ''), href: workspaceUrl(r.workspaceId), target: '_blank', rel: 'noopener', title: `Open ${r.name}'s workspace` },
+              'div',
+              { class: `watch-tile ${cls}` + (online ? ' online' : '') + (presence.hands.has(r.workspaceId) ? ' hand' : '') + (idle ? ' idle' : '') },
               h(
                 'div',
                 { class: 'watch-head' },
                 h('span', { class: 'dot', title: online ? 'Workspace open' : 'Not in their workspace' }),
-                h('strong', {}, r.name),
+                h('a', { href: workspaceUrl(r.workspaceId), target: '_blank', rel: 'noopener', title: `Open ${r.name}'s workspace` }, h('strong', {}, r.name)),
                 presence.hands.has(r.workspaceId) ? h('span', { title: 'Hand raised' }, '✋') : '',
                 h('span', { class: 'muted small' }, ago(r.updatedAt)),
+                h('a', { class: 'btn small replay-btn', href: `#/replay/${classId}/${r.workspaceId}`, title: `Replay how ${r.name} wrote their code`, 'data-feature': 'history' }, '🕘'),
               ),
               h('div', { class: 'muted small watch-path' }, r.path || 'No files yet', idle ? ' · no changes for 5+ min' : ''),
-              h('pre', { class: 'watch-code' }, r.content ?? ''),
+              h('a', { class: 'watch-code-link', href: workspaceUrl(r.workspaceId), target: '_blank', rel: 'noopener', tabindex: '-1', 'aria-hidden': 'true' }, tileCode(r.content, mark)),
+              h('div', { class: 'watch-status', title: run ? `${runText(run)} (${ago(new Date(run.at).toISOString())})` : 'They have not run their code since you opened this page' }, `${icon} ${runText(run)}`),
             );
           })
-        : [h('p', { class: 'muted' }, onlyOnline.checked ? 'Nobody has their workspace open right now.' : 'No students in this class yet.')]),
+        : [h('p', { class: 'muted' }, show.value !== 'all' ? 'Nobody matches right now.' : onlyOnline.checked ? 'Nobody has their workspace open right now.' : 'No students in this class yet.')]),
     );
   };
   const load = async () => {
@@ -103,14 +149,15 @@ export function watchView({ backend, page, classId, workspaceUrl }) {
     .then((r) => (title.textContent = `👀 ${r.class.name} · Watch the class`))
     .catch(() => {});
   load().catch((e) => showError(err, e));
-  onlyOnline.onchange = sort.onchange = size.onchange = draw;
+  onlyOnline.onchange = show.onchange = sort.onchange = size.onchange = draw;
   watchPresence(backend, classId, grid, (p) => ((presence = p), draw()));
   const timer = setInterval(() => (grid.isConnected ? !document.hidden && load().catch(() => {}) : clearInterval(timer)), 5000);
   const tick = setInterval(() => (grid.isConnected ? draw() : clearInterval(tick)), 15000);
   return page(
     h('p', {}, h('a', { href: `#/class/${classId}` }, '← Back to the class')),
-    h('div', { class: 'row spread' }, title, h('div', { class: 'row' }, h('label', { class: 'inline small' }, onlyOnline, ' Only students online'), sort, size)),
-    h('p', { class: 'muted small' }, "Each tile shows the file the student changed most recently, and updates every few seconds. Green = workspace open, amber = no changes for 5 minutes. Click a tile to open their workspace."),
+    h('div', { class: 'row spread' }, title, h('div', { class: 'row' }, h('label', { class: 'inline small' }, onlyOnline, ' Only students online'), show, sort, size)),
+    summary,
+    h('p', { class: 'muted small' }, 'Each tile shows the file the student changed most recently, live. Red: their last run stopped with an error (the line is marked). Green: their checks pass. Yellow: some checks pass. 🕘 replays how they wrote it.'),
     err,
     grid,
   );

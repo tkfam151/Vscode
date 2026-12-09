@@ -108,7 +108,8 @@ export const FEATURES = [
 
 /** Is `key` switched on in these settings? */
 // Features that are off unless a school switches them on.
-export const OFF_UNLESS_ON = new Set(['picturesignin']);
+// ClassCode is for coding classes: the non-coding kinds of work are off unless a school wants them.
+export const OFF_UNLESS_ON = new Set(['picturesignin', 'written', 'worksheet', 'drawing', 'media', 'flashcards']);
 export const featureOn = (features, key) => (OFF_UNLESS_ON.has(key) ? features?.[key] === true : !features || features[key] !== false);
 
 /** Hide everything marked data-feature="key" inside `root` that is switched off. */

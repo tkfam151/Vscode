@@ -163,10 +163,13 @@ self.setImmediate = (fn, ...a) => self.setTimeout(fn, 0, ...a);
 self.clearImmediate = self.clearTimeout;
 
 let blobNames = new Map(); // blob url -> file path, for readable error messages
+const wrapped = new Set(); // files run with new Function, which puts 2 lines in front of the code
 function cleanStack(e) {
   let s = (e && e.stack) || String(e);
   if (e && e.message && !s.includes(e.message)) s = `${e.name || 'Error'}: ${e.message}\n` + s;
   for (const [url, path] of blobNames) s = s.split(url).join('/' + path);
+  // give the line numbers the student sees in the editor
+  s = s.replace(/\/([^\s():]+):(\d+):(\d+)/g, (all, path, line, col) => (wrapped.has(path) ? `/${path}:${Math.max(1, line - 2)}:${col}` : all));
   // keep the student's own frames, drop the runner's
   const lines = s.split('\n').filter((l) => !/node-worker\.js|<anonymous>:\d|cdn\.jsdelivr|^\s*at (async )?(Promise|runMain|loadCjs)/.test(l));
   return lines.slice(0, 8).join('\n');
@@ -648,6 +651,7 @@ function requireFile(p) {
   if (isEsmPath(p, src)) throw new Error(`/${p} uses import/export. Load it with import instead of require().`);
   const module = { exports: {}, id: '/' + p, filename: '/' + p, loaded: false };
   cjsCache.set(p, module);
+  wrapped.add(p);
   const fn = new Function('exports', 'require', 'module', '__filename', '__dirname', src + `\n//# sourceURL=/${p}`);
   fn(module.exports, makeRequire(dirOf(p)), module, '/' + p, '/' + dirOf(p));
   module.loaded = true;
@@ -675,6 +679,7 @@ async function runMain(msg) {
     const module = { exports: {}, id: '.', filename: '/' + entry };
     cjsCache.set(entry, module);
     // async wrapper so top-level await works in plain scripts too
+    wrapped.add(entry);
     const fn = new AsyncFunction('exports', 'require', 'module', '__filename', '__dirname', files.get(entry) + `\n//# sourceURL=/${entry}`);
     await fn(module.exports, makeRequire(dirOf(entry)), module, '/' + entry, '/' + dirOf(entry));
   }

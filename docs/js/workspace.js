@@ -94,6 +94,17 @@ function overlayNote(text) {
 
 const fatal = (msg) => overlay('Could not open this workspace', msg, 'Try again', () => location.reload());
 
+/** How a run went, for the teacher's live grid: error (with the message and line) or ran OK. */
+function runSummary({ status, tail, lang }, file) {
+  const text = String(tail || '').replace(/\x1b\[[0-9;?]*[A-Za-z]/g, '').replace(/\r/g, '');
+  if (!status) return { s: 'ok', file, at: Date.now() };
+  const lines = text.split('\n').map((l) => l.trim()).filter(Boolean);
+  const msg = [...lines].reverse().find((l) => /(Error|Exception)\b/.test(l)) || lines[lines.length - 1] || 'Error';
+  const nums = [...text.matchAll(lang === 'python' ? /line (\d+)/g : /:(\d+):\d+\)?$/gm)];
+  const line = nums.length ? Number(nums[nums.length - 1][1]) : null;
+  return { s: 'error', msg: msg.replace(/^💡.*/, '').slice(0, 140) || 'Error', line, file, at: Date.now() };
+}
+
 async function main() {
   // no internet: open the last copy kept on this device (see offline.js)
   let snap = null;
@@ -191,6 +202,7 @@ async function main() {
     robotConfig: () => (on('vex') ? robot()?.config() : {}),
     explain: () => on('explain'),
     onError: (kind) => info.role === 'student' && info.classId && on('commonerrors') && backend.logError?.(info.classId, kind).catch(() => {}),
+    onRunEnd: (r) => reportRun(runSummary(r, active)),
   };
   let robotSession = null;
   let robotUi = null;
@@ -769,6 +781,7 @@ async function main() {
   }
   const stateListeners = []; // other parts that follow lock / test mode / timer
   let raiseHand = null; // set in student mode
+  let reportRun = () => {}; // student mode: tell the teacher's live grid how the last run went
   // Lock screens, test mode and a countdown, set on the teacher's class page.
   function setupClassState() {
     const isStudent = (info.role === 'student' && !ownTeacherSpace) || isPartner;
@@ -1473,6 +1486,7 @@ async function main() {
                     const r = await runChecks(a, say);
                     lastChecks.set(a.id, r);
                     const passed = r.filter((t) => t.pass).length;
+                    reportRun({ s: passed === r.length ? 'pass' : passed ? 'some' : 'fail', checks: `${passed}/${r.length}`, at: Date.now() });
                     say(`${passed} of ${r.length} checks passed.` + (r.find((t) => !t.pass) ? ` "${r.find((t) => !t.pass).name}" printed:\n${r.find((t) => !t.pass).got || '(nothing)'}` : ' 🎉'), passed < r.length);
                   }),
                 },
@@ -2655,7 +2669,7 @@ async function main() {
     let hand = false;
     const setHand = (on, note) => {
       hand = on;
-      classChannel.track({ workspaceId: wsId, hand });
+      classChannel.track({ workspaceId: wsId, hand, ...(lastRun && { run: lastRun }) });
       $('handBtn').classList.toggle('raised', hand);
       $('handBtn').title = hand ? 'Your hand is up. Click to lower it.' : 'Let your teacher know you need help';
       $('handBtn').lastChild.textContent = hand ? ' Hand raised' : ' Ask for help';
@@ -2664,6 +2678,12 @@ async function main() {
     $('handBtn').hidden = ownTeacherSpace || !on('hand'); // teachers don't raise hands in their own workspace
     $('handBtn').onclick = () => setHand(!hand, hand ? '' : 'Your teacher can see your raised hand.');
     raiseHand = () => !hand && setHand(true, 'Your hand is up, and your teacher can see your help request.');
+    // the live grid: red when the last run stopped with an error, green when checks pass
+    let lastRun = null;
+    reportRun = (run) => {
+      lastRun = run;
+      classChannel.track({ workspaceId: wsId, hand, run });
+    };
     classChannel.on('lower-hand', ({ workspaceId } = {}) => {
       if (workspaceId === wsId && hand) setHand(false, 'Your teacher has seen your raised hand.');
     });

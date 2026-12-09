@@ -2903,6 +2903,32 @@ export function create({ tryDemo = false } = {}) {
       save(db);
     },
 
+    // Every version of every file, oldest first, with the same paste / pause flags the database works out.
+    async workspaceTimeline(workspaceId) {
+      need();
+      const db = load();
+      const e = db.enrollments.find((x) => x.id === workspaceId);
+      if (!e) throw new Error('Workspace not found');
+      ownClass(db, e.classId);
+      const snaps = [];
+      for (const [path, list] of Object.entries(db.versions?.[workspaceId] || {})) for (const v of list) snaps.push({ path, content: v.content, deleted: !!v.deleted, at: v.savedAt });
+      for (const [path, content] of Object.entries(db.files[workspaceId] || {}))
+        if (!path.endsWith('/') && !String(content).startsWith('data:') && content.length <= 300000) snaps.push({ path, content, deleted: false, at: db.fileTimes?.[workspaceId]?.[path] || new Date().toISOString() });
+      snaps.sort((a, b) => a.at.localeCompare(b.at) || a.path.localeCompare(b.path));
+      const lastOf = new Map();
+      let prevAt = null;
+      return snaps.map((s) => {
+        const before = lastOf.get(s.path);
+        const delta = s.content.length - (before ? before.content.length : 0);
+        const gapFile = before ? (Date.parse(s.at) - Date.parse(before.at)) / 1000 : null;
+        const gap = prevAt ? (Date.parse(s.at) - Date.parse(prevAt)) / 1000 : null;
+        lastOf.set(s.path, s);
+        prevAt = s.at;
+        const flag = delta >= 200 && gapFile > 0 && delta / gapFile > 3 ? 'paste' : (gap || 0) >= 600 ? 'pause' : null;
+        return { ...s, delta, lines: s.content.split('\n').length, flag, gap };
+      });
+    },
+
     async fileHistory(workspaceId, path) {
       const db = load();
       if (!access(db, workspaceId)) throw new Error('Workspace not found');

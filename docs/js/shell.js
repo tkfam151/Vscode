@@ -249,8 +249,9 @@ export class Session {
    * @param {string} [o.user]  name in the prompt
    * @param {string} [o.host]
    */
-  constructor({ write, vfs, onPreview, onOpen, compileTs, onRobot, robotConfig, explain, onError, user = 'student', host = 'classcode' }) {
+  constructor({ write, vfs, onPreview, onOpen, compileTs, onRobot, robotConfig, explain, onError, onRunEnd, user = 'student', host = 'classcode' }) {
     this.onError = onError;
+    this.onRunEnd = onRunEnd; // ({ status, tail, lang }) after a program finishes, for the teacher's live grid
     this.onRobot = onRobot;
     this.explain = explain; // () => true to explain errors in plain English
     this.robotConfig = robotConfig;
@@ -768,6 +769,7 @@ export class Session {
           this.applyChanges(data, sent);
           installed = data.installed || [];
           if (data.status && data.status !== 130 && job.type !== 'pip') this.explainLast(tail, 'python');
+          if (job.type !== 'pip' && data.status !== 130) this.onRunEnd?.({ status: data.status ?? 0, tail, lang: 'python' });
           end(data.status ?? 0);
         }
       },
@@ -807,6 +809,7 @@ export class Session {
           worker.terminate();
           this.applyChanges(data, files);
           if (data.status) this.explainLast(jsTail, 'js');
+          if (data.status !== 130) this.onRunEnd?.({ status: data.status ?? 0, tail: jsTail, lang: 'js' });
           end(data.status ?? 0);
         }
       },
