@@ -1719,3 +1719,6 @@ button.parsons-line:hover:not(:disabled) { border-color: #2563eb; }
 .hand-pop textarea { width: 100%; box-sizing: border-box; font: 13px system-ui, sans-serif; }
 .hand-pop label { display: flex; gap: 6px; align-items: flex-start; }
 .hand-note { margin-top: 3px; color: #92400e; max-width: 320px; }
+.boot { min-height: 60vh; display: flex; align-items: center; justify-content: center; gap: 10px; color: #667089; font: 15px system-ui, sans-serif; }
+.boot-dot { width: 14px; height: 14px; border-radius: 50%; border: 2px solid #c7d2fe; border-top-color: #2563eb; animation: boot-spin .8s linear infinite; }
+@keyframes boot-spin { to { transform: rotate(360deg); } }

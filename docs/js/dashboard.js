@@ -3,24 +3,16 @@
 import { backend, demoMode, tryDemo, exitTryDemo } from './backend.js';
 import { landingView, OSS, GITHUB } from './landing.js';
 import { orgsView, setupView, schoolSlug, limitToSchool, leaveSchool, schoolLink } from './orgs.js';
-import { exerciseLibrary } from './exercises.js';
 import { studentProgress, badgesCard, reportsView } from './progress.js';
-import { printingView } from './printing.js';
-import { errorJournalView, mySkillsView } from './mylearning.js';
 import { libraryView, skillsView, needsAttentionCard, coverCard } from './library.js';
 import { dueThisWeekCard, bell, readingMenu, applyReading, typingView } from './aids.js';
 import { calendarView, commonErrorsCard } from './teach.js';
-import { streamView } from './stream.js';
 import { focusLogCard, loansView, rolloverCard, surveysCard, answerSurveyDialog, installSearch } from './term.js';
 import { pictureSignIn, pictureSetupCard, rememberBeforeSignOut, keepFresh } from './pictures.js';
 import { installButton } from './install.js';
-import { galleryView, statsView, certificatesView } from './extras.js';
 import { dailyCard } from './daily.js';
 import { contestCard, contestView } from './contest.js';
-import { battleView } from './battle.js';
-import { termPlanView } from './termplan.js';
 import { stepsCard } from './steps.js';
-import { insightsView } from './insights.js';
 import { clearSnapshots } from './offline.js';
 import { journalView, classJournalsView, kudosView, kudosCard, spotlightLine, portfolioView } from './student.js';
 import { featureOn, applyFeatures } from './features.js';
@@ -45,7 +37,6 @@ import { peerCard, peerReviewsView, studentPeerView } from './peer.js';
 import { hackathonCard, hackathonView } from './hackathon.js';
 import { pairsCard, familyLinksView } from './together.js';
 import { classToolsCard, moreMenu, watchView, similarityView, seatingView, codeSearchView } from './classtools.js';
-import { replayView } from './replay.js';
 import { robotCard } from './robot.js';
 import { consentView, myDataView, dataProtectionView, CONSENT_VERSION } from './privacy.js';
 import { materialsPanel } from './materials.js';
@@ -73,6 +64,32 @@ function h(tag, attrs = {}, ...children) {
 }
 
 const errorBox = () => h('p', { class: 'error', role: 'alert', hidden: true });
+
+// Screens that are opened less often load their code only when first opened, so the first page appears sooner.
+const lazyView = (load, name) => (args) => {
+  const box = h('div', { class: 'lazy-view' }, h('p', { class: 'muted', style: 'padding:24px' }, 'Loading…'));
+  load().then(
+    (m) => {
+      if (!box.isConnected) return;
+      box.replaceWith(m[name](args));
+      applyBrand(root);
+    },
+    (e) => box.replaceChildren(h('p', { class: 'error' }, `Could not load this page: ${e.message}. Check your connection and reload.`)),
+  );
+  return box;
+};
+const exerciseLibrary = lazyView(() => import('./exercises.js'), 'exerciseLibrary');
+const printingView = lazyView(() => import('./printing.js'), 'printingView');
+const errorJournalView = lazyView(() => import('./mylearning.js'), 'errorJournalView');
+const mySkillsView = lazyView(() => import('./mylearning.js'), 'mySkillsView');
+const termPlanView = lazyView(() => import('./termplan.js'), 'termPlanView');
+const insightsView = lazyView(() => import('./insights.js'), 'insightsView');
+const replayView = lazyView(() => import('./replay.js'), 'replayView');
+const galleryView = lazyView(() => import('./extras.js'), 'galleryView');
+const statsView = lazyView(() => import('./extras.js'), 'statsView');
+const certificatesView = lazyView(() => import('./extras.js'), 'certificatesView');
+const battleView = lazyView(() => import('./battle.js'), 'battleView');
+const streamView = lazyView(() => import('./stream.js'), 'streamView');
 // Cards on the class page fold up to their heading: click the heading. Remembered per card in this browser.
 const FOLD_KEY = 'classcode_folded_cards';
 function foldCards(panel) {
@@ -432,15 +449,19 @@ function studentHome() {
     // each class card shows the teacher's latest message
     await Promise.all(
       classes.map(async (c) => {
-        c.latest = (await backend.listAnnouncements(c.id, 1).catch(() => []))[0];
-        c.docs = await backend.listDocuments(c.id).catch(() => []);
-        c.sessions = featureOn(c.features, 'calendar') ? await backend.listSessions(c.id).catch(() => []) : [];
-        c.hack = featureOn(c.features, 'hackathon') ? await backend.currentHackathon(c.id).catch(() => null) : null;
-        c.partner = featureOn(c.features, 'pairs') ? await backend.myPartner(c.id).catch(() => null) : null;
-        c.contest = featureOn(c.features, 'contest') ? await backend.currentContest(c.id).catch(() => null) : null;
-        c.battles = featureOn(c.features, 'battle') ? await backend.classBattles(c.id).catch(() => null) : null;
-        c.surveys = featureOn(c.features, 'survey') ? await backend.openSurveys(c.id).catch(() => []) : [];
-        c.spot = featureOn(c.features, 'spotlight') && featureOn(c.features, 'publish') ? await backend.classSpotlight(c.id).catch(() => null) : null;
+        // all at once, not one after another
+        const f = (k) => featureOn(c.features, k);
+        [c.latest, c.docs, c.sessions, c.hack, c.partner, c.contest, c.battles, c.surveys, c.spot] = await Promise.all([
+          backend.listAnnouncements(c.id, 1).then((l) => l[0], () => undefined),
+          backend.listDocuments(c.id).catch(() => []),
+          f('calendar') ? backend.listSessions(c.id).catch(() => []) : [],
+          f('hackathon') ? backend.currentHackathon(c.id).catch(() => null) : null,
+          f('pairs') ? backend.myPartner(c.id).catch(() => null) : null,
+          f('contest') ? backend.currentContest(c.id).catch(() => null) : null,
+          f('battle') ? backend.classBattles(c.id).catch(() => null) : null,
+          f('survey') ? backend.openSurveys(c.id).catch(() => []) : [],
+          f('spotlight') && f('publish') ? backend.classSpotlight(c.id).catch(() => null) : null,
+        ]);
       }),
     );
     list.replaceChildren(
@@ -1768,6 +1789,8 @@ window.addEventListener('hashchange', render);
 applyReading();
 keepFresh(backend);
 const openSearch = installSearch({ backend, getMe: () => me });
+// who is signed in: started now, in parallel with the school lookup below
+const initP = backend.init().then((u) => ({ u }), (e) => ({ e }));
 // opened from a school's own link (classcode.net/<school>)?
 const slug = tryDemo ? null : schoolSlug();
 if (slug) {
@@ -1783,7 +1806,9 @@ if (slug) {
   document.title = `${school.name} · ClassCode`;
 }
 try {
-  me = await backend.init();
+  const r = await initP;
+  if (r.e) throw r.e;
+  me = r.u;
   const d = tryDemo && /^#\/demo-(teacher|student)$/.exec(location.hash);
   if (d) {
     me = await backend.demoSignInAs(d[1]);
