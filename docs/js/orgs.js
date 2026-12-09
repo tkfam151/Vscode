@@ -58,7 +58,7 @@ export function limitToSchool(backend, school) {
 
 // ------------------------------------------------------- owners: schools --
 
-export function orgsView({ backend, page }) {
+export function orgsView({ backend, page, onTheme }) {
   const err = errorBox();
   const notice = h('div', { class: 'card notice', hidden: true });
   const list = h('div', { class: 'org-list' }, h('p', { class: 'muted' }, 'Loading…'));
@@ -191,8 +191,16 @@ export function orgsView({ backend, page }) {
     form,
     err,
     notice,
+    themeSlot(() => import('./themes.js').then((t) => t.ownerThemeCard({ backend, onApplied: onTheme }))),
     list,
   );
+}
+
+// the theme cards live in themes.js, loaded only when these pages open
+function themeSlot(load) {
+  const slot = h('div', {});
+  load().then((card) => slot.replaceWith(card), () => {});
+  return slot;
 }
 
 // ------------------------------------------------------------ setup checklist --
@@ -382,7 +390,7 @@ function logoCard({ backend, org }) {
   );
 }
 
-export function schoolSettingsView({ backend, page, orgId, me }) {
+export function schoolSettingsView({ backend, page, orgId, me, onTheme }) {
   const err = errorBox();
   const title = h('h2', {}, 'School settings');
   const body = h('div', {}, h('p', { class: 'muted' }, 'Loading…'));
@@ -431,6 +439,7 @@ export function schoolSettingsView({ backend, page, orgId, me }) {
         termReportCard({ backend, org }),
         rolloverCard({ backend, org }),
         lookCard({ backend, org }),
+        themeSlot(() => import('./themes.js').then((t) => t.orgThemeCard({ backend, orgId: org.id, onApplied: onTheme }))),
         safetySettingsCard({ backend, org }),
         exportButton({ backend, orgId, name: org.name }),
       );

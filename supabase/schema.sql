@@ -3463,6 +3463,81 @@ end $$;
 revoke all on function public.set_org_print(uuid, jsonb) from public, anon;
 grant execute on function public.set_org_print(uuid, jsonb) to authenticated;
 
+-- v35: 🎨 themes. The owner picks a theme for everyone without a school, and for the
+-- schools they tick; a school's admins can pick their own school's theme instead.
+-- A theme is 'off' (the classic look), 'monthly' (changes by itself each month)
+-- or one month's theme ('jan' .. 'dec').
+create table if not exists public.site_settings (
+  key text primary key check (key ~ '^[a-z_]{1,40}$'),
+  value jsonb not null default '{}',
+  updated_at timestamptz not null default now()
+);
+alter table public.site_settings enable row level security;
+alter table public.organizations add column if not exists theme text not null default '';
+alter table public.organizations drop constraint if exists organizations_theme_check;
+alter table public.organizations add constraint organizations_theme_check check (theme ~ '^(|site|off|monthly|jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)$');
+
+create or replace function public.cc_theme_ok(p text) returns boolean
+language sql immutable set search_path = '' as $$
+  select coalesce(p, '') ~ '^(off|monthly|jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)$';
+$$;
+
+-- the owner's choice: { theme, orgs: [school ids it also applies to] }
+create or replace function public.site_theme() returns json
+language sql stable security definer set search_path = '' as $$
+  select coalesce((select json_build_object('theme', coalesce(s.value ->> 'theme', 'off'), 'orgs', coalesce(s.value -> 'orgs', '[]'::jsonb))
+                   from public.site_settings s where s.key = 'theme'), json_build_object('theme', 'off', 'orgs', '[]'::json));
+$$;
+
+create or replace function public.set_site_theme(p_theme text, p_orgs uuid[] default '{}') returns json
+language plpgsql security definer set search_path = '' as $$
+begin
+  if not public.is_owner() then raise exception 'Only the owner can change the site theme'; end if;
+  if not public.cc_theme_ok(p_theme) then raise exception 'Unknown theme'; end if;
+  insert into public.site_settings (key, value, updated_at)
+  values ('theme', jsonb_build_object('theme', p_theme, 'orgs', to_jsonb(coalesce((select array_agg(distinct o.id) from public.organizations o where o.id = any(p_orgs)), '{}'::uuid[]))), now())
+  on conflict (key) do update set value = excluded.value, updated_at = now();
+  return public.site_theme();
+end $$;
+
+-- a school's own choice: '' / 'site' (use the owner's, if the owner ticked this school), or a theme
+create or replace function public.set_org_theme(p_org uuid, p_theme text) returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  if p_org is null or not public.can_admin_org(p_org) then raise exception 'Only this school''s admins can change its theme'; end if;
+  if not (coalesce(p_theme, '') in ('', 'site') or public.cc_theme_ok(p_theme)) then raise exception 'Unknown theme'; end if;
+  update public.organizations o set theme = case when p_theme = 'site' then '' else coalesce(p_theme, '') end where o.id = p_org;
+end $$;
+
+-- the theme to show this person (or a visitor who isn't signed in)
+create or replace function public.my_theme(p_org uuid default null) returns text
+language plpgsql stable security definer set search_path = '' as $$
+declare
+  v_site jsonb := coalesce((select s.value from public.site_settings s where s.key = 'theme'), '{}');
+  v_org uuid := p_org;
+  v_own text;
+begin
+  if v_org is null and (select auth.uid()) is not null then
+    v_org := coalesce((select p.org_id from public.profiles p where p.id = (select auth.uid())),
+                      (select c.org_id from public.enrollments e join public.classes c on c.id = e.class_id
+                        where e.student_id = (select auth.uid()) and c.org_id is not null and c.archived_at is null order by e.created_at desc limit 1));
+  end if;
+  if v_org is not null then
+    v_own := (select o.theme from public.organizations o where o.id = v_org);
+    if coalesce(v_own, '') <> '' then return v_own; end if;
+    -- the owner's theme reaches a school only if the owner ticked it
+    if not coalesce(v_site -> 'orgs', '[]') ? v_org::text then return 'off'; end if;
+  end if;
+  return coalesce(v_site ->> 'theme', 'off');
+end $$;
+
+revoke all on function public.set_site_theme(text, uuid[]) from public, anon;
+grant execute on function public.set_site_theme(text, uuid[]) to authenticated;
+revoke all on function public.set_org_theme(uuid, text) from public, anon;
+grant execute on function public.set_org_theme(uuid, text) to authenticated;
+grant execute on function public.site_theme() to anon, authenticated;
+grant execute on function public.my_theme(uuid) to anon, authenticated;
+
 -- Issued documents: every certificate, report and record that is printed gets
 -- a reference number here, so anyone holding the paper can check it is genuine
 -- (verify.html?ref=...). The page shows the student's full name, the school,

@@ -139,6 +139,8 @@ function quizScore(a, key, answers) {
 
 export const KUDOS_REASONS = ['helped', 'idea', 'kind', 'teamwork', 'effort'];
 
+const THEME_IDS = ['off', 'monthly', 'jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+
 const blankSubmission = (a, studentId) => ({
   id: crypto.randomUUID(), assignmentId: a.id, classId: a.classId, studentId, status: 'working', files: [], answers: {},
   turnedInAt: null, autoScore: null, checkResults: null, score: null, feedback: '', rubricScores: {}, comments: [], gradedAt: null, returnedAt: null,
@@ -1703,6 +1705,48 @@ export function create({ tryDemo = false } = {}) {
       if (logo && (!/^data:image\/(png|jpeg|webp|svg\+xml);base64,/.test(logo) || logo.length > 400000)) throw new Error('Use a PNG, JPG, WebP or SVG picture of about 300 KB or less');
       o.logo = logo || null;
       save(db);
+    },
+
+    // 🎨 themes
+    async siteTheme() {
+      const t = load().siteTheme || {};
+      return { theme: t.theme || 'off', orgs: t.orgs || [] };
+    },
+    async setSiteTheme(theme, orgs = []) {
+      need('owner');
+      if (!THEME_IDS.includes(theme)) throw new Error('Unknown theme');
+      const db = load();
+      db.siteTheme = { theme, orgs: orgs.filter((id) => (db.orgs || []).some((o) => o.id === id)) };
+      save(db);
+      return db.siteTheme;
+    },
+    async setOrgTheme(orgId, theme) {
+      need('admin');
+      if (!(me.role === 'owner' || me.orgId === orgId)) throw new Error("Only this school's admins can change its theme");
+      if (!['', 'site', ...THEME_IDS].includes(theme)) throw new Error('Unknown theme');
+      const db = load();
+      const o = (db.orgs || []).find((x) => x.id === orgId);
+      if (!o) throw new Error('School or CCA not found');
+      o.theme = theme === 'site' ? '' : theme;
+      save(db);
+    },
+    async orgTheme(orgId) {
+      return (load().orgs || []).find((x) => x.id === orgId)?.theme || '';
+    },
+    async myTheme(orgId = null) {
+      const db = load();
+      const site = db.siteTheme || {};
+      let org = orgId;
+      if (!org && me) {
+        const u = db.users.find((x) => x.id === me.id);
+        org = u?.orgId || db.enrollments.filter((e) => e.studentId === me.id).map((e) => db.classes.find((c) => c.id === e.classId)?.orgId).find(Boolean) || null;
+      }
+      if (org) {
+        const own = (db.orgs || []).find((x) => x.id === org)?.theme;
+        if (own) return own;
+        if (!(site.orgs || []).includes(org)) return 'off';
+      }
+      return site.theme || 'off';
     },
 
     async getOrg(id) {

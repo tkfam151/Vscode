@@ -128,6 +128,8 @@ async function main() {
     user = (await fromSnapshot(e)).user;
   }
   if (!user || !(wsId || starterClass)) return location.replace('./');
+  // 🎄 this month's theme: colours only, the editor stays clear
+  backend.myTheme?.().then((id) => id && id !== 'off' && import('./themes.js').then((t) => t.applyTheme(id, { strip: false })), () => {});
 
   // Where this page's files are stored.
   let info, store;

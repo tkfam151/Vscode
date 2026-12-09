@@ -46,6 +46,7 @@ import { assignmentEditor, gradebookView, gradeView, studentWork, studentAssignm
 
 const root = document.getElementById('app');
 let me = null;
+let themeId = null; // 🎄 this month's theme (set by the owner or the school admin), once it is known
 let school = null; // set when the page was opened from a school's own link (classcode.net/<school>)
 const isAdminRole = (u) => u?.role === 'admin' || u?.role === 'owner';
 const ROLE_NAME = { owner: 'Owner', admin: 'Admin', teacher: 'Teacher', student: 'Student' };
@@ -1609,6 +1610,17 @@ async function findConsentNeeded() {
   } else consentNeeded = me.role === 'owner' || featureOn(homeOrg?.features, 'consent');
   return consentNeeded;
 }
+// 🎄 the theme the owner or the school admin picked (classic when off); called again after either saves one
+let themeFor; // who the theme was looked up for (it changes on sign-in and sign-out)
+function loadTheme() {
+  themeFor = me?.id || null;
+  if (!backend.myTheme) return;
+  backend.myTheme(school?.id || null).then((id) => {
+    themeId = id && id !== 'off' ? id : null;
+    import('./themes.js').then((t) => t.applyTheme(themeId));
+  });
+}
+
 function render() {
   document.querySelectorAll('.tour-shade, .tour-ring, .tour-card').forEach((e) => e.remove());
   if (me && (me.role !== 'student' || school)) applySchoolColor((school || homeOrg)?.color || null);
@@ -1728,7 +1740,7 @@ function render() {
   }
   else if (school && me.role !== 'owner' && (me.orgId || null) !== school.id) view = wrongSchoolView();
   else if (isAdminRole(me) && location.hash === '#/admin') view = adminView();
-  else if (me.role === 'owner' && location.hash === '#/orgs') view = orgsView({ backend, page });
+  else if (me.role === 'owner' && location.hash === '#/orgs') view = orgsView({ backend, page, onTheme: loadTheme });
   else if (isAdminRole(me) && location.hash === '#/setup') view = setupView({ backend, page, me });
   else if (isAdminRole(me) && location.hash === '#/data-protection')
     view = dataProtectionView({ backend, page, me, orgId: me.role === 'owner' ? school?.id || null : me.orgId || null, orgName: (school || homeOrg)?.name || '', docOrgId: (school || homeOrg)?.id || me.orgId || null });
@@ -1741,7 +1753,7 @@ function render() {
     view = safetyReportsView({ backend, page, orgId: me.role === 'owner' ? school?.id || null : me.orgId || null, pickOrg: me.role === 'owner' && !school, heading: `🚩 Safety reports${(school || homeOrg)?.name ? ` · ${(school || homeOrg).name}` : ''}` });
   else if (isAdminRole(me) && location.hash === '#/stats') view = statsView({ backend, page });
   else if (isAdminRole(me) && /^#\/school-settings(\/[\w-]+)?$/.test(location.hash))
-    view = schoolSettingsView({ backend, page, me, orgId: me.role === 'owner' ? location.hash.split('/')[2] || school?.id || null : me.orgId });
+    view = schoolSettingsView({ backend, page, me, onTheme: loadTheme, orgId: me.role === 'owner' ? location.hash.split('/')[2] || school?.id || null : me.orgId });
   else {
     const hash = location.hash;
     let m;
@@ -1783,6 +1795,8 @@ function render() {
   }
   root.replaceChildren(view);
   applyBrand(root);
+  if (themeFor !== undefined && themeFor !== (me?.id || null)) loadTheme();
+  else if (themeId) import('./themes.js').then((t) => t.applyTheme(themeId));
   // 🧭 the first time someone signs in, a short tour of their home page
   if (me && (location.hash === '' || location.hash === '#' || location.hash === '#/')) {
     const who = me;
@@ -1835,3 +1849,4 @@ try {
 }
 if (me && !school && me.orgId && me.role !== 'student') homeOrg = await backend.getOrg(me.orgId).catch(() => null);
 render();
+loadTheme();

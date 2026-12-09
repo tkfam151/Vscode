@@ -1744,3 +1744,8 @@ button.parsons-line:hover:not(:disabled) { border-color: #2563eb; }
 .kv-row { display: contents; }
 .me-link { color: inherit; text-decoration: none; } .me-link:hover { text-decoration: underline; }
 .settings-grid > .card { margin: 0; }
+
+/* 🎄 monthly theme (themes.js): a thin row of decorations under the header */
+.theme-strip { font-size: 13px; line-height: 22px; height: 22px; overflow: hidden; white-space: nowrap; text-align: center; letter-spacing: 2px; user-select: none; pointer-events: none; }
+.theme-card .chip-row { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 10px; }
+@media print { .theme-strip { display: none; } }

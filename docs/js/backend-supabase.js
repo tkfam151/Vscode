@@ -690,6 +690,25 @@ export function create(url, anonKey) {
       return o;
     },
 
+    // 🎨 themes
+    async siteTheme() {
+      return ok(await sb.rpc('site_theme')) || { theme: 'off', orgs: [] };
+    },
+    async setSiteTheme(theme, orgs = []) {
+      return ok(await sb.rpc('set_site_theme', { p_theme: theme, p_orgs: orgs }));
+    },
+    async setOrgTheme(orgId, theme) {
+      ok(await sb.rpc('set_org_theme', { p_org: orgId, p_theme: theme }));
+    },
+    async myTheme(orgId = null) {
+      const res = await sb.rpc('my_theme', { p_org: orgId });
+      return res.error ? 'off' : res.data || 'off'; // an older database has no themes yet
+    },
+    async orgTheme(orgId) {
+      const res = await sb.from('organizations').select('theme').eq('id', orgId).maybeSingle();
+      return res.error ? '' : res.data?.theme || '';
+    },
+
     async setOrgLogo(orgId, logo) {
       ok(await sb.rpc('set_org_logo', { p_org: orgId, p_logo: logo || null }));
     },
