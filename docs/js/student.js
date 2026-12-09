@@ -1,7 +1,7 @@
 // Student features: a private journal with goals, kudos for classmates, the
 // teacher's spotlight on a published project, and a printable portfolio.
 
-import { h } from './assignments.js';
+import { h, kindIcon } from './assignments.js';
 import { longDate } from './print.js';
 import { siteLink } from './extras.js';
 import { badgesOf } from './progress.js';
@@ -338,7 +338,7 @@ export function portfolioView({ backend, page, me }) {
               h('h3', {}, c.name, c.archivedAt ? h('span', { class: 'muted small' }, ' · past class') : ''),
               h('p', { class: 'muted small' }, `Teacher: ${c.teacherName}`),
               sites.length ? [h('h4', {}, '🌐 Projects I published'), h('ul', {}, sites.map((s) => h('li', {}, h('a', { href: siteLink(s.slug), target: '_blank', rel: 'noopener' }, s.title), h('span', { class: 'muted small' }, ` · ${siteLink(s.slug)}`))))] : '',
-              work.length ? [h('h4', {}, '📝 Work I handed in'), h('ul', {}, work.map((a) => h('li', {}, `${a.kind === 'quiz' ? '❓' : '💻'} ${a.title}`, a.mine.status === 'returned' && a.mine.score != null ? h('span', { class: 'muted small' }, ` · ${a.mine.score} / ${a.points}`) : '')))] : '',
+              work.length ? [h('h4', {}, '📝 Work I handed in'), h('ul', {}, work.map((a) => h('li', {}, `${kindIcon(a)} ${a.title}`, a.mine.status === 'returned' && a.mine.score != null ? h('span', { class: 'muted small' }, ` · ${a.mine.score} / ${a.points}`) : '')))] : '',
               mine && badgesOf(mine).length ? [h('h4', {}, `🏅 Badges (${mine.points} points)`), h('p', { class: 'portfolio-badges' }, badgesOf(mine).map((b) => h('span', { class: 'pill' }, `${b.icon} ${b.name}`)))] : '',
               goals.length ? [h('h4', {}, '🎯 Goals I reached'), h('ul', {}, goals.map((g) => h('li', {}, g.body)))] : '',
               !sites.length && !work.length && !(mine && badgesOf(mine).length) && !goals.length ? h('p', { class: 'muted' }, 'Nothing here yet. Hand in work, publish a project or earn a badge to fill it up.') : '',

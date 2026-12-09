@@ -47,6 +47,9 @@ function cleanSettings(x) {
   if (per || x?.late?.closed) out.late = { ...(per && { perDay: per }), ...(x.late.closed && { closed: true }) };
   const list = Array.isArray(x?.checklist) ? x.checklist.map((k) => String(k || '').trim().slice(0, 120)).filter(Boolean).slice(0, 6) : [];
   if (list.length) out.checklist = list;
+  const wmin = Math.max(0, Math.min(20000, Math.round(Number(x?.words?.min) || 0)));
+  const wmax = Math.max(0, Math.min(20000, Math.round(Number(x?.words?.max) || 0)));
+  if (wmin || wmax) out.words = { ...(wmin && { min: wmin }), ...(wmax && { max: wmax }) };
   const cat = String(x?.category || '').trim().slice(0, 40);
   if (cat) out.category = cat;
   return out;
@@ -97,7 +100,7 @@ function checkAssignment(a) {
     classId: a.classId,
     title: String(a.title || '').trim(),
     instructions: String(a.instructions || ''),
-    kind: a.kind === 'quiz' ? 'quiz' : 'code',
+    kind: ['code', 'quiz', 'written', 'worksheet', 'drawing', 'media', 'video'].includes(a.kind) ? a.kind : 'code',
     dueAt: a.dueAt || null,
     points: Number(a.points ?? 100),
     folder: a.folder ? String(a.folder).trim() : null,
@@ -1020,6 +1023,24 @@ export function create({ tryDemo = false } = {}) {
       const c = db.classes.find((x) => x.id === classId);
       if (!c || (!teaches(c, db) && !db.enrollments.some((e) => e.classId === classId && e.studentId === me.id))) return null;
       return c.spotlight && (db.sites || []).some((x) => x.slug === c.spotlight.slug) ? structuredClone(c.spotlight) : null;
+    },
+
+    async saveDraft(id, { files = [], answers = {} } = {}) {
+      need();
+      const db = load();
+      const a = (db.assignments || []).find((x) => x.id === id && isOpen(x, me.id));
+      if (!a || !db.enrollments.some((e) => e.classId === a.classId && e.studentId === me.id)) throw new Error('Assignment not found');
+      db.submissions ||= [];
+      let s = db.submissions.find((x) => x.assignmentId === id && x.studentId === me.id);
+      if (!s) db.submissions.push((s = blankSubmission(a, me.id)));
+      if (s.status !== 'working') return;
+      s.files = files;
+      s.answers = answers;
+      try {
+        save(db);
+      } catch {
+        throw new Error('The demo storage in this browser is full.');
+      }
     },
 
     async unsubmit(id) {

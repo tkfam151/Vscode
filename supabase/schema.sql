@@ -736,6 +736,10 @@ alter table public.assignment_keys add constraint assignment_keys_hints_check ch
 alter table public.submissions add column if not exists started_at timestamptz;
 alter table public.submissions add column if not exists hints_used int not null default 0;
 
+-- Kinds of work: coding, quiz, written answer, PDF worksheet, drawing, voice/video answer, video lesson.
+alter table public.assignments drop constraint if exists assignments_kind_check;
+alter table public.assignments add constraint assignments_kind_check check (kind in ('code', 'quiz', 'written', 'worksheet', 'drawing', 'media', 'video'));
+
 -- Classwork: the topic an assignment sits under, the students it is for (null = the whole
 -- class) and attachments (links, YouTube videos, small files).
 alter table public.assignments add column if not exists topic text;
@@ -4109,3 +4113,24 @@ begin
 end $$;
 revoke all on function public.set_meet_link(uuid, text) from public, anon;
 grant execute on function public.set_meet_link(uuid, text) to authenticated;
+
+-- --------------------------------------------------------------- drafts --
+-- Students save work in progress (written answers, drawings...) without handing it in.
+create or replace function public.save_draft(p_assignment uuid, p_files jsonb default '[]', p_answers jsonb default '{}') returns void
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_a public.assignments;
+begin
+  select * into v_a from public.assignments a where a.id = p_assignment and public.cc_open(a.published, a.settings) and public.cc_for(a.assignees, (select auth.uid()));
+  if not found or not exists (select 1 from public.enrollments e where e.class_id = v_a.class_id and e.student_id = (select auth.uid()) and e.kind = 'student') then
+    raise exception 'Assignment not found';
+  end if;
+  if jsonb_typeof(coalesce(p_files, '[]')) <> 'array' or jsonb_typeof(coalesce(p_answers, '{}')) <> 'object' then raise exception 'Bad draft'; end if;
+  insert into public.submissions as s (assignment_id, class_id, student_id, status, files, answers)
+  values (p_assignment, v_a.class_id, (select auth.uid()), 'working', coalesce(p_files, '[]'), coalesce(p_answers, '{}'))
+  on conflict (assignment_id, student_id) do update
+    set files = excluded.files, answers = excluded.answers
+    where s.status = 'working';
+end $$;
+revoke all on function public.save_draft(uuid, jsonb, jsonb) from public, anon;
+grant execute on function public.save_draft(uuid, jsonb, jsonb) to authenticated;

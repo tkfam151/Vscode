@@ -282,7 +282,7 @@ export function create(url, anonKey) {
 
     async saveAssignment(classId, a) {
       const row = {
-        class_id: classId, title: String(a.title || '').trim(), instructions: a.instructions || '', kind: a.kind === 'quiz' ? 'quiz' : 'code',
+        class_id: classId, title: String(a.title || '').trim(), instructions: a.instructions || '', kind: ['code', 'quiz', 'written', 'worksheet', 'drawing', 'media', 'video'].includes(a.kind) ? a.kind : 'code',
         due_at: a.dueAt || null, points: Number(a.points ?? 100), folder: a.folder || null, starter: a.starter || [], tests: a.tests || [],
         test_file: a.testFile || null, quiz: a.quiz || [], rubric: a.rubric || [], published: a.published !== false, settings: a.settings || {},
         topic: String(a.topic || '').trim() || null, assignees: a.assignees?.length ? a.assignees : null, attachments: a.attachments || [],
@@ -333,6 +333,10 @@ export function create(url, anonKey) {
 
     async turnIn(id, { files = [], answers = {}, checks = null } = {}) {
       return ok(await sb.rpc('turn_in', { p_assignment: id, p_files: files, p_answers: answers, p_checks: checks }));
+    },
+
+    async saveDraft(id, { files = [], answers = {} } = {}) {
+      ok(await sb.rpc('save_draft', { p_assignment: id, p_files: files, p_answers: answers }));
     },
 
     async revealHint(id, more = false) {

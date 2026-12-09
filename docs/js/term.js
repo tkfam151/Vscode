@@ -5,7 +5,7 @@
 // - 📝 end-of-term survey: students answer once; teachers see totals, no names
 // - ⌘K search: jump to any class, assignment or page
 
-import { h } from './assignments.js';
+import { h, kindIcon } from './assignments.js';
 
 const errorBox = () => h('p', { class: 'error', role: 'alert', hidden: true });
 const showError = (box, e) => {
@@ -375,7 +375,7 @@ export function installSearch({ backend, getMe }) {
             : []),
         ];
       });
-      const work = await Promise.all(classes.filter((c) => !c.archivedAt).slice(0, 12).map((c) => backend.listAssignments(c.id).then((l) => l.map((a) => ({ t: `${a.kind === 'quiz' ? '❓' : '💻'} ${a.title}`, sub: c.name, href: staff ? `#/assignment-edit/${c.id}/${a.id}` : `#/assignment/${a.id}` }))).catch(() => [])));
+      const work = await Promise.all(classes.filter((c) => !c.archivedAt).slice(0, 12).map((c) => backend.listAssignments(c.id).then((l) => l.map((a) => ({ t: `${kindIcon(a)} ${a.title}`, sub: c.name, href: staff ? `#/assignment-edit/${c.id}/${a.id}` : `#/assignment/${a.id}` }))).catch(() => [])));
       items = [...items, ...more, ...work.flat()];
       if (overlay) draw();
     } catch {}

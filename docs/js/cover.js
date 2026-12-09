@@ -5,7 +5,7 @@
 import { applyReading } from './aids.js';
 import { backend } from './backend.js';
 import { applyBrand } from './brand.js';
-import { h } from './assignments.js';
+import { h, kindIcon } from './assignments.js';
 
 const root = document.getElementById('cover');
 const token = new URLSearchParams(location.search).get('t') || '';
@@ -23,7 +23,7 @@ if (!c) {
       'div',
       { class: 'card' },
       h('h2', {}, '📝 Current work'),
-      c.work.length ? h('ul', {}, c.work.map((w) => h('li', {}, `${w.kind === 'quiz' ? '❓' : '💻'} ${w.title}`, w.dueAt ? h('span', { class: 'muted small' }, ` · due ${fmt(w.dueAt)}`) : null))) : h('p', { class: 'muted' }, 'No work set right now.'),
+      c.work.length ? h('ul', {}, c.work.map((w) => h('li', {}, `${kindIcon(w)} ${w.title}`, w.dueAt ? h('span', { class: 'muted small' }, ` · due ${fmt(w.dueAt)}`) : null))) : h('p', { class: 'muted' }, 'No work set right now.'),
       h('p', { class: 'muted small' }, 'Students open ClassCode, sign in, and find the work in their class.'),
     ),
     h(

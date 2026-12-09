@@ -5,7 +5,7 @@
 //   spacing and read aloud (kept on this device)
 // - ⌨ typing practice (#/typing): type real lines of code, with speed and accuracy
 
-import { h } from './assignments.js';
+import { h, kindIcon } from './assignments.js';
 import { featureOn } from './features.js';
 
 const DONE = new Set(['turned_in', 'returned', 'late']);
@@ -70,7 +70,7 @@ export function dueThisWeekCard({ backend, me }) {
           'ul',
           { class: 'due-list' },
           items.slice(0, 12).map(({ a, c }) =>
-            h('li', { class: new Date(a.dueAt) < Date.now() ? 'late' : '' }, h('a', { href: `#/assignment/${a.id}` }, `${a.kind === 'quiz' ? '❓' : '💻'} ${a.title}`), h('span', { class: 'muted small' }, ` · ${c.name} · ${dueText(a.dueAt)}`)),
+            h('li', { class: new Date(a.dueAt) < Date.now() ? 'late' : '' }, h('a', { href: `#/assignment/${a.id}` }, `${kindIcon(a)} ${a.title}`), h('span', { class: 'muted small' }, ` · ${c.name} · ${dueText(a.dueAt)}`)),
           ),
         ),
       );

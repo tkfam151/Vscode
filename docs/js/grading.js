@@ -1,7 +1,7 @@
 // Grading: categories with weights, grading periods and the overall grade; returning many
 // pieces of work at once; the student's to-do list and the teacher's to-review list.
 
-import { h, when, letter, statusOf } from './assignments.js';
+import { h, when, letter, statusOf, kindIcon } from './assignments.js';
 import { classWork } from './aids.js';
 import { featureOn } from './features.js';
 
@@ -211,7 +211,7 @@ export function todoView({ backend, page, me }) {
             h(
               'a',
               { class: 'card link todo-item', href: `#/assignment/${a.id}` },
-              h('div', { class: 'row spread' }, h('strong', {}, `${a.kind === 'quiz' ? '❓' : '💻'} ${a.title}`), h('span', { class: `pill ${st.cls}` }, st.label)),
+              h('div', { class: 'row spread' }, h('strong', {}, `${kindIcon(a)} ${a.title}`), h('span', { class: `pill ${st.cls}` }, st.label)),
               h('div', { class: 'muted small' }, `${c.name} · ${a.dueAt ? `Due ${when(a.dueAt)}` : 'No due date'}`),
             ),
           )
@@ -260,7 +260,7 @@ export function toReviewView({ backend, page, me }) {
                   h(
                     'div',
                     { class: 'row spread review-row' },
-                    h('span', {}, `${a.kind === 'quiz' ? '❓' : '💻'} `, h('strong', {}, a.title), h('span', { class: 'muted small' }, a.dueAt ? ` · due ${when(a.dueAt)}` : '')),
+                    h('span', {}, `${kindIcon(a)} `, h('strong', {}, a.title), h('span', { class: 'muted small' }, a.dueAt ? ` · due ${when(a.dueAt)}` : '')),
                     h(
                       'span',
                       { class: 'row' },

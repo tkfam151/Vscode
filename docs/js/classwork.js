@@ -1,7 +1,7 @@
 // Classwork: topics with drag-to-reorder, reusing work from any class, attachments,
 // work for some students only, and joining a class by link or QR code.
 
-import { h, when } from './assignments.js';
+import { h, when, kindIcon } from './assignments.js';
 import { qrReady, qrSvg } from './print.js';
 
 const errorBox = () => h('p', { class: 'error', role: 'alert', hidden: true });
@@ -9,7 +9,7 @@ const showError = (box, e) => {
   box.textContent = e?.message || String(e);
   box.hidden = false;
 };
-const icon = (a) => (a.kind === 'quiz' ? '❓' : '💻');
+const icon = (a) => kindIcon(a);
 
 /** Groups a class's work under its topics: [{ topic (null = no topic), items }], no-topic first. */
 export function groupByTopic(items, topics = []) {

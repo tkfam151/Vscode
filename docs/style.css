@@ -1317,3 +1317,11 @@ table.loans tr.overdue td { color: #b91c1c; }
 .todo-item { display: block; }
 .review-row { padding: 8px 0; border-top: 1px solid var(--line); }
 .meet-line { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 4px 0; }
+/* written work */
+.write-bar { display: flex; gap: 4px; flex-wrap: wrap; margin-bottom: 6px; }
+.write-bar .btn { min-width: 34px; font-weight: 700; }
+.write-area { min-height: 260px; border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; background: #fff; line-height: 1.6; font-size: 16px; overflow-wrap: anywhere; }
+.write-area:focus { outline: 2px solid #93c5fd; outline-offset: 1px; }
+.write-area.read { min-height: 0; background: #fbfcfe; }
+.write-area[contenteditable="false"] { background: #fbfcfe; }
+.write-area blockquote { border-left: 3px solid var(--line); margin: 6px 0; padding-left: 10px; color: #475569; }

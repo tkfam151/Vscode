@@ -8,6 +8,7 @@
 import { askChecklist } from './teach.js';
 import { privateComments } from './stream.js';
 import { groupByTopic, editorExtras, attachmentsView } from './classwork.js';
+import { WORK_KINDS } from './subjects.js';
 import { overallGrade, gradeText, periodSelect, gradingDialog, returnMany, inPeriod } from './grading.js';
 import { noteFrame } from './materials.js';
 import { isImage, imageUrl } from './media.js';
@@ -54,6 +55,9 @@ const slug = (title) =>
     .replace(/\s+/g, '-')
     .replace(/^[^A-Za-z0-9]+/, '')
     .slice(0, 60) || 'assignment';
+
+/** The icon for a kind of work. */
+export const kindIcon = (a) => ({ quiz: '❓', code: '💻', written: '✍️', worksheet: '📄', drawing: '🎨', media: '🎙', video: '🎬' })[a?.kind] || '💻';
 
 /** A letter grade from a percentage (used by the gradebook and the {{grade}} email tag). */
 export const letter = (pct) => (pct == null ? '' : pct >= 80 ? 'A' : pct >= 70 ? 'B' : pct >= 60 ? 'C' : pct >= 50 ? 'D' : 'F');
@@ -132,7 +136,16 @@ export function assignmentEditor({ backend, page, classId, id }) {
 
   function draw(a) {
     const title = h('input', { value: a.title, maxlength: 120, required: true, placeholder: 'e.g. "Loops practice" or "Week 3 quiz"' });
-    const kind = h('select', { value: a.kind }, h('option', { value: 'code' }, '💻 Coding work (handed in from the workspace)'), h('option', { value: 'quiz' }, '❓ Quiz (marked automatically)'));
+    const kind = h(
+      'select',
+      {},
+      h('option', { value: 'code' }, '💻 Coding work (handed in from the workspace)'),
+      h('option', { value: 'quiz' }, '❓ Quiz (marked automatically)'),
+      ...Object.entries(WORK_KINDS).map(([k, w]) => h('option', { value: k, 'data-feature': w.feature }, w.label)),
+    );
+    kind.value = a.kind || 'code';
+    // each kind of subject work brings its own settings box
+    const kindEditors = Object.fromEntries(Object.entries(WORK_KINDS).map(([k, w]) => [k, w.editor ? w.editor(a) : null]));
     const due = h('input', { type: 'datetime-local', value: toLocalInput(a.dueAt) });
     const points = h('input', { type: 'number', min: 0, max: 10000, step: 'any', value: fmtNum(a.points) });
     const published = h('input', { type: 'checkbox', checked: a.published !== false });
@@ -493,6 +506,7 @@ export function assignmentEditor({ backend, page, classId, id }) {
       extras.showCopy();
       codeBox.hidden = kind.value !== 'code';
       quizBox.hidden = kind.value !== 'quiz';
+      for (const [k, ed] of Object.entries(kindEditors)) if (ed) ed.el.hidden = kind.value !== k;
       points.disabled = kind.value === 'quiz';
       points.title = kind.value === 'quiz' ? 'A quiz is worth the total of its questions' : '';
     };
@@ -510,6 +524,8 @@ export function assignmentEditor({ backend, page, classId, id }) {
           saveBtn.disabled = true;
           try {
             const isQuiz = kind.value === 'quiz';
+            const isCode = kind.value === 'code';
+            const kindSettings = kindEditors[kind.value]?.settings() || {};
             if (isQuiz) {
               if (!quiz.length) throw new Error('Add at least one question');
               quiz.forEach((q, i) => {
@@ -529,10 +545,10 @@ export function assignmentEditor({ backend, page, classId, id }) {
               dueAt: due.value ? new Date(due.value).toISOString() : null,
               points: isQuiz ? quizTotal() : Number(points.value || 0),
               published: published.checked,
-              folder: isQuiz ? null : folder.value.trim() || slug(title.value),
-              starter: isQuiz ? [] : starter,
-              tests: isQuiz ? [] : tests.filter((t) => t.expected?.trim() || t.input?.trim()),
-              testFile: isQuiz ? null : testFile.value.trim() || null,
+              folder: !isCode ? null : folder.value.trim() || slug(title.value),
+              starter: !isCode ? [] : starter,
+              tests: !isCode ? [] : tests.filter((t) => t.expected?.trim() || t.input?.trim()),
+              testFile: !isCode ? null : testFile.value.trim() || null,
               quiz: isQuiz ? quiz.map((q) => ({ ...q, options: q.type === 'short' ? [] : q.options })) : [],
               rubric: rubric.filter((r) => r.text.trim()),
               key: isQuiz ? key : undefined,
@@ -545,10 +561,11 @@ export function assignmentEditor({ backend, page, classId, id }) {
                 late: Number(perDay.value) > 0 || closed.checked ? { perDay: Math.min(100, Math.max(0, Math.round(Number(perDay.value) || 0))) || undefined, closed: closed.checked || undefined } : undefined,
                 checklist: checklistIn.value.split('\n').map((x) => x.trim().slice(0, 120)).filter(Boolean).slice(0, 6),
                 category: category || undefined,
+                ...kindSettings,
               },
             };
             if (!data.settings.checklist.length) delete data.settings.checklist;
-            if (!isQuiz && data.tests.length && !data.testFile) throw new Error('Say which file the checks should run, e.g. main.py');
+            if (isCode && data.tests.length && !data.testFile) throw new Error('Say which file the checks should run, e.g. main.py');
             await backend.saveAssignment(classId, data);
             for (const box of otherClasses.querySelectorAll('input:checked')) await backend.saveAssignment(box.value, { ...structuredClone(data), id: undefined, assignees: null });
             location.hash = `#/class/${classId}`;
@@ -568,6 +585,7 @@ export function assignmentEditor({ backend, page, classId, id }) {
       extras.el,
       codeBox,
       quizBox,
+      ...Object.values(kindEditors).filter(Boolean).map((ed) => ed.el),
       hintBox,
       whenBox,
       extraBox,
@@ -924,6 +942,7 @@ export function gradeView({ backend, page, classId, assignmentId, studentId, wor
       ),
     );
     if (a.kind === 'quiz') work.append(quizReview(a, s));
+    else if (WORK_KINDS[a.kind]) work.append(WORK_KINDS[a.kind].teacher({ a, s, backend }));
     else {
       if (s.checkResults?.length) work.append(checksSummary(s.checkResults));
       const files = (s.files || []).filter((f) => !f.path.endsWith('/'));
@@ -1141,7 +1160,7 @@ export function studentWork({ backend, page, classId, workspaceUrl }) {
             return h(
               'a',
               { class: 'card link assign-tile', href: `#/assignment/${a.id}` },
-              h('div', { class: 'row spread' }, h('strong', {}, `${a.kind === 'quiz' ? '❓' : '💻'} ${a.title}`), pill(st)),
+              h('div', { class: 'row spread' }, h('strong', {}, `${kindIcon(a)} ${a.title}`), pill(st)),
               h('div', { class: 'muted small' }, a.dueAt ? `Due ${when(a.dueAt)}` : 'No due date'),
               a.mine?.score != null && h('div', {}, `Mark: `, h('strong', {}, `${fmtNum(a.mine.score)} / ${fmtNum(a.points)}`)),
               a.peerReview != null && h('div', { class: 'small peer-note' }, a.peerReview ? '🤝 Peer review is open' : '🤝 Peer review'),
@@ -1183,7 +1202,7 @@ export function studentAssignment({ backend, page, id, workspaceUrl }) {
     a.peerReview = (await backend.listAssignments(a.classId).catch(() => [])).find((x) => x.id === id)?.peerReview ?? null;
     back.href = `#/work/${a.classId}`;
     back.textContent = `← ${a.className} assignments`;
-    heading.textContent = `${a.kind === 'quiz' ? '❓' : '💻'} ${a.title}`;
+    heading.textContent = `${kindIcon(a)} ${a.title}`;
     draw();
   };
 
@@ -1219,6 +1238,7 @@ export function studentAssignment({ backend, page, id, workspaceUrl }) {
     if (a.attachments?.length) parts.push(attachmentsView(a.attachments));
     if (hintState?.total && s?.status !== 'returned') parts.push(hintCard());
     if (a.kind === 'quiz') parts.push(quizForm());
+    else if (WORK_KINDS[a.kind]) parts.push(WORK_KINDS[a.kind].student({ a, s, backend, reload: () => load(), unsubmit: unsubmitBtn, err, feats }));
     else {
       parts.push(
         h(
