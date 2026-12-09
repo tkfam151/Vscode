@@ -1404,3 +1404,9 @@ table.loans tr.overdue td { color: #b91c1c; }
 .match-tile.picked { border-color: #2563eb; background: #eff6ff; }
 .match-tile.wrong { border-color: #dc2626; background: #fef2f2; }
 .match-tile.gone { visibility: hidden; }
+
+/* guest trial accounts */
+.guests-card { margin-top: 18px; display: grid; gap: 10px; }
+.guest-form input { min-width: 140px; }
+.pw-pick { display: inline-flex; gap: 4px; align-items: center; }
+.guest-details { white-space: pre-wrap; background: #fff; border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; font-size: 13px; margin: 6px 0; }

@@ -16,7 +16,9 @@ const load = () => {
 };
 const save = (db) => localStorage.setItem(DB_KEY, JSON.stringify(db));
 const uid = () => crypto.randomUUID();
-const publicUser = (u) => ({ id: u.id, displayName: u.displayName, role: u.role, email: u.email, orgId: u.orgId || null });
+const publicUser = (u) => ({ id: u.id, displayName: u.displayName, role: u.role, email: u.email, orgId: u.orgId || null, guestUntil: u.guestUntil || null });
+const GUEST_DOMAIN = 'guest.classcode.net';
+const GUEST_HOURS = 48;
 
 // The same limits the database enforces (supabase/schema.sql).
 function checkMaterial(m) {
@@ -193,6 +195,24 @@ export function create({ tryDemo = false } = {}) {
     if (u.role !== 'student') return u.role !== 'owner' && (u.orgId || null) === (me.orgId || null);
     return db.enrollments.some((e) => e.studentId === userId && (db.classes.find((c) => c.id === e.classId)?.orgId || null) === (me.orgId || null));
   };
+  // Remove an account and what it made (its classes if a teacher, its work if a student).
+  const dropUser = (db, id) => {
+    const classIds = new Set(db.classes.filter((c) => c.teacherId === id).map((c) => c.id));
+    const gone = db.enrollments.filter((e) => classIds.has(e.classId) || e.studentId === id);
+    for (const e of gone) delete db.files[e.id];
+    db.enrollments = db.enrollments.filter((e) => !gone.includes(e));
+    db.classes = db.classes.filter((c) => !classIds.has(c.id));
+    db.submissions = (db.submissions || []).filter((x) => x.studentId !== id);
+    db.users = db.users.filter((u) => u.id !== id);
+  };
+  // Guest trials whose time is up are deleted (the database does the same).
+  const purgeGuests = () => {
+    const db = load();
+    const old = db.users.filter((u) => u.guestUntil && Date.parse(u.guestUntil) < Date.now());
+    if (!old.length) return;
+    for (const u of old) dropUser(db, u.id);
+    save(db);
+  };
   const adminOf = (orgId) => !!me && (me.role === 'owner' || (me.role === 'admin' && (me.orgId || null) === (orgId || null)));
   // the class's teacher, a co-teacher, or an admin over it
   const teaches = (c, db = load()) => !!me && !!c && (c.teacherId === me.id || (db.classTeachers || []).some((t) => t.classId === c.id && t.teacherId === me.id) || adminOf(c.orgId));
@@ -312,7 +332,11 @@ export function create({ tryDemo = false } = {}) {
     },
 
     async signIn({ email, password }) {
-      const u = load().users.find((x) => x.email === email.trim().toLowerCase());
+      const guest = !email.includes('@');
+      if (guest) purgeGuests();
+      const login = guest ? `${email.trim().toLowerCase()}@${GUEST_DOMAIN}` : email.trim().toLowerCase();
+      const u = load().users.find((x) => x.email === login);
+      if (guest && (!u || u.password !== password)) throw new Error('Wrong guest name or password. Guest trials stop working after 48 hours.');
       if (u?.pending) throw new Error('Set your password first, using the link from your invite');
       if (!u || u.password !== password) throw new Error('Wrong email or password');
       sessionStorage.setItem(SESSION_KEY, u.id);
@@ -330,7 +354,7 @@ export function create({ tryDemo = false } = {}) {
       const db = load();
       const order = { owner: 0, admin: 1, teacher: 2 };
       return db.users
-        .filter((u) => isStaff(u) && (me.role === 'owner' || (u.role !== 'owner' && adminOf(u.orgId))))
+        .filter((u) => isStaff(u) && !u.guestUntil && (me.role === 'owner' || (u.role !== 'owner' && adminOf(u.orgId))))
         .map((u) => ({
           id: u.id, displayName: u.displayName, role: u.role, email: u.email, status: u.pending ? 'invited' : 'active',
           classCount: db.classes.filter((c) => c.teacherId === u.id).length, orgId: u.orgId || null, orgName: (db.orgs || []).find((o) => o.id === u.orgId)?.name || '',
@@ -363,6 +387,47 @@ export function create({ tryDemo = false } = {}) {
       const demoLink = inviteLink(u);
       save(db);
       return { sent: u.pending ? 'invite' : 'reset', demoLink };
+    },
+
+    // ---- admin: guest trial accounts (48 hours) ----
+    async listGuests() {
+      need('admin');
+      purgeGuests();
+      const db = load();
+      return db.users
+        .filter((u) => u.guestUntil && (me.role === 'owner' || adminOf(u.orgId)))
+        .map((u) => ({ id: u.id, displayName: u.displayName, role: u.role, name: u.email.split('@')[0], guestUntil: u.guestUntil, lastSignIn: u.lastSignIn || null, classCount: db.classes.filter((c) => c.teacherId === u.id).length }))
+        .sort((a, b) => a.guestUntil.localeCompare(b.guestUntil));
+    },
+    async createGuest({ name, password, displayName, role, orgId }) {
+      need('admin');
+      const db = load();
+      name = String(name || '').trim().toLowerCase();
+      if (!/^[a-z0-9][a-z0-9._-]{2,29}$/.test(name)) throw new Error('A guest name is 3 to 30 letters or numbers (dots, dashes and underscores are fine), with no spaces');
+      if (String(password || '').length < 8) throw new Error('The password must be at least 8 characters');
+      const email = `${name}@${GUEST_DOMAIN}`;
+      if (db.users.some((u) => u.email === email)) throw new Error('That guest name is taken. Choose another.');
+      const guestUntil = new Date(Date.now() + GUEST_HOURS * 3600_000).toISOString();
+      const u = { id: uid(), email, password, displayName: cleanText(String(displayName || '').trim().slice(0, 60)) || name, role: role === 'student' ? 'student' : 'teacher', orgId: me.role === 'owner' ? orgId || me.orgId || null : me.orgId || null, guestUntil };
+      db.users.push(u);
+      save(db);
+      return { id: u.id, guestUntil };
+    },
+    async extendGuest(id) {
+      need('admin');
+      const db = load();
+      const u = db.users.find((x) => x.id === id && x.guestUntil && (me.role === 'owner' || adminOf(x.orgId)));
+      if (!u) throw new Error('Guest account not found');
+      u.guestUntil = new Date(Date.now() + GUEST_HOURS * 3600_000).toISOString();
+      save(db);
+      return { guestUntil: u.guestUntil };
+    },
+    async removeGuest(id) {
+      need('admin');
+      const db = load();
+      if (!db.users.some((x) => x.id === id && x.guestUntil && (me.role === 'owner' || adminOf(x.orgId)))) throw new Error('Guest account not found');
+      dropUser(db, id);
+      save(db);
     },
 
     async removeStaff(id) {

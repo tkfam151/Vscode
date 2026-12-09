@@ -664,7 +664,7 @@ begin
              'orgId', p.org_id, 'orgName', (select o.name from public.organizations o where o.id = p.org_id))
            order by case p.role when 'owner' then 0 when 'admin' then 1 else 2 end, lower(p.display_name)), '[]'::json)
     from public.profiles p join auth.users u on u.id = p.id
-    where p.role in ('teacher', 'admin', 'owner')
+    where p.role in ('teacher', 'admin', 'owner') and (to_jsonb(p) ->> 'guest_until') is null
       and (public.is_owner() or (p.role <> 'owner' and public.can_admin_org(p.org_id))));
 end $$;
 
@@ -4278,3 +4278,51 @@ grant execute on function public.flash_save_set(uuid, uuid, text, jsonb, boolean
 grant execute on function public.flash_delete_set(uuid) to authenticated;
 grant execute on function public.flash_save_progress(uuid, jsonb) to authenticated;
 grant execute on function public.flash_class_progress(uuid) to authenticated;
+
+-- ------------------------------------------------- v35: guest trial accounts --
+-- An admin makes a guest account (a word to sign in with, and a password) so
+-- someone can try ClassCode. It stops working when guest_until passes: the
+-- account and everything it made are deleted. Only the admin-users function
+-- (service role) sets guest_until; people cannot change their own.
+alter table public.profiles add column if not exists guest_until timestamptz;
+
+-- Deletes guest accounts whose time is up. Safe for anyone to call (it only
+-- removes expired guests); the sign-in page calls it before signing in.
+create or replace function public.purge_expired_guests() returns integer
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_n integer;
+begin
+  with gone as (
+    delete from auth.users u where u.id in (select p.id from public.profiles p where p.guest_until is not null and p.guest_until < now())
+    returning 1)
+  select count(*) into v_n from gone;
+  return v_n;
+end $$;
+
+-- Admins: the guest accounts in their school or CCA (owners: all).
+create or replace function public.admin_list_guests() returns json
+language plpgsql stable security definer set search_path = '' as $$
+begin
+  if not public.is_admin() then raise exception 'Only admins can see this'; end if;
+  return (
+    select coalesce(json_agg(json_build_object('id', p.id, 'displayName', p.display_name, 'role', p.role,
+             'name', split_part(u.email, '@', 1), 'guestUntil', p.guest_until, 'lastSignIn', u.last_sign_in_at,
+             'classCount', (select count(*) from public.classes c where c.teacher_id = p.id))
+           order by p.guest_until), '[]'::json)
+    from public.profiles p join auth.users u on u.id = p.id
+    where p.guest_until is not null and (public.is_owner() or public.can_admin_org(p.org_id)));
+end $$;
+
+-- Signed in: when my guest trial ends (null for normal accounts).
+create or replace function public.my_guest_until() returns timestamptz
+language sql stable security definer set search_path = '' as $$
+  select p.guest_until from public.profiles p where p.id = (select auth.uid());
+$$;
+
+revoke all on function public.purge_expired_guests() from public;
+revoke all on function public.admin_list_guests() from public, anon;
+revoke all on function public.my_guest_until() from public, anon;
+grant execute on function public.purge_expired_guests() to anon, authenticated;
+grant execute on function public.admin_list_guests() to authenticated;
+grant execute on function public.my_guest_until() to authenticated;

@@ -13,6 +13,9 @@
 //   { action: 'resend', id, redirectTo }   new invite, or a password-reset email if they already set one
 //   { action: 'remove', id }               delete the account and everything it owns
 //   { action: 'erase_student', id }        delete a student's account and all their data (a PDPA erasure request)
+//   { action: 'guest', name, password, displayName, role: 'teacher' | 'student', orgId? }   a 48-hour trial account
+//   { action: 'guest_extend', id }         another 48 hours from now
+//   { action: 'guest_remove', id }         delete a guest account now
 //
 // Deploy: see "Deploy the admin-users function" in README.md.
 
@@ -68,7 +71,7 @@ Deno.serve(async (req: Request) => {
     const { data: me } = await admin.from('profiles').select('role, org_id').eq('id', caller.user.id).maybeSingle();
     if (me?.role !== 'admin' && me?.role !== 'owner') fail(403, 'Only admins can manage teacher accounts');
     const isOwner = me.role === 'owner';
-    if (body0.action === 'ping') return json(200, { ok: true, version: 3 });
+    if (body0.action === 'ping') return json(200, { ok: true, version: 4 });
 
     const body = body0;
     const redirectTo = typeof body.redirectTo === 'string' && /^https?:\/\//.test(body.redirectTo) ? body.redirectTo : undefined;
@@ -125,6 +128,45 @@ Deno.serve(async (req: Request) => {
       if (body.id === caller.user.id) fail(400, "You can't remove your own account");
       const { user } = await staffAccount(body.id);
       const { error } = await admin.auth.admin.deleteUser(user.id);
+      if (error) fail(400, error.message);
+      return json(200, {});
+    }
+
+    // ---- guest trial accounts: sign in with a word instead of an email ----
+    const GUEST_HOURS = 48;
+    const until = () => new Date(Date.now() + GUEST_HOURS * 3600_000).toISOString();
+    const guestAccount = async (id: unknown) => {
+      if (typeof id !== 'string' || !id) fail(400, 'Missing account id');
+      const { data: p } = await admin.from('profiles').select('id, org_id, guest_until').eq('id', id).maybeSingle();
+      if (!p?.guest_until || (!isOwner && (p.org_id ?? null) !== (me.org_id ?? null))) fail(404, 'Guest account not found');
+      return p;
+    };
+    if (body.action === 'guest') {
+      const name = String(body.name ?? '').trim().toLowerCase();
+      const password = String(body.password ?? '');
+      const displayName = String(body.displayName ?? '').trim().slice(0, 60) || name;
+      const role = body.role === 'student' ? 'student' : 'teacher';
+      const orgId: string | null = isOwner ? (typeof body.orgId === 'string' && body.orgId ? body.orgId : (me.org_id ?? null)) : (me.org_id ?? null);
+      if (!/^[a-z0-9][a-z0-9._-]{2,29}$/.test(name)) fail(400, 'A guest name is 3 to 30 letters or numbers (dots, dashes and underscores are fine), with no spaces');
+      if (password.length < 8) fail(400, 'The password must be at least 8 characters');
+      const { data, error } = await admin.auth.admin.createUser({ email: `${name}@guest.classcode.net`, password, email_confirm: true, user_metadata: { display_name: displayName } });
+      if (error) fail(400, /already/i.test(error.message) ? 'That guest name is taken. Choose another.' : friendly(error.message));
+      const { error: e2 } = await admin.from('profiles').update({ role, display_name: displayName, org_id: orgId, guest_until: until() }).eq('id', data.user.id);
+      if (e2) {
+        await admin.auth.admin.deleteUser(data.user.id);
+        fail(500, e2.message);
+      }
+      return json(200, { id: data.user.id, guestUntil: until() });
+    }
+    if (body.action === 'guest_extend') {
+      const p = await guestAccount(body.id);
+      const { error } = await admin.from('profiles').update({ guest_until: until() }).eq('id', p.id);
+      if (error) fail(400, error.message);
+      return json(200, { guestUntil: until() });
+    }
+    if (body.action === 'guest_remove') {
+      const p = await guestAccount(body.id);
+      const { error } = await admin.auth.admin.deleteUser(p.id);
       if (error) fail(400, error.message);
       return json(200, {});
     }

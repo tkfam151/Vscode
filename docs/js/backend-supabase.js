@@ -15,6 +15,7 @@ const fromSubmission = (s) => ({
   feedback: s.feedback, rubricScores: s.rubric_scores, comments: s.comments,
 });
 
+export const GUEST_DOMAIN = 'guest.classcode.net';
 const dataRequestRow = (r) => ({ id: r.id, userId: r.user_id, requesterName: r.requester_name, kind: r.kind, message: r.message, status: r.status, response: r.response, createdAt: r.created_at, updatedAt: r.updated_at });
 
 export function create(url, anonKey) {
@@ -62,8 +63,8 @@ export function create(url, anonKey) {
 
   const profile = async (authUser) => {
     if (!authUser) return null;
-    const row = ok(await sb.from('profiles').select('id, display_name, role, org_id').eq('id', authUser.id).maybeSingle());
-    return row ? { id: row.id, displayName: row.display_name, role: row.role, email: authUser.email, orgId: row.org_id } : null;
+    const row = ok(await sb.from('profiles').select('*').eq('id', authUser.id).maybeSingle());
+    return row ? { id: row.id, displayName: row.display_name, role: row.role, email: authUser.email, orgId: row.org_id, guestUntil: row.guest_until || null } : null;
   };
 
   return {
@@ -103,8 +104,14 @@ export function create(url, anonKey) {
       ok(await sb.auth.signInWithOAuth({ provider, options }));
     },
 
+    // A word with no "@" is a guest account's name.
     async signIn({ email, password }) {
-      const data = ok(await sb.auth.signInWithPassword({ email: email.trim(), password }));
+      const guest = !email.includes('@');
+      if (guest) await sb.rpc('purge_expired_guests').then(() => {}, () => {}); // a finished trial can't sign in
+      const login = guest ? `${email.trim().toLowerCase()}@${GUEST_DOMAIN}` : email.trim();
+      const { data, error } = await sb.auth.signInWithPassword({ email: login, password });
+      if (error && guest && /invalid login/i.test(error.message)) throw new Error('Wrong guest name or password. Guest trials stop working after 48 hours.');
+      ok({ data, error });
       return profile(data.user);
     },
 
@@ -143,6 +150,21 @@ export function create(url, anonKey) {
 
     async removeStaff(id) {
       return adminCall({ action: 'remove', id });
+    },
+
+    // ---- admin: guest trial accounts (48 hours) ----
+    async listGuests() {
+      ok(await sb.rpc('purge_expired_guests'));
+      return ok(await sb.rpc('admin_list_guests')) || [];
+    },
+    async createGuest({ name, password, displayName, role, orgId = null }) {
+      return adminCall({ action: 'guest', name, password, displayName, role, orgId });
+    },
+    async extendGuest(id) {
+      return adminCall({ action: 'guest_extend', id });
+    },
+    async removeGuest(id) {
+      return adminCall({ action: 'guest_remove', id });
     },
 
     // ---- set-password page, opened from an invite or reset email ----
@@ -1037,7 +1059,7 @@ export function create(url, anonKey) {
       out.schemaVersion = v.error ? 0 : Number(v.data) || 0;
       try {
         const r = await adminCall({ action: 'ping' });
-        out.adminFunction = r?.version >= 3 ? 'ok' : 'old';
+        out.adminFunction = r?.version >= 4 ? 'ok' : 'old';
       } catch (e) {
         out.adminFunction = /Unknown action/i.test(e.message) ? 'old' : /deployed|reach/i.test(e.message) ? 'missing' : 'error';
         out.adminFunctionError = e.message;

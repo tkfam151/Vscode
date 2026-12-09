@@ -184,7 +184,9 @@ function authView(startMode = 'login') {
       h('p', { class: 'muted' }, signup ? 'For students. It only takes a minute.' : 'Type your email and password, then press the big button.'),
       OSS && !signup && h('p', { class: 'oss-line small' }, '💚 Free and open source'),
       signup && h('label', {}, '🙂 Your name', h('input', { name: 'displayName', required: true, maxlength: 60, autocomplete: 'name', placeholder: 'First and last name' })),
-      h('label', {}, '📧 Email', h('input', { name: 'email', type: 'email', required: true, autocomplete: 'email', inputmode: 'email', autocapitalize: 'none', spellcheck: 'false', placeholder: 'you@school.com' })),
+      signup
+        ? h('label', {}, '📧 Email', h('input', { name: 'email', type: 'email', required: true, autocomplete: 'email', inputmode: 'email', autocapitalize: 'none', spellcheck: 'false', placeholder: 'you@school.com' }))
+        : h('label', {}, '📧 Email (or guest name)', h('input', { name: 'email', type: 'text', required: true, autocomplete: 'username', inputmode: 'email', autocapitalize: 'none', spellcheck: 'false', placeholder: 'you@school.com' })),
       h('label', {}, '🔒 Password', passwordBox({ name: 'password', required: true, minlength: signup ? 8 : null, autocomplete: signup ? 'new-password' : 'current-password' })),
       signup && h('p', { class: 'muted small' }, 'At least 8 letters or numbers.'),
       !signup && h('a', { href: '#', class: 'small forgot', onclick: (ev) => (ev.preventDefault(), (mode = 'forgot'), draw()) }, 'Forgot password?'),
@@ -304,6 +306,7 @@ function page(...content) {
       { class: 'top' },
       h('a', { class: 'brand', href: '#' }, 'ClassCode'),
       schoolTag(school || homeOrg),
+      me.guestUntil && h('span', { class: 'pill wait', title: 'This guest account and everything it makes are deleted when the trial ends' }, `🎟 Guest trial · ${hoursLeft(me.guestUntil)} h left`),
       isAdminRole(me) && h('a', { class: 'navlink', href: '#' }, 'All classes'),
       me.role === 'owner' && h('a', { class: 'navlink', href: '#/orgs' }, 'Schools & CCAs'),
       isAdminRole(me) && h('a', { class: 'navlink', href: '#/admin' }, me.role === 'owner' ? 'Staff' : 'Manage teachers'),
@@ -1358,6 +1361,93 @@ function adminView() {
     err,
     notice,
     h('table', {}, h('thead', {}, h('tr', {}, h('th', {}, 'Name'), h('th', {}, 'Role'), h('th', {}, 'Status'), h('th', {}, ''))), body),
+    guestsCard(orgPick),
+  );
+}
+
+const hoursLeft = (until) => Math.max(0, Math.round((Date.parse(until) - Date.now()) / 3600_000));
+const kidPassword = () => {
+  const words = ['tiger', 'mango', 'rocket', 'panda', 'river', 'cloud', 'pixel', 'comet', 'lotus', 'koala', 'maple', 'robot', 'ocean', 'zebra'];
+  const pick = () => words[crypto.getRandomValues(new Uint32Array(1))[0] % words.length];
+  return `${pick()}-${pick()}-${10 + (crypto.getRandomValues(new Uint32Array(1))[0] % 90)}`;
+};
+
+/** Guest accounts: sign in with a word and a password, for 48 hours, then deleted. */
+function guestsCard(orgPick) {
+  const err = errorBox();
+  const out = h('div', { class: 'notice-box', hidden: true });
+  const list = h('tbody');
+  const gname = h('input', { placeholder: 'Guest name, e.g. visitor1', required: true, maxlength: 30, autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false', 'aria-label': 'Guest name (they sign in with this)' });
+  const shown = h('input', { placeholder: 'Shown as (optional)', maxlength: 60, autocomplete: 'off', 'aria-label': 'Name shown in ClassCode' });
+  const pw = h('input', { required: true, minlength: 8, maxlength: 60, autocomplete: 'off', value: kidPassword(), 'aria-label': 'Password' });
+  const role = h('select', { 'aria-label': 'Guest is a' }, h('option', { value: 'teacher' }, 'Teacher guest'), h('option', { value: 'student' }, 'Student guest'));
+  const load = async () => {
+    const rows = await backend.listGuests();
+    list.replaceChildren(
+      ...(rows.length
+        ? rows.map((g) =>
+            h(
+              'tr',
+              {},
+              h('td', {}, h('strong', {}, g.displayName), h('div', { class: 'muted small' }, 'signs in as ', h('code', {}, g.name))),
+              h('td', {}, g.role === 'student' ? 'Student' : 'Teacher', g.classCount ? h('div', { class: 'muted small' }, `${g.classCount} class${g.classCount === 1 ? '' : 'es'}`) : ''),
+              h('td', {}, h('span', { class: `pill ${hoursLeft(g.guestUntil) < 6 ? 'wait' : 'on'}` }, `${hoursLeft(g.guestUntil)} h left`)),
+              h(
+                'td',
+                { class: 'actions' },
+                h('button', { class: 'btn small', type: 'button', title: 'Give them another 48 hours from now', onclick: async () => (await backend.extendGuest(g.id).catch((e) => showError(err, e)), load()) }, '+48 h'),
+                h('button', { class: 'btn small danger', type: 'button', onclick: async () => confirm(`Delete the guest account "${g.name}" and everything it made now?`) && (await backend.removeGuest(g.id).catch((e) => showError(err, e)), load()) }, 'Delete'),
+              ),
+            ),
+          )
+        : [h('tr', {}, h('td', { colspan: 4, class: 'muted' }, 'No guest accounts.'))]),
+    );
+  };
+  const form = h(
+    'form',
+    {
+      class: 'row join guest-form',
+      onsubmit: async (ev) => {
+        ev.preventDefault();
+        err.hidden = true;
+        const btn = form.querySelector('button[type=submit]');
+        btn.disabled = true;
+        try {
+          const name = gname.value.trim().toLowerCase();
+          const password = pw.value;
+          await backend.createGuest({ name, password, displayName: shown.value.trim() || name, role: role.value, orgId: orgPick?.value || null });
+          const text = `Try ClassCode for 48 hours: go to ${location.origin}${location.pathname}#/signin and sign in with\nName: ${name}\nPassword: ${password}`;
+          out.replaceChildren(
+            h('p', {}, h('strong', {}, `Guest "${name}" is ready for 48 hours.`), ' Send them these details:'),
+            h('pre', { class: 'guest-details' }, text),
+            h('button', { class: 'btn small', type: 'button', onclick: (e) => navigator.clipboard?.writeText(text).then(() => (e.target.textContent = '✓ Copied')) }, '📋 Copy'),
+          );
+          out.hidden = false;
+          gname.value = shown.value = '';
+          pw.value = kidPassword();
+          await load();
+        } catch (e) {
+          showError(err, e);
+        }
+        btn.disabled = false;
+      },
+    },
+    gname,
+    shown,
+    h('span', { class: 'pw-pick' }, pw, h('button', { type: 'button', class: 'btn small', title: 'Make a new password', 'aria-label': 'Make a new password', onclick: () => (pw.value = kidPassword()) }, '🎲')),
+    role,
+    h('button', { class: 'btn primary', type: 'submit' }, 'Make guest'),
+  );
+  load().catch((e) => showError(err, e));
+  return h(
+    'section',
+    { class: 'card guests-card', 'data-feature': 'guests' },
+    h('h3', {}, '🎟 Guest accounts (48-hour trial)'),
+    h('p', { class: 'muted small' }, 'For someone who wants to try ClassCode. They sign in with a word instead of an email, and the password you send them. After 48 hours the account and everything it made are deleted. Teacher guests can make classes; student guests can join one with a code.'),
+    form,
+    err,
+    out,
+    h('table', {}, h('thead', {}, h('tr', {}, h('th', {}, 'Guest'), h('th', {}, 'Kind'), h('th', {}, 'Time left'), h('th', {}, ''))), list),
   );
 }
 
@@ -1415,6 +1505,12 @@ function render() {
     const back = new URLSearchParams(location.search + '&' + location.hash.slice(1));
     const m = back.get('error_description') || back.get('error') ? ['', 'signin'] : /^#\/(signin|signup)$/.exec(location.hash);
     view = m ? authView(m[1] === 'signup' ? 'signup' : 'login') : h('div', {}, landingView({ school, onSignIn: (mode) => (location.hash = mode === 'signup' ? '#/signup' : '#/signin'), onDemo: startDemo }), guideWidget());
+  }
+  else if (me.guestUntil && Date.parse(me.guestUntil) < Date.now()) {
+    // the guest trial is over
+    backend.signOut().catch(() => {});
+    me = null;
+    view = h('div', { class: 'center' }, h('div', { class: 'card auth' }, h('h1', { class: 'auth-hello' }, '🎟 Your trial has ended'), h('p', {}, 'Thanks for trying ClassCode! Guest accounts last 48 hours. Ask the person who gave you the account if you need more time.'), h('a', { class: 'btn primary wide', href: '#/signin' }, 'Back to sign in')));
   }
   else if (location.hash === '#/my-data') view = myDataView({ backend, page, me });
   else if (consentNeeded === undefined || consentFor !== me.id) {
