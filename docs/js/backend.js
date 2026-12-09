@@ -99,6 +99,9 @@
 //     a.attachments ([{ kind: 'link'|'youtube', title, url } | { kind: 'file', title, name, data }])
 //   classTopics(classId) -> [topic names in order]
 //   setClasswork(classId, topics, [{ id, topic, position }])   (teacher) topic order and where work sits
+//   classGrading(classId) -> { mode: 'total'|'weighted', categories: [{ id, name, weight }],
+//     periods: [{ id, name, start, end }], showOverall }     setGrading(classId, g)   (teacher)
+//   listAssignments also gives teachers toMark (handed in, no mark) and toReturn (marked, not returned)
 //   resetJoinCode(classId) -> new code      setJoinOpen(classId, open)   (teacher)
 //   turnIn(id, { files, answers, checks }) -> { status, turnedInAt, late }    student
 //   unsubmit(id)                                                            student

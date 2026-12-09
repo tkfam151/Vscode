@@ -33,8 +33,8 @@ const dueText = (d) => {
 
 // Every class's work, loaded once and shared for a short while by the bell and Due this week.
 let workCache = null;
-export function classWork(backend, who) {
-  if (workCache && workCache.who === who && Date.now() - workCache.at < 60000) return workCache.p;
+export function classWork(backend, who, fresh = false) {
+  if (!fresh && workCache && workCache.who === who && Date.now() - workCache.at < 60000) return workCache.p;
   const p = backend.listClasses().then((all) =>
     Promise.all(
       all

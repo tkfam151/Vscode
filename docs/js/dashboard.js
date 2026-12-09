@@ -44,6 +44,7 @@ import { robotCard } from './robot.js';
 import { consentView, myDataView, dataProtectionView, CONSENT_VERSION } from './privacy.js';
 import { materialsPanel } from './materials.js';
 import { classworkCard, joinPanel, rememberJoin, takeJoin } from './classwork.js';
+import { todoView, toReviewView } from './grading.js';
 import { assignmentEditor, gradebookView, gradeView, studentWork, studentAssignment } from './assignments.js';
 
 const root = document.getElementById('app');
@@ -333,6 +334,7 @@ function studentHome() {
   const picWrap = h('div', {});
   const typingBtn = h('a', { class: 'btn small', href: '#/typing', hidden: true, title: 'Practise typing real code' }, '⌨ Typing');
   const calBtn = h('a', { class: 'btn small', href: '#/calendar', hidden: true, title: 'Everything due, month by month' }, '🗓 Calendar');
+  const todoBtn = h('a', { class: 'btn small', href: '#/todo', hidden: true, title: 'Work to do, missing and done, in every class' }, '📋 To-do');
   const portfolioBtn = h('a', { class: 'btn small', href: '#/portfolio', hidden: true, title: 'Everything you have made and earned, ready to print' }, '🗂 My portfolio');
   const load = async () => {
     const everything = await backend.listClasses();
@@ -344,6 +346,7 @@ function studentHome() {
     portfolioBtn.hidden = !everything.some((c) => featureOn(c.features, 'portfolio'));
     typingBtn.hidden = !classes.some((c) => featureOn(c.features, 'typing'));
     calBtn.hidden = !classes.some((c) => featureOn(c.features, 'duecalendar') && featureOn(c.features, 'assignments'));
+    todoBtn.hidden = !classes.some((c) => featureOn(c.features, 'todo') && featureOn(c.features, 'assignments'));
     picWrap.replaceChildren(...(classes.some((c) => c.features?.picturesignin === true) ? [pictureSetupCard({ me })] : []));
     // each class card shows the teacher's latest message
     await Promise.all(
@@ -438,7 +441,7 @@ function studentHome() {
 
   load().catch((e) => showError(err, e));
   return page(
-    h('div', { class: 'row spread' }, h('h2', {}, 'My classes'), h('div', { class: 'row' }, calBtn, typingBtn, portfolioBtn, familyBtn)),
+    h('div', { class: 'row spread' }, h('h2', {}, 'My classes'), h('div', { class: 'row' }, todoBtn, calBtn, typingBtn, portfolioBtn, familyBtn)),
     h('p', { class: 'muted' }, `Your workspace closes after ${IDLE_MINUTES} minutes without activity. Your files are kept — just open it again.`),
     form,
     err,
@@ -577,7 +580,7 @@ function teacherHome() {
 
   load().catch((e) => showError(err, e));
   return page(
-    h('div', { class: 'row spread' }, h('h2', {}, isAdmin ? 'All classes' : 'My classes'), search),
+    h('div', { class: 'row spread' }, h('h2', {}, isAdmin ? 'All classes' : 'My classes'), h('div', { class: 'row' }, h('a', { class: 'btn small', href: '#/to-review', 'data-feature': 'toreview', title: 'Work waiting to be marked or returned, in all your classes' }, '📥 To review'), search)),
     termLine,
     guide,
     isAdmin && h('p', { class: 'muted' }, me.role === 'owner' ? (school ? `As the owner you can manage every class at ${school.name}.` : 'As the owner you can open and manage every class at every school and CCA.') : 'As an admin you can open and manage every class in your school or CCA.'),
@@ -1403,6 +1406,7 @@ function render() {
     else if (hash === '#/portfolio') view = portfolioView({ backend, page, me });
     else if (hash === '#/typing') view = typingView({ page });
     else if (hash === '#/calendar') view = calendarView({ backend, page, me });
+    else if (hash === '#/todo') view = todoView({ backend, page, me });
     else if ((m = /^#\/stream\/([\w-]+)$/.exec(hash))) view = streamView({ backend, page, classId: m[1], me });
     else if ((m = /^#\/journal\/([\w-]+)$/.exec(hash))) view = journalView({ backend, page, classId: m[1] });
     else if ((m = /^#\/kudos\/([\w-]+)$/.exec(hash))) view = kudosView({ backend, page, classId: m[1] });
@@ -1434,6 +1438,7 @@ function render() {
     const hash = location.hash;
     let m;
     if ((m = /^#\/class\/([\w-]+)$/.exec(hash))) view = teacherClass(m[1]);
+    else if (hash === '#/to-review') view = toReviewView({ backend, page, me });
     else if ((m = /^#\/safety\/([\w-]+)$/.exec(hash))) view = safetyReportsView({ backend, page, classId: m[1] });
     else if ((m = /^#\/journals\/([\w-]+)$/.exec(hash))) view = classJournalsView({ backend, page, classId: m[1] });
     else if ((m = /^#\/doc-edit\/([\w-]+)\/([\w-]+)$/.exec(hash))) view = documentEditor({ backend, page, classId: m[1], id: m[2], me });

@@ -47,6 +47,8 @@ function cleanSettings(x) {
   if (per || x?.late?.closed) out.late = { ...(per && { perDay: per }), ...(x.late.closed && { closed: true }) };
   const list = Array.isArray(x?.checklist) ? x.checklist.map((k) => String(k || '').trim().slice(0, 120)).filter(Boolean).slice(0, 6) : [];
   if (list.length) out.checklist = list;
+  const cat = String(x?.category || '').trim().slice(0, 40);
+  if (cat) out.category = cat;
   return out;
 }
 // Students see an assignment once it is published and its scheduled time has come.
@@ -730,6 +732,8 @@ export function create({ tryDemo = false } = {}) {
             assignees: teacher ? assignees || null : null,
             peerReview: (db.peerRounds || {})[a.id]?.open ?? null,
             turnedIn: teacher ? (db.submissions || []).filter((s) => s.assignmentId === a.id && s.status !== 'working').length : null,
+            toMark: teacher ? (db.submissions || []).filter((s) => s.assignmentId === a.id && s.status === 'turned_in' && s.score == null).length : null,
+            toReturn: teacher ? (db.submissions || []).filter((s) => s.assignmentId === a.id && s.status !== 'returned' && s.score != null).length : null,
             mine: mine ? (({ files, answers, ...m }) => m)(subView(mine, false)) : null,
           };
         });
@@ -1042,7 +1046,7 @@ export function create({ tryDemo = false } = {}) {
         assignments: (db.assignments || [])
           .filter((a) => a.classId === classId)
           .sort((a, b) => a.position - b.position)
-          .map(({ id, title, kind, dueAt, points, published, folder, rubric, settings, topic, assignees }) => ({ id, title, kind, dueAt, points, published, folder, rubric, settings: settings || {}, topic: topic || null, assignees: assignees || null, hintCount: (db.hints?.[id] || []).length })),
+          .map(({ id, title, kind, dueAt, points, published, folder, rubric, settings, topic, assignees, createdAt }) => ({ id, title, kind, dueAt, points, published, folder, rubric, settings: settings || {}, topic: topic || null, assignees: assignees || null, createdAt: createdAt || null, hintCount: (db.hints?.[id] || []).length })),
         submissions: (db.submissions || [])
           .filter((s) => s.classId === classId)
           .map((s) => {
@@ -2597,6 +2601,26 @@ export function create({ tryDemo = false } = {}) {
         a.topic = String(x.topic || '').trim() || null;
         if (Number.isFinite(x.position)) a.position = x.position;
       }
+      save(db);
+    },
+
+    async classGrading(classId) {
+      need();
+      const db = load();
+      const c = db.classes.find((x) => x.id === classId);
+      if (!c || !(teaches(c, db) || db.enrollments.some((e) => e.classId === classId && e.studentId === me.id))) return {};
+      return structuredClone(c.grading || {});
+    },
+
+    async setGrading(classId, g) {
+      const db = load();
+      const c = ownClass(db, classId);
+      const cats = g?.categories || [];
+      const pers = g?.periods || [];
+      if (cats.length > 12 || pers.length > 8) throw new Error('Up to 12 categories and 8 grading periods');
+      if (cats.reduce((n, x) => n + (Number(x.weight) || 0), 0) > 100) throw new Error('The category weights add up to more than 100%');
+      if (JSON.stringify(g).length > 8000) throw new Error('Bad grading settings');
+      c.grading = structuredClone(g);
       save(db);
     },
 

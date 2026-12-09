@@ -8,6 +8,7 @@
 import { askChecklist } from './teach.js';
 import { privateComments } from './stream.js';
 import { groupByTopic, editorExtras, attachmentsView } from './classwork.js';
+import { overallGrade, gradeText, periodSelect, gradingDialog, returnMany, inPeriod } from './grading.js';
 import { noteFrame } from './materials.js';
 import { isImage, imageUrl } from './media.js';
 import { fillTags, tagValues } from './email.js';
@@ -518,8 +519,9 @@ export function assignmentEditor({ backend, page, classId, id }) {
                 if (k == null || (Array.isArray(k) && !k.length)) throw new Error(`Question ${i + 1} has no correct answer`);
               });
             }
+            const { category, ...ex } = extras.values();
             const data = {
-              ...extras.values(),
+              ...ex,
               id: id === 'new' ? undefined : id,
               title: title.value,
               kind: kind.value,
@@ -542,6 +544,7 @@ export function assignmentEditor({ backend, page, classId, id }) {
                 publishAt: publishAt.value ? new Date(publishAt.value).toISOString() : undefined,
                 late: Number(perDay.value) > 0 || closed.checked ? { perDay: Math.min(100, Math.max(0, Math.round(Number(perDay.value) || 0))) || undefined, closed: closed.checked || undefined } : undefined,
                 checklist: checklistIn.value.split('\n').map((x) => x.trim().slice(0, 120)).filter(Boolean).slice(0, 6),
+                category: category || undefined,
               },
             };
             if (!data.settings.checklist.length) delete data.settings.checklist;
@@ -619,30 +622,61 @@ export function gradebookView({ backend, page, classId, focus, openEmail }) {
   const detail = h('div', {});
   const view = page(h('p', {}, h('a', { href: `#/class/${classId}` }, '← Back to the class')), h('div', { class: 'row spread' }, title, tools), err, wrap, detail);
   let data;
+  let grading = {};
+  let period = null;
+  let periodSet = false;
 
   const load = async () => {
-    const [roster, gb] = await Promise.all([backend.getRoster(classId), backend.gradebook(classId)]);
+    const [roster, gb, g] = await Promise.all([backend.getRoster(classId), backend.gradebook(classId), backend.classGrading ? backend.classGrading(classId).catch(() => ({})) : {}]);
     data = gb;
+    grading = g || {};
     title.textContent = `${roster.class.name} · Gradebook`;
     draw();
     if (focus) showAssignment(data.assignments.find((a) => a.id === focus));
   };
   const subOf = (aid, sid) => data.submissions.find((s) => s.assignmentId === aid && s.studentId === sid);
-  const average = (sid) => {
-    let got = 0;
-    let max = 0;
-    for (const a of data.assignments) {
-      const s = subOf(a.id, sid);
-      if (s?.score == null) continue;
-      got += Number(s.score);
-      max += Number(a.points);
-    }
-    return max ? Math.round((got / max) * 1000) / 10 : null;
-  };
+  // the overall grade: total points or weighted categories, for the chosen grading period
+  const average = (sid) => overallGrade(data.assignments.filter((a) => !a.assignees?.length || a.assignees.includes(sid)), (a) => subOf(a.id, sid)?.score ?? null, grading, period).pct;
+  const catName = (a) => (grading.mode === 'weighted' ? (grading.categories || []).find((c) => c.id === a.settings?.category)?.name : '') || '';
+  const marked = () => data.submissions.filter((s) => s.score != null && s.status !== 'returned');
 
   function draw() {
-    const { students, assignments } = data;
+    const { students } = data;
+    const assignments = data.assignments.filter((a) => inPeriod(a, period));
+    const waiting = marked();
     tools.replaceChildren(
+      periodSelect(
+        grading,
+        (p) => {
+          const first = !periodSet;
+          periodSet = true;
+          if (p === period && !first) return;
+          period = p;
+          draw();
+        },
+        periodSet ? period : undefined,
+      ),
+      h('button', { class: 'btn', 'data-feature': 'gradecategories', onclick: () => gradingDialog({ backend, classId, grading, onSave: (g) => ((grading = g), draw()) }) }, '⚖ Grading settings'),
+      h(
+        'button',
+        {
+          class: 'btn',
+          'data-feature': 'returnmany',
+          disabled: !waiting.length,
+          title: 'Return every marked piece of work in this class',
+          onclick: async (ev) => {
+            if (!confirm(`Return ${waiting.length} marked piece${waiting.length === 1 ? '' : 's'} of work, from every assignment? Students will see their marks and feedback.`)) return;
+            ev.target.disabled = true;
+            try {
+              await returnMany(backend, waiting.map((s) => ({ assignmentId: s.assignmentId, studentId: s.studentId })), (n, all) => (ev.target.textContent = `Returning ${n} / ${all}…`));
+              await load();
+            } catch (e) {
+              showError(err, e);
+            }
+          },
+        },
+        `↩ Return all marked (${waiting.length})`,
+      ),
       h('button', { class: 'btn', onclick: exportCsv, disabled: !students.length }, '⬇ Export CSV'),
       openEmail && h('button', { class: 'btn primary', onclick: () => openEmail(data), disabled: !students.length }, '✉ Email students'),
     );
@@ -664,9 +698,10 @@ export function gradebookView({ backend, page, classId, focus, openEmail }) {
           { class: 'gb-col' },
           h('button', { class: 'linkish', title: 'Marking overview', onclick: () => showAssignment(a) }, a.title),
           h('div', { class: 'muted small' }, `${fmtNum(a.points)} pts${a.dueAt ? ' · ' + new Date(a.dueAt).toLocaleDateString([], { day: 'numeric', month: 'short' }) : ''}`),
+          catName(a) && h('div', { class: 'muted small gb-cat' }, catName(a)),
         ),
       ),
-      h('th', {}, 'Overall'),
+      h('th', {}, period ? `Overall · ${period.name}` : 'Overall'),
     );
     const rows = students.map((st) => {
       const avg = average(st.studentId);
@@ -690,7 +725,7 @@ export function gradebookView({ backend, page, classId, focus, openEmail }) {
             ),
           );
         }),
-        h('td', {}, avg == null ? h('span', { class: 'muted' }, '—') : `${avg}% ${letter(avg)}`),
+        h('td', {}, avg == null ? h('span', { class: 'muted' }, '—') : gradeText(avg)),
       );
     });
     wrap.replaceChildren(
@@ -700,7 +735,8 @@ export function gradebookView({ backend, page, classId, focus, openEmail }) {
   }
 
   function exportCsv() {
-    const { students, assignments } = data;
+    const { students } = data;
+    const assignments = data.assignments.filter((a) => inPeriod(a, period));
     const lines = [['Student', 'Email', ...assignments.map((a) => `${a.title} (/${fmtNum(a.points)})`), 'Overall %', 'Grade'].map(csvCell).join(',')];
     for (const st of students) {
       const avg = average(st.studentId);
@@ -723,31 +759,39 @@ export function gradebookView({ backend, page, classId, focus, openEmail }) {
       const s = subOf(a.id, st.studentId);
       return s && s.score != null && s.status !== 'returned';
     });
+    // pick who to return to (everyone marked is ticked)
+    const picked = new Set(toReturn.map((st) => st.studentId));
+    const returnBtn = h('button', { class: 'btn primary', disabled: !toReturn.length, title: 'Send back the ticked work, so students can see their marks' });
+    const label = () => (returnBtn.textContent = `↩ Return ${picked.size === toReturn.length ? 'all marked' : 'ticked'} (${picked.size})`, (returnBtn.disabled = !picked.size));
+    const pickList = toReturn.length
+      ? h(
+          'div',
+          { class: 'chip-row return-pick', 'data-feature': 'returnmany' },
+          ...toReturn.map((st) => {
+            const box = h('input', { type: 'checkbox', checked: true });
+            box.onchange = () => (box.checked ? picked.add(st.studentId) : picked.delete(st.studentId), label());
+            return h('label', { class: 'inline chip' }, box, ` ${st.displayName} · ${fmtNum(subOf(a.id, st.studentId).score)}`);
+          }),
+        )
+      : '';
+    label();
+    returnBtn.onclick = async () => {
+      if (!confirm(`Return ${picked.size} marked piece${picked.size === 1 ? '' : 's'} of work? Students will see their marks and feedback.`)) return;
+      returnBtn.disabled = true;
+      try {
+        await returnMany(backend, [...picked].map((sid) => ({ assignmentId: a.id, studentId: sid })), (n, all) => (returnBtn.textContent = `Returning ${n} / ${all}…`));
+        await load();
+      } catch (e) {
+        showError(err, e);
+      }
+    };
     out.append(
       h('div', { class: 'row spread' }, h('h3', {}, a.title), h('div', { class: 'row' }, h('a', { class: 'btn small', href: `#/assignment-edit/${classId}/${a.id}` }, '✎ Edit assignment'), h('button', { class: 'icon', title: 'Close', onclick: () => detail.replaceChildren() }, '✕'))),
       h('p', { class: 'muted' }, Object.entries(counts).map(([k, n]) => `${n} ${{ returned: 'returned', turned_in: 'handed in', late: 'late', missing: 'missing', assigned: 'not handed in yet', graded: 'marked, not returned', notassigned: 'not given it' }[k]}`).join(' · ')),
       h(
         'div',
         { class: 'row' },
-        h(
-          'button',
-          {
-            class: 'btn primary',
-            disabled: !toReturn.length,
-            title: 'Send back every piece of work that has a mark, so students can see it',
-            onclick: async (ev) => {
-              if (!confirm(`Return ${toReturn.length} marked piece${toReturn.length === 1 ? '' : 's'} of work? Students will see their marks and feedback.`)) return;
-              ev.target.disabled = true;
-              try {
-                for (const st of toReturn) await backend.gradeSubmission(a.id, st.studentId, { status: 'returned' });
-                await load();
-              } catch (e) {
-                showError(err, e);
-              }
-            },
-          },
-          `↩ Return all marked (${toReturn.length})`,
-        ),
+        returnBtn,
         a.kind === 'code' &&
           h(
             'button',
@@ -767,6 +811,7 @@ export function gradebookView({ backend, page, classId, focus, openEmail }) {
             '🔍 Check for copied work',
           ),
       ),
+      pickList,
       simBox,
     );
     detail.replaceChildren(out);
@@ -1075,7 +1120,22 @@ export function studentWork({ backend, page, classId, workspaceUrl }) {
     const c = classes.find((x) => x.id === classId);
     if (!c) throw new Error("You aren't in this class.");
     title.textContent = `${c.name} · Assignments`;
-    const [items, topics] = await Promise.all([backend.listAssignments(classId), backend.classTopics ? backend.classTopics(classId).catch(() => []) : []]);
+    const [items, topics, grading] = await Promise.all([backend.listAssignments(classId), backend.classTopics ? backend.classTopics(classId).catch(() => []) : [], backend.classGrading ? backend.classGrading(classId).catch(() => ({})) : {}]);
+    if (grading?.showOverall && featureOn(c.features, 'gradecategories')) {
+      // the student's overall grade, from returned work
+      const out = h('div', {});
+      const show = (p) => {
+        const r = overallGrade(items, (a) => (a.mine?.status === 'returned' ? a.mine.score ?? null : null), grading, p);
+        out.replaceChildren(
+          h('p', { class: 'big-score' }, gradeText(r.pct)),
+          r.parts.length ? h('p', { class: 'muted small' }, r.parts.filter((x) => x.pct != null).map((x) => `${x.name} (${x.weight}%): ${x.pct}%`).join(' · ')) : '',
+          h('p', { class: 'muted small' }, 'From work your teacher has returned.'),
+        );
+      };
+      const box = h('div', { class: 'card overall-card' }, h('div', { class: 'row spread' }, h('strong', {}, '📊 My overall grade'), periodSelect(grading, show) || ''), out);
+      show(null);
+      title.after(box);
+    }
     const tile = (a) => {
             const st = statusOf(a, a.mine);
             return h(

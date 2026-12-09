@@ -1306,3 +1306,13 @@ table.loans tr.overdue td { color: #b91c1c; }
 .reuse-dialog { max-width: 560px; width: calc(100% - 32px); }
 .reuse-list { max-height: 50vh; overflow: auto; margin: 8px 0; }
 .reuse-row { padding: 6px 0; border-top: 1px solid var(--line); }
+/* grading, to-do and to-review */
+.grading-dialog { max-width: 640px; width: calc(100% - 32px); }
+.grading-dialog .row { margin: 4px 0; }
+.gb-cat { font-style: italic; }
+.return-pick { margin-top: 8px; }
+.overall-card .big-score { margin: 4px 0; }
+.todo-tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); margin-bottom: 12px; flex-wrap: wrap; }
+.todo-list { display: grid; gap: 8px; }
+.todo-item { display: block; }
+.review-row { padding: 8px 0; border-top: 1px solid var(--line); }

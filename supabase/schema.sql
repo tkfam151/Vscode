@@ -472,6 +472,11 @@ alter table public.classes add column if not exists topics jsonb not null defaul
 alter table public.classes drop constraint if exists classes_topics_check;
 alter table public.classes add constraint classes_topics_check check (jsonb_typeof(topics) = 'array' and jsonb_array_length(topics) <= 40 and octet_length(topics::text) <= 4000);
 alter table public.classes add column if not exists join_open boolean not null default true;
+-- How the class is graded: { mode: 'total'|'weighted', categories: [{ id, name, weight }],
+-- periods: [{ id, name, start, end }], showOverall }
+alter table public.classes add column if not exists grading jsonb not null default '{}';
+alter table public.classes drop constraint if exists classes_grading_check;
+alter table public.classes add constraint classes_grading_check check (jsonb_typeof(grading) = 'object' and octet_length(grading::text) <= 8000);
 
 create or replace function public.join_class(p_code text, p_org uuid default null) returns json
 language plpgsql security definer set search_path = '' as $$
@@ -942,7 +947,9 @@ language sql stable security definer set search_path = '' as $$
            'folder', a.folder, 'published', a.published, 'position', a.position, 'createdAt', a.created_at,
            'topic', a.topic, 'assignees', case when public.is_class_teacher(p_class) then a.assignees end,
            'questions', jsonb_array_length(a.quiz),
-           'settings', jsonb_strip_nulls(jsonb_build_object('publishAt', a.settings -> 'publishAt')),
+           'settings', jsonb_strip_nulls(jsonb_build_object('publishAt', a.settings -> 'publishAt', 'category', a.settings -> 'category')),
+           'toMark', case when public.is_class_teacher(p_class) then (select count(*) from public.submissions s where s.assignment_id = a.id and s.status = 'turned_in' and s.score is null) end,
+           'toReturn', case when public.is_class_teacher(p_class) then (select count(*) from public.submissions s where s.assignment_id = a.id and s.status <> 'returned' and s.score is not null) end,
            'peerReview', (select r.open from public.peer_review_rounds r where r.assignment_id = a.id),
            'turnedIn', case when public.is_class_teacher(p_class) then (select count(*) from public.submissions s where s.assignment_id = a.id and s.status <> 'working') end,
            'mine', (select public.submission_json(s, false)::jsonb - 'files' - 'answers' from public.submissions s where s.assignment_id = a.id and s.student_id = (select auth.uid())))
@@ -979,7 +986,7 @@ language sql stable security definer set search_path = '' as $$
                  from public.enrollments e join public.profiles p on p.id = e.student_id join auth.users u on u.id = p.id
                  where e.class_id = p_class and e.kind = 'student'),
     'assignments', (select coalesce(json_agg(json_build_object('id', a.id, 'title', a.title, 'kind', a.kind, 'dueAt', a.due_at,
-                     'points', a.points, 'published', a.published, 'folder', a.folder, 'rubric', a.rubric, 'settings', a.settings, 'topic', a.topic, 'assignees', a.assignees,
+                     'points', a.points, 'published', a.published, 'folder', a.folder, 'rubric', a.rubric, 'settings', a.settings, 'topic', a.topic, 'assignees', a.assignees, 'createdAt', a.created_at,
                      'hintCount', coalesce((select jsonb_array_length(k.hints) from public.assignment_keys k where k.assignment_id = a.id), 0)) order by a.position, a.created_at), '[]'::json)
                     from public.assignments a where a.class_id = p_class),
     'submissions', (select coalesce(json_agg(public.submission_json(s, true)::jsonb - 'files' - 'answers'), '[]'::json)
@@ -4056,3 +4063,31 @@ grant execute on function public.set_classwork(uuid, jsonb, jsonb) to authentica
 grant execute on function public.class_topics(uuid) to authenticated;
 grant execute on function public.reset_join_code(uuid) to authenticated;
 grant execute on function public.set_join_open(uuid, boolean) to authenticated;
+
+-- ------------------------------------------------------------------ grading --
+-- Categories with weights, grading periods, and whether students see their overall grade.
+create or replace function public.set_grading(p_class uuid, p_grading jsonb) returns void
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_sum numeric;
+begin
+  if not public.is_class_teacher(p_class) then raise exception 'Only the class teacher can change this'; end if;
+  if jsonb_typeof(p_grading) <> 'object' or octet_length(p_grading::text) > 8000 then raise exception 'Bad grading settings'; end if;
+  if jsonb_typeof(coalesce(p_grading -> 'categories', '[]')) <> 'array' or jsonb_array_length(coalesce(p_grading -> 'categories', '[]')) > 12
+     or jsonb_typeof(coalesce(p_grading -> 'periods', '[]')) <> 'array' or jsonb_array_length(coalesce(p_grading -> 'periods', '[]')) > 8 then
+    raise exception 'Up to 12 categories and 8 grading periods';
+  end if;
+  select coalesce(sum((x ->> 'weight')::numeric), 0) into v_sum from jsonb_array_elements(coalesce(p_grading -> 'categories', '[]')) x;
+  if v_sum > 100 then raise exception 'The category weights add up to more than 100%%'; end if;
+  update public.classes c set grading = p_grading where c.id = p_class;
+end $$;
+
+create or replace function public.class_grading(p_class uuid) returns jsonb
+language sql stable security definer set search_path = '' as $$
+  select c.grading from public.classes c where c.id = p_class and (public.is_class_teacher(p_class) or public.is_class_member(p_class));
+$$;
+
+revoke all on function public.set_grading(uuid, jsonb) from public, anon;
+revoke all on function public.class_grading(uuid) from public, anon;
+grant execute on function public.set_grading(uuid, jsonb) to authenticated;
+grant execute on function public.class_grading(uuid) to authenticated;

@@ -307,6 +307,14 @@ export function create(url, anonKey) {
       ok(await sb.rpc('set_classwork', { p_class: classId, p_topics: topics, p_order: order }));
     },
 
+    async classGrading(classId) {
+      return ok(await sb.rpc('class_grading', { p_class: classId })) || {};
+    },
+
+    async setGrading(classId, g) {
+      ok(await sb.rpc('set_grading', { p_class: classId, p_grading: g }));
+    },
+
     async resetJoinCode(classId) {
       return ok(await sb.rpc('reset_join_code', { p_class: classId }));
     },

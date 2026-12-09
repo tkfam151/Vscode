@@ -89,6 +89,10 @@ export const FEATURES = [
   ['assignsome', '👥 Work for some students', 'Give an assignment to only some students in a class, e.g. extension work or a catch-up task.'],
   ['reuse', '♻ Reuse work', 'Copy work from any of your classes, past classes too, into another class as a draft.'],
   ['attachments', '📎 Attachments', 'Attach links, YouTube videos and small files to work, or give each student their own copy of a file.'],
+  ['todo', '📋 Student to-do', 'One list of work across every class: assigned, missing and done.'],
+  ['toreview', '📥 Teacher to-review', 'Work waiting to be marked or returned, across all your classes, on one page.'],
+  ['gradecategories', '⚖ Grade categories and periods', 'Weighted grade categories (e.g. Homework 40%, Tests 60%), grading periods such as terms, and an overall grade students can be allowed to see.'],
+  ['returnmany', '↩ Return many at once', 'Tick which students to return marked work to, or return every marked piece of work in a class in one go.'],
   ['joinlink', '🔗 Join by link or QR code', 'Students join with a link or by scanning a QR code. Teachers can make a new code or turn joining off.'],
   ['printing', '🖨 Printing', 'Official paperwork on the school letterhead: mark sheets, attendance registers, letters to parents, completion records, paper quizzes, join slips and sign-in cards.'],
 ];

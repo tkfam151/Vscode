@@ -299,6 +299,18 @@ export function editorExtras({ backend, classId, a, isCode, addStarter }) {
   const topicList = h('datalist', { id: 'cw-topics' });
   backend.classTopics?.(classId).then((t) => topicList.replaceChildren(...t.map((x) => h('option', { value: x })))).catch(() => {});
 
+  // grade category (when the class uses weighted categories)
+  const category = h('select', {}, h('option', { value: '' }, 'No category'));
+  const catLabel = h('label', { hidden: true, 'data-feature': 'gradecategories' }, 'Grade category', category);
+  backend.classGrading?.(classId)
+    .then((g) => {
+      if (g?.mode !== 'weighted' || !g.categories?.length) return;
+      category.append(...g.categories.map((c) => h('option', { value: c.id }, `${c.name} (${c.weight}%)`)));
+      category.value = a.settings?.category || '';
+      catLabel.hidden = false;
+    })
+    .catch(() => {});
+
   // who it is for
   const everyone = h('input', { type: 'radio', name: 'cw-who', checked: !a.assignees?.length });
   const some = h('input', { type: 'radio', name: 'cw-who', checked: !!a.assignees?.length });
@@ -380,7 +392,7 @@ export function editorExtras({ backend, classId, a, isCode, addStarter }) {
     'fieldset',
     { class: 'card' },
     h('legend', {}, '📂 Topic, who it is for, and attachments'),
-    h('label', { 'data-feature': 'topics' }, 'Topic', topic, topicList),
+    h('div', { class: 'two' }, h('label', { 'data-feature': 'topics' }, 'Topic', topic, topicList), catLabel),
     h(
       'div',
       { 'data-feature': 'assignsome' },
@@ -403,7 +415,7 @@ export function editorExtras({ backend, classId, a, isCode, addStarter }) {
     showCopy,
     values: () => {
       if (some.checked && !chosen.size) throw new Error('Pick at least one student, or choose "All students"');
-      return { topic: topic.value.trim() || null, assignees: some.checked ? [...chosen] : null, attachments: files };
+      return { topic: topic.value.trim() || null, assignees: some.checked ? [...chosen] : null, attachments: files, category: category.value || null };
     },
   };
 }
