@@ -1046,6 +1046,28 @@ export function create({ tryDemo = false } = {}) {
       save(db);
       return {};
     },
+    // ⚙ settings
+    async setMyName(name) {
+      need();
+      if (!['teacher', 'admin', 'owner'].includes(me.role)) throw new Error('Ask your teacher to change your name');
+      const v = String(name || '').trim();
+      if (!v || v.length > 60) throw new Error('A name is 1 to 60 characters');
+      const db = load();
+      const u = db.users.find((x) => x.id === me.id);
+      u.displayName = v;
+      save(db);
+      me = publicUser(u);
+      return v;
+    },
+    async changeMyPassword(current, password) {
+      need();
+      if (String(password).length < 8) throw new Error('Use at least 8 characters');
+      const db = load();
+      const u = db.users.find((x) => x.id === me.id);
+      if (u.password !== current) throw new Error('Your current password is not right');
+      u.password = password;
+      save(db);
+    },
     async chooseOwnPassword(password) {
       need();
       if (String(password).length < 8) throw new Error('Use at least 8 characters');

@@ -3014,6 +3014,8 @@ async function main() {
       runActive(session);
       term.focus();
     };
+    // 🧭 a short tour the first time someone opens their workspace
+    setTimeout(() => import('./tour.js').then((t) => t.startTour('workspace')), 2500);
     // The teacher pressed Run: run it here, where the student's terminal lives.
     channel.on('run', ({ path, dir }) => {
       if (closed || typeof path !== 'string' || !(dir ? vfs.isDir(path) : vfs.has(path))) return;

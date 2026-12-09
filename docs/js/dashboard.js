@@ -80,6 +80,7 @@ const lazyView = (load, name) => (args) => {
 };
 const exerciseLibrary = lazyView(() => import('./exercises.js'), 'exerciseLibrary');
 const printingView = lazyView(() => import('./printing.js'), 'printingView');
+const settingsView = lazyView(() => import('./settings.js'), 'settingsView');
 const errorJournalView = lazyView(() => import('./mylearning.js'), 'errorJournalView');
 const mySkillsView = lazyView(() => import('./mylearning.js'), 'mySkillsView');
 const termPlanView = lazyView(() => import('./termplan.js'), 'termPlanView');
@@ -383,7 +384,7 @@ function page(...content) {
       h('button', { class: 'btn small', title: 'Search (Ctrl+K)', 'aria-label': 'Search', onclick: () => openSearch() }, '🔍'),
       readingMenu(),
       bell({ backend, me }),
-      h('span', { class: 'muted' }, `${me.displayName} · ${ROLE_NAME[me.role] || me.role}`),
+      h('a', { class: 'muted me-link', href: '#/settings', title: 'Settings: name, password and details' }, `⚙ ${me.displayName} · ${ROLE_NAME[me.role] || me.role}`),
       h(
         'button',
         {
@@ -1609,6 +1610,7 @@ async function findConsentNeeded() {
   return consentNeeded;
 }
 function render() {
+  document.querySelectorAll('.tour-shade, .tour-ring, .tour-card').forEach((e) => e.remove());
   if (me && (me.role !== 'student' || school)) applySchoolColor((school || homeOrg)?.color || null);
   cleanup();
   cleanup = () => {};
@@ -1666,6 +1668,15 @@ function render() {
     );
   }
   else if (location.hash === '#/my-data') view = myDataView({ backend, page, me });
+  else if (location.hash === '#/settings')
+    view = settingsView({
+      backend,
+      page,
+      me,
+      schoolName: (school || homeOrg)?.name || '',
+      onNameChange: () => setTimeout(render, 600),
+      onTutorial: () => import('./tour.js').then((t) => ((location.hash = ''), setTimeout(() => t.startTour(`home-${me.id}`, t.TOURS[me.role === 'student' ? 'student' : 'teacher'], { force: true }), 1500))),
+    });
   else if (consentNeeded === undefined || consentFor !== me.id) {
     // the privacy notice: once, before anything else (unless the school collects consent itself)
     view = page(h('p', { class: 'muted' }, 'Loading…'));
@@ -1772,6 +1783,11 @@ function render() {
   }
   root.replaceChildren(view);
   applyBrand(root);
+  // 🧭 the first time someone signs in, a short tour of their home page
+  if (me && (location.hash === '' || location.hash === '#' || location.hash === '#/')) {
+    const who = me;
+    setTimeout(() => me === who && root.contains(view) && import('./tour.js').then((t) => t.startTour(`home-${who.id}`, t.TOURS[who.role === 'student' ? 'student' : 'teacher'])), 1500);
+  }
 }
 
 const banner = document.getElementById('demo');

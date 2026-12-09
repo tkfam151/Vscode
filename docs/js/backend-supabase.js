@@ -190,6 +190,18 @@ export function create(url, anonKey) {
     async setStudentPassword(classId, studentId, password) {
       return adminCall({ action: 'student_password', classId, id: studentId, password });
     },
+    // ⚙ settings
+    async setMyName(name) {
+      return ok(await sb.rpc('set_my_name', { p_name: name }));
+    },
+    async changeMyPassword(current, password) {
+      if (String(password).length < 8) throw new Error('Use at least 8 characters');
+      const { data } = await sb.auth.getUser();
+      // check the current password first, so someone at an unlocked computer can't change it
+      const check = await sb.auth.signInWithPassword({ email: data.user.email, password: current });
+      if (check.error) throw new Error('Your current password is not right');
+      ok(await sb.auth.updateUser({ password }));
+    },
     async chooseOwnPassword(password) {
       ok(await sb.auth.updateUser({ password }));
       ok(await sb.rpc('password_changed'));

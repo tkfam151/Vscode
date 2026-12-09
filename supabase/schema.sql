@@ -3761,6 +3761,19 @@ begin
   on conflict (student_id, kind) do update set n = j.n + 1, last_at = now();
 end $$;
 
+-- ⚙ Settings: staff change their own name; students' names are set by their teacher or school
+create or replace function public.set_my_name(p_name text) returns text
+language plpgsql security definer set search_path = '' as $$
+declare v text := btrim(coalesce(p_name, ''));
+begin
+  if (select p.role from public.profiles p where p.id = (select auth.uid())) not in ('teacher', 'admin', 'owner') then
+    raise exception 'Ask your teacher to change your name';
+  end if;
+  if char_length(v) < 1 or char_length(v) > 60 then raise exception 'A name is 1 to 60 characters'; end if;
+  update public.profiles p set display_name = v where p.id = (select auth.uid());
+  return v;
+end $$;
+
 -- 📓 My errors: the student's own list, with how they fix each one
 create or replace function public.my_errors() returns json
 language sql stable security definer set search_path = '' as $$
@@ -3932,6 +3945,8 @@ revoke all on function public.log_focus(uuid, timestamptz, int) from public, ano
 grant execute on function public.log_focus(uuid, timestamptz, int) to authenticated;
 revoke all on function public.log_error(uuid, text) from public, anon;
 grant execute on function public.log_error(uuid, text) to authenticated;
+revoke all on function public.set_my_name(text) from public, anon;
+grant execute on function public.set_my_name(text) to authenticated;
 revoke all on function public.my_errors() from public, anon;
 grant execute on function public.my_errors() to authenticated;
 revoke all on function public.set_error_note(text, text) from public, anon;
