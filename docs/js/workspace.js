@@ -2952,8 +2952,10 @@ async function main() {
     });
     // ✋ raise a hand: the teacher's class page shows it until someone lowers it
     let hand = false;
+    let handNote = ''; // ✋ what the student is stuck on (and their last error), shown to the teacher
     const setHand = (on, note) => {
       hand = on;
+      if (!on) handNote = '';
       retrack();
       $('handBtn').classList.toggle('raised', hand);
       $('handBtn').title = hand ? 'Your hand is up. Click to lower it.' : 'Let your teacher know you need help';
@@ -2961,11 +2963,34 @@ async function main() {
       if (note) $('termnote').textContent = note;
     };
     $('handBtn').hidden = ownTeacherSpace || !on('hand'); // teachers don't raise hands in their own workspace
-    $('handBtn').onclick = () => setHand(!hand, hand ? '' : 'Your teacher can see your raised hand.');
+    $('handBtn').onclick = () => {
+      if (hand || !on('handnote')) return setHand(!hand, hand ? '' : 'Your teacher can see your raised hand.');
+      // a short "what are you stuck on?" before the hand goes up
+      const mk = (tag, attrs = {}, ...kids) => {
+        const e = document.createElement(tag);
+        for (const [k, v] of Object.entries(attrs)) k.startsWith('on') ? (e[k] = v) : k === 'class' ? (e.className = v) : k === 'checked' ? (e.checked = v) : e.setAttribute(k, v);
+        e.append(...kids.filter((x) => x != null && x !== ''));
+        return e;
+      };
+      document.querySelector('.hand-pop')?.remove();
+      const err = lastRun?.s === 'error' ? `${lastRun.msg}${lastRun.line ? ` (line ${lastRun.line}` + (lastRun.file ? ` of ${lastRun.file})` : ')') : ''}` : '';
+      const text = mk('textarea', { rows: 2, maxlength: 200, placeholder: 'What are you stuck on? What have you tried? (optional)' });
+      const withErr = err ? mk('input', { type: 'checkbox', checked: true }) : null;
+      const pop = mk('div', { class: 'hand-pop', role: 'dialog', 'aria-label': 'Ask for help' });
+      const go = () => {
+        handNote = [text.value.trim(), withErr?.checked ? `Error: ${err}` : ''].filter(Boolean).join(' · ').slice(0, 300);
+        pop.remove();
+        setHand(true, 'Your teacher can see your raised hand' + (handNote ? ' and your note.' : '.'));
+      };
+      text.onkeydown = (e) => e.key === 'Enter' && !e.shiftKey && (e.preventDefault(), go());
+      pop.append(text, withErr ? mk('label', { class: 'small' }, withErr, ` Show my last error: ${err.slice(0, 80)}`) : '', mk('div', { class: 'row' }, mk('button', { class: 'btn small primary', type: 'button', onclick: go }, '✋ Raise hand'), mk('button', { class: 'btn small', type: 'button', onclick: () => pop.remove() }, 'Cancel')));
+      $('handBtn').after(pop);
+      text.focus();
+    };
     raiseHand = () => !hand && setHand(true, 'Your hand is up, and your teacher can see your help request.');
     // the live grid: red when the last run stopped with an error, green when checks pass
     let lastRun = null;
-    retrack = () => classChannel.track({ workspaceId: wsId, hand, ...(lastRun && { run: lastRun }), ...presenceExtra });
+    retrack = () => classChannel.track({ workspaceId: wsId, hand, ...(hand && handNote && { note: handNote }), ...(lastRun && { run: lastRun }), ...presenceExtra });
     reportRun = (run) => {
       lastRun = run;
       retrack();

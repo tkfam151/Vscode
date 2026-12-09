@@ -913,6 +913,7 @@ function teacherClass(classId) {
   let students = [];
   let online = new Set();
   let hands = new Set();
+  let handNotes = new Map(); // ✋ what each student wrote when raising their hand
   const plainTitle = () => document.title.replace(/^✋ \d+ · /, '');
 
   const draw = () => {
@@ -952,7 +953,7 @@ function teacherClass(classId) {
               [0, 25, 50, 100].map((n) => h('option', { value: n, selected: (s.extraTime || 0) === n }, n ? `⏱ +${n}%` : '⏱ –')),
             ),
           ),
-          h('td', {}, up ? h('span', { class: 'pill hand' }, '✋ Needs help') : h('span', { class: on ? 'pill on' : 'pill' }, on ? 'Open now' : 'Closed')),
+          h('td', {}, up ? h('span', { class: 'pill hand' }, '✋ Needs help') : h('span', { class: on ? 'pill on' : 'pill' }, on ? 'Open now' : 'Closed'), up && handNotes.get(s.workspaceId) && h('div', { class: 'hand-note small' }, `“${handNotes.get(s.workspaceId)}”`)),
           h(
             'td',
             { class: 'actions' },
@@ -1073,6 +1074,7 @@ function teacherClass(classId) {
         online = new Set(states.map((s) => s.workspaceId).filter(Boolean));
         const before = hands.size;
         hands = new Set(states.filter((s) => s.hand).map((s) => s.workspaceId));
+        handNotes = new Map(states.filter((s) => s.hand && typeof s.note === 'string' && s.note).map((s) => [s.workspaceId, s.note.slice(0, 300)]));
         if (hands.size > before) help?.refresh(); // a help request raises the student's hand
         draw();
       }),

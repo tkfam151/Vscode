@@ -10,6 +10,7 @@ export const FEATURES = [
   ['documents', '✍️ Documents to sign', 'Agreements and forms students sign on their phone or iPad.'],
   ['help', '🙋 Help robot & Ask a teacher', 'The Help tab and help requests on the class page.'],
   ['hand', '✋ Raise hand', 'The "Ask for help" button in the workspace.'],
+  ['handnote', '✋ Help note', 'Raising a hand asks "what are you stuck on?" (optional) and can add the last error; the teacher sees it next to ✋ on the class page.'],
   ['messages', '📢 Class messages', 'Messages from the teacher that pop up for the class.'],
   ['email', '✉ Email students', 'Teachers emailing students from their Gmail.'],
   ['controls', '🎛 Class controls', 'Lock screens, test mode and the timer.'],

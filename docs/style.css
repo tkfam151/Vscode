@@ -1715,3 +1715,7 @@ button.parsons-line:hover:not(:disabled) { border-color: #2563eb; }
 .mc-panel .mc-item textarea { height: 3.4em; resize: vertical; }
 .mc-panel .mc-item .btn.small { padding: 2px 6px; }
 .mc-panel > .btn.small { width: auto; }
+.hand-pop { position: absolute; z-index: 50; top: 46px; width: 300px; background: #fff; border: 1px solid var(--line, #dde2ee); border-radius: 8px; box-shadow: 0 6px 20px rgba(0,0,0,.12); padding: 8px; display: grid; gap: 6px; }
+.hand-pop textarea { width: 100%; box-sizing: border-box; font: 13px system-ui, sans-serif; }
+.hand-pop label { display: flex; gap: 6px; align-items: flex-start; }
+.hand-note { margin-top: 3px; color: #92400e; max-width: 320px; }
