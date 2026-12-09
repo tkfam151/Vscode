@@ -935,12 +935,17 @@ textarea.mono { font-family: ui-monospace, Menlo, Consolas, monospace; font-size
 #blocksKit { margin-left: 6px; font-size: 12px; }
 
 /* ---- class page tabs ---- */
-.class-tabs { display: flex; gap: 4px; flex-wrap: wrap; border-bottom: 1px solid var(--line, #dde2ee); margin: 14px 0 16px; position: sticky; top: 0; z-index: 5; background: var(--bg, #f4f6fb); padding-top: 6px; }
+.class-tabs { display: flex; gap: 4px; flex-wrap: wrap; border-bottom: 1px solid var(--line, #dde2ee); margin: 10px 0 12px; position: sticky; top: 0; z-index: 5; background: var(--bg, #f4f6fb); padding-top: 6px; }
 .class-tab { border: 0; background: none; padding: 9px 14px; font: inherit; font-weight: 600; color: var(--muted, #667089); border-bottom: 3px solid transparent; margin-bottom: -1px; cursor: pointer; border-radius: 6px 6px 0 0; }
 .class-tab:hover { color: var(--text, #1c2333); background: rgba(37, 99, 235, .06); }
 .class-tab.active { color: #1d4ed8; border-bottom-color: #2563eb; }
 .class-tab[hidden] { display: none; }
-.class-panel > .card + .card, .class-panel > * + .card { margin-top: 14px; }
+.class-panel > .card + .card, .class-panel > * + .card { margin-top: 10px; }
+.class-panel .card { padding: 12px 14px; }
+.class-panel .card h3 { margin-top: 0; }
+.class-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 20px; margin: -2px 0 4px; }
+.class-meta > p, .class-meta .teacher-line { margin: 0; }
+.tools-card h3 { margin: 0 6px 0 0; }
 @media (max-width: 600px) { .class-tab { padding: 8px 9px; font-size: 14px; } }
 
 /* ---- privacy & data protection ---- */
@@ -1093,7 +1098,10 @@ textarea.mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; fon
 
 /* ---- compact: fewer buttons on show ---- */
 .card-actions { gap: 6px; }
-.more-menu { position: relative; }
+.more-menu { position: relative; display: inline-block; }
+.more-menu:not(:has(.more-list > :not([hidden]))) { display: none; }
+.more-list > [hidden] { display: none !important; }
+.more-list > button[data-feature], .more-list > a[data-feature] { width: 100%; }
 .more-menu > summary { list-style: none; }
 .more-menu > summary::-webkit-details-marker { display: none; }
 .more-menu > summary::after { content: ' ▾'; font-size: 11px; }
@@ -1565,3 +1573,14 @@ table.loans tr.overdue td { color: #b91c1c; }
 .plan-week.empty { border-color: #e5e7eb; background: #f8fafc; }
 .plan-week-head { display: flex; justify-content: space-between; align-items: baseline; }
 .plan-item { font-size: 12.5px; background: #fff; border-radius: 4px; padding: 2px 6px; }
+
+/* ---- class page cards fold up to their heading ---- */
+.fold-title { cursor: pointer; user-select: none; }
+.fold-title::after { content: ' ▾'; font-size: 12px; color: var(--muted, #667089); }
+.card.folded .fold-title::after { content: ' ▸'; }
+.card.folded > :not(.fold-head) { display: none !important; }
+.card.folded > .fold-head > :not(.fold-title) { display: none !important; }
+.card.folded { padding-top: 9px; padding-bottom: 9px; }
+.fold-title:focus-visible { outline: 2px solid #2563eb; outline-offset: 2px; border-radius: 4px; }
+.card.folded .fold-title, .card.folded .fold-head { margin: 0; }
+.assign-card .more-list { left: auto; right: 0; }

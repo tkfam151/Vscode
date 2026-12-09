@@ -41,7 +41,7 @@ import { lessonsCard, lessonEditor } from './lessons.js';
 import { peerCard, peerReviewsView, studentPeerView } from './peer.js';
 import { hackathonCard, hackathonView } from './hackathon.js';
 import { pairsCard, familyLinksView } from './together.js';
-import { classToolsCard, watchView, similarityView, seatingView, codeSearchView } from './classtools.js';
+import { classToolsCard, moreMenu, watchView, similarityView, seatingView, codeSearchView } from './classtools.js';
 import { replayView } from './replay.js';
 import { robotCard } from './robot.js';
 import { consentView, myDataView, dataProtectionView, CONSENT_VERSION } from './privacy.js';
@@ -70,6 +70,48 @@ function h(tag, attrs = {}, ...children) {
 }
 
 const errorBox = () => h('p', { class: 'error', role: 'alert', hidden: true });
+// Cards on the class page fold up to their heading: click the heading. Remembered per card in this browser.
+const FOLD_KEY = 'classcode_folded_cards';
+function foldCards(panel) {
+  let folded;
+  try {
+    folded = new Set(JSON.parse(localStorage.getItem(FOLD_KEY) || '[]'));
+  } catch {
+    folded = new Set();
+  }
+  for (const card of panel.querySelectorAll(':scope > .card')) {
+    if (card.dataset.fold || card.classList.contains('tools-card')) continue;
+    const h3 = card.querySelector(':scope > h3, :scope > .row > h3, :scope > .row.spread > h3');
+    if (!h3) continue;
+    const head = h3.parentElement === card ? h3 : h3.parentElement;
+    const key = [...card.classList].find((c) => c !== 'card' && c.endsWith('-card')) || h3.textContent.trim().slice(0, 40);
+    card.dataset.fold = key;
+    head.classList.add('fold-head');
+    h3.classList.add('fold-title');
+    h3.tabIndex = 0;
+    h3.setAttribute('role', 'button');
+    const set = (on, save) => {
+      card.classList.toggle('folded', on);
+      h3.setAttribute('aria-expanded', String(!on));
+      h3.title = on ? 'Show this card' : 'Fold this card up';
+      if (!save) return;
+      on ? folded.add(key) : folded.delete(key);
+      try {
+        localStorage.setItem(FOLD_KEY, JSON.stringify([...folded]));
+      } catch {}
+    };
+    set(folded.has(key), false);
+    const toggle = () => set(!card.classList.contains('folded'), true);
+    h3.addEventListener('click', toggle);
+    h3.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        toggle();
+      }
+    });
+  }
+}
+
 function showError(box, e) {
   box.textContent = e.message;
   box.hidden = false;
@@ -441,7 +483,7 @@ function studentHome() {
                   c.surveys.filter((x) => !x.answered).map((sv) => h('button', { type: 'button', class: 'btn sign-btn', onclick: () => answerSurveyDialog({ backend, survey: sv, onDone: () => render() }) }, `📝 ${sv.title}`)),
                   hackOn && c.hack.stage !== 'results' && h('a', { class: 'btn sign-btn', href: `#/hackathon/${c.id}` }, `🏁 ${c.hack.stage === 'voting' ? 'Vote now' : 'Hackathon'}`),
                   todo > 0 && h('a', { class: 'btn sign-btn', href: todo === 1 ? `#/sign/${c.docs.find((d) => !d.signedAt).id}` : `#/docs/${c.id}` }, `✍️ To sign (${todo})`),
-                  more.length > 0 && h('details', { class: 'more-menu' }, h('summary', { class: 'btn' }, 'More'), h('div', { class: 'more-list' }, more)),
+                  more.length > 0 && moreMenu(more),
                 );
               })(),
             ),
@@ -1114,6 +1156,8 @@ function teacherClass(classId) {
     try {
       localStorage.setItem('classcode_class_tab', id);
     } catch {}
+    foldCards(panels[id]);
+    setTimeout(() => foldCards(panels[id]), 800); // cards that draw their heading later
     for (const [t] of TABS) {
       panels[t].hidden = t !== id;
       tabButtons[t].classList.toggle('active', t === id);
@@ -1170,9 +1214,7 @@ function teacherClass(classId) {
       ),
     ),
     archivedBanner,
-    teacherLine,
-    coLine,
-    meetHost,
+    h('div', { class: 'class-meta' }, teacherLine, coLine, meetHost),
     err,
     tabBar,
     tabPanel('live',

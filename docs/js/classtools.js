@@ -38,21 +38,35 @@ function watchPresence(backend, classId, el, onChange) {
 
 // --------------------------------------------------------------- tools card --
 
+/** A "More ▾" drop-down for toolbar items that are used less often. It hides itself when every item is switched off. */
+export function moreMenu(items, label = 'More') {
+  const menu = h('details', { class: 'more-menu' }, h('summary', { class: 'btn' }, label), h('div', { class: 'more-list' }, items));
+  menu.addEventListener('click', (e) => {
+    if (e.target.closest('.more-list')) menu.open = false;
+  });
+  document.addEventListener('click', (e) => {
+    if (menu.open && !menu.contains(e.target)) menu.open = false;
+  });
+  return menu;
+}
+
 export function classToolsCard({ backend, classId, channel = null }) {
   return h(
     'div',
     { class: 'card tools-card' },
-    h('h3', {}, '🧰 Class tools'),
     h(
       'div',
       { class: 'row' },
-      h('a', { class: 'btn', href: `#/watch/${classId}`, 'data-feature': 'watch', title: "See every student's code at once, live" }, '👀 Watch the class'),
-      h('a', { class: 'btn', href: `#/battle/${classId}`, 'data-feature': 'battle', title: 'See the code battles in this class, live' }, '⚔️ Battles'),
-      h('a', { class: 'btn', href: `#/seating/${classId}`, 'data-feature': 'seating', title: 'Where everyone sits, with who is online and who needs help' }, '🪑 Seating plan'),
-      h('button', { class: 'btn', type: 'button', 'data-feature': 'picker', onclick: () => openPicker({ backend, classId }) }, '🎲 Pick a name / make groups'),
-      h('a', { class: 'btn', href: `#/similar/${classId}`, 'data-feature': 'similarity', title: 'Find handed-in work that looks very alike' }, '🔍 Check for copied work'),
-      h('a', { class: 'btn', href: `#/codesearch/${classId}`, 'data-feature': 'codesearch', title: "Search every student's code for some text" }, '🔎 Search code'),
+      h('h3', {}, '🧰 Tools'),
+      h('a', { class: 'btn', href: `#/watch/${classId}`, 'data-feature': 'watch', title: "See every student's code at once, live" }, '👀 Watch'),
+      h('button', { class: 'btn', type: 'button', 'data-feature': 'picker', title: 'Pick a name or make groups', onclick: () => openPicker({ backend, classId }) }, '🎲 Pick'),
       h('button', { class: 'btn', type: 'button', 'data-feature': 'pushfile', title: "Put a file into every student's workspace now", onclick: () => pushFileDialog({ backend, classId, channel }) }, '📤 Send a file'),
+      moreMenu([
+        h('a', { href: `#/battle/${classId}`, 'data-feature': 'battle', title: 'See the code battles in this class, live' }, '⚔️ Battles'),
+        h('a', { href: `#/seating/${classId}`, 'data-feature': 'seating', title: 'Where everyone sits, with who is online and who needs help' }, '🪑 Seating plan'),
+        h('a', { href: `#/codesearch/${classId}`, 'data-feature': 'codesearch', title: "Search every student's code for some text" }, '🔎 Search code'),
+        h('a', { href: `#/similar/${classId}`, 'data-feature': 'similarity', title: 'Find handed-in work that looks very alike' }, '🔍 Check for copied work'),
+      ]),
     ),
   );
 }

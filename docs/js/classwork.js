@@ -2,6 +2,7 @@
 // work for some students only, and joining a class by link or QR code.
 
 import { h, when, kindIcon } from './assignments.js';
+import { moreMenu } from './classtools.js';
 import { qrReady, qrSvg } from './print.js';
 
 const errorBox = () => h('p', { class: 'error', role: 'alert', hidden: true });
@@ -202,14 +203,16 @@ export function classworkCard({ backend, classId }) {
         'div',
         { class: 'row' },
         h('a', { class: 'btn primary', href: `#/assignment-edit/${classId}/new` }, '＋ New assignment'),
-        h('button', { type: 'button', class: 'btn', 'data-feature': 'topics', onclick: addTopic }, '📂 New topic'),
-        h('button', { type: 'button', class: 'btn', 'data-feature': 'reuse', onclick: () => reuseDialog({ backend, classId, onDone: reload }) }, '♻ Reuse work'),
-        h('a', { class: 'btn', href: `#/exercises/${classId}` }, '📚 Exercise library'),
         h('a', { class: 'btn', href: `#/grades/${classId}` }, '📊 Gradebook'),
-        h('a', { class: 'btn', href: `#/plan/${classId}`, 'data-feature': 'termplan', title: 'Put each assignment in a week of the term' }, '🗓 Plan the term'),
+        moreMenu([
+          h('button', { type: 'button', 'data-feature': 'topics', onclick: addTopic }, '📂 New topic'),
+          h('button', { type: 'button', 'data-feature': 'reuse', onclick: () => reuseDialog({ backend, classId, onDone: reload }) }, '♻ Reuse work'),
+          h('a', { href: `#/exercises/${classId}` }, '📚 Exercise library'),
+          h('a', { href: `#/plan/${classId}`, 'data-feature': 'termplan', title: 'Put each assignment in a week of the term' }, '🗓 Plan the term'),
+        ]),
       ),
     ),
-    h('p', { class: 'muted' }, 'Set work or a quiz, and group it under topics. Drag work or topics (or use ↑ ↓) to change the order students see.'),
+    h('p', { class: 'muted small' }, 'Drag work or topics (or use ↑ ↓) to change the order students see.'),
     err,
     list,
   );
