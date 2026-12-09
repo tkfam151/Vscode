@@ -108,8 +108,8 @@ export const PRINT_CSS = `
   *{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}
   html,body{margin:0;background:#eef0f4}
   body{font:10.5pt/1.5 Inter,"Segoe UI",system-ui,-apple-system,sans-serif;color:var(--ink)}
-  .sheet{background:#fff;width:210mm;min-height:297mm;margin:12px auto;padding:14mm 16mm 16mm;box-shadow:0 1px 4px rgba(0,0,0,.12);position:relative;display:flex;flex-direction:column}
-  .landscape .sheet{width:297mm;min-height:210mm}
+  .sheet{background:#fff;width:210mm;height:297mm;overflow:hidden;margin:12px auto;padding:14mm 16mm 16mm;box-shadow:0 1px 4px rgba(0,0,0,.12);position:relative;display:flex;flex-direction:column}
+  .landscape .sheet{width:297mm;height:210mm}
   .lh{display:flex;justify-content:space-between;align-items:center;gap:16px;padding-bottom:8px;border-bottom:2px solid var(--accent)}
   .lh-school{display:flex;align-items:center;gap:10px}
   .lh-school img{height:15mm;max-width:30mm;object-fit:contain}
@@ -122,7 +122,7 @@ export const PRINT_CSS = `
   .doc-title h1{margin:0;font-size:15pt;letter-spacing:.08em;text-transform:uppercase}
   .doc-sub{margin:2px 0 0;color:var(--soft)}
   .doc-meta{display:flex;justify-content:space-between;font-size:9pt;color:var(--soft);margin:4mm 0 5mm;padding-bottom:2mm;border-bottom:1px solid var(--line)}
-  .doc-body{flex:1}
+  .doc-body{flex:1;min-height:0;overflow:hidden}
   h2{font-size:11.5pt;margin:6mm 0 2mm;color:var(--accent)}
   table{width:100%;border-collapse:collapse;margin:2mm 0;font-size:9.5pt}
   th,td{border:1px solid var(--line);padding:4px 7px;text-align:left;vertical-align:top}
@@ -157,14 +157,82 @@ export const PRINT_CSS = `
     .sheet{margin:0;box-shadow:none;break-after:page;min-height:0;height:297mm;overflow:hidden}
     .landscape .sheet{height:210mm}
     .sheet:last-child{break-after:auto}
-    .sheet.flow{height:auto;min-height:0;overflow:visible;padding:0 16mm}
   }
 `;
+
+// Runs in the print window: moves a document's blocks onto new A4 sheets when
+// they don't fit, splitting long tables by rows (their heading row is
+// repeated), and numbers the pages of each document.
+const PAGINATE = `(() => {
+  const run = () => {
+    const isHead = (n) => n && n.nodeType === 1 && /^H[1-4]$/.test(n.tagName);
+    let total = 0;
+    for (const first of [...document.querySelectorAll('.sheet[data-doc]')]) {
+      const blank = first.cloneNode(true);
+      blank.querySelector('.doc-body').replaceChildren();
+      blank.removeAttribute('data-doc');
+      const body = first.querySelector('.doc-body');
+      const items = [...body.childNodes];
+      body.replaceChildren();
+      const sheets = [first];
+      let cb = body;
+      const over = () => cb.scrollHeight > cb.clientHeight + 1;
+      const next = () => {
+        const s = blank.cloneNode(true);
+        sheets[sheets.length - 1].after(s);
+        sheets.push(s);
+        cb = s.querySelector('.doc-body');
+      };
+      // move a block (and a heading just before it) to a new sheet
+      const carry = (node) => {
+        const prev = node.previousSibling;
+        const head = isHead(prev) && prev !== cb.firstChild ? prev : null;
+        next();
+        if (head) cb.append(head);
+        cb.append(node);
+      };
+      for (const node of items) {
+        cb.append(node);
+        if (!over()) continue;
+        const tb = node.nodeType === 1 && node.tagName === 'TABLE' ? node.tBodies[0] : null;
+        if (tb && tb.rows.length > 1) {
+          const rows = [...tb.rows];
+          tb.replaceChildren();
+          let t = node;
+          for (const r of rows) {
+            t.tBodies[0].append(r);
+            if (!over()) continue;
+            if (t.tBodies[0].rows.length > 1) {
+              r.remove();
+              const nt = node.cloneNode(false);
+              if (node.tHead) nt.append(node.tHead.cloneNode(true));
+              nt.append(document.createElement('tbody'));
+              next();
+              cb.append(nt);
+              nt.tBodies[0].append(r);
+              t = nt;
+            } else if (cb.firstChild !== t && !(isHead(cb.firstChild) && cb.firstChild.nextSibling === t)) carry(t);
+          }
+        } else if (cb.firstChild !== node) carry(node);
+      }
+      if (sheets.length > 1)
+        sheets.forEach((s, i) => {
+          const f = s.querySelector('.foot > span:last-child');
+          if (f) f.append(' · Page ' + (i + 1) + ' of ' + sheets.length);
+        });
+      total += sheets.length;
+    }
+    const note = document.querySelector('.bar-note');
+    if (note && !note.dataset.note) note.textContent = total + ' page' + (total === 1 ? '' : 's') + ' · A4' + (document.body.classList.contains('landscape') ? ' landscape' : '');
+  };
+  const ready = Promise.all([document.fonts ? document.fonts.ready : null, ...[...document.images].map((i) => (i.complete ? null : new Promise((r) => (i.onload = i.onerror = r))))]);
+  ready.then(run, run);
+})();`;
 
 /**
  * Open documents in a new window, ready to print or save as PDF.
  * pages: [{ html, ref? }]: each page's body (the letterhead, title and footer are added).
- * flow: true lets a long page run onto more sheets (tables), instead of one sheet each.
+ * flow: kept for callers; every document now runs onto more sheets when it is long.
  */
 export function printDocs({ title, org = {}, pages, landscape = false, flow = false, css = '', note = '', confidential = false }) {
   const be = !!org.print?.beDates;
@@ -174,16 +242,14 @@ export function printDocs({ title, org = {}, pages, landscape = false, flow = fa
     .map(
       (p) => {
         const foot = `<div class="foot"><span>${[org.name && esc(org.name), p.ref && `Ref. ${esc(p.ref)}`, confidential && '<b>Confidential: internal record</b>'].filter(Boolean).join(' · ')}</span><span>Printed ${esc(printed)} · ClassCode</span></div>`;
-        // A flowing document can run onto more pages: a table's head and foot repeat on every printed page.
-        return flow
-          ? `<section class="sheet flow"><table class="pg"><thead><tr><td>${letterhead(org)}</td></tr></thead><tfoot><tr><td>${foot}</td></tr></tfoot><tbody><tr><td><div class="doc-body">${p.html}</div></td></tr></tbody></table></section>`
-          : `<section class="sheet">${letterhead(org)}<div class="doc-body">${p.html}</div>${foot}</section>`;
+        // Each document is split into A4 sheets by PAGINATE (below), so the letterhead and footer are on every page in every browser.
+        return `<section class="sheet" data-doc>${letterhead(org)}<div class="doc-body">${p.html}</div>${foot}</section>`;
       },
     )
     .join('');
   const html = `<!doctype html><html lang="en"><meta charset="utf-8"><title>${esc(title)}</title>
-<style>${PRINT_CSS}:root{--accent:${accent}}${landscape ? '@page{size:A4 landscape;margin:0}' : ''}${flow ? `@page{margin:10mm 0 8mm}` : ''}${css}</style>
-<body class="${landscape ? 'landscape' : ''}"><div class="bar"><span>${esc(note || `${pages.length} page${pages.length === 1 ? '' : 's'} · A4${landscape ? ' landscape' : ''}`)}</span><button onclick="print()">🖨 Print / Save as PDF</button></div>${sheets}</body></html>`;
+<style>${PRINT_CSS}:root{--accent:${accent}}${landscape ? '@page{size:A4 landscape;margin:0}' : ''}${css}</style>
+<body class="${landscape ? 'landscape' : ''}"><div class="bar"><span class="bar-note" data-note="${esc(note)}">${esc(note || `${pages.length} page${pages.length === 1 ? '' : 's'} · A4${landscape ? ' landscape' : ''}`)}</span><button onclick="print()">🖨 Print / Save as PDF</button></div>${sheets}<script>${PAGINATE}</script></body></html>`;
   const w = window.open(URL.createObjectURL(new Blob([html], { type: 'text/html' })), '_blank');
   if (!w) throw new Error('Allow pop-ups for this site to print.');
   return w;
