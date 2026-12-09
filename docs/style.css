@@ -1316,3 +1316,4 @@ table.loans tr.overdue td { color: #b91c1c; }
 .todo-list { display: grid; gap: 8px; }
 .todo-item { display: block; }
 .review-row { padding: 8px 0; border-top: 1px solid var(--line); }
+.meet-line { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 4px 0; }

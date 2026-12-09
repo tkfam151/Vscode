@@ -475,6 +475,10 @@ alter table public.classes add column if not exists join_open boolean not null d
 -- How the class is graded: { mode: 'total'|'weighted', categories: [{ id, name, weight }],
 -- periods: [{ id, name, start, end }], showOverall }
 alter table public.classes add column if not exists grading jsonb not null default '{}';
+-- A video call link for the class (Google Meet, Zoom, Teams...)
+alter table public.classes add column if not exists meet_link text;
+alter table public.classes drop constraint if exists classes_meet_link_check;
+alter table public.classes add constraint classes_meet_link_check check (meet_link is null or meet_link ~ '^https://[^\s<>"]{4,400}$');
 alter table public.classes drop constraint if exists classes_grading_check;
 alter table public.classes add constraint classes_grading_check check (jsonb_typeof(grading) = 'object' and octet_length(grading::text) <= 8000);
 
@@ -512,7 +516,7 @@ end $$;
 create or replace function public.class_roster(p_class uuid) returns json
 language sql stable security definer set search_path = '' as $$
   select json_build_object(
-    'class', json_build_object('id', c.id, 'name', c.name, 'joinCode', c.join_code, 'joinOpen', c.join_open, 'topics', c.topics, 'teacherId', c.teacher_id, 'archivedAt', c.archived_at,
+    'class', json_build_object('id', c.id, 'name', c.name, 'joinCode', c.join_code, 'joinOpen', c.join_open, 'topics', c.topics, 'meetLink', c.meet_link, 'teacherId', c.teacher_id, 'archivedAt', c.archived_at,
                                'teacherName', (select t.display_name from public.profiles t where t.id = c.teacher_id),
                                'orgId', c.org_id, 'orgName', (select o.name from public.organizations o where o.id = c.org_id),
                                'orgLogo', (select o.logo from public.organizations o where o.id = c.org_id),
@@ -2879,6 +2883,7 @@ language sql stable security definer set search_path = '' as $$
     else (
       select coalesce(json_agg(json_build_object(
                'id', c.id, 'name', c.name, 'teacherName', t.display_name, 'workspaceId', e.id, 'orgId', c.org_id, 'archivedAt', c.archived_at,
+               'meetLink', case when c.archived_at is null then c.meet_link end,
                'features', coalesce(o.features, '{}'::jsonb), 'orgColor', o.color, 'holidays', o.calendar -> 'holidays')
              order by (c.archived_at is not null), e.created_at desc), '[]'::json)
       from public.enrollments e
@@ -4091,3 +4096,16 @@ revoke all on function public.set_grading(uuid, jsonb) from public, anon;
 revoke all on function public.class_grading(uuid) from public, anon;
 grant execute on function public.set_grading(uuid, jsonb) to authenticated;
 grant execute on function public.class_grading(uuid) to authenticated;
+
+-- ------------------------------------------------------- video call link --
+create or replace function public.set_meet_link(p_class uuid, p_link text) returns void
+language plpgsql security definer set search_path = '' as $$
+declare
+  v text := nullif(btrim(coalesce(p_link, '')), '');
+begin
+  if not public.is_class_teacher(p_class) then raise exception 'Only the class teacher can change this'; end if;
+  if v is not null and v !~ '^https://[^\s<>"]{4,400}$' then raise exception 'The link must start with https://'; end if;
+  update public.classes c set meet_link = v where c.id = p_class;
+end $$;
+revoke all on function public.set_meet_link(uuid, text) from public, anon;
+grant execute on function public.set_meet_link(uuid, text) to authenticated;

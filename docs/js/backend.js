@@ -102,6 +102,7 @@
 //   classGrading(classId) -> { mode: 'total'|'weighted', categories: [{ id, name, weight }],
 //     periods: [{ id, name, start, end }], showOverall }     setGrading(classId, g)   (teacher)
 //   listAssignments also gives teachers toMark (handed in, no mark) and toReturn (marked, not returned)
+//   setMeetLink(classId, link|null)   (teacher) a video call link; getRoster's class and students' listClasses give meetLink
 //   resetJoinCode(classId) -> new code      setJoinOpen(classId, open)   (teacher)
 //   turnIn(id, { files, answers, checks }) -> { status, turnedInAt, late }    student
 //   unsubmit(id)                                                            student

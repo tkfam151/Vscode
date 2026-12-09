@@ -9,6 +9,7 @@
 
 import { GOOGLE_CLIENT_ID, SCHOOL_NAME } from '../config.js';
 import { h, letter, percent, statusOf, when } from './assignments.js';
+import { overallGrade } from './grading.js';
 
 export const TAGS = [
   ['name', "Student's full name"],
@@ -34,26 +35,29 @@ export const TAGS = [
   ['week_marked', 'Marks given back in the last 7 days'],
   ['week_days', 'Days they coded in the last 7 days'],
   ['week_minutes', 'Minutes they coded in the last 7 days'],
+  ['due_next_week', 'Work due in the next 7 days, not handed in yet'],
+  ['week_news', "The class's announcements from the last 7 days"],
 ];
 
 const num = (n) => (n == null ? '' : String(Math.round(Number(n) * 100) / 100));
 
 /** Every tag's value for one student. `gb` is backend.gradebook(), `a` an assignment (optional). */
-export function tagValues({ student, gb, a, className, teacherName, attendance = [] }) {
+export function tagValues({ student, gb, a, className, teacherName, attendance = [], grading = {}, news = [] }) {
   const subOf = (aid) => gb.submissions.find((s) => s.assignmentId === aid && s.studentId === student.studentId);
   const s = a ? subOf(a.id) : null;
-  let got = 0;
-  let max = 0;
+  const forThem = gb.assignments.filter((x) => !x.assignees?.length || x.assignees.includes(student.studentId));
   const missing = [];
-  for (const x of gb.assignments) {
+  const dueSoon = [];
+  const inAWeek = Date.now() + 7 * 86400000;
+  for (const x of forThem) {
     const sx = subOf(x.id);
-    if (sx?.score != null) {
-      got += Number(sx.score);
-      max += Number(x.points);
-    }
-    if (x.published !== false && statusOf(x, sx, student.studentId).key === 'missing') missing.push(x.title);
+    const k = statusOf(x, sx, student.studentId).key;
+    if (x.published === false) continue;
+    if (k === 'missing') missing.push(x.title);
+    else if (k === 'assigned' && x.dueAt && new Date(x.dueAt).getTime() <= inAWeek) dueSoon.push(`- ${x.title} (due ${when(x.dueAt)})`);
   }
-  const avg = max ? Math.round((got / max) * 1000) / 10 : null;
+  // the overall grade follows the class's grading settings (total points or weighted categories)
+  const avg = overallGrade(forThem, (x) => subOf(x.id)?.score ?? null, grading).pct;
   const pct = a ? percent(s?.score, a.points) : null;
   const site = location.href.split(/[?#]/)[0].replace(/[^/]*$/, '');
   // the last 7 days, for the weekly summary
@@ -90,6 +94,11 @@ export function tagValues({ student, gb, a, className, teacherName, attendance =
     week_marked: marked.length ? marked.join('\n') : '(none this week)',
     week_days: String(days.length),
     week_minutes: String(days.reduce((n, x) => n + (Number(x.minutes) || 0), 0)),
+    due_next_week: dueSoon.length ? dueSoon.join('\n') : '(nothing due)',
+    week_news: (() => {
+      const list = news.filter((x) => recent(x.createdAt)).map((x) => `- ${String(x.body || '').split('\n')[0].slice(0, 200)}`);
+      return list.length ? list.join('\n') : '(no announcements this week)';
+    })(),
   };
 }
 
@@ -188,6 +197,12 @@ const TEMPLATES = {
     subject: '{{class}}: your week in coding',
     body: 'Hi {{first_name}},\n\nHere is your week in {{class}}.\n\nDays you coded: {{week_days}} ({{week_minutes}} minutes)\n\nHanded in:\n{{week_handed_in}}\n\nMarks given back:\n{{week_marked}}\n\nStill to hand in ({{missing_count}}):\n{{missing_list}}\n\nOverall so far: {{average}} (grade {{overall_grade}})\n\nKeep it up!\n{{teacher}}',
   },
+  guardians: {
+    label: '👪 Weekly summary for families',
+    feature: 'guardiansummary',
+    subject: '{{class}}: weekly summary for {{name}}',
+    body: 'Dear parent or guardian of {{name}},\n\nHere is the week in {{class}}.\n\nHanded in this week:\n{{week_handed_in}}\n\nMarks given back this week:\n{{week_marked}}\n\nDue in the next 7 days:\n{{due_next_week}}\n\nMissing work ({{missing_count}}):\n{{missing_list}}\n\nOverall so far: {{average}} (grade {{overall_grade}})\nDays in ClassCode this week: {{week_days}}\n\nClass announcements:\n{{week_news}}\n\nIf you have any questions, please reply to this email.\n\nKind regards,\n{{teacher}}',
+  },
   parents: {
     label: '👪 Report for parents',
     subject: '{{class}}: progress report for {{name}}',
@@ -200,7 +215,18 @@ const TEMPLATES = {
   },
 };
 
-export async function openEmailDialog({ backend, classId, me }) {
+const SENT_KEY = (classId) => `classcode_guardian_sent_${classId}`;
+/** When this browser last sent the weekly family summaries for a class (or null). */
+export function guardianLastSent(classId) {
+  try {
+    return localStorage.getItem(SENT_KEY(classId));
+  } catch {
+    return null;
+  }
+}
+
+/** preset 'guardians': the weekly family summary, to every student's parents. */
+export async function openEmailDialog({ backend, classId, me, preset = null }) {
   const overlay = h('div', { class: 'overlay light email-overlay' });
   const card = h('div', { class: 'card email-dialog' }, h('p', { class: 'muted' }, 'Loading the class…'));
   overlay.append(card);
@@ -210,12 +236,22 @@ export async function openEmailDialog({ backend, classId, me }) {
   let sending = false;
   let gb;
   let attendance = [];
+  let grading = {};
+  let news = [];
   let features = {};
   let className = '';
   try {
-    const [roster, data, att] = await Promise.all([backend.getRoster(classId), backend.gradebook(classId), backend.attendance(classId, 8).catch(() => [])]);
+    const [roster, data, att, g, ann] = await Promise.all([
+      backend.getRoster(classId),
+      backend.gradebook(classId),
+      backend.attendance(classId, 8).catch(() => []),
+      backend.classGrading ? backend.classGrading(classId).catch(() => ({})) : {},
+      backend.listAnnouncements(classId, 20).catch(() => []),
+    ]);
     gb = data;
     attendance = att;
+    grading = g || {};
+    news = ann || [];
     features = roster.class.features || {};
     className = roster.class.name;
     // the gradebook has emails; older setups may only have them on the roster
@@ -329,7 +365,7 @@ export async function openEmailDialog({ backend, classId, me }) {
       }
     });
   }
-  const valuesFor = (s) => tagValues({ student: s, gb, a: a(), className, teacherName: me.displayName, attendance });
+  const valuesFor = (s) => tagValues({ student: s, gb, a: a(), className, teacherName: me.displayName, attendance, grading, news });
 
   function refresh() {
     pickList.hidden = who.value !== 'pick';
@@ -411,6 +447,10 @@ export async function openEmailDialog({ backend, classId, me }) {
     }
     sending = false;
     refresh();
+    if (sent && tpl.value === 'guardians')
+      try {
+        localStorage.setItem(SENT_KEY(classId), new Date().toISOString());
+      } catch {}
     progress.replaceChildren(h('strong', {}, `Sent ${sent} email${sent === 1 ? '' : 's'}.`), failed.length ? h('span', { class: 'error' }, ` ${failed.length} failed: ${failed.join('; ')}`) : ' They are in your Gmail "Sent" folder.');
   };
 
@@ -477,5 +517,10 @@ export async function openEmailDialog({ backend, classId, me }) {
     h('p', { class: 'muted small' }, 'Emails are sent from your own Gmail account, one per student, and appear in your Sent folder. The first time, Google asks you to allow ClassCode to send email for you.'),
     ].filter(Boolean),
   );
+  if (preset === 'guardians' && [...tpl.options].some((o) => o.value === 'guardians')) {
+    tpl.value = 'guardians';
+    sendTo.value = 'parents';
+    who.value = 'all';
+  }
   useTpl();
 }

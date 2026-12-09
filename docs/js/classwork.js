@@ -527,3 +527,36 @@ export function takeJoin() {
     return null;
   }
 }
+
+// ---------------------------------------------------------- video call link --
+
+/** Teacher: the class's video call link (Google Meet, Zoom, Teams...): start it, change it or remove it. */
+export function meetControl({ backend, classId, link }) {
+  const box = h('p', { class: 'meet-line muted' });
+  const draw = () =>
+    box.replaceChildren(
+      '🎥 Video call: ',
+      link ? h('a', { class: 'btn small primary', href: link, target: '_blank', rel: 'noopener noreferrer' }, 'Start the call') : h('span', {}, 'no link yet '),
+      h(
+        'button',
+        {
+          type: 'button',
+          class: 'btn small',
+          onclick: async () => {
+            const v = prompt('Paste the link of your video call (Google Meet, Zoom, Microsoft Teams…). Students see a "Join video call" button. Leave it empty to remove it.', link || '');
+            if (v == null) return;
+            try {
+              await backend.setMeetLink(classId, v.trim() || null);
+              link = v.trim() || null;
+              draw();
+            } catch (e) {
+              alert(e.message || String(e));
+            }
+          },
+        },
+        link ? 'Change link' : 'Add a link',
+      ),
+    );
+  draw();
+  return box;
+}

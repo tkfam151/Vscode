@@ -319,6 +319,10 @@ export function create(url, anonKey) {
       return ok(await sb.rpc('reset_join_code', { p_class: classId }));
     },
 
+    async setMeetLink(classId, link) {
+      ok(await sb.rpc('set_meet_link', { p_class: classId, p_link: link || null }));
+    },
+
     async setJoinOpen(classId, open) {
       ok(await sb.rpc('set_join_open', { p_class: classId, p_open: !!open }));
     },
