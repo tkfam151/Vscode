@@ -1748,7 +1748,37 @@ export function create({ tryDemo = false } = {}) {
       const dayAgo = new Date(Date.now() - 86400000).toISOString();
       db.errorEvents = (db.errorEvents || []).filter((x) => x.at > dayAgo);
       db.errorEvents.push({ classId, studentId: me.id, kind, at: new Date().toISOString() });
+      const mine = ((db.errorJournal ||= {})[me.id] ||= {});
+      const now = new Date().toISOString();
+      mine[kind] = mine[kind] ? { ...mine[kind], n: mine[kind].n + 1, lastAt: now } : { n: 1, firstAt: now, lastAt: now, note: '' };
       save(db);
+    },
+    // 📓 my error journal (private to the student)
+    async myErrors() {
+      need();
+      const mine = load().errorJournal?.[me.id] || {};
+      return Object.entries(mine)
+        .map(([kind, x]) => ({ kind, ...x }))
+        .sort((a, b) => b.n - a.n);
+    },
+    async setErrorNote(kind, note) {
+      need();
+      const db = load();
+      const x = db.errorJournal?.[me.id]?.[kind];
+      if (!x) return;
+      x.note = String(note || '').slice(0, 500);
+      save(db);
+    },
+    // 🔁 practise a returned quiz: marks each answer without showing the key
+    async quizPractice(id, answers) {
+      need('student');
+      const db = load();
+      const a = (db.assignments || []).find((x) => x.id === id);
+      if (!a || !(db.submissions || []).some((s) => s.assignmentId === id && s.studentId === me.id && s.status === 'returned')) throw new Error('You can practise once your teacher has returned this quiz');
+      const key = db.keys?.[id] || {};
+      const out = {};
+      for (const q of a.quiz || []) if (answers && q.id in answers) out[q.id] = { got: scoreQuestion(q, answers[q.id], key[q.id]), max: Number(q.points ?? 1) };
+      return out;
     },
     async classErrors(classId, minutes = 20) {
       const db = load();
@@ -2240,6 +2270,7 @@ export function create({ tryDemo = false } = {}) {
         submissions: (db.submissions || []).filter((x) => x.studentId === me.id).map((x) => ({ assignment: (db.assignments || []).find((a) => a.id === x.assignmentId)?.title, status: x.status, files: x.files, answers: x.answers, score: x.status === 'returned' ? x.score : null })),
         helpRequests: (db.help || []).filter((r) => r.studentId === me.id),
         dailyChallenge: (db.daily || []).filter((x) => x.studentId === me.id).map(({ day, correct }) => ({ day, correct })),
+        errorJournal: Object.entries(db.errorJournal?.[me.id] || {}).map(([kind, x]) => ({ kind, ...x })),
         journal: (db.journal || []).filter((j) => j.studentId === me.id),
         kudosReceived: (db.kudos || []).filter((k) => k.toId === me.id).map(({ reason, at }) => ({ reason, at })),
         familyLinks: (db.familyLinks || []).filter((f) => f.studentId === me.id).map(({ createdAt, lastViewed }) => ({ createdAt, lastViewed })),

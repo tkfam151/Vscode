@@ -1333,6 +1333,11 @@ export function studentAssignment({ backend, page, id, workspaceUrl, preview = f
       h('div', { class: 'row' }, pill(st), h('span', { class: 'muted' }, a.dueAt ? `Due ${when(a.dueAt)}` : 'No due date'), h('span', { class: 'muted' }, `· ${fmtNum(a.points)} points`)),
     ];
     if (s?.status === 'returned') parts.push(resultCard(a, s));
+    if (s?.status === 'returned' && a.kind === 'quiz' && !preview && featureOn(feats, 'retrywrong')) {
+      const slot = h('div', {});
+      import('./mylearning.js').then((m) => slot.replaceChildren(m.practiceCard({ backend, a, s })));
+      parts.push(slot);
+    }
     if (preview) parts.unshift(previewBanner());
     if (a.lockedBy) parts.push(h('div', { class: 'card path-lock' }, h('p', {}, `🔒 This unlocks after `, h('a', { href: `#/assignment/${a.lockedBy.id}` }, a.lockedBy.title), '. Hand that in first, then come back.')));
     if (a.peerReview != null) parts.push(h('div', { class: 'card peer-cta' }, h('p', {}, a.peerReview ? "🤝 Peer review is open: read classmates' work and give them kind, useful feedback." : '🤝 Peer review has closed. You can still read what classmates said about your work.'), h('a', { class: 'btn primary', href: `#/peer/${a.id}` }, a.peerReview ? 'Review classmates’ work' : 'See the feedback')));

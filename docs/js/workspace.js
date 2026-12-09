@@ -28,6 +28,7 @@ import { testMyTestsPanel, testFileFor } from './mutate-ui.js';
 import { stepsBar } from './steps.js';
 import { gamePanel } from './gamepanel.js';
 import { flowchartPanel } from './flowchart.js';
+import { myChecksPanel } from './mychecks.js';
 import { quietNow, quietScreen } from './safety.js';
 import { backend, demoMode, tryDemo } from './backend.js';
 import { IDLE_MINUTES, SCHOOL_NAME } from '../config.js';
@@ -214,7 +215,7 @@ async function main() {
     },
     robotConfig: () => (on('vex') ? robot()?.config() : {}),
     explain: () => on('explain'),
-    onError: (kind) => info.role === 'student' && info.classId && on('commonerrors') && backend.logError?.(info.classId, kind).catch(() => {}),
+    onError: (kind) => info.role === 'student' && info.classId && (on('commonerrors') || on('errorjournal')) && backend.logError?.(info.classId, kind).catch(() => {}),
     onRunEnd: (r) => reportRun(runSummary(r, active)),
   };
   let robotSession = null;
@@ -530,6 +531,7 @@ async function main() {
   }
 
   let fc = null; // 🔀 the flowchart panel
+  let mc = null; // ✅ my checks
   function openFile(path, { announce = true } = {}) {
     if (path && !vfs.has(path)) path = null;
     active = path;
@@ -544,6 +546,8 @@ async function main() {
     $('webCheckBtn').hidden = !(on('webcheck') && /\.(html?|css)$/i.test(path || ''));
     $('flowBtn').hidden = !(on('flowchart') && /\.py$/i.test(path || ''));
     if (fc && !$('preview').hidden && $('robotHost').firstChild === fc.el) fc.run();
+    $('checksBtn').hidden = !(on('mychecks') && /\.py$/i.test(path || ''));
+    if (mc && !$('preview').hidden && $('robotHost').firstChild === mc.el && /\.py$/i.test(path || '')) mc.run();
     $('mutBtn').hidden = !(on('mutants') && /\.py$/i.test(path || '') && (/(^|\/)test_[^/]*\.py$|_test\.py$/i.test(path) || testFileFor(path, (p) => vfs.has(p))));
     $('imageView').hidden = !picture;
     $('blocksView').hidden = !blocks;
@@ -800,7 +804,8 @@ async function main() {
     else if (content !== null && path === active && isDataUrl(content)) showImage(path);
     renderFiles();
     if (content === null && openTabs.includes(path)) renderTabs();
-    if (!$('preview').hidden) later(sendTimers, '\0preview', 400, () => showPreview(previewPath));
+    // refresh the web preview only when it is showing (not a side panel like the flowchart)
+    if (!$('preview').hidden && !$('previewFrame').hidden) later(sendTimers, '\0preview', 400, () => showPreview(previewPath));
     // Changes that came from the other person are already saved and shared by them.
     if (source === 'remote') return;
 
@@ -2780,6 +2785,23 @@ async function main() {
     });
     showSidePanel(fc.el);
     fc.run();
+  };
+  // ✅ my own checks: inputs and what the program should print
+  $('checksBtn').onclick = () => {
+    mc ||= myChecksPanel({
+      getProgram: () => {
+        if (!active || !/\.py$/i.test(active)) return null;
+        const dir = active.includes('/') ? active.slice(0, active.lastIndexOf('/') + 1) : '';
+        const files = vfs.entries().filter(([p, c]) => p.startsWith(dir) && /\.(py|txt|csv|json)$/i.test(p) && !isDataUrl(c) && String(c).length < 200000).slice(0, 60);
+        return { path: active, files };
+      },
+      read: (p) => vfs.get(p) || '',
+      write: (p, text) => vfs.set(p, text, 'shell'),
+      runFiles: async (files, entry, input, ms) => (await import('./contest.js')).runFiles(files, entry, input, ms),
+      onClose: () => (($('preview').hidden = true), fit()),
+    });
+    showSidePanel(mc.el);
+    mc.run();
   };
   // 🧪 do my tests notice small bugs in my code?
   let mt = null;

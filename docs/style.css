@@ -1693,3 +1693,25 @@ button.parsons-line:hover:not(:disabled) { border-color: #2563eb; }
 .mistake-list { list-style: none; padding: 0; margin: 6px 0; }
 .mistake-list li { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 3px 0; border-bottom: 1px solid var(--line, #e5e7eb); }
 .preview-banner { border-left: 4px solid #7c3aed; background: #faf5ff; }
+.err-journal { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 10px; }
+.err-item p { margin: 4px 0 6px; }
+.err-item textarea { width: 100%; box-sizing: border-box; }
+.skill-rows { display: grid; gap: 8px; }
+.skill-row p { margin: 4px 0 0; }
+.skill-bar { height: 6px; background: #eef0f4; border-radius: 3px; overflow: hidden; margin-top: 6px; }
+.skill-bar span { display: block; height: 100%; background: #2563eb; }
+.practice summary { cursor: pointer; font-weight: 600; }
+.practice-q { border-top: 1px solid var(--line, #e5e7eb); padding: 8px 0; }
+.practice-q .opt { display: block; margin: 2px 0; }
+.mc-panel .mc-item { border: 1px solid var(--line, #e5e7eb); border-radius: 6px; padding: 6px; margin: 6px 0; }
+.mc-panel .mc-item.pass { border-color: #16a34a; background: #f0fdf4; }
+.mc-panel .mc-item.fail { border-color: #dc2626; background: #fef2f2; }
+.mc-panel .mc-item input { flex: 1; min-width: 0; }
+.mc-io { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin-top: 4px; }
+.mc-io textarea { width: 100%; box-sizing: border-box; font-size: 12px; }
+.mc-got { margin: 4px 0 0; max-height: 120px; overflow: auto; background: #fff; border: 1px solid #e5e7eb; padding: 4px; font-size: 12px; }
+.mc-panel .mc-item { padding: 4px 6px; margin: 4px 0; }
+.mc-panel .mc-item input, .mc-panel .mc-item textarea { font-size: 12px; padding: 3px 6px; min-height: 0; }
+.mc-panel .mc-item textarea { height: 3.4em; resize: vertical; }
+.mc-panel .mc-item .btn.small { padding: 2px 6px; }
+.mc-panel > .btn.small { width: auto; }

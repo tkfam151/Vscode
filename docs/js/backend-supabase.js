@@ -711,6 +711,15 @@ export function create(url, anonKey) {
     },
 
     // ---- 🔥 common errors right now ----
+    async myErrors() {
+      return ok(await sb.rpc('my_errors')) || [];
+    },
+    async setErrorNote(kind, note) {
+      ok(await sb.rpc('set_error_note', { p_kind: kind, p_note: note }));
+    },
+    async quizPractice(id, answers) {
+      return ok(await sb.rpc('quiz_practice', { p_assignment: id, p_answers: answers })) || {};
+    },
     async logError(classId, kind) {
       await sb.rpc('log_error', { p_class: classId, p_kind: kind });
     },

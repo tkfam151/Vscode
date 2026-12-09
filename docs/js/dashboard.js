@@ -6,6 +6,7 @@ import { orgsView, setupView, schoolSlug, limitToSchool, leaveSchool, schoolLink
 import { exerciseLibrary } from './exercises.js';
 import { studentProgress, badgesCard, reportsView } from './progress.js';
 import { printingView } from './printing.js';
+import { errorJournalView, mySkillsView } from './mylearning.js';
 import { libraryView, skillsView, needsAttentionCard, coverCard } from './library.js';
 import { dueThisWeekCard, bell, readingMenu, applyReading, typingView } from './aids.js';
 import { calendarView, commonErrorsCard } from './teach.js';
@@ -413,6 +414,7 @@ function studentHome() {
   const typingBtn = h('a', { class: 'btn small', href: '#/typing', hidden: true, title: 'Practise typing real code' }, '⌨ Typing');
   const calBtn = h('a', { class: 'btn small', href: '#/calendar', hidden: true, title: 'Everything due, month by month' }, '🗓 Calendar');
   const todoBtn = h('a', { class: 'btn small', href: '#/todo', hidden: true, title: 'Work to do, missing and done, in every class' }, '📋 To-do');
+  const errorsBtn = h('a', { class: 'btn small', href: '#/my-errors', hidden: true, title: 'The errors you met and how you fix them' }, '📓 My errors');
   const portfolioBtn = h('a', { class: 'btn small', href: '#/portfolio', hidden: true, title: 'Everything you have made and earned, ready to print' }, '🗂 My portfolio');
   const load = async () => {
     const everything = await backend.listClasses();
@@ -422,6 +424,7 @@ function studentHome() {
     applySchoolColor(classes.find((c) => c.orgColor)?.orgColor || null);
     familyBtn.hidden = !classes.some((c) => featureOn(c.features, 'family'));
     portfolioBtn.hidden = !everything.some((c) => featureOn(c.features, 'portfolio'));
+    errorsBtn.hidden = !classes.some((c) => featureOn(c.features, 'errorjournal'));
     typingBtn.hidden = !classes.some((c) => featureOn(c.features, 'typing'));
     calBtn.hidden = !classes.some((c) => featureOn(c.features, 'duecalendar') && featureOn(c.features, 'assignments'));
     todoBtn.hidden = !classes.some((c) => featureOn(c.features, 'todo') && featureOn(c.features, 'assignments'));
@@ -460,6 +463,7 @@ function studentHome() {
                   featureOn(c.features, 'materials') && h('a', { href: `#/materials/${c.id}` }, '📚 Materials'),
                   featureOn(c.features, 'badges') && h('a', { href: `#/progress/${c.id}` }, '🏅 Badges'),
                   featureOn(c.features, 'journal') && h('a', { href: `#/journal/${c.id}` }, '📓 Journal'),
+                  featureOn(c.features, 'myskills') && featureOn(c.features, 'assignments') && h('a', { href: `#/my-skills/${c.id}` }, '🗺 My skills'),
                   featureOn(c.features, 'kudos') && h('a', { href: `#/kudos/${c.id}` }, '🙌 Kudos'),
                   c.battles && h('a', { href: `#/battle/${c.id}` }, '⚔️ Battle'),
                   featureOn(c.features, 'publish') && h('a', { href: `#/gallery/${c.id}` }, '🌐 Gallery'),
@@ -526,7 +530,7 @@ function studentHome() {
 
   load().catch((e) => showError(err, e));
   return page(
-    h('div', { class: 'row spread' }, h('h2', {}, 'My classes'), h('div', { class: 'row' }, todoBtn, calBtn, typingBtn, portfolioBtn, familyBtn)),
+    h('div', { class: 'row spread' }, h('h2', {}, 'My classes'), h('div', { class: 'row' }, todoBtn, calBtn, errorsBtn, typingBtn, portfolioBtn, familyBtn)),
     h('p', { class: 'muted' }, `Your workspace closes after ${IDLE_MINUTES} minutes without activity. Your files are kept — just open it again.`),
     form,
     err,
@@ -1674,6 +1678,8 @@ function render() {
     else if (hash === '#/typing') view = typingView({ page });
     else if (hash === '#/calendar') view = calendarView({ backend, page, me });
     else if (hash === '#/todo') view = todoView({ backend, page, me });
+    else if (hash === '#/my-errors') view = errorJournalView({ backend, page });
+    else if ((m = /^#\/my-skills\/([\w-]+)$/.exec(hash))) view = mySkillsView({ backend, page, classId: m[1] });
     else if ((m = /^#\/stream\/([\w-]+)$/.exec(hash))) view = streamView({ backend, page, classId: m[1], me });
     else if ((m = /^#\/journal\/([\w-]+)$/.exec(hash))) view = journalView({ backend, page, classId: m[1] });
     else if ((m = /^#\/kudos\/([\w-]+)$/.exec(hash))) view = kudosView({ backend, page, classId: m[1] });

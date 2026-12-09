@@ -2457,6 +2457,8 @@ begin
       from public.poll_answers pa join public.polls q on q.id = pa.poll_id where pa.student_id = v),
     'dailyChallenge', (select coalesce(json_agg(json_build_object('day', d.day, 'correct', d.correct) order by d.day), '[]'::json)
       from public.daily_answers d where d.student_id = v),
+    'errorJournal', (select coalesce(json_agg(json_build_object('kind', e.kind, 'n', e.n, 'firstAt', e.first_at, 'lastAt', e.last_at, 'note', e.note) order by e.kind), '[]'::json)
+      from public.error_journal e where e.student_id = v),
     'journal', (select coalesce(json_agg(json_build_object('kind', j.kind, 'body', j.body, 'mood', j.mood, 'done', j.done, 'due', j.due, 'teacherNote', j.teacher_note, 'createdAt', j.created_at) order by j.created_at), '[]'::json)
       from public.journal_entries j where j.student_id = v),
     'kudosReceived', (select coalesce(json_agg(json_build_object('reason', k.reason, 'at', k.created_at) order by k.created_at), '[]'::json)
@@ -3734,6 +3736,18 @@ create table if not exists public.error_events (
 create index if not exists error_events_by_class on public.error_events (class_id, at desc);
 alter table public.error_events enable row level security;
 
+-- v35: 📓 each student's error journal: how often they met each kind of error, and their own note on fixing it
+create table if not exists public.error_journal (
+  student_id uuid not null references public.profiles (id) on delete cascade,
+  kind text not null check (kind ~ '^[A-Za-z]{1,40}$'),
+  n int not null default 1,
+  first_at timestamptz not null default now(),
+  last_at timestamptz not null default now(),
+  note text not null default '' check (char_length(note) <= 500),
+  primary key (student_id, kind)
+);
+alter table public.error_journal enable row level security;
+
 create or replace function public.log_error(p_class uuid, p_kind text) returns void
 language plpgsql security definer set search_path = '' as $$
 begin
@@ -3742,6 +3756,40 @@ begin
   if (select count(*) from public.error_events x where x.class_id = p_class and x.student_id = (select auth.uid()) and x.at > now() - interval '1 hour') >= 120 then return; end if;
   delete from public.error_events x where x.class_id = p_class and x.at < now() - interval '1 day';
   insert into public.error_events (class_id, student_id, kind) values (p_class, (select auth.uid()), p_kind);
+  -- v35: 📓 the student's own error journal (kept, private to them)
+  insert into public.error_journal as j (student_id, kind) values ((select auth.uid()), p_kind)
+  on conflict (student_id, kind) do update set n = j.n + 1, last_at = now();
+end $$;
+
+-- 📓 My errors: the student's own list, with how they fix each one
+create or replace function public.my_errors() returns json
+language sql stable security definer set search_path = '' as $$
+  select coalesce(json_agg(json_build_object('kind', j.kind, 'n', j.n, 'firstAt', j.first_at, 'lastAt', j.last_at, 'note', j.note) order by j.n desc), '[]'::json)
+  from public.error_journal j where j.student_id = (select auth.uid());
+$$;
+
+create or replace function public.set_error_note(p_kind text, p_note text) returns void
+language sql security definer set search_path = '' as $$
+  update public.error_journal j set note = left(coalesce(p_note, ''), 500) where j.student_id = (select auth.uid()) and j.kind = p_kind;
+$$;
+
+-- 🔁 Practise a returned quiz: marks each answer, without showing the answer key
+create or replace function public.quiz_practice(p_assignment uuid, p_answers jsonb) returns json
+language plpgsql stable security definer set search_path = '' as $$
+declare
+  v_out jsonb := '{}';
+  q jsonb;
+begin
+  if not exists (select 1 from public.submissions s where s.assignment_id = p_assignment and s.student_id = (select auth.uid()) and s.status = 'returned') then
+    raise exception 'You can practise once your teacher has returned this quiz';
+  end if;
+  if jsonb_typeof(p_answers) <> 'object' then return '{}'; end if;
+  for q in select * from jsonb_array_elements((select a.quiz from public.assignments a where a.id = p_assignment)) loop
+    if p_answers ? (q ->> 'id') then
+      v_out := v_out || jsonb_build_object(q ->> 'id', jsonb_build_object('got', public.quiz_score(p_assignment, jsonb_build_object(q ->> 'id', p_answers -> (q ->> 'id'))), 'max', coalesce((q ->> 'points')::numeric, 1)));
+    end if;
+  end loop;
+  return v_out;
 end $$;
 
 create or replace function public.class_errors(p_class uuid, p_minutes int default 20) returns json
@@ -3884,6 +3932,12 @@ revoke all on function public.log_focus(uuid, timestamptz, int) from public, ano
 grant execute on function public.log_focus(uuid, timestamptz, int) to authenticated;
 revoke all on function public.log_error(uuid, text) from public, anon;
 grant execute on function public.log_error(uuid, text) to authenticated;
+revoke all on function public.my_errors() from public, anon;
+grant execute on function public.my_errors() to authenticated;
+revoke all on function public.set_error_note(text, text) from public, anon;
+grant execute on function public.set_error_note(text, text) to authenticated;
+revoke all on function public.quiz_practice(uuid, jsonb) from public, anon;
+grant execute on function public.quiz_practice(uuid, jsonb) to authenticated;
 revoke all on function public.class_errors(uuid, int) from public, anon;
 grant execute on function public.class_errors(uuid, int) to authenticated;
 revoke all on function public.focus_log(uuid, int) from public, anon;

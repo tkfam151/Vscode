@@ -115,4 +115,8 @@ Anyone can use it, run their own copy for their school or club, and help improve
 - **💬 Feedback to many** (gradebook, one assignment): tick students, write one comment (added under their feedback), optionally give one rubric mark, and optionally return the work. Switch: `bulkfeedback`.
 - **🧩 Common mistakes** (gradebook, coding assignments): the checks most hand-ins fail, with how many students failed each and a 💬 button that comments to exactly those students. Switch: `mistakes`.
 - **👁 Preview as a student** (assignment editor and 👁 on the Work tab): the saved assignment as students see it. Try the quiz, reveal hints and hand in to see the auto-mark; nothing is saved. Switch: `preview`.
+- **📓 My errors** (students' home page): every kind of error their programs stopped with, how often, what it means, and their own note on how they fix it. Private to the student (included in their data export). Switch: `errorjournal`.
+- **🔁 Practise wrong answers** (a returned quiz): students answer only the questions they got wrong and check them. The server marks each answer without revealing the key, and the mark doesn't change. Switch: `retrywrong`.
+- **🗺 My skills** (class card → More): a student's marks grouped by the skills tagged on assignments, weakest first, with work to look at again and work still to do. Switch: `myskills`.
+- **✅ My checks** (status bar of a Python file): students save inputs and what the program should print, fill the answer from their program with ⤵, and run them all. Kept in `name.checks.json` next to the program. Switch: `mychecks`.
 - The workspace's tool buttons (🧷 Snippets, 🩺 Check page, 🧪 Test my tests, 🐞 Visual run) show only their icons on screens narrower than 1440 px; hover for the name.
