@@ -1749,3 +1749,16 @@ button.parsons-line:hover:not(:disabled) { border-color: #2563eb; }
 .theme-strip { font-size: 13px; line-height: 22px; height: 22px; overflow: hidden; white-space: nowrap; text-align: center; letter-spacing: 2px; user-select: none; pointer-events: none; }
 .theme-card .chip-row { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 10px; }
 @media print { .theme-strip { display: none; } }
+
+/* 🕹 test drive in the robot builder, 🗺 map maker, 🔌 car settings */
+.drive-help { margin: 6px 0 4px; }
+.drive-pad { display: grid; grid-template-columns: repeat(3, 40px) 1fr; grid-template-areas: '. up . home' 'left down right home'; gap: 4px; justify-content: start; touch-action: none; user-select: none; }
+.drive-pad .pad-up { grid-area: up; } .drive-pad .pad-left { grid-area: left; } .drive-pad .pad-down { grid-area: down; } .drive-pad .pad-right { grid-area: right; }
+.drive-pad .pad-home { grid-area: home; justify-self: start; align-self: center; margin-left: 8px; }
+.map-maker { width: min(460px, 100%); display: grid; gap: 10px; }
+.map-maker p { margin: 0; }
+.map-canvas { width: min(360px, 100%); aspect-ratio: 1; border-radius: 8px; cursor: crosshair; touch-action: none; box-shadow: inset 0 0 0 1px var(--line); justify-self: center; }
+.map-tools { flex-wrap: wrap; }
+.map-dot { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 5px; vertical-align: -1px; }
+.robot-send .row select { font-size: 13px; padding: 3px 6px; }
+.car-settings { margin: 4px 0 8px; } .car-settings summary { cursor: pointer; } .car-settings label { margin: 6px 0; }

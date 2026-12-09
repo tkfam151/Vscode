@@ -129,11 +129,22 @@ export function picoPanel({ getFile, onClose }) {
   const stopBtn = h('button', { class: 'btn small', type: 'button', disabled: true }, '■ Stop');
   const resetBtn = h('button', { class: 'btn small', type: 'button', disabled: true, title: 'Restart the board (runs main.py)' }, '↻ Restart');
   const connectBtn = h('button', { class: 'btn small primary', type: 'button', onclick: connect }, '🔌 Connect');
+  // MicroPython that writes a file on the board, in small pieces
+  const writeCode = (name, content) => {
+    const parts = [];
+    for (let i = 0; i < content.length; i += 200) parts.push(content.slice(i, i + 200));
+    return `f = open(${JSON.stringify(name)}, 'w')\n${parts.map((p) => `f.write(${JSON.stringify(p)})`).join('\n')}\nf.close()\nprint('Saved ${name} (${content.length} characters)')\n`;
+  };
+  // files the program needs next to it (the robot car's vex.py)
+  const sendExtra = async (f) => {
+    for (const x of f.extra || []) await runRaw(writeCode(x.name, x.content));
+  };
   runBtn.onclick = async () => {
     const f = getFile();
     if (!f) return show('Open a .py file first.\n');
     show(`\n>>> running ${f.path} on the board\n`);
     try {
+      await sendExtra(f);
       await runRaw(f.content);
     } catch (e) {
       show(`\n${e.message}\n`);
@@ -143,11 +154,9 @@ export function picoPanel({ getFile, onClose }) {
     const f = getFile();
     if (!f) return show('Open a .py file first.\n');
     show(`\nSaving ${f.path} to the board as main.py…\n`);
-    const parts = [];
-    for (let i = 0; i < f.content.length; i += 200) parts.push(f.content.slice(i, i + 200));
-    const code = `f = open('main.py', 'w')\n${parts.map((p) => `f.write(${JSON.stringify(p)})`).join('\n')}\nf.close()\nprint('Saved main.py (${f.content.length} characters)')\n`;
     try {
-      await runRaw(code);
+      await sendExtra(f);
+      await runRaw(writeCode('main.py', f.content));
     } catch (e) {
       show(`\n${e.message}\n`);
     }

@@ -116,12 +116,18 @@ _FIELDS = {
     'maze': {'walls': [[600, 0, 60, 1500], [1220, 940, 60, 1500], [1840, 0, 60, 1500]], 'zones': [[2000, 200, 380, 380, 'GREEN']]},
 }
 _field = _FIELDS.get(_cfg.get('field'), _FIELDS['empty'])
+# 🗺 a map the student made: walls and zones in mm, and where the robot starts
+_map = _cfg.get('map') if isinstance(_cfg.get('map'), dict) else None
+if _map:
+    _field = {'walls': [list(w)[:4] for w in (_map.get('walls') or [])][:200], 'zones': [list(z)[:5] for z in (_map.get('zones') or [])][:200]}
 
 class _Bot:
     pass
 _bot = _Bot()
 
 def _start_pose():
+    if _map and isinstance(_map.get('start'), list) and len(_map['start']) == 3:
+        return float(_map['start'][0]), float(_map['start'][1]), float(_map['start'][2])
     if _cfg.get('field') == 'maze':
         return 300.0, 2100.0, 0.0
     return _FIELD / 2, _FIELD - 400.0, 0.0

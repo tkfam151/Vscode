@@ -58,7 +58,7 @@ import { answer, STUDENT_TOPICS } from './faq.js';
 import { studentPoll } from './live.js';
 import { lessonPlayer } from './lessons.js';
 import { githubZip, GITHUB_STEPS } from './together.js';
-import { robotPanel, defineVexBlocks, vexBlocksToCode, VEX_CATEGORIES, robotBlocksStarter, isVexCode } from './robot.js';
+import { robotPanel, defineVexBlocks, vexBlocksToCode, VEX_CATEGORIES, robotBlocksStarter, isVexCode, carExtra } from './robot.js';
 import { picoPanel } from './pico.js';
 import { turtlePanel } from './turtle.js';
 import { uiPanel, playSound } from './apppanel.js';
@@ -232,6 +232,14 @@ async function main() {
         return { code: isVexCode(code) ? code.replace(/^# Made from .*\n/, '') : code, name: path || 'robot.py' };
       },
       onClose: () => (($('preview').hidden = true), fit()),
+      // 🗺 the student's own maps, kept with their files
+      maps: {
+        list: () => vfs.paths().filter((p) => /\.map\.json$/i.test(p)).sort(),
+        read: (p) => vfs.get(p),
+        write: (p, text) => vfs.set(p, text, 'shell'),
+        remove: (p) => vfs.delete(p, 'shell'),
+      },
+      onBoard: () => showPico(),
     }));
   const showSidePanel = (el) => {
     $('preview').hidden = false;
@@ -283,7 +291,12 @@ async function main() {
   };
   const showPico = () => {
     picoUi ||= picoPanel({
-      getFile: () => (active && /\.py$/i.test(active) ? { path: active, content: vfs.get(active) } : active && isBlocks(active) ? { path: pyFor(active), content: vfs.get(pyFor(active)) || '' } : null),
+      getFile: () => {
+        const f = active && /\.py$/i.test(active) ? { path: active, content: vfs.get(active) } : active && isBlocks(active) ? { path: pyFor(active), content: vfs.get(pyFor(active)) || '' } : null;
+        // a VEX program on a micro:bit or Pico car takes vex.py with it
+        if (f && isVexCode(f.content)) f.extra = carExtra();
+        return f;
+      },
       onClose: () => (($('preview').hidden = true), fit()),
     });
     showSidePanel(picoUi.el);

@@ -143,9 +143,64 @@ export function openBuilder({ kit = 'V5', build, onSave }) {
   const canvas = h('canvas', { class: 'builder-canvas', width: 260, height: 260, 'aria-label': 'Your robot, seen from above' });
   const stats = h('div', { class: 'builder-stats' });
   const name = h('input', { value: b.name, maxlength: 30, 'aria-label': 'Robot name', oninput: (e) => ((b.name = e.target.value), paint()) });
-  const close = () => (box.remove(), document.removeEventListener('keydown', onKey));
-  const onKey = (e) => e.key === 'Escape' && close();
+  // 🕹 test drive: drive the robot around the preview with the arrow keys or the buttons, at its real speed
+  const ARENA = 1000; // mm across the preview
+  let pose = { x: ARENA / 2, y: ARENA * 0.62, h: 0 };
+  let trail = [];
+  const held = new Set();
+  let last = 0;
+  let raf = 0;
+  const DRIVE = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right' };
+  const tick = (t) => {
+    const dt = last ? Math.min(0.05, (t - last) / 1000) : 0;
+    last = t;
+    const st = buildStats(b, kit);
+    const fwd = (held.has('up') ? 1 : 0) - (held.has('down') ? 1 : 0);
+    const turn = (held.has('right') ? 1 : 0) - (held.has('left') ? 1 : 0);
+    pose.h = (pose.h + turn * ((st.speed * 180) / Math.PI / st.track) * 0.6 * dt + 360) % 360;
+    const r = st.size / 2;
+    const nx = pose.x + Math.sin((pose.h * Math.PI) / 180) * fwd * st.speed * dt;
+    const ny = pose.y - Math.cos((pose.h * Math.PI) / 180) * fwd * st.speed * dt;
+    bumped = nx < r || ny < r || nx > ARENA - r || ny > ARENA - r;
+    pose.x = Math.max(r, Math.min(ARENA - r, nx));
+    pose.y = Math.max(r, Math.min(ARENA - r, ny));
+    if (fwd) trail.push([pose.x, pose.y]);
+    if (trail.length > 600) trail.shift();
+    paint();
+    raf = held.size ? requestAnimationFrame(tick) : ((last = 0), 0);
+  };
+  let bumped = false;
+  const press = (k) => {
+    held.add(k);
+    if (!raf) raf = requestAnimationFrame(tick);
+  };
+  const release = (k) => held.delete(k);
+  const onKey = (e) => {
+    if (e.key === 'Escape') return close();
+    if (DRIVE[e.key] && !/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) {
+      e.preventDefault();
+      press(DRIVE[e.key]);
+    }
+  };
+  const onKeyUp = (e) => DRIVE[e.key] && release(DRIVE[e.key]);
+  const close = () => (box.remove(), document.removeEventListener('keydown', onKey), document.removeEventListener('keyup', onKeyUp), cancelAnimationFrame(raf));
   document.addEventListener('keydown', onKey);
+  document.addEventListener('keyup', onKeyUp);
+  const padBtn = (k, label, aria) => {
+    const btn = h('button', { type: 'button', class: 'btn small pad-' + k, 'aria-label': aria }, label);
+    btn.addEventListener('pointerdown', (e) => (e.preventDefault(), press(k)));
+    for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) btn.addEventListener(ev, () => release(k));
+    return btn;
+  };
+  const pad = h(
+    'div',
+    { class: 'drive-pad' },
+    padBtn('up', '▲', 'Forward'),
+    padBtn('left', '◀', 'Turn left'),
+    padBtn('down', '▼', 'Back'),
+    padBtn('right', '▶', 'Turn right'),
+    h('button', { type: 'button', class: 'btn small pad-home', title: 'Put the robot back', onclick: () => ((pose = { x: ARENA / 2, y: ARENA * 0.62, h: 0 }), (trail = []), paint()) }, '↺'),
+  );
 
   const bar = (label, value, max, text) =>
     h('div', { class: 'stat' }, h('span', {}, label), h('div', { class: 'stat-bar' }, h('i', { style: `width:${Math.round(Math.min(1, value / max) * 100)}%` })), h('b', {}, text));
@@ -156,9 +211,29 @@ export function openBuilder({ kit = 'V5', build, onSave }) {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, 260, 260);
     const st = buildStats(b, kit);
+    const k = 260 / ARENA;
+    // the test-drive floor: 25 cm squares
+    ctx.strokeStyle = '#d3d9e3';
+    ctx.lineWidth = 1;
+    for (let i = 250; i < ARENA; i += 250) {
+      ctx.beginPath();
+      ctx.moveTo(i * k, 0);
+      ctx.lineTo(i * k, 260);
+      ctx.moveTo(0, i * k);
+      ctx.lineTo(260, i * k);
+      ctx.stroke();
+    }
+    if (trail.length > 1) {
+      ctx.strokeStyle = 'rgba(37, 99, 235, .45)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      trail.forEach(([x, y], i) => (i ? ctx.lineTo(x * k, y * k) : ctx.moveTo(x * k, y * k)));
+      ctx.stroke();
+    }
     ctx.save();
-    ctx.translate(130, 145);
-    drawRobot(ctx, 120 * (st.size / (kit === 'IQ' ? 260 : 330)), b);
+    ctx.translate(pose.x * k, pose.y * k);
+    ctx.rotate((pose.h * Math.PI) / 180);
+    drawRobot(ctx, st.size * k, b, { bump: bumped });
     ctx.restore();
     const turn = Math.round((2 * st.speed) / st.track * (180 / Math.PI) / 2);
     stats.replaceChildren(
@@ -218,7 +293,7 @@ export function openBuilder({ kit = 'V5', build, onSave }) {
       h(
         'div',
         { class: 'builder-cols' },
-        h('div', { class: 'builder-preview' }, canvas, stats),
+        h('div', { class: 'builder-preview' }, canvas, h('p', { class: 'muted small drive-help' }, '🕹 Test drive: arrow keys or the buttons'), pad, stats),
         h(
           'div',
           { class: 'builder-opts' },

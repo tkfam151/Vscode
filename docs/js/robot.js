@@ -4,6 +4,8 @@
 
 import { h } from './assignments.js';
 import { openBuilder, buildStats, drawRobot, cleanBuild } from './robot-builder.js';
+import { openMapMaker, mapToField, cleanMap, isMapFile, mapName } from './robot-maps.js';
+import { BOARDS, cleanCar, boardFiles, vexForBoard } from './robot-boards.js';
 
 // ----------------------------------------------------------- practice field --
 
@@ -31,14 +33,72 @@ const setPref = (k, v) => {
   } catch {}
 };
 
+const loadCar = () => {
+  try {
+    return cleanCar(JSON.parse(pref('car', '{}')));
+  } catch {
+    return cleanCar({});
+  }
+};
+/** The micro:bit or Pico car a program is sent to (🔌), or null for a VEX robot. */
+export function carTarget() {
+  const board = pref('board', 'vex');
+  return board === 'vex' ? null : { board, car: loadCar() };
+}
+/** vex.py for the chosen car, to put on the board next to the program. */
+export const carExtra = () => {
+  const t = carTarget();
+  return t ? [{ name: 'vex.py', content: vexForBoard(t.board, t.car) }] : [];
+};
+
+const saveFile = (name, text, type = 'text/plain') => {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([text], { type }));
+  a.download = name;
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
+};
+
 /**
  * The practice field panel. `handle(event)` takes what the `vex` module reports;
  * `config()` is what the next run should use; `onKeys(keys)` gets the keys held down.
  */
-export function robotPanel({ onKeys, getCode, onClose }) {
-  const field = h('select', { 'aria-label': 'Field', title: 'The field the robot runs on' }, FIELDS.map(([v, l]) => h('option', { value: v }, l)));
+export function robotPanel({ onKeys, getCode, onClose, maps, onBoard }) {
+  const field = h('select', { 'aria-label': 'Field', title: 'The field the robot runs on' });
+  // the built-in fields, the student's own maps (maps/*.map.json), and "make a map"
+  const fillFields = (want) => {
+    const mine = maps ? maps.list() : [];
+    field.replaceChildren(
+      ...FIELDS.map(([v, l]) => h('option', { value: v }, l)),
+      mine.length ? h('optgroup', { label: 'My maps' }, mine.map((p) => h('option', { value: 'map:' + p }, '🗺 ' + mapName(p)))) : '',
+      maps ? h('option', { value: 'new-map' }, '✏️ Make a map…') : '',
+    );
+    field.value = [...field.options].some((o) => o.value === want) ? want : 'empty';
+    editMap.hidden = !field.value.startsWith('map:');
+  };
+  const readMap = (v) => {
+    try {
+      return cleanMap(JSON.parse(maps.read(v.slice(4)) || '{}'));
+    } catch {
+      return null;
+    }
+  };
+  const makeMap = (path) =>
+    openMapMaker({
+      map: path ? readMap('map:' + path) : null,
+      onSave: (m) => {
+        const file = path || `maps/${m.name.replace(/[^\w-]+/g, '_').replace(/^_+|_+$/g, '') || 'map'}.map.json`;
+        maps.write(file, JSON.stringify(m, null, 1));
+        setPref('field', 'map:' + file);
+        fillFields('map:' + file);
+        reset('Map saved. Run your program to try it.');
+      },
+      onDelete: path ? () => (maps.remove(path), setPref('field', 'empty'), fillFields('empty'), reset('Map deleted.')) : null,
+    });
+  const editMap = h('button', { class: 'btn small', type: 'button', hidden: true, title: 'Change this map', onclick: () => makeMap(field.value.slice(4)) }, '✏️ Edit map');
   const kit = h('select', { 'aria-label': 'Robot', title: 'Which VEX robot to practise with' }, KITS.map(([v, l]) => h('option', { value: v }, l)));
-  field.value = pref('field', 'empty');
   kit.value = pref('kit', 'V5');
   // each kit has its own robot build, made in the builder
   const builds = {};
@@ -90,8 +150,9 @@ export function robotPanel({ onKeys, getCode, onClose }) {
       ctx.lineTo(w, (i * F) / 4 * k);
       ctx.stroke();
     }
-    const walls = state?.walls ?? [];
-    const zones = state?.zones ?? [];
+    const preview = !state && field.value.startsWith('map:') ? mapToField(readMap(field.value) || {}) : null;
+    const walls = state?.walls ?? preview?.walls ?? [];
+    const zones = state?.zones ?? preview?.zones ?? [];
     for (const [x, y, zw, zh, c] of zones) {
       ctx.fillStyle = ZONE_COLOURS[c] || '#999';
       ctx.globalAlpha = 0.35;
@@ -126,7 +187,7 @@ export function robotPanel({ onKeys, getCode, onClose }) {
       screen.textContent = '';
       motorPos.clear();
       motors.textContent = '';
-      status.textContent = `${ev.kit === 'IQ' ? 'VEX IQ' : 'VEX V5'} practice robot · ${FIELDS.find(([v]) => v === ev.field)?.[1] || ''}`;
+      status.textContent = `${ev.kit === 'IQ' ? 'VEX IQ' : 'VEX V5'} practice robot · ${FIELDS.find(([v]) => v === ev.field)?.[1] || (String(ev.field).startsWith('map:') ? '🗺 ' + mapName(ev.field.slice(4)) : '')}`;
     } else if (ev.t === 'pose' && state) {
       Object.assign(state, { x: ev.x, y: ev.y, h: ev.h, bump: ev.bump });
       const last = state.trail[state.trail.length - 1];
@@ -200,11 +261,21 @@ export function robotPanel({ onKeys, getCode, onClose }) {
       onKeys([]);
     }
   });
-  field.onchange = () => {
-    setPref('field', field.value);
+  const reset = (text) => {
     state = null;
-    status.textContent = 'Field changed. Run your program again.';
+    status.textContent = text;
     draw();
+  };
+  let lastField = pref('field', 'empty');
+  field.onchange = () => {
+    if (field.value === 'new-map') {
+      field.value = lastField;
+      return makeMap(null);
+    }
+    lastField = field.value;
+    setPref('field', field.value);
+    editMap.hidden = !field.value.startsWith('map:');
+    reset('Field changed. Run your program again.');
   };
   kit.onchange = () => (setPref('kit', kit.value), showName());
   const buildBtn = h('button', { class: 'btn small', type: 'button', title: 'Choose wheels, gears, sensors and more', onclick: () =>
@@ -219,7 +290,54 @@ export function robotPanel({ onKeys, getCode, onClose }) {
   showName();
   new ResizeObserver(() => draw()).observe(canvas);
 
+  // 🔌 Send it to a real robot: VEXcode for a VEX robot, or USB / download for a micro:bit or Pico car
   const copied = h('span', { class: 'muted small' });
+  const board = h('select', { 'aria-label': 'Real robot' }, BOARDS.map(([v, l]) => h('option', { value: v }, l)));
+  board.value = pref('board', 'vex');
+  const send = h('div', { class: 'robot-send' });
+  const copyBtn = () => h('button', { class: 'btn small', type: 'button', onclick: () => navigator.clipboard?.writeText(getCode().code).then(() => (copied.textContent = 'Copied ✓')) }, '📋 Copy code');
+  const carSettings = () => {
+    const car = loadCar();
+    const save = () => setPref('car', JSON.stringify(cleanCar(car)));
+    const num = (label, key, unit, tip) =>
+      h('label', { class: 'inline small', title: tip }, label + ' ', h('input', { type: 'number', value: car[key], min: 10, max: 3000, style: 'width:76px', oninput: (e) => ((car[key] = e.target.value), save()) }), ' ' + unit);
+    const kind = board.value === 'pico' ? 'pico' : 'microbit';
+    return h(
+      'details',
+      { class: 'small car-settings' },
+      h('summary', {}, '⚙ Car settings'),
+      board.value === 'maqueen'
+        ? h('p', { class: 'muted' }, 'The Maqueen drives its motors itself (I2C), so there are no pins to set.')
+        : h('label', { class: 'inline' }, `Motor pins (${kind === 'pico' ? 'GP' : 'P'}): left forward, left back, right forward, right back `, h('input', { value: car.pins[kind], style: 'width:110px', oninput: (e) => ((car.pins[kind] = e.target.value), save()) })),
+      h('div', { class: 'row' }, num('Drives', 'speed', 'mm in 1 second', 'Run the car at full speed for 1 second and measure how far it went'), num('Turns', 'turn', '° in 1 second', 'Spin at full speed for 1 second and estimate how far it turned')),
+      h('p', { class: 'muted' }, 'Moves are timed, so measure your car once: drive_for and turn_for use these numbers. Arm, claw and sensors do nothing on a car.'),
+    );
+  };
+  const fillSend = () => {
+    const vex = board.value === 'vex';
+    send.replaceChildren(
+      h('div', { class: 'row' }, h('strong', { class: 'small' }, 'Send it to a real robot'), board),
+      vex
+        ? h('p', { class: 'muted small' }, "Download the program for VEXcode and open it there, then download it to the robot. If VEXcode can't open the file, make a new Python project in VEXcode and paste the code.")
+        : h('p', { class: 'muted small' }, 'Plug the board in with a USB cable (Chrome or Edge on a computer). Your program goes on as main.py, with a small vex.py that drives the two wheel motors, so the same code works. The board needs MicroPython on it.'),
+      vex ? '' : carSettings(),
+      h(
+        'div',
+        { class: 'row' },
+        vex
+          ? h('button', { class: 'btn small primary', type: 'button', onclick: () => download(getCode(), kit.value) }, `⬇ Download for VEXcode`)
+          : [
+              onBoard ? h('button', { class: 'btn small primary', type: 'button', title: 'Open the USB panel: connect, then ▶ Run or 💾 Save as main.py', onclick: () => onBoard() }, '🔌 Connect and send') : '',
+              h('button', { class: 'btn small', type: 'button', title: 'main.py and vex.py: copy both onto the board (for example with Thonny)', onclick: () => boardFiles(board.value, loadCar(), getCode().code).forEach((f, i) => setTimeout(() => saveFile(f.name === 'main.py' ? 'main.py' : 'vex.py', f.content, 'text/x-python'), i * 400)) }, '⬇ Download main.py + vex.py'),
+            ],
+        copyBtn(),
+        copied,
+      ),
+    );
+  };
+  board.onchange = () => (setPref('board', board.value), fillSend());
+  fillSend();
+  fillFields(pref('field', 'empty'));
   const el = h(
     'div',
     { class: 'robot-view' },
@@ -229,6 +347,7 @@ export function robotPanel({ onKeys, getCode, onClose }) {
       h('strong', {}, '🤖 Practice field'),
       field,
       kit,
+      editMap,
       buildBtn,
       buildName,
       h('button', { class: 'icon', type: 'button', title: 'Clear the path and put the robot back', onclick: () => ((state = null), (screen.textContent = ''), (motors.textContent = ''), draw()) }, '↺'),
@@ -240,22 +359,11 @@ export function robotPanel({ onKeys, getCode, onClose }) {
     h('div', { class: 'robot-brain-head small muted' }, '🧠 Brain screen'),
     screen,
     keysHelp,
-    h(
-      'div',
-      { class: 'robot-send' },
-      h('strong', { class: 'small' }, 'Send it to a real robot'),
-      h('p', { class: 'muted small' }, 'Download the program for VEXcode and open it there, then download it to the robot. If VEXcode can\'t open the file, make a new Python project in VEXcode and paste the code.'),
-      h(
-        'div',
-        { class: 'row' },
-        h('button', { class: 'btn small primary', type: 'button', onclick: () => download(getCode(), kit.value) }, `⬇ Download for VEXcode`),
-        h('button', { class: 'btn small', type: 'button', onclick: () => navigator.clipboard?.writeText(getCode().code).then(() => (copied.textContent = 'Copied ✓')) }, '📋 Copy code'),
-        copied,
-      ),
-    ),
+    send,
   );
   draw();
-  return { el, handle, config: () => ({ field: field.value, kit: kit.value, build: buildStats(builds[kit.value], kit.value) }), setKit: (k) => ((kit.value = k), setPref('kit', k), showName()), focus: () => canvas.focus(), draw };
+  return { el, handle, config: () => ({ field: field.value, kit: kit.value, build: buildStats(builds[kit.value], kit.value), map: field.value.startsWith('map:') ? mapToField(readMap(field.value) || {}) : undefined }),
+    refreshMaps: () => fillFields(field.value), setKit: (k) => ((kit.value = k), setPref('kit', k), showName()), focus: () => canvas.focus(), draw };
 }
 
 /** A VEXcode project file: .v5python or .iqpython (VEXcode keeps the code as text in JSON). */
