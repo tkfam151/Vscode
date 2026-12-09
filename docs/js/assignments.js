@@ -666,6 +666,7 @@ export function assignmentEditor({ backend, page, classId, id }) {
         'div',
         { class: 'row' },
         saveBtn,
+        id !== 'new' && h('a', { class: 'btn', href: `#/preview/${id}`, 'data-feature': 'preview', title: 'See the saved version the way a student does' }, '👁 Preview as a student'),
         id !== 'new' &&
           h(
             'button',
@@ -714,13 +715,16 @@ export function gradebookView({ backend, page, classId, focus, openEmail }) {
   let grading = {};
   let period = null;
   let periodSet = false;
+  let feats;
 
   const load = async () => {
     const [roster, gb, g] = await Promise.all([backend.getRoster(classId), backend.gradebook(classId), backend.classGrading ? backend.classGrading(classId).catch(() => ({})) : {}]);
     data = gb;
     grading = g || {};
     title.textContent = `${roster.class.name} · Gradebook`;
+    feats = roster.class.features;
     draw();
+    applyFeatures(view, feats);
     if (focus) showAssignment(data.assignments.find((a) => a.id === focus));
   };
   const subOf = (aid, sid) => data.submissions.find((s) => s.assignmentId === aid && s.studentId === sid);
@@ -840,6 +844,7 @@ export function gradebookView({ backend, page, classId, focus, openEmail }) {
     const out = h('div', { class: 'card' });
     const simBox = h('div', {});
     const boardBox = h('div', { 'data-feature': 'hiddenchecks' });
+    const mistakeBox = h('div', {});
     const counts = {};
     for (const st of data.students) {
       const k = statusOf(a, subOf(a.id, st.studentId), st.studentId).key;
@@ -882,6 +887,7 @@ export function gradebookView({ backend, page, classId, focus, openEmail }) {
         'div',
         { class: 'row' },
         returnBtn,
+        h('button', { class: 'btn', type: 'button', 'data-feature': 'bulkfeedback', title: 'One comment or rubric mark for several students', onclick: () => import('./bulkfeedback.js').then((m) => m.bulkFeedbackDialog({ backend, a, students: data.students, subOf, onDone: () => load() })) }, '💬 Feedback to many'),
         a.kind === 'code' &&
           h(
             'button',
@@ -902,9 +908,12 @@ export function gradebookView({ backend, page, classId, focus, openEmail }) {
           ),
       ),
       pickList,
+      mistakeBox,
       simBox,
       boardBox,
     );
+    // 🧩 the checks most hand-ins fail, with a comment button each
+    if (a.kind === 'code' && featureOn(feats, 'mistakes')) import('./bulkfeedback.js').then((m) => mistakeBox.replaceChildren(m.commonMistakes({ backend, a, students: data.students, subOf, onDone: () => load() }) || ''));
     // 🔒 hidden checks: the class leaderboard (only when the assignment has some)
     if (a.kind === 'code')
       backend
@@ -912,6 +921,7 @@ export function gradebookView({ backend, page, classId, focus, openEmail }) {
         .then((rows) => backend.hiddenChecks(a.id).then((hc) => hc.length && boardBox.replaceChildren(h('details', { class: 'board-details', open: true }, h('summary', {}, `🏆 Hidden checks leaderboard (${hc.length} checks · ${rows.length} tried)`), boardTable(rows)))))
         .catch(() => {});
     detail.replaceChildren(out);
+    applyFeatures(out, feats);
     out.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
 
@@ -1271,14 +1281,27 @@ export function studentWork({ backend, page, classId, workspaceUrl }) {
 }
 
 /** One assignment for a student: instructions, the quiz or hand-in status, and the mark once returned. */
-export function studentAssignment({ backend, page, id, workspaceUrl }) {
+export function studentAssignment({ backend, page, id, workspaceUrl, preview = false }) {
   const err = errorBox();
+  // 👁 preview: the teacher sees the student page; hand-ins and hints stay on this page
+  let fake = null;
+  if (preview)
+    backend = Object.assign(Object.create(backend), {
+      startQuiz: async () => new Date().toISOString(),
+      turnIn: async (_id, { answers } = {}) => void (fake = { ...fake, status: 'turned_in', answers: answers || {}, turnedInAt: new Date().toISOString() }),
+      unsubmit: async () => void (fake = { ...fake, status: 'working' }),
+      revealHint: async (_id, more) => {
+        const all = a.hints || [];
+        fake = { ...(fake || { status: 'working' }), hintsUsed: Math.min(all.length, (fake?.hintsUsed || 0) + (more ? 1 : 0)) };
+        return { total: all.length, used: fake.hintsUsed, hints: all.slice(0, fake.hintsUsed) };
+      },
+    });
   const heading = h('h2', {}, 'Assignment');
   const body = h('div', {});
   const back = h('a', { href: '#' }, '← My classes');
   const pcHost = h('div', {});
   const view = page(h('p', {}, back), heading, err, body, pcHost);
-  pcHost.append(privateComments({ backend, assignmentId: id }));
+  if (!preview) pcHost.append(privateComments({ backend, assignmentId: id }));
   let a;
   let ws;
   let feats;
@@ -1288,16 +1311,17 @@ export function studentAssignment({ backend, page, id, workspaceUrl }) {
   const load = async () => {
     a = await backend.getAssignment(id);
     a.settings ||= {};
+    if (preview) a.mine = fake && fake.status !== 'working' ? fake : null;
     const cls = (await backend.listClasses()).find((c) => c.id === a.classId);
-    ws = cls?.workspaceId;
+    ws = preview ? null : cls?.workspaceId;
     feats = cls?.features;
     hintState = a.hintCount && featureOn(feats, 'hintladder') ? await backend.revealHint(a.id, false).catch(() => null) : null;
     const siblings = await backend.listAssignments(a.classId).catch(() => []);
     a.peerReview = siblings.find((x) => x.id === id)?.peerReview ?? null;
     const before = a.settings.after && siblings.find((x) => x.id === a.settings.after);
     a.lockedBy = before && !['turned_in', 'returned'].includes(before.mine?.status) ? before : null;
-    back.href = `#/work/${a.classId}`;
-    back.textContent = `← ${a.className} assignments`;
+    back.href = preview ? `#/assignment-edit/${a.classId}/${a.id}` : `#/work/${a.classId}`;
+    back.textContent = preview ? '← Back to editing' : `← ${a.className} assignments`;
     heading.textContent = `${kindIcon(a)} ${a.title}`;
     draw();
   };
@@ -1309,6 +1333,7 @@ export function studentAssignment({ backend, page, id, workspaceUrl }) {
       h('div', { class: 'row' }, pill(st), h('span', { class: 'muted' }, a.dueAt ? `Due ${when(a.dueAt)}` : 'No due date'), h('span', { class: 'muted' }, `· ${fmtNum(a.points)} points`)),
     ];
     if (s?.status === 'returned') parts.push(resultCard(a, s));
+    if (preview) parts.unshift(previewBanner());
     if (a.lockedBy) parts.push(h('div', { class: 'card path-lock' }, h('p', {}, `🔒 This unlocks after `, h('a', { href: `#/assignment/${a.lockedBy.id}` }, a.lockedBy.title), '. Hand that in first, then come back.')));
     if (a.peerReview != null) parts.push(h('div', { class: 'card peer-cta' }, h('p', {}, a.peerReview ? "🤝 Peer review is open: read classmates' work and give them kind, useful feedback." : '🤝 Peer review has closed. You can still read what classmates said about your work.'), h('a', { class: 'btn primary', href: `#/peer/${a.id}` }, a.peerReview ? 'Review classmates’ work' : 'See the feedback')));
     const lv = a.settings.levels;
@@ -1353,6 +1378,24 @@ export function studentAssignment({ backend, page, id, workspaceUrl }) {
       if (s?.files?.length && s.status !== 'working') parts.push(h('details', { class: 'card' }, h('summary', {}, `What you handed in (${s.files.filter((f) => !f.path.endsWith('/')).length} files)`), ...s.files.filter((f) => !f.path.endsWith('/')).map((f) => codeView(f, s.comments || [], null, false))));
     }
     body.replaceChildren(...parts);
+  }
+
+  // 👁 the preview's top card, with the marks a practice quiz would get
+  function previewBanner() {
+    const s = a.mine;
+    let mark = '';
+    if (a.kind === 'quiz' && s?.answers) {
+      const got = (a.quiz || []).reduce((t, q) => t + scoreQuestion(q, s.answers[q.id], a.key?.[q.id]), 0);
+      const max = (a.quiz || []).reduce((t, q) => t + Number(q.points ?? 1), 0);
+      mark = h('details', { open: true }, h('summary', {}, `Auto-marked: ${fmtNum(got)} / ${fmtNum(max)}`), quizReview(a, s));
+    }
+    return h(
+      'div',
+      { class: 'card preview-banner' },
+      h('div', { class: 'row spread' }, h('strong', {}, '👁 Student preview'), s && h('button', { class: 'btn small', type: 'button', onclick: () => ((fake = null), load()) }, '↺ Start again')),
+      h('p', { class: 'muted small' }, 'This is what students see. Nothing you do here is saved or handed in.'),
+      mark,
+    );
   }
 
   const unsubmitBtn = () =>

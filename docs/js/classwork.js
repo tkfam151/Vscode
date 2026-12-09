@@ -66,6 +66,7 @@ export function classworkCard({ backend, classId }) {
       h('span', { class: 'cw-move' },
         h('button', { type: 'button', class: 'icon', title: 'Move up', 'aria-label': `Move ${a.title} up`, onclick: () => move(li, -1) }, '↑'),
         h('button', { type: 'button', class: 'icon', title: 'Move down', 'aria-label': `Move ${a.title} down`, onclick: () => move(li, 1) }, '↓')),
+      h('a', { class: 'icon', href: `#/preview/${a.id}`, 'data-feature': 'preview', title: 'Preview as a student', 'aria-label': `Preview ${a.title} as a student` }, '👁'),
       a.kind === 'code' && h('a', { class: 'icon', href: `#/stuck/${classId}/${a.id}`, 'data-feature': 'stuck', title: 'Where they got stuck', 'aria-label': `Where they got stuck on ${a.title}` }, '🧭'),
       h('a', { class: 'btn small', href: `#/grades/${classId}?a=${a.id}` }, 'Mark'),
     );

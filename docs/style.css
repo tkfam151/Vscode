@@ -1684,3 +1684,12 @@ button.parsons-line:hover:not(:disabled) { border-color: #2563eb; }
 .problems-dialog textarea, .problems-dialog input { width: 100%; box-sizing: border-box; }
 .problems-dialog .grow { flex: 1; }
 .prob-check { display: grid; grid-template-columns: 1fr 1fr auto; gap: 6px; margin: 4px 0; align-items: start; }
+.bulk-dialog { width: min(560px, 94vw); }
+.bulk-dialog label { display: block; margin: 6px 0; }
+.bulk-dialog label.chip, .bulk-dialog label.inline { display: inline-flex; }
+.bulk-dialog textarea { width: 100%; box-sizing: border-box; }
+.mistakes { margin: 8px 0; }
+.mistakes summary { cursor: pointer; font-weight: 600; }
+.mistake-list { list-style: none; padding: 0; margin: 6px 0; }
+.mistake-list li { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 3px 0; border-bottom: 1px solid var(--line, #e5e7eb); }
+.preview-banner { border-left: 4px solid #7c3aed; background: #faf5ff; }
