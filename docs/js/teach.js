@@ -183,9 +183,9 @@ export function peerHelpers({ backend, classId, me }) {
   load().catch(() => {});
   const t = setInterval(() => (box.isConnected ? load().catch(() => {}) : clearInterval(t)), 60000);
   const box = h(
-    'div',
+    'details',
     { class: 'peer-helpers', 'data-feature': 'helpers' },
-    h('h4', {}, '🙋 Classmates who can help'),
+    h('summary', {}, '🙋 Classmates who can help'),
     list,
     h('p', { class: 'muted small' }, 'Ask a classmate first, then your teacher. Offers last 3 hours.'),
     topic,

@@ -1933,6 +1933,30 @@ async function main() {
     select(path, true);
     renderFiles();
   };
+  // the "⋯" menu of less-used file buttons
+  {
+    const menu = $('fileMenu');
+    const more = $('fileMore');
+    const close = () => {
+      menu.hidden = true;
+      more.setAttribute('aria-expanded', 'false');
+    };
+    more.onclick = (ev) => {
+      ev.stopPropagation();
+      menu.hidden = !menu.hidden;
+      more.setAttribute('aria-expanded', String(!menu.hidden));
+      if (!menu.hidden) menu.querySelector('button:not([hidden])')?.focus();
+    };
+    menu.addEventListener('click', () => setTimeout(close, 0));
+    document.addEventListener('click', (ev) => !menu.hidden && !menu.contains(ev.target) && close());
+    menu.addEventListener('keydown', (ev) => {
+      const items = [...menu.querySelectorAll('button:not([hidden])')];
+      const i = items.indexOf(document.activeElement);
+      if (ev.key === 'Escape') (close(), more.focus());
+      else if (ev.key === 'ArrowDown') (ev.preventDefault(), items[(i + 1) % items.length]?.focus());
+      else if (ev.key === 'ArrowUp') (ev.preventDefault(), items[(i - 1 + items.length) % items.length]?.focus());
+    });
+  }
   $('renameFile').onclick = () => {
     const target = selected?.dir ? selected : active ? { path: active, dir: false } : null;
     if (!target) return;

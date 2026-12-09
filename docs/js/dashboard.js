@@ -241,8 +241,8 @@ function authView(startMode = 'login') {
         { class: 'auth-side' },
         h('div', { class: 'brand-title auth-logo' }, 'ClassCode'),
         school && h('h2', { class: 'school-title' }, school.name),
-        h('p', { class: 'auth-tag' }, 'A classroom for every subject, with coding built in.'),
-        h('ul', { class: 'auth-points' }, h('li', {}, '📝 Do your class work'), h('li', {}, '💻 Write and run code'), h('li', {}, '🏅 Earn badges and points')),
+        h('p', { class: 'auth-tag' }, 'Write and run code in your browser, together with your class.'),
+        h('ul', { class: 'auth-points' }, h('li', {}, '💻 Write and run code'), h('li', {}, '📝 Hand in your class work'), h('li', {}, '🏅 Earn badges and points')),
       ),
       h('div', { class: 'auth-main' }, right),
     );
