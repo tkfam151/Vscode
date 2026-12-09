@@ -27,6 +27,7 @@ import { webCheckPanel } from './webcheck.js';
 import { testMyTestsPanel, testFileFor } from './mutate-ui.js';
 import { stepsBar } from './steps.js';
 import { gamePanel } from './gamepanel.js';
+import { flowchartPanel } from './flowchart.js';
 import { quietNow, quietScreen } from './safety.js';
 import { backend, demoMode, tryDemo } from './backend.js';
 import { IDLE_MINUTES, SCHOOL_NAME } from '../config.js';
@@ -528,6 +529,7 @@ async function main() {
     $('run').title = dir ? `Run the folder ${path}/ (its main file) — Ctrl+Enter` : `Run ${path || 'the open file'} — Ctrl+Enter`;
   }
 
+  let fc = null; // 🔀 the flowchart panel
   function openFile(path, { announce = true } = {}) {
     if (path && !vfs.has(path)) path = null;
     active = path;
@@ -540,6 +542,8 @@ async function main() {
     $('editor').hidden = !!picture || !!blocks || !path;
     showSymbols();
     $('webCheckBtn').hidden = !(on('webcheck') && /\.(html?|css)$/i.test(path || ''));
+    $('flowBtn').hidden = !(on('flowchart') && /\.py$/i.test(path || ''));
+    if (fc && !$('preview').hidden && $('robotHost').firstChild === fc.el) fc.run();
     $('mutBtn').hidden = !(on('mutants') && /\.py$/i.test(path || '') && (/(^|\/)test_[^/]*\.py$|_test\.py$/i.test(path) || testFileFor(path, (p) => vfs.has(p))));
     $('imageView').hidden = !picture;
     $('blocksView').hidden = !blocks;
@@ -2762,6 +2766,20 @@ async function main() {
     });
     showSidePanel(wc.el);
     wc.run();
+  };
+  // 🔀 the open Python file as a flowchart
+  $('flowBtn').onclick = () => {
+    fc ||= flowchartPanel({
+      getCode: () => (active ? { path: active, content: vfs.get(active) || '' } : null),
+      goTo: (line) => {
+        editor.revealLineInCenter(line);
+        editor.setPosition({ lineNumber: line, column: 1 });
+        editor.focus();
+      },
+      onClose: () => (($('preview').hidden = true), fit()),
+    });
+    showSidePanel(fc.el);
+    fc.run();
   };
   // 🧪 do my tests notice small bugs in my code?
   let mt = null;

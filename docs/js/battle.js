@@ -7,6 +7,7 @@
 import { h } from './assignments.js';
 import { PROBLEMS, runPython } from './contest.js';
 import { guideHint } from './challenge.js';
+import { classProblems } from './classproblems.js';
 
 const errorBox = () => h('p', { class: 'error', role: 'alert', hidden: true });
 const showError = (box, e) => {
@@ -71,6 +72,8 @@ export function battleView({ backend, page, classId }) {
   let data = null;
   let shownKey = '';
   let arena = null; // live parts of the race screen, updated without redrawing
+  let ALL = PROBLEMS; // the built-in problems plus the class's own 📚
+  const mineReady = classProblems(backend, classId).then((mine) => (ALL = [...PROBLEMS, ...mine])).catch(() => {});
 
   const active = () => data?.battles.find((b) => b.me && [b.a.id, b.b.id].includes(b.me) && ['invited', 'running'].includes(b.status));
   const justDone = () => {
@@ -81,7 +84,7 @@ export function battleView({ backend, page, classId }) {
   // ---- the student's challenge form ----
   const challengeForm = () => {
     const who = h('select', { 'aria-label': 'Classmate' }, h('option', { value: '' }, 'Pick a classmate…'), data.mates.map((m) => h('option', { value: m.id }, m.name)));
-    const what = h('select', { 'aria-label': 'Problem' }, h('option', { value: '' }, '🎲 Surprise me'), PROBLEMS.map((p) => h('option', { value: p.id }, `${'⭐'.repeat(p.level)} ${p.title}`)));
+    const what = h('select', { 'aria-label': 'Problem' }, h('option', { value: '' }, '🎲 Surprise me'), ALL.map((p) => h('option', { value: p.id }, `${p.id.startsWith('c-') ? '📚 ' : ''}${'⭐'.repeat(p.level || 1)} ${p.title}`)));
     const go = h(
       'button',
       {
@@ -90,7 +93,7 @@ export function battleView({ backend, page, classId }) {
         onclick: async () => {
           err.hidden = true;
           if (!who.value) return showError(err, new Error('Pick a classmate to battle'));
-          const p = PROBLEMS.find((x) => x.id === what.value) || PROBLEMS.filter((x) => x.level <= 2)[Math.floor(Math.random() * PROBLEMS.filter((x) => x.level <= 2).length)];
+          const p = ALL.find((x) => x.id === what.value) || PROBLEMS.filter((x) => x.level <= 2)[Math.floor(Math.random() * PROBLEMS.filter((x) => x.level <= 2).length)];
           go.disabled = true;
           try {
             const b = await backend.battleChallenge(classId, who.value, { id: p.id, title: p.title, text: p.text, starter: p.starter, level: p.level }, p.tests);
@@ -196,7 +199,7 @@ export function battleView({ backend, page, classId }) {
       },
       '🏳 Give up',
     );
-    const known = PROBLEMS.find((p) => p.id === b.problem.id);
+    const known = ALL.find((p) => p.id === b.problem.id);
     const example = known?.tests[0] || null;
     const work = h(
       'div',
@@ -284,7 +287,7 @@ export function battleView({ backend, page, classId }) {
   };
 
   const load = async () => {
-    data = await backend.classBattles(classId);
+    [data] = await Promise.all([backend.classBattles(classId), mineReady]);
     // a race that just ended shows its result screen
     const a = data.battles.find((b) => b.me && [b.a.id, b.b.id].includes(b.me) && b.status === 'running');
     if (a) store.set('cc-battle-last', a.id);

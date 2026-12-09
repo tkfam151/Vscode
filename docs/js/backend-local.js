@@ -61,6 +61,7 @@ function cleanSettings(x) {
   if (cat) out.category = cat;
   if (x?.board) out.board = true;
   if (x?.autoMark) out.autoMark = true;
+  if (typeof x?.after === 'string' && /^[\w-]{1,60}$/.test(x.after)) out.after = x.after;
   return out;
 }
 // Students see an assignment once it is published and its scheduled time has come.
@@ -890,6 +891,8 @@ export function create({ tryDemo = false } = {}) {
       if (!a || !db.enrollments.some((e) => e.classId === a.classId && e.studentId === me.id && (e.kind || 'student') === 'student')) throw new Error('Assignment not found');
       if (JSON.stringify(files).length > 4_000_000) throw new Error('That work is too big to hand in (about 3 MB at most)');
       if (a.dueAt && new Date().toISOString() > a.dueAt && a.settings?.late?.closed) throw new Error('This assignment closed at the due date. Ask your teacher if you need more time.');
+      const before = a.settings?.after && (db.assignments || []).find((x) => x.id === a.settings.after && x.classId === a.classId);
+      if (before && !(db.submissions || []).some((s) => s.assignmentId === before.id && s.studentId === me.id && ['turned_in', 'returned'].includes(s.status))) throw new Error(`Hand in ${before.title} first: this one unlocks after it.`);
       let auto = a.kind === 'quiz' ? quizScore(a, db.keys?.[id] || {}, answers) : null;
       if (a.kind === 'code' && a.settings?.autoMark) auto = checkMark(a, checks, db.challenges?.[id]?.[me.id], (db.keys?.[id]?.__hidden || []).length);
       db.submissions ||= [];
@@ -3212,7 +3215,7 @@ export function create({ tryDemo = false } = {}) {
       const db = load();
       const c = db.classes.find((x) => x.id === classId);
       if (!c) return null;
-      return { locked: !!c.locked, lockMessage: c.lockMessage || '', testMode: !!c.testMode, timerEnd: c.timerEnd || null, timerLabel: c.timerLabel || '', showLeaderboard: !!c.showLeaderboard, objective: c.objective || '', steps: c.steps || [] };
+      return { locked: !!c.locked, lockMessage: c.lockMessage || '', testMode: !!c.testMode, timerEnd: c.timerEnd || null, timerLabel: c.timerLabel || '', showLeaderboard: !!c.showLeaderboard, objective: c.objective || '', steps: c.steps || [], problems: c.problems || [] };
     },
 
     async setClassState(classId, changes) {
@@ -3222,6 +3225,10 @@ export function create({ tryDemo = false } = {}) {
       if (Array.isArray(changes.steps)) {
         if (changes.steps.length > 8 || JSON.stringify(changes.steps).length > 30000) throw new Error('At most 8 steps');
         c.steps = changes.steps;
+      }
+      if (Array.isArray(changes.problems)) {
+        if (changes.problems.length > 20 || JSON.stringify(changes.problems).length > 60000) throw new Error('At most 20 problems');
+        c.problems = changes.problems;
       }
       save(db);
       return this.classState(classId);

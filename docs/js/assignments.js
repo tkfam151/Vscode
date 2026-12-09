@@ -468,6 +468,15 @@ export function assignmentEditor({ backend, page, classId, id }) {
     const publishAt = h('input', { type: 'datetime-local', value: toLocalInput(a.settings.publishAt) });
     const perDay = h('input', { type: 'number', min: 0, max: 100, step: 1, class: 'pts', value: a.settings.late?.perDay || '', placeholder: '0' });
     const closed = h('input', { type: 'checkbox', checked: !!a.settings.late?.closed });
+    // 🧗 learning path: this one stays locked until another is handed in
+    const after = h('select', { 'aria-label': 'Unlocks after' }, h('option', { value: '' }, 'Open straight away'));
+    backend
+      .listAssignments(classId)
+      .then((list) => {
+        after.append(...list.filter((x) => x.id !== a.id).map((x) => h('option', { value: x.id, selected: a.settings.after === x.id }, `🔒 Unlocks after: ${x.title}`)));
+        after.value = a.settings.after || '';
+      })
+      .catch(() => {});
     const checklistIn = h('textarea', { rows: 3, maxlength: 800, value: (a.settings.checklist || []).join('\n'), placeholder: 'One per line, e.g.\nMy code runs without errors\nI added comments\nI tested it with 3 different inputs' });
     const otherClasses = h('div', { class: 'chip-row' });
     if (id === 'new')
@@ -481,6 +490,7 @@ export function assignmentEditor({ backend, page, classId, id }) {
       h('legend', {}, '📅 When, late work and checklist'),
       h('div', { class: 'two' }, h('label', { 'data-feature': 'schedule' }, '⏰ Show to students from (optional)', publishAt), h('label', { 'data-feature': 'laterules' }, '⏳ Late work: take off % a day ', perDay)),
       h('label', { class: 'inline', 'data-feature': 'laterules' }, closed, ' 🔒 Close it at the due date (no hand-ins after)'),
+      h('label', { 'data-feature': 'path' }, '🧗 Learning path: students can start it', after),
       h('label', { 'data-feature': 'checklist' }, '✅ Checklist before handing in (students tick each one first)', checklistIn),
       id === 'new' && h('div', { 'data-feature': 'multiclass' }, h('p', { class: 'small' }, '📋 Also add it to:'), otherClasses),
     );
@@ -621,6 +631,7 @@ export function assignmentEditor({ backend, page, classId, id }) {
                 category: category || undefined,
                 board: isCode && hiddenTests.length && board.checked ? true : undefined,
                 autoMark: isCode && autoMark.checked ? true : undefined,
+                after: after.value || undefined,
                 ...kindSettings,
               },
             };
@@ -1228,12 +1239,21 @@ export function studentWork({ backend, page, classId, workspaceUrl }) {
       show(null);
       title.after(box);
     }
+    const done = (x) => ['turned_in', 'returned'].includes(x?.mine?.status);
+    const lockedBy = (a) => {
+      const before = a.settings?.after && items.find((x) => x.id === a.settings.after);
+      return before && !done(before) ? before : null;
+    };
+    // 🧗 the first open piece of work in the learning path is "next up"
+    const nextUp = items.find((a) => a.settings?.after && !lockedBy(a) && !done(a));
     const tile = (a) => {
             const st = statusOf(a, a.mine);
+            const lock = lockedBy(a);
             return h(
               'a',
-              { class: 'card link assign-tile', href: `#/assignment/${a.id}` },
-              h('div', { class: 'row spread' }, h('strong', {}, `${kindIcon(a)} ${a.title}`), pill(st)),
+              { class: `card link assign-tile${lock ? ' locked' : ''}${a === nextUp ? ' next-up' : ''}`, href: `#/assignment/${a.id}` },
+              h('div', { class: 'row spread' }, h('strong', {}, `${lock ? '🔒' : kindIcon(a)} ${a.title}`), a === nextUp ? h('span', { class: 'pill next-pill' }, '▶ Next up') : pill(st)),
+              lock && h('div', { class: 'small muted' }, `Unlocks after ${lock.title}`),
               h('div', { class: 'muted small' }, a.dueAt ? `Due ${when(a.dueAt)}` : 'No due date'),
               a.mine?.score != null && h('div', {}, `Mark: `, h('strong', {}, `${fmtNum(a.mine.score)} / ${fmtNum(a.points)}`)),
               a.peerReview != null && h('div', { class: 'small peer-note' }, a.peerReview ? '🤝 Peer review is open' : '🤝 Peer review'),
@@ -1272,7 +1292,10 @@ export function studentAssignment({ backend, page, id, workspaceUrl }) {
     ws = cls?.workspaceId;
     feats = cls?.features;
     hintState = a.hintCount && featureOn(feats, 'hintladder') ? await backend.revealHint(a.id, false).catch(() => null) : null;
-    a.peerReview = (await backend.listAssignments(a.classId).catch(() => [])).find((x) => x.id === id)?.peerReview ?? null;
+    const siblings = await backend.listAssignments(a.classId).catch(() => []);
+    a.peerReview = siblings.find((x) => x.id === id)?.peerReview ?? null;
+    const before = a.settings.after && siblings.find((x) => x.id === a.settings.after);
+    a.lockedBy = before && !['turned_in', 'returned'].includes(before.mine?.status) ? before : null;
     back.href = `#/work/${a.classId}`;
     back.textContent = `← ${a.className} assignments`;
     heading.textContent = `${kindIcon(a)} ${a.title}`;
@@ -1286,6 +1309,7 @@ export function studentAssignment({ backend, page, id, workspaceUrl }) {
       h('div', { class: 'row' }, pill(st), h('span', { class: 'muted' }, a.dueAt ? `Due ${when(a.dueAt)}` : 'No due date'), h('span', { class: 'muted' }, `· ${fmtNum(a.points)} points`)),
     ];
     if (s?.status === 'returned') parts.push(resultCard(a, s));
+    if (a.lockedBy) parts.push(h('div', { class: 'card path-lock' }, h('p', {}, `🔒 This unlocks after `, h('a', { href: `#/assignment/${a.lockedBy.id}` }, a.lockedBy.title), '. Hand that in first, then come back.')));
     if (a.peerReview != null) parts.push(h('div', { class: 'card peer-cta' }, h('p', {}, a.peerReview ? "🤝 Peer review is open: read classmates' work and give them kind, useful feedback." : '🤝 Peer review has closed. You can still read what classmates said about your work.'), h('a', { class: 'btn primary', href: `#/peer/${a.id}` }, a.peerReview ? 'Review classmates’ work' : 'See the feedback')));
     const lv = a.settings.levels;
     if (lv && (lv.easy || lv.hard) && featureOn(feats, 'levels')) {

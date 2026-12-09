@@ -66,6 +66,7 @@ export function classToolsCard({ backend, classId, channel = null }) {
         h('a', { href: `#/seating/${classId}`, 'data-feature': 'seating', title: 'Where everyone sits, with who is online and who needs help' }, '🪑 Seating plan'),
         h('a', { href: `#/codesearch/${classId}`, 'data-feature': 'codesearch', title: "Search every student's code for some text" }, '🔎 Search code'),
         h('a', { href: `#/similar/${classId}`, 'data-feature': 'similarity', title: 'Find handed-in work that looks very alike' }, '🔍 Check for copied work'),
+        h('a', { href: '#', 'data-feature': 'classproblems', title: 'Write your own problems for contests and battles', onclick: (e) => (e.preventDefault(), import('./classproblems.js').then((m) => m.problemsDialog({ backend, classId }))) }, '📚 Class problems'),
       ]),
     ),
   );

@@ -902,6 +902,11 @@ begin
   if not found or not exists (select 1 from public.enrollments e where e.class_id = v_a.class_id and e.student_id = (select auth.uid()) and e.kind = 'student') then
     raise exception 'Assignment not found';
   end if;
+  -- 🧗 learning path: locked until the assignment before it is handed in
+  if (v_a.settings ->> 'after') is not null and exists (select 1 from public.assignments p where p.id::text = v_a.settings ->> 'after' and p.class_id = v_a.class_id)
+     and not exists (select 1 from public.submissions s where s.assignment_id::text = v_a.settings ->> 'after' and s.student_id = (select auth.uid()) and s.status in ('turned_in', 'returned')) then
+    raise exception 'Hand in % first: this one unlocks after it.', (select p.title from public.assignments p where p.id::text = v_a.settings ->> 'after');
+  end if;
   if v_a.due_at is not null and now() > v_a.due_at and coalesce((v_a.settings #>> '{late,closed}')::boolean, false) then
     raise exception 'This assignment closed at the due date. Ask your teacher if you need more time.';
   end if;
@@ -1077,12 +1082,16 @@ alter table public.classes add column if not exists show_leaderboard boolean not
 alter table public.classes add column if not exists steps jsonb not null default '[]';
 alter table public.classes drop constraint if exists classes_steps_check;
 alter table public.classes add constraint classes_steps_check check (jsonb_typeof(steps) = 'array' and jsonb_array_length(steps) <= 8 and octet_length(steps::text) <= 30000);
+-- v35: 📚 the class's own contest/battle problems: [{ id, title, level, text, starter, tests: [{ input, output }] }], at most 20
+alter table public.classes add column if not exists problems jsonb not null default '[]';
+alter table public.classes drop constraint if exists classes_problems_check;
+alter table public.classes add constraint classes_problems_check check (jsonb_typeof(problems) = 'array' and jsonb_array_length(problems) <= 20 and octet_length(problems::text) <= 60000);
 
 create or replace function public.class_state(p_class uuid) returns json
 language sql stable security definer set search_path = '' as $$
   select json_build_object('locked', c.locked, 'lockMessage', c.lock_message, 'testMode', c.test_mode,
                            'timerEnd', c.timer_end, 'timerLabel', c.timer_label, 'showLeaderboard', c.show_leaderboard, 'objective', c.objective,
-                           'steps', c.steps)
+                           'steps', c.steps, 'problems', c.problems)
   from public.classes c where c.id = p_class and public.is_class_member(p_class);
 $$;
 
@@ -1098,7 +1107,8 @@ begin
     timer_label = left(coalesce(p_state ->> 'timerLabel', c.timer_label), 80),
     show_leaderboard = coalesce((p_state ->> 'showLeaderboard')::boolean, c.show_leaderboard),
     objective = left(coalesce(p_state ->> 'objective', c.objective), 300),
-    steps = case when jsonb_typeof(p_state -> 'steps') = 'array' then p_state -> 'steps' else c.steps end
+    steps = case when jsonb_typeof(p_state -> 'steps') = 'array' then p_state -> 'steps' else c.steps end,
+    problems = case when jsonb_typeof(p_state -> 'problems') = 'array' then p_state -> 'problems' else c.problems end
   where c.id = p_class;
   return public.class_state(p_class);
 end $$;

@@ -121,11 +121,18 @@ export function contestCard({ backend, classId }) {
   const minutes = h('input', { type: 'number', min: 5, max: 180, value: 30, class: 'pts' });
   const mode = h('select', { 'aria-label': 'Kind of contest' }, h('option', { value: 'race' }, '🏁 Race: fastest wins'), h('option', { value: 'golf', 'data-feature': 'golf' }, '⛳ Code golf: shortest code wins'));
   const picks = new Set(['hello', 'evenodd', 'sumto', 'reverse', 'fizzbuzz']);
-  const list = h(
-    'div',
-    { class: 'contest-picks' },
-    PROBLEMS.map((p) => h('label', { class: 'inline' }, h('input', { type: 'checkbox', checked: picks.has(p.id), onchange: (e) => (e.target.checked ? picks.add(p.id) : picks.delete(p.id)) }), ` ${'⭐'.repeat(p.level)} ${p.title}`)),
-  );
+  let all = PROBLEMS;
+  const pickBox = (p, mine) => h('label', { class: 'inline' }, h('input', { type: 'checkbox', checked: picks.has(p.id), onchange: (e) => (e.target.checked ? picks.add(p.id) : picks.delete(p.id)) }), ` ${mine ? '📚 ' : ''}${'⭐'.repeat(p.level || 1)} ${p.title}`);
+  const list = h('div', { class: 'contest-picks' }, PROBLEMS.map((p) => pickBox(p)));
+  // 📚 the class's own problems go at the end of the list
+  import('./classproblems.js')
+    .then((m) => m.classProblems(backend, classId))
+    .then((mine) => {
+      if (!mine.length) return;
+      all = [...PROBLEMS, ...mine];
+      list.append(...mine.map((p) => pickBox(p, true)));
+    })
+    .catch(() => {});
   let timer = null;
   const draw = async () => {
     const c = await backend.currentContest(classId).catch(() => null);
@@ -156,7 +163,7 @@ export function contestCard({ backend, classId }) {
   const start = async (ev) => {
     ev.preventDefault();
     err.hidden = true;
-    const chosen = PROBLEMS.filter((p) => picks.has(p.id));
+    const chosen = all.filter((p) => picks.has(p.id));
     if (!chosen.length) return showError(err, new Error('Pick at least one problem'));
     try {
       await backend.startContest(classId, { title: title.value.trim() || (mode.value === 'golf' ? 'Code golf' : 'Coding contest'), minutes: Number(minutes.value) || 30, problems: chosen, mode: mode.value });
