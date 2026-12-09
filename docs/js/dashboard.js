@@ -117,6 +117,21 @@ function startDemo(role) {
   } else location.href = url;
 }
 
+/** A password box with a 👁 button to show what you typed. */
+function passwordBox(attrs) {
+  const input = h('input', { ...attrs, type: 'password' });
+  const eye = h('button', { type: 'button', class: 'pw-eye', 'aria-label': 'Show password', title: 'Show password', 'aria-pressed': 'false' }, '👁');
+  eye.onclick = () => {
+    const show = input.type === 'password';
+    input.type = show ? 'text' : 'password';
+    eye.setAttribute('aria-pressed', String(show));
+    eye.title = eye.ariaLabel = show ? 'Hide password' : 'Show password';
+    eye.setAttribute('aria-label', eye.title);
+    input.focus();
+  };
+  return h('span', { class: 'pw-box' }, input, eye);
+}
+
 function authView(startMode = 'login') {
   let mode = startMode;
   const container = h('div', { class: 'center' });
@@ -165,21 +180,16 @@ function authView(startMode = 'login') {
           }
         },
       },
-      h('h1', { class: 'brand-title' }, 'ClassCode'),
-      school && h('h2', { class: 'school-title' }, school.name),
-      h('p', { class: 'muted' }, signup ? 'Create a student account.' : 'Write and run code in your browser, together with your class.'),
+      h('h1', { class: 'auth-hello' }, signup ? '✨ Make your account' : '👋 Hi! Sign in'),
+      h('p', { class: 'muted' }, signup ? 'For students. It only takes a minute.' : 'Type your email and password, then press the big button.'),
       OSS && !signup && h('p', { class: 'oss-line small' }, '💚 Free and open source'),
-      signup && h('label', {}, 'Your name', h('input', { name: 'displayName', required: true, maxlength: 60, autocomplete: 'name' })),
-      h('label', {}, 'Email', h('input', { name: 'email', type: 'email', required: true, autocomplete: 'email' })),
-      h(
-        'label',
-        {},
-        'Password',
-        h('input', { name: 'password', type: 'password', required: true, minlength: signup ? 8 : null, autocomplete: signup ? 'new-password' : 'current-password' }),
-      ),
+      signup && h('label', {}, '🙂 Your name', h('input', { name: 'displayName', required: true, maxlength: 60, autocomplete: 'name', placeholder: 'First and last name' })),
+      h('label', {}, '📧 Email', h('input', { name: 'email', type: 'email', required: true, autocomplete: 'email', inputmode: 'email', autocapitalize: 'none', spellcheck: 'false', placeholder: 'you@school.com' })),
+      h('label', {}, '🔒 Password', passwordBox({ name: 'password', required: true, minlength: signup ? 8 : null, autocomplete: signup ? 'new-password' : 'current-password' })),
+      signup && h('p', { class: 'muted small' }, 'At least 8 letters or numbers.'),
       !signup && h('a', { href: '#', class: 'small forgot', onclick: (ev) => (ev.preventDefault(), (mode = 'forgot'), draw()) }, 'Forgot password?'),
       err,
-      h('button', { type: 'submit', class: 'btn primary wide' }, signup ? 'Create account' : 'Sign in'),
+      h('button', { type: 'submit', class: 'btn primary wide big-go' }, signup ? 'Create my account' : 'Sign in ➜'),
       (GOOGLE_SIGN_IN || APPLE_SIGN_IN) && !demoMode && h('div', { class: 'or' }, h('span', {}, 'or')),
       GOOGLE_SIGN_IN && !demoMode && providerButton('google', h('span', { class: 'g', 'aria-hidden': 'true' }, 'G'), ' Continue with Google'),
       APPLE_SIGN_IN && !demoMode && providerButton('apple', h('span', { class: 'apple-logo', 'aria-hidden': 'true' }, '\uF8FF'), ' Continue with Apple'),
@@ -216,8 +226,26 @@ function authView(startMode = 'login') {
       history.replaceState(null, '', location.pathname + (school ? `?school=${school.slug}` : '') + '#/signin');
     }
     const pics = !signup ? pictureSignIn({ backend, onDone: (u) => ((me = u), (location.hash = ''), render()) }) : null;
-    container.replaceChildren(...(pics ? [h('div', { class: 'pic-wrap' }, pics, form)] : [form]));
+    container.replaceChildren(authSplit(pics ? h('div', { class: 'pic-wrap' }, pics, form) : form));
+    applyBrand(container);
+    form.querySelector('input')?.focus({ preventScroll: true });
   };
+
+  /** The ClassCode logo on the left, the sign-in box on the right (stacked on a phone). */
+  const authSplit = (right) =>
+    h(
+      'div',
+      { class: 'auth-split' },
+      h(
+        'aside',
+        { class: 'auth-side' },
+        h('div', { class: 'brand-title auth-logo' }, 'ClassCode'),
+        school && h('h2', { class: 'school-title' }, school.name),
+        h('p', { class: 'auth-tag' }, 'A classroom for every subject, with coding built in.'),
+        h('ul', { class: 'auth-points' }, h('li', {}, '📝 Do your class work'), h('li', {}, '💻 Write and run code'), h('li', {}, '🏅 Earn badges and points')),
+      ),
+      h('div', { class: 'auth-main' }, right),
+    );
 
   const drawForgot = () => {
     const err = errorBox();
@@ -245,15 +273,15 @@ function authView(startMode = 'login') {
           button.disabled = false;
         },
       },
-      h('h1', { class: 'brand-title' }, 'ClassCode'),
-      h('p', { class: 'muted' }, "Forgot your password? Enter your email and we'll send you a link to choose a new one."),
+      h('h1', { class: 'auth-hello' }, '🔑 Forgot your password?'),
+      h('p', { class: 'muted' }, "That's OK! Enter your email and we'll send you a link to choose a new one."),
       h('label', {}, 'Email', email),
       err,
       done,
       h('button', { type: 'submit', class: 'btn primary wide' }, 'Send reset link'),
       h('p', { class: 'muted switch' }, h('a', { href: '#', onclick: (ev) => (ev.preventDefault(), (mode = 'login'), draw()) }, '← Back to sign in')),
     );
-    container.replaceChildren(form);
+    container.replaceChildren(authSplit(form));
     applyBrand(container);
   };
   draw();
