@@ -10,6 +10,7 @@ import { privateComments } from './stream.js';
 import { groupByTopic, editorExtras, attachmentsView } from './classwork.js';
 import { WORK_KINDS, SUBJECTS } from './subjects.js';
 import { boardTable } from './challenge.js';
+import { plantBugsDialog } from './mutate-ui.js';
 import { NEW_TYPES, isNewType, initQuestion, finishQuestion, editQuestion, answerInput, reviewAnswer, scoreQuestion } from './quiztypes.js';
 import { overallGrade, gradeText, periodSelect, gradingDialog, returnMany, inPeriod } from './grading.js';
 import { noteFrame } from './materials.js';
@@ -256,7 +257,38 @@ export function assignmentEditor({ backend, page, classId, id }) {
       h('legend', {}, '💻 Coding work'),
       h('label', {}, 'Folder in the student\'s workspace', folder),
       h('p', { class: 'muted small' }, 'Students press Start to get this folder, then Hand in sends what is in it.'),
-      h('div', { class: 'row spread' }, h('strong', {}, 'Starter files'), h('span', { class: 'row' }, newFile, h('button', { type: 'button', class: 'btn small', onclick: () => upload.click() }, '⬆ Upload'), fromModel)),
+      h(
+        'div',
+        { class: 'row spread' },
+        h('strong', {}, 'Starter files'),
+        h(
+          'span',
+          { class: 'row' },
+          newFile,
+          h('button', { type: 'button', class: 'btn small', onclick: () => upload.click() }, '⬆ Upload'),
+          fromModel,
+          h(
+            'button',
+            {
+              type: 'button',
+              class: 'btn small',
+              'data-feature': 'fixbug',
+              title: 'Fix the bug: plant small bugs in working code; students find and fix them so the checks pass',
+              onclick: () =>
+                plantBugsDialog({
+                  files: starter.filter((f) => /\.py$/i.test(f.path) && !String(f.content).startsWith('data:')),
+                  onDone: (path, content, n) => {
+                    starter = starter.map((f) => (f.path === path ? { ...f, content } : f));
+                    drawStarter();
+                    const line = `🐞 **Fix the bug:** ${path} has ${n === 1 ? 'a bug' : `${n} bugs`}. Find ${n === 1 ? 'it' : 'them'} and fix ${n === 1 ? 'it' : 'them'} so every check passes.`;
+                    if (!instr.value.includes('Fix the bug:')) instr.value = instr.value.trim() ? `${instr.value.trim()}\n\n${line}` : line;
+                  },
+                }),
+            },
+            '🐞 Plant bugs',
+          ),
+        ),
+      ),
       starterList,
       upload,
       h('div', { class: 'row spread' }, h('strong', {}, 'Automatic checks (optional)'), h('button', { type: 'button', class: 'btn small', onclick: () => (tests.push({ name: '', input: '', expected: '', match: 'exact' }), drawTests()) }, '＋ Add a check')),
@@ -365,7 +397,7 @@ export function assignmentEditor({ backend, page, classId, id }) {
                 h('option', { value: 'choice' }, 'One answer'),
                 h('option', { value: 'multi' }, 'Several answers'),
                 h('option', { value: 'short' }, 'Short answer'),
-                ...NEW_TYPES.map(([k, label]) => h('option', { value: k, 'data-feature': 'quiztypes' }, label)),
+                ...NEW_TYPES.map(([k, label, feat]) => h('option', { value: k, 'data-feature': feat || 'quiztypes' }, label)),
               ),
               h('label', { class: 'inline small' }, 'Points', h('input', { type: 'number', min: 0, step: 'any', value: fmtNum(q.points ?? 1), class: 'pts', oninput: (e) => ((q.points = Number(e.target.value)), (totalNote.textContent = `Total: ${fmtNum(quizTotal())} points`)) })),
               h('span', { class: 'spacer' }),

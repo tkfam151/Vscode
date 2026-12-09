@@ -36,6 +36,10 @@ export function scoreQuestion(q, ans, right) {
       const v = toNumber(ans);
       return v != null && Math.abs(v - Number(right.value)) <= (Number(right.tol) || 0) + 1e-9 ? pts : 0;
     }
+    case 'predict': {
+      const o = (x) => String(x ?? '').replace(/\r/g, '').replace(/[ \t]+(\n|$)/g, '$1').replace(/^[ \n\t]+|[ \n\t]+$/g, '');
+      return o(ans) === o(right) ? pts : 0;
+    }
     default:
       return JSON.stringify(ans) === JSON.stringify(right) ? pts : 0;
   }

@@ -873,7 +873,13 @@ begin
          and abs(v_num - (v_right ->> 'value')::numeric) <= coalesce((v_right ->> 'tol')::numeric, 0) + 0.000000001 then
         v_total := v_total + coalesce((q ->> 'points')::numeric, 1);
       end if;
+    elsif (q ->> 'type') = 'predict' then
+      -- predict the output: compared as program output is (cc_out_norm)
+      if jsonb_typeof(v_ans) = 'string' and public.cc_out_norm(v_ans #>> '{}') = public.cc_out_norm(v_right #>> '{}') then
+        v_total := v_total + coalesce((q ->> 'points')::numeric, 1);
+      end if;
     elsif v_ans = v_right then
+      -- one answer, and code puzzles (the whole program, indents and all)
       v_total := v_total + coalesce((q ->> 'points')::numeric, 1);
     end if;
   end loop;

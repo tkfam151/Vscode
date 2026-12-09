@@ -24,6 +24,7 @@ import { watchFocus } from './term.js';
 import { askChecklist, peerHelpers } from './teach.js';
 import { debugPanel, snippetMenu } from './codetools.js';
 import { webCheckPanel } from './webcheck.js';
+import { testMyTestsPanel, testFileFor } from './mutate-ui.js';
 import { quietNow, quietScreen } from './safety.js';
 import { backend, demoMode, tryDemo } from './backend.js';
 import { IDLE_MINUTES, SCHOOL_NAME } from '../config.js';
@@ -520,6 +521,7 @@ async function main() {
     $('editor').hidden = !!picture || !!blocks || !path;
     showSymbols();
     $('webCheckBtn').hidden = !(on('webcheck') && /\.(html?|css)$/i.test(path || ''));
+    $('mutBtn').hidden = !(on('mutants') && /\.py$/i.test(path || '') && (/(^|\/)test_[^/]*\.py$|_test\.py$/i.test(path) || testFileFor(path, (p) => vfs.has(p))));
     $('imageView').hidden = !picture;
     $('blocksView').hidden = !blocks;
     $('emptyState').hidden = !!path;
@@ -2671,6 +2673,35 @@ async function main() {
     });
     showSidePanel(wc.el);
     wc.run();
+  };
+  // 🧪 do my tests notice small bugs in my code?
+  let mt = null;
+  $('mutBtn').onclick = () => {
+    mt ||= testMyTestsPanel({
+      getFiles: () => {
+        if (!active || !/\.py$/i.test(active)) return null;
+        // on a test file, test the file it tests
+        let code = active;
+        const m = /^(.*?)(?:test_([^/]+)|([^/]+)_test)\.py$/i.exec(active);
+        if (m) code = `${m[1]}${m[2] || m[3]}.py`;
+        if (!vfs.has(code)) return null;
+        const test = testFileFor(code, (p) => vfs.has(p));
+        const dir = code.includes('/') ? code.slice(0, code.lastIndexOf('/') + 1) : '';
+        const files = vfs.entries().filter(([p, c]) => p.startsWith(dir) && !isDataUrl(c) && String(c).length < 200000).slice(0, 60);
+        return { code: [code, vfs.get(code) || ''], test: test ? [test, vfs.get(test) || ''] : null, files };
+      },
+      runFiles: async (files, entry, ms) => (await import('./contest.js')).runFiles(files, entry, '', ms),
+      goTo: (line) => {
+        const m = /^(.*?)(?:test_([^/]+)|([^/]+)_test)\.py$/i.exec(active || '');
+        if (m) openFile(`${m[1]}${m[2] || m[3]}.py`);
+        editor.revealLineInCenter(line);
+        editor.setPosition({ lineNumber: line, column: 1 });
+        editor.focus();
+      },
+      onClose: () => (($('preview').hidden = true), fit()),
+    });
+    showSidePanel(mt.el);
+    mt.run();
   };
   const snips = snippetMenu({ editor, getPath: () => active || '' });
   $('snipBtn').after(snips.menu);

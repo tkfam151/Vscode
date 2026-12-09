@@ -39,6 +39,11 @@ const pyWorker = () => (worker ||= new Worker(new URL('./py-worker.js', import.m
 
 /** Run `code` with `input` and return { output, status }; stops after `ms`. */
 export function runPython(code, input, ms = 20000) {
+  return runFiles([['main.py', code]], 'main.py', input, ms);
+}
+
+/** Run `entry` from a set of [path, content] files; returns { output, status } (124: too long). */
+export function runFiles(files, entry, input = '', ms = 20000) {
   return new Promise((resolve) => {
     const w = pyWorker();
     let output = '';
@@ -54,7 +59,7 @@ export function runPython(code, input, ms = 20000) {
         resolve({ output, status: data.status ?? 0 });
       }
     };
-    w.postMessage({ type: 'run', files: [['main.py', code]], dirs: [], entry: 'main.py', argv: [] });
+    w.postMessage({ type: 'run', files, dirs: [], entry, argv: [] });
     for (const line of String(input).split('\n')) w.postMessage({ type: 'stdin', line });
     w.postMessage({ type: 'eof' });
   });

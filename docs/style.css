@@ -1584,3 +1584,32 @@ table.loans tr.overdue td { color: #b91c1c; }
 .fold-title:focus-visible { outline: 2px solid #2563eb; outline-offset: 2px; border-radius: 4px; }
 .card.folded .fold-title, .card.folded .fold-head { margin: 0; }
 .assign-card .more-list { left: auto; right: 0; }
+
+/* ---- code puzzles, predict the output, fix the bug, test my tests ---- */
+.quiz-code, .parsons-line, textarea.code-input { font-variant-ligatures: none; }
+.quiz-code { margin: 6px 0; background: #f6f8fc; border: 1px solid var(--line, #dde2ee); border-radius: 8px; padding: 8px 10px; font: 13px/1.45 'JetBrains Mono', ui-monospace, monospace; white-space: pre; overflow: auto; }
+.quiz-code.right { border-color: #16a34a; background: #f0fdf4; }
+.quiz-code.wrong { border-color: #dc2626; background: #fef2f2; }
+textarea.code-input { font: 13px/1.45 'JetBrains Mono', ui-monospace, monospace; }
+.parsons { display: grid; grid-template-columns: 1fr 1.4fr; gap: 12px; }
+@media (max-width: 640px) { .parsons { grid-template-columns: 1fr; } }
+.parsons-col > p { margin: 0 0 4px; }
+.parsons-pool { display: flex; flex-direction: column; gap: 4px; }
+.parsons-line { font: 13px 'JetBrains Mono', ui-monospace, monospace; white-space: pre; text-align: left; }
+button.parsons-line { border: 1px solid var(--line, #dde2ee); background: #fff; border-radius: 6px; padding: 5px 8px; cursor: pointer; }
+button.parsons-line:hover:not(:disabled) { border-color: #2563eb; }
+.parsons-prog { margin: 0; padding-left: 26px; display: flex; flex-direction: column; gap: 3px; min-height: 60px; border: 1px dashed var(--line, #dde2ee); border-radius: 8px; padding: 6px 6px 6px 30px; }
+.parsons-prog li { display: flex; align-items: center; gap: 4px; }
+.parsons-prog code.parsons-line { background: #f6f8fc; border-radius: 5px; padding: 3px 7px; }
+.parsons-tools { margin-left: auto; display: flex; gap: 1px; }
+.parsons-tools .icon { padding: 2px 5px; }
+.bug-dialog { width: min(860px, 94vw); }
+.bug-two { align-items: start; }
+.bug-list { display: flex; flex-direction: column; gap: 2px; max-height: 320px; overflow: auto; }
+.bug-preview { max-height: 320px; margin: 0; }
+.bug-preview > span { display: block; min-height: 1.45em; }
+.bug-line { background: #fee2e2; }
+.bug-dialog label.bug-opt { display: flex; flex-direction: row; align-items: center; gap: 6px; font-weight: 400; margin: 0; padding: 2px 0; }
+.bug-dialog label.bug-opt input { width: auto; margin: 0; flex: none; }
+.mut-bar { height: 6px; background: #e5e7eb; border-radius: 3px; overflow: hidden; }
+.mut-bar > span { display: block; height: 100%; width: 0; background: #2563eb; transition: width .2s; }

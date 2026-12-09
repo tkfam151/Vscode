@@ -11,6 +11,8 @@ export const NEW_TYPES = [
   ['order', 'Put in order'],
   ['label', 'Label a picture'],
   ['number', 'Number answer (maths)'],
+  ['parsons', '🧩 Code puzzle (put the lines in order)', 'parsons'],
+  ['predict', '🔮 Predict the output', 'predict'],
 ];
 export const isNewType = (t) => NEW_TYPES.some(([k]) => k === t);
 
@@ -41,7 +43,26 @@ export function initQuestion(q, key) {
     q.pairs = [['', ''], ['', '']];
   } else if (q.type === 'order') q.items = ['', '', ''];
   else if (q.type === 'blanks') q.source = '';
+  else if (q.type === 'parsons') {
+    q.code = '';
+    q.extra = '';
+  } else if (q.type === 'predict') {
+    q.code = '';
+    q.input = '';
+  }
 }
+
+// ------------------------------------------------- code puzzles and predict --
+
+/** Lines of code with their indents made even: each level is 4 spaces. Blank lines are dropped. */
+export function puzzleLines(code) {
+  const lines = String(code || '').replace(/\t/g, '    ').split('\n').filter((l) => l.trim());
+  const widths = [...new Set(lines.map((l) => l.length - l.trimStart().length))].sort((a, b) => a - b);
+  return lines.map((l) => '    '.repeat(widths.indexOf(l.length - l.trimStart().length)) + l.trim());
+}
+/** Output as compared: no carriage returns, no spaces at line ends, no blank lines around it (as cc_out_norm). */
+export const outNorm = (x) => String(x ?? '').replace(/\r/g, '').replace(/[ \t]+(\n|$)/g, '$1').replace(/^[ \n\t]+|[ \n\t]+$/g, '');
+const codeBlock = (text, cls = '') => h('pre', { class: `quiz-code ${cls}` }, text);
 
 /** Turns the editor's working fields into what is saved (and the key). Throws on a problem. */
 export function finishQuestion(q, key, n) {
@@ -71,6 +92,21 @@ export function finishQuestion(q, key, n) {
     const k = key[q.id] || {};
     if (!Number.isFinite(Number(k.value)) || k.value === '' || k.value == null) throw new Error(`${where}: type the right answer as a number`);
     key[q.id] = { value: Number(k.value), tol: Math.abs(Number(k.tol) || 0) };
+  }
+  if (q.type === 'parsons') {
+    const lines = puzzleLines(q.code ?? (key[q.id] || []).join('\n'));
+    if (lines.length < 2) throw new Error(`${where}: type the working code, at least two lines, with its indents`);
+    if (lines.length > 30) throw new Error(`${where}: a code puzzle can have at most 30 lines`);
+    const extra = String(q.extra || '').split('\n').map((l) => l.trim()).filter(Boolean).slice(0, 10);
+    key[q.id] = lines;
+    // students get every line without its indent, in a fixed jumbled order
+    q.options = [...lines.map((l) => l.trim()), ...extra].sort((x, y) => x.localeCompare(y));
+    q.extra = extra.join('\n');
+    delete q.code;
+  } else if (q.type === 'predict') {
+    if (!String(q.code || '').trim()) throw new Error(`${where}: type the code students read`);
+    if (!outNorm(key[q.id])) throw new Error(`${where}: type what it prints, or press "Run it to fill in"`);
+    key[q.id] = String(key[q.id]);
   }
   delete q.source;
   delete q.pairs;
@@ -208,6 +244,54 @@ export function editQuestion(q, key) {
     draw();
     return box;
   }
+  if (q.type === 'parsons') {
+    q.code ??= (key[q.id] || []).join('\n');
+    return h(
+      'div',
+      {},
+      h('label', {}, 'The working code, in the right order and with its indents', h('textarea', { class: 'code-input', rows: 6, value: q.code, spellcheck: 'false', placeholder: 'for i in range(3):\n    print(i)\nprint("done")', oninput: (e) => (q.code = e.target.value) })),
+      h('label', {}, 'Extra lines that don’t belong (optional, one per line)', h('textarea', { class: 'code-input', rows: 2, value: q.extra || '', spellcheck: 'false', placeholder: 'for i in range(4):', oninput: (e) => (q.extra = e.target.value) })),
+      h('p', { class: 'muted small' }, 'Students get the lines jumbled and without indents. They put them in order and indent them. Right only when the whole program matches.'),
+    );
+  }
+  if (q.type === 'predict') {
+    const out = h('textarea', { class: 'code-input', rows: 3, value: key[q.id] ?? '', spellcheck: 'false', 'aria-label': 'What it prints', oninput: (e) => (key[q.id] = e.target.value) });
+    const note = h('span', { class: 'muted small' });
+    return h(
+      'div',
+      {},
+      h('label', {}, 'The code students read (Python)', h('textarea', { class: 'code-input', rows: 6, value: q.code || '', spellcheck: 'false', placeholder: 'x = 3\nfor i in range(x):\n    print(i * 2)', oninput: (e) => (q.code = e.target.value) })),
+      h('label', {}, 'Typed input, if it asks for any (optional, one answer per line)', h('textarea', { class: 'code-input', rows: 1, value: q.input || '', spellcheck: 'false', oninput: (e) => (q.input = e.target.value) })),
+      h('label', {}, 'What it prints', out),
+      h(
+        'div',
+        { class: 'row' },
+        h(
+          'button',
+          {
+            type: 'button',
+            class: 'btn small',
+            onclick: async (e) => {
+              e.target.disabled = true;
+              note.textContent = 'Running…';
+              try {
+                const { runPython } = await import('./contest.js');
+                const r = await runPython(q.code || '', q.input || '', 10000);
+                out.value = key[q.id] = outNorm(r.output);
+                note.textContent = r.status ? '⚠ It stopped with an error: students will predict the error message too.' : '✅ Filled in from a real run.';
+              } catch (err) {
+                note.textContent = err.message;
+              }
+              e.target.disabled = false;
+            },
+          },
+          '▶ Run it to fill in',
+        ),
+        note,
+      ),
+      h('p', { class: 'muted small' }, 'Spaces at line ends and blank lines at the start or end don’t count.'),
+    );
+  }
   if (q.type === 'number') {
     key[q.id] ||= { value: '', tol: 0 };
     const k = key[q.id];
@@ -284,8 +368,78 @@ export function answerInput(q, value, onChange, locked, seed) {
       ...(q.pins || []).map((p, i) => h('label', { class: 'inline' }, h('strong', {}, `${i + 1}. `), h('input', { value: vals[i] || '', disabled: locked, 'aria-label': `Label ${i + 1}`, oninput: (e) => ((vals[i] = e.target.value), onChange([...vals])) }))),
     );
   }
+  if (q.type === 'parsons') return parsonsInput(q, value, onChange, locked, seed);
+  if (q.type === 'predict')
+    return h(
+      'div',
+      {},
+      codeBlock(q.code),
+      q.input ? h('p', { class: 'muted small' }, 'Typed in when it asks: ', h('code', {}, q.input.split('\n').join(' ⏎ '))) : '',
+      h('label', {}, 'What will it print?', h('textarea', { class: 'code-input', rows: Math.min(8, Math.max(3, String(value || '').split('\n').length + 1)), value: value ?? '', disabled: locked, spellcheck: 'false', placeholder: 'Type exactly what you think appears, one line per printed line', oninput: (e) => onChange(e.target.value) })),
+    );
   if (q.type === 'number') return h('input', { value: value ?? '', disabled: locked, inputmode: 'decimal', placeholder: 'Your answer, e.g. 12.5 or 3/4', 'aria-label': 'Your answer', oninput: (e) => onChange(e.target.value) });
   return '';
+}
+
+/** A code puzzle: pick lines from the jumble into your program, then order and indent them. */
+function parsonsInput(q, value, onChange, locked, seed) {
+  let prog = Array.isArray(value) ? [...value] : [];
+  const box = h('div', { class: 'parsons' });
+  const pool = () => {
+    const left = seeded(q.options || [], `${seed}:p`);
+    for (const l of prog) {
+      const i = left.indexOf(l.trim());
+      if (i >= 0) left.splice(i, 1);
+    }
+    return left;
+  };
+  const set = (next) => {
+    prog = next;
+    draw();
+    onChange([...prog]);
+  };
+  const depth = (l) => (l.length - l.trimStart().length) / 4;
+  const draw = () => {
+    const left = pool();
+    box.replaceChildren(
+      h(
+        'div',
+        { class: 'parsons-col' },
+        h('p', { class: 'small' }, h('strong', {}, 'Lines'), h('span', { class: 'muted' }, locked ? '' : ' · click one to add it')),
+        h('div', { class: 'parsons-pool' }, left.length ? left.map((l) => h('button', { type: 'button', class: 'parsons-line', disabled: locked, title: 'Add to my program', onclick: () => set([...prog, l]) }, l)) : h('p', { class: 'muted small' }, 'All used.')),
+      ),
+      h(
+        'div',
+        { class: 'parsons-col' },
+        h('p', { class: 'small' }, h('strong', {}, 'My program')),
+        h(
+          'ol',
+          { class: 'parsons-prog' },
+          prog.length
+            ? prog.map((l, i) =>
+                h(
+                  'li',
+                  {},
+                  h('code', { class: 'parsons-line', style: `margin-left:${depth(l) * 1.6}em` }, l.trim()),
+                  !locked &&
+                    h(
+                      'span',
+                      { class: 'parsons-tools' },
+                      h('button', { type: 'button', class: 'icon', title: 'Indent less', 'aria-label': `Indent ${l.trim()} less`, disabled: depth(l) === 0, onclick: () => set(prog.map((x, j) => (j === i ? x.slice(4) : x))) }, '⇤'),
+                      h('button', { type: 'button', class: 'icon', title: 'Indent more', 'aria-label': `Indent ${l.trim()} more`, disabled: depth(l) >= 6, onclick: () => set(prog.map((x, j) => (j === i ? '    ' + x : x))) }, '⇥'),
+                      h('button', { type: 'button', class: 'icon', title: 'Move up', 'aria-label': `Move ${l.trim()} up`, disabled: i === 0, onclick: () => set(prog.map((x, j) => (j === i - 1 ? prog[i] : j === i ? prog[i - 1] : x))) }, '↑'),
+                      h('button', { type: 'button', class: 'icon', title: 'Move down', 'aria-label': `Move ${l.trim()} down`, disabled: i === prog.length - 1, onclick: () => set(prog.map((x, j) => (j === i + 1 ? prog[i] : j === i ? prog[i + 1] : x))) }, '↓'),
+                      h('button', { type: 'button', class: 'icon', title: 'Take it out', 'aria-label': `Take ${l.trim()} out`, onclick: () => set(prog.filter((_, j) => j !== i)) }, '✕'),
+                    ),
+                ),
+              )
+            : h('li', { class: 'muted small' }, 'Empty: add lines from the left.'),
+        ),
+      ),
+    );
+  };
+  draw();
+  return box;
 }
 
 // ------------------------------------------------------------------ review --
@@ -301,6 +455,14 @@ export function reviewAnswer(q, ans, right) {
   if (q.type === 'label') return h('div', {}, h('div', { class: 'label-pic small' }, h('img', { src: q.image, alt: '' }), ...(q.pins || []).map((p, i) => h('span', { class: 'pin', style: `left:${p.x}%;top:${p.y}%` }, String(i + 1)))), rows((right || []).map((_, i) => `${i + 1}`), ans, (right || []).map((r) => r.join(' / ')), (i) => okAlt(right[i], ans?.[i])));
   if (q.type === 'match') return rows(q.options, ans, right || [], (i) => okAlt(right[i], ans?.[i]));
   if (q.type === 'order') return h('div', {}, h('p', { class: 'small' }, 'Their order: ', h('strong', {}, (ans || []).join(' → ') || '(none)')), h('p', { class: 'muted small' }, `Right order: ${(right || []).join(' → ')}`));
+  if (q.type === 'parsons') {
+    const good = JSON.stringify(ans) === JSON.stringify(right);
+    return h('div', { class: 'two' }, h('div', {}, h('p', { class: 'small' }, good ? 'Their program ✓' : 'Their program ✗'), codeBlock((ans || []).join('\n') || '(nothing)', good ? 'right' : 'wrong')), h('div', {}, h('p', { class: 'muted small' }, 'Right program'), codeBlock((right || []).join('\n'))));
+  }
+  if (q.type === 'predict') {
+    const good = outNorm(ans) === outNorm(right);
+    return h('div', {}, codeBlock(q.code), h('div', { class: 'two' }, h('div', {}, h('p', { class: 'small' }, good ? 'They predicted ✓' : 'They predicted ✗'), codeBlock(outNorm(ans) || '(blank)', good ? 'right' : 'wrong')), h('div', {}, h('p', { class: 'muted small' }, 'It really prints'), codeBlock(outNorm(right)))));
+  }
   if (q.type === 'number') return h('div', {}, h('div', {}, 'Answer: ', h('strong', {}, show(ans)), toNumber(ans) == null && ans ? h('span', { class: 'muted small' }, ' (not a number)') : ''), h('div', { class: 'muted small' }, `Right: ${right?.value}${right?.tol ? ` ± ${right.tol}` : ''}`));
   return '';
 }
