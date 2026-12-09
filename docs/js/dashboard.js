@@ -9,6 +9,7 @@ import { printingView } from './printing.js';
 import { libraryView, skillsView, needsAttentionCard, coverCard } from './library.js';
 import { dueThisWeekCard, bell, readingMenu, applyReading, typingView } from './aids.js';
 import { calendarView, commonErrorsCard } from './teach.js';
+import { streamView } from './stream.js';
 import { focusLogCard, loansView, rolloverCard, surveysCard, answerSurveyDialog, installSearch } from './term.js';
 import { pictureSignIn, pictureSetupCard, rememberBeforeSignOut, keepFresh } from './pictures.js';
 import { installButton } from './install.js';
@@ -390,6 +391,7 @@ function studentHome() {
                   h('a', { class: 'btn primary', href: workspaceUrl(c.workspaceId) }, 'Open workspace'),
                   c.partner && h('a', { class: 'btn', href: workspaceUrl(c.partner.workspaceId), title: "Code together in your partner's workspace" }, `👥 ${c.partner.name.split(' ')[0]}`),
                   featureOn(c.features, 'assignments') && h('a', { class: 'btn', href: `#/work/${c.id}` }, '📝 Assignments'),
+                  featureOn(c.features, 'stream') && h('a', { class: 'btn', href: `#/stream/${c.id}` }, '💬 Stream'),
                   c.contest?.running && h('a', { class: 'btn sign-btn', href: `#/contest/${c.id}` }, '🏆 Contest is on!'),
                   c.surveys.filter((x) => !x.answered).map((sv) => h('button', { type: 'button', class: 'btn sign-btn', onclick: () => answerSurveyDialog({ backend, survey: sv, onDone: () => render() }) }, `📝 ${sv.title}`)),
                   hackOn && c.hack.stage !== 'results' && h('a', { class: 'btn sign-btn', href: `#/hackathon/${c.id}` }, `🏁 ${c.hack.stage === 'voting' ? 'Vote now' : 'Hackathon'}`),
@@ -1017,6 +1019,7 @@ function teacherClass(classId) {
     'div',
     { class: 'class-tabs', role: 'tablist' },
     TABS.map(([id, label]) => (tabButtons[id] = h('button', { type: 'button', role: 'tab', class: 'class-tab', onclick: () => showTab(id) }, label))),
+    h('a', { class: 'class-tab stream-tab', href: `#/stream/${classId}`, 'data-feature': 'stream' }, '💬 Stream'),
   );
   const tabPanel = (id, ...children) => (panels[id] = h('div', { class: 'class-panel', role: 'tabpanel', hidden: true }, ...children));
   // hide a tab whose every card the school switched off
@@ -1378,6 +1381,7 @@ function render() {
     else if (hash === '#/portfolio') view = portfolioView({ backend, page, me });
     else if (hash === '#/typing') view = typingView({ page });
     else if (hash === '#/calendar') view = calendarView({ backend, page, me });
+    else if ((m = /^#\/stream\/([\w-]+)$/.exec(hash))) view = streamView({ backend, page, classId: m[1], me });
     else if ((m = /^#\/journal\/([\w-]+)$/.exec(hash))) view = journalView({ backend, page, classId: m[1] });
     else if ((m = /^#\/kudos\/([\w-]+)$/.exec(hash))) view = kudosView({ backend, page, classId: m[1] });
     else if ((m = /^#\/contest\/([\w-]+)$/.exec(hash))) view = contestView({ backend, page, classId: m[1] });
@@ -1425,6 +1429,7 @@ function render() {
     else if ((m = /^#\/library\/([\w-]+)$/.exec(hash))) view = libraryView({ backend, page, classId: m[1] });
     else if ((m = /^#\/skills\/([\w-]+)$/.exec(hash))) view = skillsView({ backend, page, classId: m[1] });
     else if ((m = /^#\/loans\/([\w-]+)$/.exec(hash))) view = loansView({ backend, page, classId: m[1] });
+    else if ((m = /^#\/stream\/([\w-]+)$/.exec(hash))) view = streamView({ backend, page, classId: m[1], me });
     else if ((m = /^#\/exercises\/([\w-]+)(?:\?kind=(\w+))?$/.exec(hash))) view = exerciseLibrary({ backend, page, classId: m[1], kind: m[2] });
     else if ((m = /^#\/attendance\/([\w-]+)$/.exec(hash))) view = attendanceView({ backend, page, classId: m[1] });
     else if ((m = /^#\/assignment-edit\/([\w-]+)\/([\w-]+)$/.exec(hash))) view = assignmentEditor({ backend, page, classId: m[1], id: m[2] });

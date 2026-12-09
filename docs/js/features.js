@@ -83,6 +83,8 @@ export const FEATURES = [
   ['commonerrors', '🔥 Common errors right now', "On the Live lesson tab: which errors students' programs stopped with in the last 20 minutes (e.g. IndentationError), who, and what it means."],
   ['objective', "🎯 Today's objective", 'The teacher shows "Today we will…" at the top of every student\'s workspace.'],
   ['helpers', '🙋 Peer helpers', "Students who have finished offer to help classmates; the Help tab in the workspace shows who can help."],
+  ['stream', '💬 Class stream', 'Announcements, question posts and comments for each class. Teachers choose whether students can post, only comment, or neither, and can mute a student.'],
+  ['privatecomments', '🔒 Private comments', 'A private conversation between a student and the teacher on each assignment.'],
   ['printing', '🖨 Printing', 'Official paperwork on the school letterhead: mark sheets, attendance registers, letters to parents, completion records, paper quizzes, join slips and sign-in cards.'],
 ];
 

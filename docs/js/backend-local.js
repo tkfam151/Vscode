@@ -481,7 +481,7 @@ export function create({ tryDemo = false } = {}) {
       const member = c && (teaches(c, db) || db.enrollments.some((e) => e.classId === classId && e.studentId === me.id));
       if (!member) return [];
       return (db.announcements || [])
-        .filter((a) => a.classId === classId)
+        .filter((a) => a.classId === classId && (a.kind || 'note') === 'note' && !a.byStudent && (!a.publishAt || a.publishAt <= new Date().toISOString() || teaches(c, db)))
         .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
         .slice(0, limit)
         .map((a) => ({ ...a, authorName: db.users.find((u) => u.id === a.authorId)?.displayName || 'Teacher' }));
@@ -504,6 +504,132 @@ export function create({ tryDemo = false } = {}) {
       if (!a) return;
       ownClass(db, a.classId);
       db.announcements = db.announcements.filter((x) => x.id !== id);
+      save(db);
+    },
+
+    // ---- 💬 class stream: posts, comments, question posts, private comments ----
+    async streamList(classId) {
+      need();
+      const db = load();
+      const c = db.classes.find((x) => x.id === classId);
+      const teacher = teaches(c, db);
+      const enr = db.enrollments.find((e) => e.classId === classId && e.studentId === me.id && (e.kind || 'student') === 'student');
+      if (!c || !(teacher || enr)) return { mode: 'none', muted: false, posts: [] };
+      const now = new Date().toISOString();
+      const name = (id) => db.users.find((u) => u.id === id)?.displayName || '';
+      const isT = (id) => c.teacherId === id || (db.classTeachers || []).some((t) => t.classId === classId && t.teacherId === id);
+      const posts = (db.announcements || [])
+        .filter((a) => a.classId === classId && (teacher || !a.publishAt || a.publishAt <= now))
+        .sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) || (b.publishAt || b.createdAt).localeCompare(a.publishAt || a.createdAt))
+        .slice(0, 100)
+        .map((a) => {
+          const answers = (db.questionAnswers || []).filter((x) => x.postId === a.id);
+          const mine = answers.find((x) => x.studentId === me.id);
+          const show = a.kind === 'question' && (teacher || (a.question?.showAnswers && mine));
+          return {
+            id: a.id, body: a.body, createdAt: a.createdAt, pinned: !!a.pinned, publishAt: a.publishAt || null, kind: a.kind || 'note', question: a.question || null, byStudent: !!a.byStudent,
+            authorId: a.authorId, authorName: name(a.authorId) || 'Teacher',
+            comments: (db.postComments || []).filter((x) => x.postId === a.id).map((x) => ({ ...x, authorName: name(x.authorId), teacher: isT(x.authorId) })),
+            myAnswer: mine?.answer ?? null,
+            answers: show ? answers.map((x) => ({ name: name(x.studentId), answer: x.answer, createdAt: x.createdAt })) : null,
+          };
+        });
+      return { mode: c.streamMode || 'comment', muted: !!enr?.streamMuted, posts };
+    },
+    async streamPost(classId, { body, kind = 'note', question = null, publishAt = null, pinned = false }) {
+      const db = load();
+      const c = db.classes.find((x) => x.id === classId);
+      const teacher = teaches(c, db);
+      const enr = db.enrollments.find((e) => e.classId === classId && e.studentId === me?.id && (e.kind || 'student') === 'student');
+      if (!teacher && !(enr && !enr.streamMuted && (c.streamMode || 'comment') === 'post')) throw new Error('Only your teacher can post in this class');
+      body = String(body || '').trim();
+      if (!body || body.length > 2000) throw new Error('A post must be 1 to 2000 characters');
+      if (kind === 'question' && !teacher) throw new Error('Only teachers can ask question posts');
+      const a = { id: uid(), classId, authorId: me.id, body, createdAt: new Date().toISOString(), kind, question: kind === 'question' ? question : null, publishAt: teacher ? publishAt : null, pinned: teacher && !!pinned, byStudent: !teacher };
+      (db.announcements ||= []).push(a);
+      save(db);
+      return a.id;
+    },
+    async streamDelete(postId) {
+      const db = load();
+      const a = (db.announcements || []).find((x) => x.id === postId);
+      if (!a) return;
+      if (!(teaches(db.classes.find((c) => c.id === a.classId), db) || (a.byStudent && a.authorId === me.id))) throw new Error('You can only delete your own posts');
+      db.announcements = db.announcements.filter((x) => x.id !== postId);
+      db.postComments = (db.postComments || []).filter((x) => x.postId !== postId);
+      save(db);
+    },
+    async streamPin(postId, pinned) {
+      const db = load();
+      const a = (db.announcements || []).find((x) => x.id === postId);
+      if (!a) return;
+      ownClass(db, a.classId);
+      a.pinned = !!pinned;
+      save(db);
+    },
+    async streamComment(postId, body) {
+      const db = load();
+      const a = (db.announcements || []).find((x) => x.id === postId);
+      if (!a) throw new Error('Post not found');
+      const c = db.classes.find((x) => x.id === a.classId);
+      const enr = db.enrollments.find((e) => e.classId === a.classId && e.studentId === me?.id && (e.kind || 'student') === 'student');
+      if (!teaches(c, db) && !(enr && !enr.streamMuted && ['post', 'comment'].includes(c.streamMode || 'comment'))) throw new Error('Comments are turned off for you in this class');
+      body = String(body || '').trim();
+      if (!body || body.length > 1000) throw new Error('A comment must be 1 to 1000 characters');
+      (db.postComments ||= []).push({ id: uid(), postId, authorId: me.id, body, createdAt: new Date().toISOString() });
+      save(db);
+    },
+    async streamDeleteComment(id) {
+      const db = load();
+      const x = (db.postComments || []).find((y) => y.id === id);
+      if (!x) return;
+      const a = (db.announcements || []).find((y) => y.id === x.postId);
+      if (x.authorId !== me.id && !teaches(db.classes.find((c) => c.id === a?.classId), db)) throw new Error('You can only delete your own comments');
+      db.postComments = db.postComments.filter((y) => y.id !== id);
+      save(db);
+    },
+    async streamAnswer(postId, answer) {
+      const db = load();
+      const a = (db.announcements || []).find((x) => x.id === postId && x.kind === 'question');
+      if (!a || !db.enrollments.some((e) => e.classId === a.classId && e.studentId === me?.id && (e.kind || 'student') === 'student')) throw new Error('Question not found');
+      answer = String(answer || '').trim();
+      if (!answer || answer.length > 1000) throw new Error('Write an answer of up to 1000 characters');
+      db.questionAnswers = (db.questionAnswers || []).filter((x) => !(x.postId === postId && x.studentId === me.id));
+      db.questionAnswers.push({ postId, studentId: me.id, answer, createdAt: new Date().toISOString() });
+      save(db);
+    },
+    async streamSettings(classId, mode) {
+      const db = load();
+      const c = ownClass(db, classId);
+      if (!['post', 'comment', 'none'].includes(mode)) throw new Error('Unknown setting');
+      c.streamMode = mode;
+      save(db);
+    },
+    async streamMute(classId, studentId, muted) {
+      const db = load();
+      ownClass(db, classId);
+      const e = db.enrollments.find((x) => x.classId === classId && x.studentId === studentId && (x.kind || 'student') === 'student');
+      if (e) e.streamMuted = !!muted;
+      save(db);
+    },
+    async privateThread(assignmentId, studentId = null) {
+      const db = load();
+      const a = (db.assignments || []).find((x) => x.id === assignmentId);
+      if (!a) return [];
+      const teacher = teaches(db.classes.find((c) => c.id === a.classId), db);
+      const who = teacher ? studentId : me.id;
+      return (db.privateComments || []).filter((x) => x.assignmentId === assignmentId && x.studentId === who).map((x) => ({ id: x.id, body: x.body, createdAt: x.createdAt, authorName: db.users.find((u) => u.id === x.authorId)?.displayName || '', mine: x.authorId === me.id }));
+    },
+    async privateComment(assignmentId, body, studentId = null) {
+      const db = load();
+      const a = (db.assignments || []).find((x) => x.id === assignmentId);
+      if (!a) throw new Error('Assignment not found');
+      const teacher = teaches(db.classes.find((c) => c.id === a.classId), db);
+      const who = teacher ? studentId : me.id;
+      if (!db.enrollments.some((e) => e.classId === a.classId && e.studentId === who && (e.kind || 'student') === 'student')) throw new Error(teacher ? 'Student not found' : 'Assignment not found');
+      body = String(body || '').trim();
+      if (!body || body.length > 1000) throw new Error('A comment must be 1 to 1000 characters');
+      (db.privateComments ||= []).push({ id: uid(), assignmentId, studentId: who, authorId: me.id, body, createdAt: new Date().toISOString() });
       save(db);
     },
 

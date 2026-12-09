@@ -108,6 +108,18 @@ create table if not exists public.announcements (
   created_at timestamptz not null default now()
 );
 create index if not exists announcements_by_class on public.announcements (class_id, created_at desc);
+-- the class stream: pinned and scheduled posts, question posts, and posts by students
+alter table public.announcements add column if not exists pinned boolean not null default false;
+alter table public.announcements add column if not exists publish_at timestamptz;
+alter table public.announcements add column if not exists kind text not null default 'note';
+alter table public.announcements add column if not exists question jsonb;
+alter table public.announcements add column if not exists by_student boolean not null default false;
+alter table public.announcements drop constraint if exists announcements_kind_check;
+alter table public.announcements add constraint announcements_kind_check check (kind in ('note', 'question') and (question is null or octet_length(question::text) <= 4000));
+alter table public.classes add column if not exists stream_mode text not null default 'comment';
+alter table public.classes drop constraint if exists classes_stream_mode_check;
+alter table public.classes add constraint classes_stream_mode_check check (stream_mode in ('post', 'comment', 'none'));
+alter table public.enrollments add column if not exists stream_muted boolean not null default false;
 
 -- A teacher's own workspace in a class is an enrollment of kind 'teacher'.
 alter table public.enrollments add column if not exists kind text not null default 'student';
@@ -599,6 +611,8 @@ language sql stable security definer set search_path = '' as $$
          order by a.created_at desc), '[]'::json)
   from (select * from public.announcements
         where class_id = p_class and public.is_class_member(p_class)
+          and coalesce(kind, 'note') = 'note' and not coalesce(by_student, false)
+          and (publish_at is null or publish_at <= now() or public.is_class_teacher(p_class))
         order by created_at desc limit least(greatest(p_limit, 1), 200)) a
   left join public.profiles p on p.id = a.author_id;
 $$;
@@ -3748,3 +3762,206 @@ revoke all on function public.open_surveys(uuid) from public, anon;
 grant execute on function public.open_surveys(uuid) to authenticated;
 revoke all on function public.answer_survey(uuid, jsonb) from public, anon;
 grant execute on function public.answer_survey(uuid, jsonb) to authenticated;
+
+
+-- ---------------------------------------------------------- class stream --
+-- Comments under posts, answers to question posts, and private comments
+-- between a student and the class's teachers on an assignment.
+create table if not exists public.post_comments (
+  id uuid primary key default gen_random_uuid(),
+  post_id uuid not null references public.announcements (id) on delete cascade,
+  author_id uuid references public.profiles (id) on delete cascade,
+  body text not null check (char_length(body) between 1 and 1000),
+  created_at timestamptz not null default now()
+);
+create index if not exists post_comments_by_post on public.post_comments (post_id, created_at);
+alter table public.post_comments enable row level security;
+
+create table if not exists public.question_answers (
+  post_id uuid not null references public.announcements (id) on delete cascade,
+  student_id uuid not null references public.profiles (id) on delete cascade,
+  answer text not null check (char_length(answer) between 1 and 1000),
+  created_at timestamptz not null default now(),
+  primary key (post_id, student_id)
+);
+alter table public.question_answers enable row level security;
+
+create table if not exists public.private_comments (
+  id uuid primary key default gen_random_uuid(),
+  assignment_id uuid not null references public.assignments (id) on delete cascade,
+  student_id uuid not null references public.profiles (id) on delete cascade,
+  author_id uuid references public.profiles (id) on delete cascade,
+  body text not null check (char_length(body) between 1 and 1000),
+  created_at timestamptz not null default now()
+);
+create index if not exists private_comments_by_thread on public.private_comments (assignment_id, student_id, created_at);
+alter table public.private_comments enable row level security;
+
+-- May this student write in the stream? ('post' or 'comment')
+create or replace function public.cc_stream_can(p_class uuid, p_what text) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select public.is_class_teacher(p_class) or exists (
+    select 1 from public.enrollments e join public.classes c on c.id = e.class_id
+    where e.class_id = p_class and e.student_id = (select auth.uid()) and e.kind = 'student' and not e.stream_muted
+      and (c.stream_mode = 'post' or (p_what = 'comment' and c.stream_mode = 'comment')));
+$$;
+
+create or replace function public.cc_stream_busy() returns boolean
+language sql stable security definer set search_path = '' as $$
+  select (select count(*) from public.post_comments x where x.author_id = (select auth.uid()) and x.created_at > now() - interval '1 hour')
+       + (select count(*) from public.announcements a where a.author_id = (select auth.uid()) and a.by_student and a.created_at > now() - interval '1 hour') >= 60;
+$$;
+
+create or replace function public.stream_list(p_class uuid) returns json
+language sql stable security definer set search_path = '' as $$
+  select json_build_object(
+    'mode', (select c.stream_mode from public.classes c where c.id = p_class),
+    'muted', coalesce((select e.stream_muted from public.enrollments e where e.class_id = p_class and e.student_id = (select auth.uid()) and e.kind = 'student'), false),
+    'posts', coalesce((select json_agg(json_build_object(
+        'id', a.id, 'body', a.body, 'createdAt', a.created_at, 'pinned', a.pinned, 'publishAt', a.publish_at,
+        'kind', a.kind, 'question', a.question, 'byStudent', a.by_student, 'authorId', a.author_id,
+        'authorName', coalesce(p.display_name, 'Teacher'),
+        'comments', coalesce((select json_agg(json_build_object('id', x.id, 'body', x.body, 'createdAt', x.created_at, 'authorId', x.author_id,
+                     'authorName', coalesce(q.display_name, ''), 'teacher', exists (select 1 from public.classes c2 where c2.id = p_class and c2.teacher_id = x.author_id) or exists (select 1 from public.enrollments e2 where e2.class_id = p_class and e2.student_id = x.author_id and e2.kind = 'teacher'))
+                     order by x.created_at)
+                   from public.post_comments x left join public.profiles q on q.id = x.author_id where x.post_id = a.id), '[]'::json),
+        'myAnswer', (select qa.answer from public.question_answers qa where qa.post_id = a.id and qa.student_id = (select auth.uid())),
+        'answers', case when a.kind = 'question' and (public.is_class_teacher(p_class)
+                          or (coalesce((a.question ->> 'showAnswers')::boolean, false) and exists (select 1 from public.question_answers qa where qa.post_id = a.id and qa.student_id = (select auth.uid()))))
+                   then coalesce((select json_agg(json_build_object('name', r.display_name, 'answer', qa.answer, 'createdAt', qa.created_at) order by qa.created_at)
+                                  from public.question_answers qa join public.profiles r on r.id = qa.student_id where qa.post_id = a.id), '[]'::json) end)
+        order by a.pinned desc, coalesce(a.publish_at, a.created_at) desc)
+      from (select * from public.announcements x where x.class_id = p_class
+              and (x.publish_at is null or x.publish_at <= now() or public.is_class_teacher(p_class))
+            order by x.pinned desc, coalesce(x.publish_at, x.created_at) desc limit 100) a
+      left join public.profiles p on p.id = a.author_id), '[]'::json))
+  where public.is_class_member(p_class);
+$$;
+
+create or replace function public.stream_post(p_class uuid, p_body text, p_kind text default 'note', p_question jsonb default null, p_publish_at timestamptz default null, p_pinned boolean default false) returns uuid
+language plpgsql security definer set search_path = '' as $$
+declare v_teacher boolean := public.is_class_teacher(p_class); v_id uuid;
+begin
+  if not public.cc_stream_can(p_class, 'post') then raise exception 'Only your teacher can post in this class'; end if;
+  if char_length(btrim(coalesce(p_body, ''))) not between 1 and 2000 then raise exception 'A post must be 1 to 2000 characters'; end if;
+  if not v_teacher and public.cc_stream_busy() then raise exception 'You have posted a lot. Try again later.'; end if;
+  if coalesce(p_kind, 'note') = 'question' and not v_teacher then raise exception 'Only teachers can ask question posts'; end if;
+  insert into public.announcements (class_id, author_id, body, kind, question, publish_at, pinned, by_student)
+  values (p_class, (select auth.uid()), btrim(p_body), coalesce(p_kind, 'note'), case when p_kind = 'question' then p_question end,
+          case when v_teacher then p_publish_at end, v_teacher and coalesce(p_pinned, false), not v_teacher)
+  returning id into v_id;
+  return v_id;
+end $$;
+
+create or replace function public.stream_delete(p_post uuid) returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  delete from public.announcements a where a.id = p_post
+    and (public.is_class_teacher(a.class_id) or (a.by_student and a.author_id = (select auth.uid())));
+end $$;
+
+create or replace function public.stream_pin(p_post uuid, p_pinned boolean) returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  update public.announcements a set pinned = coalesce(p_pinned, false) where a.id = p_post and public.is_class_teacher(a.class_id);
+end $$;
+
+create or replace function public.stream_comment(p_post uuid, p_body text) returns uuid
+language plpgsql security definer set search_path = '' as $$
+declare v_class uuid; v_id uuid;
+begin
+  select a.class_id into v_class from public.announcements a where a.id = p_post and (a.publish_at is null or a.publish_at <= now() or public.is_class_teacher(a.class_id));
+  if v_class is null or not public.is_class_member(v_class) then raise exception 'Post not found'; end if;
+  if not public.cc_stream_can(v_class, 'comment') then raise exception 'Comments are turned off for you in this class'; end if;
+  if char_length(btrim(coalesce(p_body, ''))) not between 1 and 1000 then raise exception 'A comment must be 1 to 1000 characters'; end if;
+  if not public.is_class_teacher(v_class) and public.cc_stream_busy() then raise exception 'You have written a lot. Try again later.'; end if;
+  insert into public.post_comments (post_id, author_id, body) values (p_post, (select auth.uid()), btrim(p_body)) returning id into v_id;
+  return v_id;
+end $$;
+
+create or replace function public.stream_delete_comment(p_id uuid) returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  delete from public.post_comments x using public.announcements a
+  where x.id = p_id and a.id = x.post_id and (x.author_id = (select auth.uid()) or public.is_class_teacher(a.class_id));
+end $$;
+
+create or replace function public.stream_answer(p_post uuid, p_answer text) returns void
+language plpgsql security definer set search_path = '' as $$
+declare v_class uuid;
+begin
+  select a.class_id into v_class from public.announcements a where a.id = p_post and a.kind = 'question' and (a.publish_at is null or a.publish_at <= now());
+  if v_class is null or not exists (select 1 from public.enrollments e where e.class_id = v_class and e.student_id = (select auth.uid()) and e.kind = 'student') then raise exception 'Question not found'; end if;
+  if char_length(btrim(coalesce(p_answer, ''))) not between 1 and 1000 then raise exception 'Write an answer of up to 1000 characters'; end if;
+  insert into public.question_answers (post_id, student_id, answer) values (p_post, (select auth.uid()), btrim(p_answer))
+  on conflict (post_id, student_id) do update set answer = excluded.answer, created_at = now();
+end $$;
+
+create or replace function public.stream_settings(p_class uuid, p_mode text) returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  if not public.is_class_teacher(p_class) then raise exception 'Class not found'; end if;
+  if p_mode not in ('post', 'comment', 'none') then raise exception 'Unknown setting'; end if;
+  update public.classes c set stream_mode = p_mode where c.id = p_class;
+end $$;
+
+create or replace function public.stream_mute(p_class uuid, p_student uuid, p_muted boolean) returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  if not public.is_class_teacher(p_class) then raise exception 'Class not found'; end if;
+  update public.enrollments e set stream_muted = coalesce(p_muted, false) where e.class_id = p_class and e.student_id = p_student and e.kind = 'student';
+end $$;
+
+-- Private comments: a student and the class's teachers, about one assignment.
+create or replace function public.private_thread(p_assignment uuid, p_student uuid default null) returns json
+language sql stable security definer set search_path = '' as $$
+  select coalesce(json_agg(json_build_object('id', x.id, 'body', x.body, 'createdAt', x.created_at, 'authorName', coalesce(p.display_name, ''), 'mine', x.author_id = (select auth.uid())) order by x.created_at), '[]'::json)
+  from public.private_comments x join public.assignments a on a.id = x.assignment_id left join public.profiles p on p.id = x.author_id
+  where x.assignment_id = p_assignment
+    and ((public.is_class_teacher(a.class_id) and x.student_id = p_student)
+      or (x.student_id = (select auth.uid()) and coalesce(p_student, x.student_id) = x.student_id));
+$$;
+
+create or replace function public.private_comment(p_assignment uuid, p_body text, p_student uuid default null) returns uuid
+language plpgsql security definer set search_path = '' as $$
+declare v_a public.assignments; v_student uuid; v_id uuid;
+begin
+  select * into v_a from public.assignments a where a.id = p_assignment;
+  if not found then raise exception 'Assignment not found'; end if;
+  if public.is_class_teacher(v_a.class_id) then
+    v_student := p_student;
+    if not exists (select 1 from public.enrollments e where e.class_id = v_a.class_id and e.student_id = v_student and e.kind = 'student') then raise exception 'Student not found'; end if;
+  else
+    v_student := (select auth.uid());
+    if not public.cc_open(v_a.published, v_a.settings) or not exists (select 1 from public.enrollments e where e.class_id = v_a.class_id and e.student_id = v_student and e.kind = 'student') then raise exception 'Assignment not found'; end if;
+    if (select count(*) from public.private_comments x where x.author_id = v_student and x.created_at > now() - interval '1 hour') >= 30 then raise exception 'You have written a lot. Try again later.'; end if;
+  end if;
+  if char_length(btrim(coalesce(p_body, ''))) not between 1 and 1000 then raise exception 'A comment must be 1 to 1000 characters'; end if;
+  insert into public.private_comments (assignment_id, student_id, author_id, body) values (p_assignment, v_student, (select auth.uid()), btrim(p_body)) returning id into v_id;
+  return v_id;
+end $$;
+
+revoke all on function public.cc_stream_can(uuid, text) from public, anon;
+revoke all on function public.cc_stream_busy() from public, anon;
+revoke all on function public.stream_list(uuid) from public, anon;
+revoke all on function public.stream_post(uuid, text, text, jsonb, timestamptz, boolean) from public, anon;
+revoke all on function public.stream_delete(uuid) from public, anon;
+revoke all on function public.stream_pin(uuid, boolean) from public, anon;
+revoke all on function public.stream_comment(uuid, text) from public, anon;
+revoke all on function public.stream_delete_comment(uuid) from public, anon;
+revoke all on function public.stream_answer(uuid, text) from public, anon;
+revoke all on function public.stream_settings(uuid, text) from public, anon;
+revoke all on function public.stream_mute(uuid, uuid, boolean) from public, anon;
+revoke all on function public.private_thread(uuid, uuid) from public, anon;
+revoke all on function public.private_comment(uuid, text, uuid) from public, anon;
+grant execute on function public.stream_list(uuid) to authenticated;
+grant execute on function public.stream_post(uuid, text, text, jsonb, timestamptz, boolean) to authenticated;
+grant execute on function public.stream_delete(uuid) to authenticated;
+grant execute on function public.stream_pin(uuid, boolean) to authenticated;
+grant execute on function public.stream_comment(uuid, text) to authenticated;
+grant execute on function public.stream_delete_comment(uuid) to authenticated;
+grant execute on function public.stream_answer(uuid, text) to authenticated;
+grant execute on function public.stream_settings(uuid, text) to authenticated;
+grant execute on function public.stream_mute(uuid, uuid, boolean) to authenticated;
+grant execute on function public.private_thread(uuid, uuid) to authenticated;
+grant execute on function public.private_comment(uuid, text, uuid) to authenticated;

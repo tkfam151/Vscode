@@ -6,6 +6,7 @@
 // the teacher can still change the mark.
 
 import { askChecklist } from './teach.js';
+import { privateComments } from './stream.js';
 import { noteFrame } from './materials.js';
 import { isImage, imageUrl } from './media.js';
 import { fillTags, tagValues } from './email.js';
@@ -988,7 +989,7 @@ export function gradeView({ backend, page, classId, assignmentId, studentId, wor
     };
     window.addEventListener('beforeunload', leave);
     window.addEventListener('hashchange', () => window.removeEventListener('beforeunload', leave), { once: true });
-    body.replaceChildren(work, panel);
+    body.replaceChildren(work, h('div', {}, panel, privateComments({ backend, assignmentId: a.id, studentId: st.studentId, teacherView: true })));
   }
   return view;
 }
@@ -1130,7 +1131,9 @@ export function studentAssignment({ backend, page, id, workspaceUrl }) {
   const heading = h('h2', {}, 'Assignment');
   const body = h('div', {});
   const back = h('a', { href: '#' }, '← My classes');
-  const view = page(h('p', {}, back), heading, err, body);
+  const pcHost = h('div', {});
+  const view = page(h('p', {}, back), heading, err, body, pcHost);
+  pcHost.append(privateComments({ backend, assignmentId: id }));
   let a;
   let ws;
   let feats;

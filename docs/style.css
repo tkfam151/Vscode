@@ -1267,3 +1267,23 @@ table.loans tr.overdue td { color: #b91c1c; }
 .peer-helpers { border-top: 1px solid var(--border, #e5e7eb); margin-top: 10px; padding-top: 8px; display: flex; flex-direction: column; gap: 6px; }
 .peer-helpers h4 { margin: 0; }
 .peer-helpers .helper { margin: 0; }
+
+/* 💬 stream */
+.stream-tab { text-decoration: none; margin-left: auto; }
+.composer textarea { width: 100%; }
+.composer .row { margin-top: 6px; align-items: center; gap: 8px; flex-wrap: wrap; }
+.composer .grow, .comment-new input, .private-comments input { flex: 1; }
+.stream-settings { margin: 6px 0 12px; }
+.post { display: flex; flex-direction: column; gap: 6px; }
+.post.pinned { border-color: #f59e0b; box-shadow: 0 0 0 1px #fde68a; }
+.post-head { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.post-body { white-space: normal; line-height: 1.5; }
+.post-tools { justify-content: flex-end; gap: 6px; }
+.comments { border-top: 1px solid var(--border, #e5e7eb); padding-top: 6px; display: flex; flex-direction: column; gap: 6px; }
+.comment { font-size: 14px; }
+.comment .icon { margin-left: 4px; }
+.q-answer, .answers { background: #f8fafc; border-radius: 8px; padding: 8px; display: flex; flex-direction: column; gap: 6px; }
+.q-answer textarea { width: 100%; }
+.choices { display: flex; flex-direction: column; gap: 4px; }
+.private-comments .pc { padding: 6px 8px; border-radius: 8px; background: #f1f5f9; margin: 4px 0; }
+.private-comments .pc.mine { background: #ecfdf5; }

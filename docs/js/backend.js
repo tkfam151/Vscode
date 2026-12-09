@@ -46,6 +46,10 @@
 //     coverView(token) -> { className, note, expiresAt, teacher, school, logo, students: [name], work: [{ title, kind, dueAt }] } | null   anyone with the link
 //   setExtraTime(classId, studentId, percent)   extra time on timed quizzes (0 to 200%); getRoster students carry extraTime  teachers
 //   Test mode tab log: logFocus(classId, leftAt, seconds) student;  focusLog(classId, hours) -> [{ studentId, name, leftAt, seconds }] teachers
+//   Stream: streamList(classId) -> { mode: 'post'|'comment'|'none', muted, posts: [{ id, body, kind, question, pinned, publishAt, byStudent, authorName, comments, myAnswer, answers }] } members;
+//     streamPost(classId, { body, kind, question, publishAt, pinned }), streamDelete(id), streamPin(id, on), streamComment(postId, body), streamDeleteComment(id),
+//     streamAnswer(postId, answer) student, streamSettings(classId, mode) / streamMute(classId, studentId, muted) teachers
+//   Private comments on an assignment: privateThread(assignmentId, studentId?) / privateComment(assignmentId, body, studentId?) the student and the class's teachers
 //   Peer helpers: listHelpers(classId) -> [{ studentId, name, topic, since }] class;  setHelper(classId, topic | null) student
 //   Common errors: logError(classId, kind) student;  classErrors(classId, minutes) -> [{ kind, n, students: [name] }] teachers
 //   Loans: listLoans(classId) / addLoan(classId, { studentId, item, note, dueAt }) / returnLoan(id, back) / deleteLoan(id)   teachers

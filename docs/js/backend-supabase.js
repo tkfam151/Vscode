@@ -197,6 +197,41 @@ export function create(url, anonKey) {
     },
 
     // ---- learning materials ----
+    // ---- 💬 class stream: posts, comments, question posts, private comments ----
+    async streamList(classId) {
+      return ok(await sb.rpc('stream_list', { p_class: classId })) || { mode: 'none', muted: false, posts: [] };
+    },
+    async streamPost(classId, { body, kind = 'note', question = null, publishAt = null, pinned = false }) {
+      return ok(await sb.rpc('stream_post', { p_class: classId, p_body: body, p_kind: kind, p_question: question, p_publish_at: publishAt, p_pinned: pinned }));
+    },
+    async streamDelete(postId) {
+      ok(await sb.rpc('stream_delete', { p_post: postId }));
+    },
+    async streamPin(postId, pinned) {
+      ok(await sb.rpc('stream_pin', { p_post: postId, p_pinned: pinned }));
+    },
+    async streamComment(postId, body) {
+      ok(await sb.rpc('stream_comment', { p_post: postId, p_body: body }));
+    },
+    async streamDeleteComment(id) {
+      ok(await sb.rpc('stream_delete_comment', { p_id: id }));
+    },
+    async streamAnswer(postId, answer) {
+      ok(await sb.rpc('stream_answer', { p_post: postId, p_answer: answer }));
+    },
+    async streamSettings(classId, mode) {
+      ok(await sb.rpc('stream_settings', { p_class: classId, p_mode: mode }));
+    },
+    async streamMute(classId, studentId, muted) {
+      ok(await sb.rpc('stream_mute', { p_class: classId, p_student: studentId, p_muted: muted }));
+    },
+    async privateThread(assignmentId, studentId = null) {
+      return ok(await sb.rpc('private_thread', { p_assignment: assignmentId, p_student: studentId })) || [];
+    },
+    async privateComment(assignmentId, body, studentId = null) {
+      ok(await sb.rpc('private_comment', { p_assignment: assignmentId, p_body: body, p_student: studentId }));
+    },
+
     async listMaterials(classId) {
       return ok(await sb.rpc('class_materials', { p_class: classId })) || [];
     },
