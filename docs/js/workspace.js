@@ -547,6 +547,7 @@ async function main() {
     $('flowBtn').hidden = !(on('flowchart') && /\.py$/i.test(path || ''));
     if (fc && !$('preview').hidden && $('robotHost').firstChild === fc.el) fc.run();
     $('checksBtn').hidden = !(on('mychecks') && /\.py$/i.test(path || ''));
+    $('picBtn').hidden = !(on('codepicture') && path && !picture);
     if (mc && !$('preview').hidden && $('robotHost').firstChild === mc.el && /\.py$/i.test(path || '')) mc.run();
     $('mutBtn').hidden = !(on('mutants') && /\.py$/i.test(path || '') && (/(^|\/)test_[^/]*\.py$|_test\.py$/i.test(path) || testFileFor(path, (p) => vfs.has(p))));
     $('imageView').hidden = !picture;
@@ -2835,6 +2836,10 @@ async function main() {
   const snips = snippetMenu({ editor, getPath: () => active || '' });
   $('snipBtn').after(snips.menu);
   $('snipBtn').onclick = () => snips.toggle();
+  // 📸 a picture of the chosen lines, with a grey ClassCode watermark
+  const codePicture = () => active && import('./codepic.js').then((m) => m.codePictureDialog({ monaco, editor, path: active }));
+  $('picBtn').onclick = codePicture;
+  editor.addAction({ id: 'cc-code-picture', label: '📸 Picture of these lines', contextMenuGroupId: '9_cutcopypaste', contextMenuOrder: 9, precondition: null, run: () => on('codepicture') && codePicture() });
   $('datasetsBtn').onclick = () => {
     const dlg = document.createElement('dialog');
     dlg.className = 'datasets-dialog';
@@ -2984,7 +2989,10 @@ async function main() {
       };
       text.onkeydown = (e) => e.key === 'Enter' && !e.shiftKey && (e.preventDefault(), go());
       pop.append(text, withErr ? mk('label', { class: 'small' }, withErr, ` Show my last error: ${err.slice(0, 80)}`) : '', mk('div', { class: 'row' }, mk('button', { class: 'btn small primary', type: 'button', onclick: go }, '✋ Raise hand'), mk('button', { class: 'btn small', type: 'button', onclick: () => pop.remove() }, 'Cancel')));
-      $('handBtn').after(pop);
+      document.body.append(pop);
+      const r = $('handBtn').getBoundingClientRect();
+      pop.style.top = `${r.bottom + 6}px`;
+      pop.style.left = `${Math.max(8, Math.min(r.left, innerWidth - 316))}px`;
       text.focus();
     };
     raiseHand = () => !hand && setHand(true, 'Your hand is up, and your teacher can see your help request.');

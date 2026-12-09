@@ -1319,7 +1319,7 @@ table.loans tr.overdue td { color: #b91c1c; }
 .dbg-line { background: rgba(250, 204, 21, 0.28); }
 .dbg-glyph { background: #f59e0b; border-radius: 50%; margin-left: 4px; width: 8px !important; height: 8px !important; margin-top: 6px; }
 .snip-wrap { position: relative; }
-.snip-menu { position: absolute; top: 100%; right: 0; z-index: 50; background: #fff; border: 1px solid var(--border, #d1d5db); border-radius: 8px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12); padding: 4px; min-width: 180px; max-height: 60vh; overflow: auto; display: flex; flex-direction: column; }
+.snip-menu { position: fixed; z-index: 1000; background: #fff; border: 1px solid var(--border, #d1d5db); border-radius: 8px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12); padding: 4px; min-width: 180px; max-height: 60vh; overflow: auto; display: flex; flex-direction: column; }
 .snip-menu[hidden] { display: none; }
 .snip-menu button { text-align: left; background: none; border: 0; padding: 6px 10px; border-radius: 6px; cursor: pointer; font: inherit; }
 .snip-menu button:hover { background: #f1f5f9; }
@@ -1715,10 +1715,12 @@ button.parsons-line:hover:not(:disabled) { border-color: #2563eb; }
 .mc-panel .mc-item textarea { height: 3.4em; resize: vertical; }
 .mc-panel .mc-item .btn.small { padding: 2px 6px; }
 .mc-panel > .btn.small { width: auto; }
-.hand-pop { position: absolute; z-index: 50; top: 46px; width: 300px; background: #fff; border: 1px solid var(--line, #dde2ee); border-radius: 8px; box-shadow: 0 6px 20px rgba(0,0,0,.12); padding: 8px; display: grid; gap: 6px; }
+.hand-pop { position: fixed; z-index: 1000; width: 300px; background: #fff; border: 1px solid var(--line, #dde2ee); border-radius: 8px; box-shadow: 0 6px 20px rgba(0,0,0,.12); padding: 8px; display: grid; gap: 6px; }
 .hand-pop textarea { width: 100%; box-sizing: border-box; font: 13px system-ui, sans-serif; }
 .hand-pop label { display: flex; gap: 6px; align-items: flex-start; }
 .hand-note { margin-top: 3px; color: #92400e; max-width: 320px; }
 .boot { min-height: 60vh; display: flex; align-items: center; justify-content: center; gap: 10px; color: #667089; font: 15px system-ui, sans-serif; }
 .boot-dot { width: 14px; height: 14px; border-radius: 50%; border: 2px solid #c7d2fe; border-top-color: #2563eb; animation: boot-spin .8s linear infinite; }
 @keyframes boot-spin { to { transform: rotate(360deg); } }
+.codepic-dialog { width: min(900px, 94vw); }
+.codepic-preview { display: block; max-width: 100%; max-height: 60vh; margin: 8px auto; border-radius: 8px; box-shadow: 0 4px 16px rgba(0,0,0,.12); }

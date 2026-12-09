@@ -378,11 +378,18 @@ const langOf = (path = '') => (/\.py$/i.test(path) ? 'python' : /\.m?js$/i.test(
 
 /** Insert `text` at the cursor, indented like the current line. */
 export function insertSnippet(editor, text) {
+  const model = editor.getModel();
   const sel = editor.getSelection();
-  const line = editor.getModel().getLineContent(sel.startLineNumber);
+  const n = sel.startLineNumber;
+  const line = model.getLineContent(n);
   const indent = line.match(/^\s*/)[0];
-  const body = text.replace(/\n$/, '').split('\n').map((l, i) => (i ? indent + l : l)).join('\n') + (line.trim() ? '\n' + indent : '');
-  editor.executeEdits('snippet', [{ range: sel, text: body, forceMoveMarkers: true }]);
+  const body = text.replace(/\n$/, '').split('\n').map((l) => indent + l).join('\n');
+  // on a blank line it goes right there; on a line with code, on a new line underneath
+  const range = line.trim() ? { startLineNumber: n, startColumn: line.length + 1, endLineNumber: n, endColumn: line.length + 1 } : { startLineNumber: n, startColumn: 1, endLineNumber: n, endColumn: line.length + 1 };
+  editor.executeEdits('snippet', [{ range, text: line.trim() ? '\n' + body : body, forceMoveMarkers: true }]);
+  const last = (line.trim() ? n + 1 : n) + body.split('\n').length - 1;
+  editor.setPosition({ lineNumber: last, column: model.getLineMaxColumn(last) });
+  editor.revealLine(last);
   editor.focus();
 }
 
@@ -396,8 +403,17 @@ export function snippetMenu({ editor, getPath }) {
         ? SNIPPETS[lang].map(([name, code]) => el('button', { type: 'button', role: 'menuitem', title: code, onclick: () => ((menu.hidden = true), insertSnippet(editor, code)) }, name))
         : [el('p', { class: 'muted small' }, 'Snippets work in Python, JavaScript, HTML and CSS files.')]),
     );
+    // on the page body, under the button (the toolbar clips anything that hangs out of it)
+    const btn = document.getElementById('snipBtn');
+    if (menu.parentNode !== document.body) document.body.append(menu);
+    const r = btn?.getBoundingClientRect();
     menu.hidden = false;
+    if (r) {
+      menu.style.top = `${r.bottom + 4}px`;
+      menu.style.left = `${Math.max(8, Math.min(r.left, innerWidth - menu.offsetWidth - 8))}px`;
+    }
   };
   document.addEventListener('click', (e) => !menu.contains(e.target) && !e.target.closest?.('#snipBtn') && (menu.hidden = true));
+  document.addEventListener('keydown', (e) => e.key === 'Escape' && (menu.hidden = true));
   return { menu, toggle: () => (menu.hidden ? open() : (menu.hidden = true)) };
 }

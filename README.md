@@ -120,4 +120,5 @@ Anyone can use it, run their own copy for their school or club, and help improve
 - **🗺 My skills** (class card → More): a student's marks grouped by the skills tagged on assignments, weakest first, with work to look at again and work still to do. Switch: `myskills`.
 - **✅ My checks** (status bar of a Python file): students save inputs and what the program should print, fill the answer from their program with ⤵, and run them all. Kept in `name.checks.json` next to the program. Switch: `mychecks`.
 - **✋ Help note** (workspace ✋ Ask for help): raising a hand asks "what are you stuck on?" (optional) and can add the last error and its line; the teacher sees the note next to ✋ on the class page. Switch: `handnote`.
+- **📸 Code picture** (status bar, or right-click in the editor): select lines and get a picture of them, with colours, line numbers and a grey ClassCode watermark, to download as PNG or copy. With nothing selected it takes the whole file (up to 60 lines). Switch: `codepicture`.
 - The workspace's tool buttons (🧷 Snippets, 🩺 Check page, 🧪 Test my tests, 🐞 Visual run) show only their icons on screens narrower than 1440 px; hover for the name.

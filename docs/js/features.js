@@ -100,6 +100,7 @@ export const FEATURES = [
   ['errorjournal', '📓 My errors', "Students keep a private list of the errors their programs stopped with, what each means, and their own note on fixing it."],
   ['retrywrong', '🔁 Practise wrong answers', 'On a returned quiz, students answer the questions they got wrong again and check them. Their mark does not change, and the answers are not shown.'],
   ['myskills', '🗺 My skills', "Students see their marks grouped by the skills you tag on assignments, weakest first, with work to look at again."],
+  ['codepicture', '📸 Code picture', 'Select lines and make a picture of them (with colours, line numbers and a grey ClassCode watermark) to download or copy.'],
   ['mychecks', '✅ My checks', 'Students save inputs and what their Python program should print, and run them all with one click (kept in a .checks.json file next to the program).'],
   ['bulkfeedback', '💬 Feedback to many', 'In the gradebook: one comment (and a rubric mark) for several students at once.'],
   ['mistakes', '🧩 Common mistakes', 'In the gradebook: the checks most hand-ins fail, each with a one-click comment to everyone who failed it.'],
