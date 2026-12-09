@@ -42,7 +42,7 @@ const bytes = (url) => Uint8Array.from(atob(url.slice(url.indexOf(',') + 1)), (c
 const noSave = (e) => e.preventDefault();
 
 let pdfjs = null;
-async function loadPdf(data) {
+export async function loadPdf(data) {
   if (!pdfjs) {
     pdfjs = await import(new URL('../vendor/pdfjs/pdf.min.mjs', import.meta.url).href);
     pdfjs.GlobalWorkerOptions.workerSrc = new URL('../vendor/pdfjs/pdf.worker.min.mjs', import.meta.url).href;
@@ -51,7 +51,7 @@ async function loadPdf(data) {
 }
 
 /** Draw one PDF page into a canvas that fits width × height (CSS pixels). */
-async function drawPage(doc, n, canvas, width, height) {
+export async function drawPage(doc, n, canvas, width, height) {
   const page = await doc.getPage(n);
   const base = page.getViewport({ scale: 1 });
   const scale = Math.min(width / base.width, height ? height / base.height : Infinity);

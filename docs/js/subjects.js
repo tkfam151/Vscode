@@ -1,10 +1,12 @@
 // Work for every subject, not only coding: each kind of assignment brings its own
 // editor settings, the student's page and what the teacher sees when marking.
-//   WORK_KINDS[kind] = { icon, label, feature, editor(a) -> { el, settings() }, student(ctx), teacher(ctx) }
+//   WORK_KINDS[kind] = { icon, label, feature, editor(a) -> { el, settings(), starter()? }, student(ctx), teacher(ctx) }
+// starter() gives files the work needs (a worksheet PDF, a background picture), saved with the assignment.
 // Student work is saved as submission files, e.g. answer.html or drawing.png.
 
 import { h, when } from './assignments.js';
 import { askChecklist } from './teach.js';
+import { DRAW_KINDS } from './drawkinds.js';
 
 const errorBox = () => h('p', { class: 'error', role: 'alert', hidden: true });
 const showError = (box, e) => {
@@ -176,6 +178,7 @@ export const SUBJECTS = ['Mathematics', 'Science', 'English', 'Thai', 'Chinese',
 
 export const WORK_KINDS = {
   written: { icon: '✍️', label: '✍️ Written answer (essay, report, short answer)', feature: 'written', editor: writtenEditor, student: writtenStudent, teacher: writtenTeacher },
+  ...DRAW_KINDS,
 };
 
 export { wordCount, drafter, handIn, fileOf, handedIn };

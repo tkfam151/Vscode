@@ -564,7 +564,7 @@ export function assignmentEditor({ backend, page, classId, id }) {
               points: isQuiz ? quizTotal() : Number(points.value || 0),
               published: published.checked,
               folder: !isCode ? null : folder.value.trim() || slug(title.value),
-              starter: !isCode ? [] : starter,
+              starter: isCode ? starter : kindEditors[kind.value]?.starter?.() || [],
               tests: !isCode ? [] : tests.filter((t) => t.expected?.trim() || t.input?.trim()),
               testFile: !isCode ? null : testFile.value.trim() || null,
               quiz: isQuiz ? quiz.map((q) => ({ ...q, options: q.type === 'short' ? [] : q.options })) : [],

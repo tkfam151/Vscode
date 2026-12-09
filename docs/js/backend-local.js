@@ -52,6 +52,9 @@ function cleanSettings(x) {
   if (wmin || wmax) out.words = { ...(wmin && { min: wmin }), ...(wmax && { max: wmax }) };
   const cat = String(x?.category || '').trim().slice(0, 40);
   if (cat) out.category = cat;
+  // drawing background, and the voice / video answer's kind and length
+  if (['blank', 'grid', 'lines', 'dots', 'picture'].includes(x?.drawing?.bg)) out.drawing = { bg: x.drawing.bg, ...(x.drawing.bg === 'picture' && { ratio: Math.min(3, Math.max(0.2, Number(x.drawing.ratio) || 0.65)) }) };
+  if (['audio', 'video', 'either'].includes(x?.media?.mode)) out.media = { mode: x.media.mode, maxSecs: Math.min(300, Math.max(10, Math.round(Number(x.media.maxSecs) || 120))) };
   return out;
 }
 // Students see an assignment once it is published and its scheduled time has come.

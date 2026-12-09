@@ -1323,6 +1323,24 @@ table.loans tr.overdue td { color: #b91c1c; }
 .write-area { min-height: 260px; border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; background: #fff; line-height: 1.6; font-size: 16px; overflow-wrap: anywhere; }
 .write-area:focus { outline: 2px solid #93c5fd; outline-offset: 1px; }
 .write-area.read { min-height: 0; background: #fbfcfe; }
+/* drawing pad, worksheets and recordings */
+.pad-box { display: grid; gap: 8px; }
+.pad-bar { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; position: sticky; top: 0; z-index: 2; background: #fff; padding: 4px 0; }
+.pad-sep { width: 1px; height: 22px; background: var(--line); margin: 0 4px; }
+.pad-color { width: 24px; height: 24px; border-radius: 50%; border: 2px solid var(--line); cursor: pointer; padding: 0; }
+.pad-color.on { outline: 3px solid #2563eb; outline-offset: 1px; }
+.pad { position: relative; width: 100%; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: #fff; }
+.pad canvas { position: absolute; inset: 0; width: 100%; display: block; }
+.pad-ink { touch-action: none; cursor: crosshair; }
+.pad.read .pad-ink { cursor: default; touch-action: auto; }
+.draw-pic { max-height: 80px; border-radius: 6px; border: 1px solid var(--line); }
+.sheet-pages { display: grid; gap: 18px; }
+.sheet-page > p { margin: 0 0 4px; }
+.media-play { width: 100%; max-width: 480px; display: block; margin: 8px 0; border-radius: 8px; }
+.media-rec { display: flex; align-items: center; gap: 6px; }
+.rec-dot { width: 12px; height: 12px; border-radius: 50%; background: #dc2626; animation: recblink 1s infinite; }
+@keyframes recblink { 50% { opacity: 0.3; } }
+@media (prefers-reduced-motion: reduce) { .rec-dot { animation: none; } }
 .write-area[contenteditable="false"] { background: #fbfcfe; }
 .write-area blockquote { border-left: 3px solid var(--line); margin: 6px 0; padding-left: 10px; color: #475569; }
 /* more quiz types */

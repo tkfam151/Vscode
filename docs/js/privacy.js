@@ -228,7 +228,8 @@ const printDoc = (title, make) => {
 
 const ROPA_ROWS = [
   ['Account', 'Name, email, role, school or CCA; sign-in records', 'Signing in; knowing who is who', 'Contract; legitimate interest', 'Until the account is deleted'],
-  ['Learning work', 'Code and files, earlier versions (up to 60 per file), handed-in work, quiz answers, automatic check results', 'Teaching coding; marking', 'Contract; legitimate interest', 'Until deleted by the student, teacher or school'],
+  ['Learning work', 'Code and files, earlier versions (up to 60 per file), handed-in work (written answers, drawings, annotated worksheets), quiz answers, automatic check results', 'Teaching; marking', 'Contract; legitimate interest', 'Until deleted by the student, teacher or school'],
+  ['Voice and video answers', 'Recordings of a student’s voice or face that they choose to make and hand in (up to 3 minutes, low resolution)', 'Speaking, reading-aloud and performance work; marking', 'Consent (the student records it themselves); legitimate interest', 'Until deleted by the student, teacher or school'],
   ['Marks and feedback', 'Scores, rubric marks, comments, badges, progress reports, certificates', 'Assessment; reports to students and families', 'Legitimate interest', "As the school's record-keeping rules say"],
   ['Printed documents', 'Register of documents issued with a reference number: kind, title, student name, class, who printed it and when', 'Letting anyone check a document is genuine', 'Legitimate interest', 'While the school keeps the document'],
   ['Class activity', 'Attendance (days, times, minutes active), stream posts, comments and private comments, help requests, polls, exit tickets, journals and goals, peer reviews, lesson progress, flashcard progress, seating plan, pairs, teams', 'Running and improving lessons; helping students', 'Legitimate interest', 'Until the class or account is deleted'],
