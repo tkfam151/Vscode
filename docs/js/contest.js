@@ -30,6 +30,14 @@ export const PROBLEMS = [
   { id: 'primes', title: 'Prime?', level: 3, text: 'Read a whole number (2 or more) and print `prime` or `not prime`.', starter: 'n = int(input())\n', tests: [t('7', 'prime'), t('9', 'not prime'), t('2', 'prime'), t('97', 'prime')] },
 ];
 
+/** ⛳ Golf score: characters, not counting spaces, new lines or whole-line comments. */
+export const golfChars = (code) =>
+  String(code ?? '')
+    .split('\n')
+    .filter((l) => !/^\s*#/.test(l))
+    .join('')
+    .replace(/\s+/g, '').length;
+
 const norm = (s) => String(s ?? '').replace(/\r/g, '').split('\n').map((l) => l.replace(/\s+$/, '')).join('\n').replace(/\n+$/, '');
 
 // ------------------------------------------------------- python checker --
@@ -90,13 +98,14 @@ function boardTable(c) {
   return h(
     'table',
     { class: 'contest-board' },
-    h('thead', {}, h('tr', {}, h('th', {}, '#'), h('th', {}, 'Name'), h('th', {}, 'Solved'), h('th', { title: 'Minutes to solve, plus 5 for each wrong try: lower is better' }, 'Time'))),
+    h('thead', {}, h('tr', {}, h('th', {}, '#'), h('th', {}, 'Name'), h('th', {}, 'Solved'), c.mode === 'golf' ? h('th', { title: 'Characters in your shortest passing code, added up: fewer is better' }, '⛳ Characters') : h('th', { title: 'Minutes to solve, plus 5 for each wrong try: lower is better' }, 'Time'))),
     h(
       'tbody',
       {},
       c.board.map((r, i) => {
-        if (i === 0 || r.solved !== c.board[i - 1].solved || r.penalty !== c.board[i - 1].penalty) rank = i + 1;
-        return h('tr', { class: r.me ? 'me' : '' }, h('td', {}, rank === 1 && r.solved ? '🥇' : rank === 2 && r.solved ? '🥈' : rank === 3 && r.solved ? '🥉' : String(rank)), h('td', {}, r.name), h('td', {}, `${r.solved} / ${c.problems.length}`), h('td', {}, r.solved ? `${r.penalty} min` : '–'));
+        const score = (x) => (c.mode === 'golf' ? x.chars : x.penalty);
+        if (i === 0 || r.solved !== c.board[i - 1].solved || score(r) !== score(c.board[i - 1])) rank = i + 1;
+        return h('tr', { class: r.me ? 'me' : '' }, h('td', {}, rank === 1 && r.solved ? '🥇' : rank === 2 && r.solved ? '🥈' : rank === 3 && r.solved ? '🥉' : String(rank)), h('td', {}, r.name), h('td', {}, `${r.solved} / ${c.problems.length}`), h('td', {}, r.solved ? (c.mode === 'golf' ? String(r.chars) : `${r.penalty} min`) : '–'));
       }),
     ),
   );
@@ -110,6 +119,7 @@ export function contestCard({ backend, classId }) {
   const live = h('div', {});
   const title = h('input', { value: 'Coding contest', maxlength: 120 });
   const minutes = h('input', { type: 'number', min: 5, max: 180, value: 30, class: 'pts' });
+  const mode = h('select', { 'aria-label': 'Kind of contest' }, h('option', { value: 'race' }, '🏁 Race: fastest wins'), h('option', { value: 'golf', 'data-feature': 'golf' }, '⛳ Code golf: shortest code wins'));
   const picks = new Set(['hello', 'evenodd', 'sumto', 'reverse', 'fizzbuzz']);
   const list = h(
     'div',
@@ -121,7 +131,7 @@ export function contestCard({ backend, classId }) {
     const c = await backend.currentContest(classId).catch(() => null);
     if (!c) return live.replaceChildren();
     live.replaceChildren(
-      h('div', { class: 'row spread' }, h('strong', {}, `🏆 ${c.title}`), h('span', { class: 'muted small' }, c.running ? `⏱ ${until(c.endsAt)} left` : 'Finished')),
+      h('div', { class: 'row spread' }, h('strong', {}, `${c.mode === 'golf' ? '⛳' : '🏆'} ${c.title}`), h('span', { class: 'muted small' }, c.running ? `⏱ ${until(c.endsAt)} left` : 'Finished')),
       boardTable(c),
       c.running &&
         h(
@@ -149,7 +159,7 @@ export function contestCard({ backend, classId }) {
     const chosen = PROBLEMS.filter((p) => picks.has(p.id));
     if (!chosen.length) return showError(err, new Error('Pick at least one problem'));
     try {
-      await backend.startContest(classId, { title: title.value.trim() || 'Coding contest', minutes: Number(minutes.value) || 30, problems: chosen });
+      await backend.startContest(classId, { title: title.value.trim() || (mode.value === 'golf' ? 'Code golf' : 'Coding contest'), minutes: Number(minutes.value) || 30, problems: chosen, mode: mode.value });
       await draw();
     } catch (e) {
       showError(err, e);
@@ -161,8 +171,8 @@ export function contestCard({ backend, classId }) {
     'div',
     { class: 'card', 'data-feature': 'contest' },
     h('h3', {}, '🏆 Coding contest'),
-    h('p', { class: 'muted small' }, 'A timed race: students solve short Python problems on their class page and a live board ranks them by problems solved, then time (+5 minutes per wrong try). Code is checked in each student\'s browser, so keep it a friendly game, not a test.'),
-    h('form', { class: 'contest-form', onsubmit: start }, h('div', { class: 'row' }, h('label', {}, 'Title', title), h('label', {}, 'Minutes', minutes)), h('p', { class: 'small' }, 'Problems (⭐ easy, ⭐⭐ medium, ⭐⭐⭐ harder):'), list, h('button', { class: 'btn primary' }, '▶ Start the contest')),
+    h('p', { class: 'muted small' }, 'A timed race: students solve short Python problems on their class page and a live board ranks them by problems solved, then time (+5 minutes per wrong try). In ⛳ code golf the shortest passing code wins instead (spaces, new lines and comment lines don\'t count), and students can keep making it shorter. Code is checked in each student\'s browser, so keep it a friendly game, not a test.'),
+    h('form', { class: 'contest-form', onsubmit: start }, h('div', { class: 'row' }, h('label', {}, 'Title', title), h('label', {}, 'Minutes', minutes), h('label', {}, 'Kind', mode)), h('p', { class: 'small' }, 'Problems (⭐ easy, ⭐⭐ medium, ⭐⭐⭐ harder):'), list, h('button', { class: 'btn primary' }, '▶ Start the contest')),
     err,
     live,
   );
@@ -188,12 +198,18 @@ export function contestView({ backend, page, classId }) {
       ...c.problems.map((p, i) => {
         const mine = c.mine?.[p.id];
         const solved = !!mine?.solvedAt;
+        const golf = c.mode === 'golf';
+        const locked = (solved && !golf) || !c.running;
         let saved = null;
         try {
           saved = localStorage.getItem(key(p.id));
         } catch {}
-        const box = h('textarea', { class: 'contest-code', rows: 8, spellcheck: 'false', disabled: solved || !c.running, value: codes[p.id] ?? saved ?? p.starter ?? '' });
+        const box = h('textarea', { class: 'contest-code', rows: 8, spellcheck: 'false', disabled: locked, value: codes[p.id] ?? saved ?? p.starter ?? '' });
+        const count = h('span', { class: 'muted small golf-count', hidden: !golf });
+        const paintCount = () => (count.textContent = `⛳ ${golfChars(box.value)} characters${mine?.chars ? ` · your shortest: ${mine.chars}` : ''}`);
+        paintCount();
         box.addEventListener('input', () => {
+          paintCount();
           codes[p.id] = box.value;
           try {
             localStorage.setItem(key(p.id), box.value);
@@ -211,7 +227,7 @@ export function contestView({ backend, page, classId }) {
           {
             class: 'btn primary',
             type: 'button',
-            disabled: solved || !c.running,
+            disabled: locked,
             onclick: async () => {
               btn.disabled = true;
               btn.textContent = 'Checking…';
@@ -220,13 +236,15 @@ export function contestView({ backend, page, classId }) {
                 const res = await checkProblem(p, box.value);
                 const pass = res.every((r) => r.pass);
                 const firstBad = res.find((r) => !r.pass);
-                c = (await backend.contestAttempt(c.id, p.id, pass)) || c;
+                const chars = golfChars(box.value);
+                const before = c.mine?.[p.id]?.chars;
+                c = (await backend.contestAttempt(c.id, p.id, pass, golf && pass ? chars : null)) || c;
                 result.replaceChildren(
-                  h('p', { class: pass ? 'ok-line' : 'error' }, pass ? `✅ All ${res.length} checks passed!` : `❌ ${res.filter((r) => r.pass).length} of ${res.length} checks passed.`),
+                  h('p', { class: pass ? 'ok-line' : 'error' }, pass ? `✅ All ${res.length} checks passed!${golf ? ` ⛳ ${chars} characters${before && chars < before ? ` (${before - chars} shorter than before!)` : ''}. Can you make it shorter?` : ''}` : `❌ ${res.filter((r) => r.pass).length} of ${res.length} checks passed.`),
                   firstBad ? h('div', { class: 'contest-diff small' }, h('div', {}, h('strong', {}, 'Input'), h('pre', {}, firstBad.input)), h('div', {}, h('strong', {}, 'Expected'), h('pre', {}, firstBad.expected)), h('div', {}, h('strong', {}, 'Your program printed'), h('pre', {}, firstBad.got.trim() || '(nothing)'))) : '',
                 );
                 drawBoard();
-                if (pass) setTimeout(drawProblems, 1200);
+                if (pass && !golf) setTimeout(drawProblems, 1200);
               } catch (e) {
                 showError(err, e);
               }
@@ -239,11 +257,11 @@ export function contestView({ backend, page, classId }) {
         return h(
           'details',
           { class: `card contest-problem${solved ? ' solved' : ''}`, open: !solved && i === c.problems.findIndex((x) => !c.mine?.[x.id]?.solvedAt) },
-          h('summary', {}, h('strong', {}, `${solved ? '✅' : '⬜'} ${i + 1}. ${p.title}`), h('span', { class: 'muted small' }, ` ${'⭐'.repeat(p.level || 1)}${mine?.tries ? ` · ${mine.tries} tr${mine.tries === 1 ? 'y' : 'ies'}` : ''}`)),
+          h('summary', {}, h('strong', {}, `${solved ? '✅' : '⬜'} ${i + 1}. ${p.title}`), h('span', { class: 'muted small' }, ` ${'⭐'.repeat(p.level || 1)}${golf && mine?.chars ? ` · ⛳ ${mine.chars}` : mine?.tries ? ` · ${mine.tries} tr${mine.tries === 1 ? 'y' : 'ies'}` : ''}`)),
           h('p', {}, p.text.replace(/`/g, '')),
           p.tests[0] ? h('div', { class: 'contest-diff small' }, h('div', {}, h('strong', {}, 'Example input'), h('pre', {}, p.tests[0].input)), h('div', {}, h('strong', {}, 'Should print'), h('pre', {}, p.tests[0].expected))) : '',
           box,
-          h('div', { class: 'row' }, btn),
+          h('div', { class: 'row' }, btn, count),
           result,
         );
       }),
@@ -261,7 +279,7 @@ export function contestView({ backend, page, classId }) {
     const changed = !c || c.id !== cur.id || c.running !== cur.running;
     c = cur;
     boardBox.hidden = false;
-    heading.textContent = `🏆 ${c.title}`;
+    heading.textContent = `${c.mode === 'golf' ? '⛳' : '🏆'} ${c.title}`;
     clock.textContent = c.running ? `⏱ ${until(c.endsAt)} left` : '🏁 Finished';
     drawBoard();
     if (changed) drawProblems();

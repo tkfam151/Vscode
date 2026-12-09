@@ -1073,11 +1073,16 @@ alter table public.classes add column if not exists timer_label text not null de
 alter table public.classes add column if not exists objective text not null default '' check (char_length(objective) <= 300);
 -- the class leaderboard (points from badges & points) is shown to students only if the teacher turns it on
 alter table public.classes add column if not exists show_leaderboard boolean not null default false;
+-- v35: 🪜 step checkpoints shown on students' screens: [{ id, name, input, expected, match }], at most 8
+alter table public.classes add column if not exists steps jsonb not null default '[]';
+alter table public.classes drop constraint if exists classes_steps_check;
+alter table public.classes add constraint classes_steps_check check (jsonb_typeof(steps) = 'array' and jsonb_array_length(steps) <= 8 and octet_length(steps::text) <= 30000);
 
 create or replace function public.class_state(p_class uuid) returns json
 language sql stable security definer set search_path = '' as $$
   select json_build_object('locked', c.locked, 'lockMessage', c.lock_message, 'testMode', c.test_mode,
-                           'timerEnd', c.timer_end, 'timerLabel', c.timer_label, 'showLeaderboard', c.show_leaderboard, 'objective', c.objective)
+                           'timerEnd', c.timer_end, 'timerLabel', c.timer_label, 'showLeaderboard', c.show_leaderboard, 'objective', c.objective,
+                           'steps', c.steps)
   from public.classes c where c.id = p_class and public.is_class_member(p_class);
 $$;
 
@@ -1092,7 +1097,8 @@ begin
     timer_end = case when p_state ? 'timerEnd' then (p_state ->> 'timerEnd')::timestamptz else c.timer_end end,
     timer_label = left(coalesce(p_state ->> 'timerLabel', c.timer_label), 80),
     show_leaderboard = coalesce((p_state ->> 'showLeaderboard')::boolean, c.show_leaderboard),
-    objective = left(coalesce(p_state ->> 'objective', c.objective), 300)
+    objective = left(coalesce(p_state ->> 'objective', c.objective), 300),
+    steps = case when jsonb_typeof(p_state -> 'steps') = 'array' then p_state -> 'steps' else c.steps end
   where c.id = p_class;
   return public.class_state(p_class);
 end $$;
@@ -3362,10 +3368,18 @@ drop policy if exists "teacher runs contests" on public.contests;
 create policy "teacher runs contests" on public.contests for all to authenticated
   using (public.is_class_teacher(class_id)) with check (public.is_class_teacher(class_id));
 
-create or replace function public.contest_attempt(p_contest uuid, p_problem text, p_passed boolean) returns json
+-- v35: ⛳ code golf. A contest's mode is 'race' (fastest) or 'golf' (shortest
+-- passing code: characters, not counting spaces, new lines or comment lines).
+alter table public.contests add column if not exists mode text not null default 'race';
+alter table public.contests drop constraint if exists contests_mode_check;
+alter table public.contests add constraint contests_mode_check check (mode in ('race', 'golf'));
+alter table public.contest_solves add column if not exists best_chars int check (best_chars between 1 and 100000);
+drop function if exists public.contest_attempt(uuid, text, boolean);
+create or replace function public.contest_attempt(p_contest uuid, p_problem text, p_passed boolean, p_chars int default null) returns json
 language plpgsql security definer set search_path = '' as $$
 declare
   v_c public.contests;
+  v_chars int := case when p_passed and p_chars between 1 and 100000 then p_chars end;
 begin
   select * into v_c from public.contests c where c.id = p_contest;
   if not found or not exists (select 1 from public.enrollments e where e.class_id = v_c.class_id and e.student_id = (select auth.uid()) and e.kind = 'student') then
@@ -3373,27 +3387,30 @@ begin
   end if;
   if now() < v_c.starts_at or now() > v_c.ends_at then raise exception 'The contest is not running'; end if;
   if not exists (select 1 from jsonb_array_elements(v_c.problems) p where p ->> 'id' = p_problem) then raise exception 'Problem not found'; end if;
-  insert into public.contest_solves as s (contest_id, student_id, problem_id, tries, solved_at)
-  values (p_contest, (select auth.uid()), p_problem, 1, case when p_passed then now() end)
+  if v_c.mode = 'golf' and p_passed and v_chars is null then raise exception 'Say how many characters the code has'; end if;
+  insert into public.contest_solves as s (contest_id, student_id, problem_id, tries, solved_at, best_chars)
+  values (p_contest, (select auth.uid()), p_problem, 1, case when p_passed then now() end, case when v_c.mode = 'golf' then v_chars end)
   on conflict (contest_id, student_id, problem_id) do update
     set tries = case when s.solved_at is null then s.tries + 1 else s.tries end,
-        solved_at = coalesce(s.solved_at, case when p_passed then now() end);
+        solved_at = coalesce(s.solved_at, case when p_passed then now() end),
+        best_chars = case when v_c.mode = 'golf' and v_chars is not null then least(coalesce(s.best_chars, v_chars), v_chars) else s.best_chars end;
   return public.current_contest(v_c.class_id);
 end $$;
 
 -- The class's latest contest (up to a week after it ends), with the board.
 create or replace function public.current_contest(p_class uuid) returns json
 language sql stable security definer set search_path = '' as $$
-  select json_build_object('id', c.id, 'title', c.title, 'problems', c.problems, 'startsAt', c.starts_at, 'endsAt', c.ends_at,
+  select json_build_object('id', c.id, 'title', c.title, 'problems', c.problems, 'startsAt', c.starts_at, 'endsAt', c.ends_at, 'mode', c.mode,
     'running', now() between c.starts_at and c.ends_at,
-    'mine', (select coalesce(json_object_agg(s.problem_id, json_build_object('tries', s.tries, 'solvedAt', s.solved_at)), '{}'::json)
+    'mine', (select coalesce(json_object_agg(s.problem_id, json_build_object('tries', s.tries, 'solvedAt', s.solved_at, 'chars', s.best_chars)), '{}'::json)
              from public.contest_solves s where s.contest_id = c.id and s.student_id = (select auth.uid())),
-    'board', (select coalesce(json_agg(r order by r.solved desc, r.penalty, r.name), '[]'::json) from (
+    'board', (select coalesce(json_agg(r order by r.solved desc, case when c.mode = 'golf' then r.chars else r.penalty end, r.name), '[]'::json) from (
         select case when public.is_class_teacher(c.class_id) then p.display_name else split_part(p.display_name, ' ', 1) end as name,
                e.student_id = (select auth.uid()) as me,
                count(s.solved_at) as solved,
                coalesce(sum(case when s.solved_at is not null then
-                 floor(extract(epoch from s.solved_at - c.starts_at) / 60) + 5 * (s.tries - 1) end), 0)::int as penalty
+                 floor(extract(epoch from s.solved_at - c.starts_at) / 60) + 5 * (s.tries - 1) end), 0)::int as penalty,
+               coalesce(sum(s.best_chars) filter (where s.solved_at is not null), 0)::int as chars
         from public.enrollments e join public.profiles p on p.id = e.student_id
         left join public.contest_solves s on s.contest_id = c.id and s.student_id = e.student_id
         where e.class_id = c.class_id and e.kind = 'student'
@@ -3405,8 +3422,8 @@ $$;
 
 grant select, insert, update, delete on public.contests to authenticated;
 grant select on public.contest_solves to authenticated;
-revoke all on function public.contest_attempt(uuid, text, boolean) from public, anon;
-grant execute on function public.contest_attempt(uuid, text, boolean) to authenticated;
+revoke all on function public.contest_attempt(uuid, text, boolean, int) from public, anon;
+grant execute on function public.contest_attempt(uuid, text, boolean, int) to authenticated;
 revoke all on function public.current_contest(uuid) from public, anon;
 grant execute on function public.current_contest(uuid) to authenticated;
 
@@ -4718,3 +4735,61 @@ begin
 end $$;
 revoke all on function public.school_coding_report(uuid, timestamptz) from public, anon;
 grant execute on function public.school_coding_report(uuid, timestamptz) to authenticated;
+
+-- ======================================== v35: 🧭 where they got stuck ==
+-- For a coding assignment's teacher: which checks fail most (from the latest
+-- hand-ins), hidden checks, the errors students hit while it was open, how many
+-- saves each student made in its folder, and which lines of the starter files
+-- were changed most (each save compared with the one before, line by line).
+create or replace function public.assignment_insights(p_assignment uuid) returns json
+language plpgsql stable security definer set search_path = '' as $$
+declare
+  v_a public.assignments;
+  v_from timestamptz;
+  v_to timestamptz;
+  v_dir text;
+begin
+  select * into v_a from public.assignments a where a.id = p_assignment;
+  if not found or not public.is_class_teacher(v_a.class_id) then raise exception 'Assignment not found'; end if;
+  v_from := v_a.created_at;
+  v_to := coalesce(v_a.due_at, now()) + interval '1 day';
+  v_dir := nullif(v_a.folder, '') || '/';
+  return json_build_object(
+    'checks', (select coalesce(json_agg(json_build_object('name', x.name, 'failed', x.failed, 'total', x.total) order by x.n), '[]'::json) from (
+        select t.n, max(t.val ->> 'name') as name, count(*) filter (where (t.val ->> 'pass')::boolean is not true) as failed, count(*) as total
+        from public.submissions s, jsonb_array_elements(case when jsonb_typeof(s.check_results) = 'array' then s.check_results else '[]' end) with ordinality t(val, n)
+        where s.assignment_id = p_assignment and s.status <> 'working'
+        group by t.n) x),
+    'hidden', (select json_build_object('students', count(*), 'allPassed', count(*) filter (where r.passed = r.total and r.total > 0), 'avgTries', round(avg(r.tries), 1))
+               from public.challenge_results r where r.assignment_id = p_assignment),
+    'errors', (select coalesce(json_agg(json_build_object('kind', x.kind, 'times', x.times, 'students', x.students) order by x.times desc), '[]'::json) from (
+        select e.kind, count(*) as times, count(distinct e.student_id) as students
+        from public.error_events e where e.class_id = v_a.class_id and e.at between v_from and v_to
+        group by e.kind order by count(*) desc limit 12) x),
+    'students', (select coalesce(json_agg(json_build_object('name', x.name, 'saves', x.saves, 'status', x.status, 'lastSave', x.last_save) order by x.saves desc, x.name), '[]'::json) from (
+        select p.display_name as name,
+               (select count(*) from public.file_versions v where v.workspace_id = e.id and v_dir is not null and v.path like v_dir || '%' and v.saved_at between v_from and v_to) as saves,
+               (select max(v.saved_at) from public.file_versions v where v.workspace_id = e.id and v_dir is not null and v.path like v_dir || '%' and v.saved_at between v_from and v_to) as last_save,
+               coalesce((select s.status from public.submissions s where s.assignment_id = p_assignment and s.student_id = e.student_id), 'not started') as status
+        from public.enrollments e join public.profiles p on p.id = e.student_id
+        where e.class_id = v_a.class_id and e.kind = 'student' and public.cc_for(v_a.assignees, e.student_id)) x),
+    'lines', (select coalesce(json_agg(json_build_object('path', y.path, 'line', y.line, 'changes', y.changes, 'students', y.students) order by y.path, y.line), '[]'::json) from (
+        select z.path, z.line, count(*) as changes, count(distinct z.workspace_id) as students from (
+          select w.path, w.workspace_id, l.n as line
+          from (select v.workspace_id, substr(v.path, length(v_dir) + 1) as path,
+                       string_to_array(v.content, E'\n') as now_lines,
+                       lag(string_to_array(v.content, E'\n')) over (partition by v.workspace_id, v.path order by v.saved_at) as before_lines
+                from (select * from public.file_versions v
+                      where v_dir is not null and v.path like v_dir || '%' and v.saved_at between v_from and v_to and not v.deleted
+                        and v.workspace_id in (select e.id from public.enrollments e where e.class_id = v_a.class_id and e.kind = 'student')
+                        and substr(v.path, length(v_dir) + 1) in (select f ->> 'path' from jsonb_array_elements(v_a.starter) f)
+                        and length(v.content) < 100000
+                      order by v.saved_at desc limit 5000) v) w,
+               generate_series(1, least(400, greatest(coalesce(array_length(w.now_lines, 1), 0), coalesce(array_length(w.before_lines, 1), 0)))) l(n)
+          where w.before_lines is not null and w.now_lines[l.n] is distinct from w.before_lines[l.n]) z
+        group by z.path, z.line) y),
+    'starter', (select coalesce(json_agg(json_build_object('path', f ->> 'path', 'content', left(f ->> 'content', 60000))), '[]'::json)
+                from jsonb_array_elements(v_a.starter) f where (f ->> 'content') not like 'data:%'));
+end $$;
+revoke all on function public.assignment_insights(uuid) from public, anon;
+grant execute on function public.assignment_insights(uuid) to authenticated;

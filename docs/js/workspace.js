@@ -25,6 +25,8 @@ import { askChecklist, peerHelpers } from './teach.js';
 import { debugPanel, snippetMenu } from './codetools.js';
 import { webCheckPanel } from './webcheck.js';
 import { testMyTestsPanel, testFileFor } from './mutate-ui.js';
+import { stepsBar } from './steps.js';
+import { gamePanel } from './gamepanel.js';
 import { quietNow, quietScreen } from './safety.js';
 import { backend, demoMode, tryDemo } from './backend.js';
 import { IDLE_MINUTES, SCHOOL_NAME } from '../config.js';
@@ -190,6 +192,13 @@ async function main() {
         if (on('sound')) playSound(ev);
         return;
       }
+      if (ev.t === 'game') {
+        if (on('games')) {
+          gameSession = session;
+          showGame().handle(ev);
+        }
+        return;
+      }
       if (ev.t === 'ui') {
         if (on('pyui')) {
           uiSession = session;
@@ -241,6 +250,16 @@ async function main() {
       requestAnimationFrame(() => panel.draw());
     }
     return panel;
+  };
+  let gameSession = null;
+  let gameUi = null;
+  const showGame = () => {
+    gameUi ||= gamePanel({ onEvent: (ev) => gameSession?.uiEvent(ev), onClose: () => (($('preview').hidden = true), fit()) });
+    if ($('preview').hidden || $('robotHost').hidden || $('robotHost').firstChild !== gameUi.el) {
+      showSidePanel(gameUi.el);
+      requestAnimationFrame(() => gameUi.draw());
+    }
+    return gameUi;
   };
   let uiSession = null;
   let appUi = null;
@@ -822,6 +841,9 @@ async function main() {
   const stateListeners = []; // other parts that follow lock / test mode / timer
   let raiseHand = null; // set in student mode
   let reportRun = () => {}; // student mode: tell the teacher's live grid how the last run went
+  let steps = null; // 🪜 the student's steps bar
+  let presenceExtra = {}; // more for the teacher's live views, e.g. 🪜 steps done
+  let retrack = () => {};
   // Lock screens, test mode and a countdown, set on the teacher's class page.
   function setupClassState() {
     const isStudent = (info.role === 'student' && !ownTeacherSpace) || isPartner;
@@ -866,6 +888,25 @@ async function main() {
       if (goal) {
         goal.hidden = !st.objective || !on('objective');
         goal.querySelector('span').textContent = st.objective || '';
+      }
+      if (isStudent && on('steps')) {
+        if (!steps) {
+          steps = stepsBar({
+            storageKey: `classcode_steps_${wsId}`,
+            run: async (input) => {
+              if (!active || !/\.py$/i.test(active)) return null;
+              const dir = active.includes('/') ? active.slice(0, active.lastIndexOf('/') + 1) : '';
+              const files = vfs.entries().filter(([p, c]) => p.startsWith(dir) && !isDataUrl(c) && String(c).length < 200000).slice(0, 60);
+              return (await import('./contest.js')).runFiles(files, active, input, 10000);
+            },
+            onDone: (ids) => {
+              presenceExtra = { who: user.displayName, steps: ids };
+              retrack();
+            },
+          });
+          $('objective').after(steps.el);
+        }
+        steps.set(st.steps || []);
       }
       const test = !!st.testMode;
       testOn = test;
@@ -1214,7 +1255,26 @@ async function main() {
         hidden = true;
         panel.hidden = true;
       };
-      head.append(title, el('span', 'spacer'), copy, min, close);
+      // 🧑‍🏫 code-along: copy the teacher's line, or every line they added since you last copied
+      const along = el('span', 'along');
+      along.hidden = !on('codealong');
+      const lineBtn = el('button', 'btn small', '⤵ Line');
+      lineBtn.title = "Put the line your teacher is on into your code, below your cursor";
+      lineBtn.onclick = () => {
+        const text = model?.getLineContent(Math.min(shown.line || 1, model.getLineCount())) || '';
+        if (text.trim()) insertLines([text]);
+      };
+      const newBtn = el('button', 'btn small', '⤵ New lines');
+      newBtn.title = 'Put every line your teacher added since you last copied into your code, below your cursor';
+      newBtn.onclick = () => {
+        const lines = (model?.getValue() || '').split('\n');
+        const fresh = addedLines(copiedFrom.split('\n'), lines).map((i) => lines[i]).filter((l) => l.trim());
+        if (!fresh.length) return flash(newBtn, 'Nothing new');
+        insertLines(fresh);
+        copiedFrom = model.getValue();
+      };
+      along.append(lineBtn, newBtn);
+      head.append(title, el('span', 'spacer'), along, copy, min, close);
       const body = el('div', 'screen-body');
       panel.append(head, body);
       document.body.append(panel);
@@ -1222,6 +1282,26 @@ async function main() {
       viewer = monaco.editor.create(body, { model, readOnly: true, theme: 'vs', minimap: { enabled: false }, automaticLayout: true, fontSize: 14, scrollBeyondLastLine: false, lineNumbers: 'on', renderLineHighlight: 'all', domReadOnly: true });
     };
     let lastPath = '';
+    let shown = {};
+    let copiedFrom = '';
+    let marks = [];
+    const flash = (btn, text) => {
+      const was = btn.textContent;
+      btn.textContent = text;
+      setTimeout(() => (btn.textContent = was), 1200);
+    };
+    const insertLines = (lines) => {
+      if (!active || editor.getOption(monaco.editor.EditorOption.readOnly)) return alert('Open one of your files first, and put your cursor where the code should go.');
+      const m = editor.getModel();
+      const at = editor.getPosition()?.lineNumber || m.getLineCount();
+      const empty = !m.getLineContent(at).trim();
+      const text = lines.join('\n');
+      const range = empty ? new monaco.Range(at, 1, at, m.getLineMaxColumn(at)) : new monaco.Range(at, m.getLineMaxColumn(at), at, m.getLineMaxColumn(at));
+      editor.executeEdits('code-along', [{ range, text: empty ? text : `\n${text}`, forceMoveMarkers: true }]);
+      const end = (empty ? at : at + 1) + lines.length - 1;
+      editor.setPosition({ lineNumber: end, column: m.getLineMaxColumn(end) });
+      editor.focus();
+    };
     classChannel.on('screen', (s) => {
       if (!s || typeof s.content !== 'string') return;
       if (!panel) build();
@@ -1234,7 +1314,16 @@ async function main() {
         const lang = monaco.languages.getLanguages().find((l) => (l.extensions || []).some((e) => s.path.toLowerCase().endsWith(e)));
         monaco.editor.setModelLanguage(model, lang?.id || 'plaintext');
       }
-      if (model.getValue() !== s.content) model.setValue(s.picture ? '(a picture)' : s.content);
+      if (model.getValue() !== s.content) {
+        const before = model.getValue().split('\n');
+        model.setValue(s.picture ? '(a picture)' : s.content);
+        // light up the lines that just changed, so students see what to type
+        if (on('codealong') && before.length > 1) {
+          const now = model.getValue().split('\n');
+          marks = viewer.deltaDecorations(marks, addedLines(before, now).slice(0, 40).map((i) => ({ range: new monaco.Range(i + 1, 1, i + 1, 1), options: { isWholeLine: true, className: 'screen-new' } })));
+        }
+      }
+      shown = s;
       viewer.setPosition({ lineNumber: s.line || 1, column: 1 });
       viewer.setScrollTop(s.top || 0);
     });
@@ -2825,7 +2914,7 @@ async function main() {
     let hand = false;
     const setHand = (on, note) => {
       hand = on;
-      classChannel.track({ workspaceId: wsId, hand, ...(lastRun && { run: lastRun }) });
+      retrack();
       $('handBtn').classList.toggle('raised', hand);
       $('handBtn').title = hand ? 'Your hand is up. Click to lower it.' : 'Let your teacher know you need help';
       $('handBtn').lastChild.textContent = hand ? ' Hand raised' : ' Ask for help';
@@ -2836,9 +2925,11 @@ async function main() {
     raiseHand = () => !hand && setHand(true, 'Your hand is up, and your teacher can see your help request.');
     // the live grid: red when the last run stopped with an error, green when checks pass
     let lastRun = null;
+    retrack = () => classChannel.track({ workspaceId: wsId, hand, ...(lastRun && { run: lastRun }), ...presenceExtra });
     reportRun = (run) => {
       lastRun = run;
-      classChannel.track({ workspaceId: wsId, hand, run });
+      retrack();
+      if (steps?.has() && /\.py$/i.test(active || '')) steps.check();
     };
     classChannel.on('lower-hand', ({ workspaceId } = {}) => {
       if (workspaceId === wsId && hand) setHand(false, 'Your teacher has seen your raised hand.');
@@ -3110,3 +3201,21 @@ main().catch((e) => {
 });
 
 applyReading();
+
+/** Indexes of lines in `b` that are not in `a` (a line diff, kept small for code-along). */
+function addedLines(a, b) {
+  if (a.length > 600 || b.length > 600) return b.map((_, i) => i).filter((i) => a[i] !== b[i]);
+  const n = a.length;
+  const m = b.length;
+  const dp = Array.from({ length: n + 1 }, () => new Uint16Array(m + 1));
+  for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--) dp[i][j] = a[i] === b[j] ? dp[i + 1][j + 1] + 1 : Math.max(dp[i + 1][j], dp[i][j + 1]);
+  const out = [];
+  let i = 0;
+  let j = 0;
+  while (j < m) {
+    if (i < n && a[i] === b[j]) i++, j++;
+    else if (i < n && dp[i + 1][j] >= dp[i][j + 1]) i++;
+    else out.push(j++);
+  }
+  return out;
+}

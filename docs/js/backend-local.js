@@ -949,13 +949,13 @@ export function create({ tryDemo = false } = {}) {
     },
 
     // ---- coding contest ----
-    async startContest(classId, { title, minutes, problems }) {
+    async startContest(classId, { title, minutes, problems, mode = 'race' }) {
       const db = load();
       ownClass(db, classId);
       const mins = Math.max(5, Math.min(180, Math.round(Number(minutes) || 30)));
       if (!problems?.length || problems.length > 12) throw new Error('Pick 1 to 12 problems');
       const now = new Date();
-      const c = { id: uid(), classId, title: String(title || 'Coding contest').slice(0, 120), problems, startsAt: now.toISOString(), endsAt: new Date(+now + mins * 60000).toISOString(), createdAt: now.toISOString(), solves: [] };
+      const c = { id: uid(), classId, title: String(title || 'Coding contest').slice(0, 120), problems, mode: mode === 'golf' ? 'golf' : 'race', startsAt: now.toISOString(), endsAt: new Date(+now + mins * 60000).toISOString(), createdAt: now.toISOString(), solves: [] };
       (db.contests ||= []).push(c);
       save(db);
       return { id: c.id };
@@ -985,15 +985,15 @@ export function create({ tryDemo = false } = {}) {
         .map((e) => {
           const full = db.users.find((u) => u.id === e.studentId)?.displayName || '';
           const mine = c.solves.filter((s) => s.studentId === e.studentId && s.solvedAt);
-          return { name: teacher ? full : full.split(' ')[0], me: e.studentId === me.id, solved: mine.length, penalty: mine.reduce((n, s) => n + Math.floor((Date.parse(s.solvedAt) - Date.parse(c.startsAt)) / 60000) + 5 * (s.tries - 1), 0) };
+          return { name: teacher ? full : full.split(' ')[0], me: e.studentId === me.id, solved: mine.length, penalty: mine.reduce((n, s) => n + Math.floor((Date.parse(s.solvedAt) - Date.parse(c.startsAt)) / 60000) + 5 * (s.tries - 1), 0), chars: mine.reduce((n, s) => n + (s.chars || 0), 0) };
         })
-        .sort((a, b) => b.solved - a.solved || a.penalty - b.penalty || a.name.localeCompare(b.name));
+        .sort((a, b) => b.solved - a.solved || (c.mode === 'golf' ? a.chars - b.chars : a.penalty - b.penalty) || a.name.localeCompare(b.name));
       const mine = {};
-      for (const s of c.solves.filter((x) => x.studentId === me.id)) mine[s.problemId] = { tries: s.tries, solvedAt: s.solvedAt };
-      return { id: c.id, title: c.title, problems: c.problems, startsAt: c.startsAt, endsAt: c.endsAt, running: now >= Date.parse(c.startsAt) && now <= Date.parse(c.endsAt), mine, board };
+      for (const s of c.solves.filter((x) => x.studentId === me.id)) mine[s.problemId] = { tries: s.tries, solvedAt: s.solvedAt, chars: s.chars ?? null };
+      return { id: c.id, title: c.title, mode: c.mode || 'race', problems: c.problems, startsAt: c.startsAt, endsAt: c.endsAt, running: now >= Date.parse(c.startsAt) && now <= Date.parse(c.endsAt), mine, board };
     },
 
-    async contestAttempt(id, problemId, passed) {
+    async contestAttempt(id, problemId, passed, chars = null) {
       need('student');
       const db = load();
       const c = (db.contests || []).find((x) => x.id === id);
@@ -1002,10 +1002,13 @@ export function create({ tryDemo = false } = {}) {
       if (!c.problems.some((p) => p.id === problemId)) throw new Error('Problem not found');
       let s = c.solves.find((x) => x.studentId === me.id && x.problemId === problemId);
       if (!s) c.solves.push((s = { studentId: me.id, problemId, tries: 0, solvedAt: null }));
+      const n = passed && chars >= 1 && chars <= 100000 ? Math.round(chars) : null;
+      if (c.mode === 'golf' && passed && n == null) throw new Error('Say how many characters the code has');
       if (!s.solvedAt) {
         s.tries++;
         if (passed) s.solvedAt = new Date().toISOString();
       }
+      if (c.mode === 'golf' && n != null) s.chars = Math.min(s.chars ?? n, n);
       save(db);
       return this.currentContest(c.classId);
     },
@@ -1496,6 +1499,66 @@ export function create({ tryDemo = false } = {}) {
     },
 
     // 🔍 find text in every student's files
+    async assignmentInsights(id) {
+      const db = load();
+      const a = (db.assignments || []).find((x) => x.id === id);
+      if (!a) throw new Error('Assignment not found');
+      ownClass(db, a.classId);
+      const from = a.createdAt || '';
+      const to = new Date(Date.parse(a.dueAt || new Date().toISOString()) + 86400000).toISOString();
+      const subs = (db.submissions || []).filter((s) => s.assignmentId === id && s.status !== 'working');
+      const checks = [];
+      for (const s of subs) (s.checkResults || []).forEach((r, i) => ((checks[i] ||= { name: r.name, failed: 0, total: 0 }).total++, r.pass || checks[i].failed++));
+      const errs = new Map();
+      for (const x of (db.errorEvents || []).filter((x) => x.classId === a.classId && x.at >= from && x.at <= to)) {
+        const e = errs.get(x.kind) || { kind: x.kind, times: 0, who: new Set() };
+        e.times++;
+        e.who.add(x.studentId);
+        errs.set(x.kind, e);
+      }
+      const dir = a.folder ? `${a.folder}/` : null;
+      const starterPaths = new Set((a.starter || []).map((f) => f.path));
+      const lineMap = new Map();
+      const students = db.enrollments
+        .filter((e) => e.classId === a.classId && (e.kind || 'student') === 'student' && (!a.assignees?.length || a.assignees.includes(e.studentId)))
+        .map((e) => {
+          let saves = 0;
+          let last = null;
+          for (const [path, list] of Object.entries(db.versions?.[e.id] || {})) {
+            if (!dir || !path.startsWith(dir)) continue;
+            const inWindow = list.filter((v) => v.savedAt >= from && v.savedAt <= to);
+            saves += inWindow.length;
+            for (const v of inWindow) if (!last || v.savedAt > last) last = v.savedAt;
+            const rel = path.slice(dir.length);
+            if (!starterPaths.has(rel)) continue;
+            const texts = [...inWindow.map((v) => v.content), db.files[e.id]?.[path]].filter((t) => typeof t === 'string');
+            for (let k = 1; k < texts.length; k++) {
+              const x = texts[k - 1].split('\n');
+              const y = texts[k].split('\n');
+              for (let n = 0; n < Math.min(400, Math.max(x.length, y.length)); n++)
+                if (x[n] !== y[n]) {
+                  const key = `${rel}:${n + 1}`;
+                  const l = lineMap.get(key) || { path: rel, line: n + 1, changes: 0, who: new Set() };
+                  l.changes++;
+                  l.who.add(e.id);
+                  lineMap.set(key, l);
+                }
+            }
+          }
+          const sub = (db.submissions || []).find((s) => s.assignmentId === id && s.studentId === e.studentId);
+          return { name: db.users.find((u) => u.id === e.studentId)?.displayName || '', saves, lastSave: last, status: sub?.status || 'not started' };
+        })
+        .sort((x, y) => y.saves - x.saves || x.name.localeCompare(y.name));
+      return {
+        checks: checks.filter(Boolean),
+        hidden: { students: 0, allPassed: 0, avgTries: null },
+        errors: [...errs.values()].sort((x, y) => y.times - x.times).slice(0, 12).map((e) => ({ kind: e.kind, times: e.times, students: e.who.size })),
+        students,
+        lines: [...lineMap.values()].map(({ who, ...l }) => ({ ...l, students: who.size })),
+        starter: (a.starter || []).filter((f) => !String(f.content).startsWith('data:')).map((f) => ({ path: f.path, content: f.content })),
+      };
+    },
+
     async classCodeSearch(classId, query, matchCase = false) {
       const db = load();
       ownClass(db, classId);
@@ -3149,13 +3212,17 @@ export function create({ tryDemo = false } = {}) {
       const db = load();
       const c = db.classes.find((x) => x.id === classId);
       if (!c) return null;
-      return { locked: !!c.locked, lockMessage: c.lockMessage || '', testMode: !!c.testMode, timerEnd: c.timerEnd || null, timerLabel: c.timerLabel || '', showLeaderboard: !!c.showLeaderboard, objective: c.objective || '' };
+      return { locked: !!c.locked, lockMessage: c.lockMessage || '', testMode: !!c.testMode, timerEnd: c.timerEnd || null, timerLabel: c.timerLabel || '', showLeaderboard: !!c.showLeaderboard, objective: c.objective || '', steps: c.steps || [] };
     },
 
     async setClassState(classId, changes) {
       const db = load();
       const c = ownClass(db, classId);
       for (const k of ['locked', 'lockMessage', 'testMode', 'timerEnd', 'timerLabel', 'showLeaderboard', 'objective']) if (changes[k] !== undefined) c[k] = k === 'objective' ? String(changes[k] || '').slice(0, 300) : changes[k];
+      if (Array.isArray(changes.steps)) {
+        if (changes.steps.length > 8 || JSON.stringify(changes.steps).length > 30000) throw new Error('At most 8 steps');
+        c.steps = changes.steps;
+      }
       save(db);
       return this.classState(classId);
     },

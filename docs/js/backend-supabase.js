@@ -388,10 +388,10 @@ export function create(url, anonKey) {
     },
 
     // ---- coding contest ----
-    async startContest(classId, { title, minutes, problems }) {
+    async startContest(classId, { title, minutes, problems, mode = 'race' }) {
       const mins = Math.max(5, Math.min(180, Math.round(Number(minutes) || 30)));
       const now = Date.now();
-      const row = ok(await sb.from('contests').insert({ class_id: classId, title: String(title || 'Coding contest').slice(0, 120), problems, starts_at: new Date(now).toISOString(), ends_at: new Date(now + mins * 60000).toISOString() }).select('id').single());
+      const row = ok(await sb.from('contests').insert({ class_id: classId, title: String(title || 'Coding contest').slice(0, 120), problems, mode: mode === 'golf' ? 'golf' : 'race', starts_at: new Date(now).toISOString(), ends_at: new Date(now + mins * 60000).toISOString() }).select('id').single());
       return { id: row.id };
     },
 
@@ -403,8 +403,8 @@ export function create(url, anonKey) {
       return ok(await sb.rpc('current_contest', { p_class: classId }));
     },
 
-    async contestAttempt(id, problemId, passed) {
-      return ok(await sb.rpc('contest_attempt', { p_contest: id, p_problem: problemId, p_passed: passed }));
+    async contestAttempt(id, problemId, passed, chars = null) {
+      return ok(await sb.rpc('contest_attempt', { p_contest: id, p_problem: problemId, p_passed: passed, p_chars: chars }));
     },
 
     // ---- ⚔️ code battles: the server compares the outputs and picks the winner ----
@@ -624,6 +624,10 @@ export function create(url, anonKey) {
 
     async planAssignments(classId, plan) {
       return ok(await sb.rpc('plan_assignments', { p_class: classId, p_plan: plan }));
+    },
+
+    async assignmentInsights(id) {
+      return ok(await sb.rpc('assignment_insights', { p_assignment: id }));
     },
 
     async classCodeSearch(classId, query, matchCase = false) {

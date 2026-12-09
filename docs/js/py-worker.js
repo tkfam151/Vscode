@@ -28,6 +28,7 @@ self.ccSimKeys = () => simKeys;
 // ---- ui: clicks and typing in the app window (import ui), as JSON ----
 const uiEvents = [];
 let uiWaiting = null;
+self.ccUiPoll = () => uiEvents.shift() || ''; // import game: key presses, without waiting
 self.ccUiNext = () =>
   new Promise((resolve) => {
     if (uiEvents.length) resolve(uiEvents.shift());
@@ -70,6 +71,8 @@ function boot() {
     const { SOUND_SIM, UI_SIM } = await import(`./pyextras-sim.js${new URL(import.meta.url).search}`);
     py.FS.writeFile('/ccsim/sound.py', SOUND_SIM);
     py.FS.writeFile('/ccsim/ui.py', UI_SIM);
+    const { GAME_SIM } = await import(`./game-sim.js${new URL(import.meta.url).search}`);
+    py.FS.writeFile('/ccsim/game.py', GAME_SIM);
     await py.runPythonAsync(`
 import sys as _sys
 _sys.path.insert(0, '/ccsim')  # before the standard library: its turtle needs Tk, which a browser doesn't have
@@ -95,6 +98,7 @@ def _cc_forget_project_modules():
     if t is not None and hasattr(t, '_flush'):
         t.Screen().update()
     sys.modules.pop('sound', None)
+    sys.modules.pop('game', None)
     u = sys.modules.pop('ui', None)
     if u is not None and hasattr(u, '_flush'):
         u._flush()

@@ -18,6 +18,8 @@ import { dailyCard } from './daily.js';
 import { contestCard, contestView } from './contest.js';
 import { battleView } from './battle.js';
 import { termPlanView } from './termplan.js';
+import { stepsCard } from './steps.js';
+import { insightsView } from './insights.js';
 import { clearSnapshots } from './offline.js';
 import { journalView, classJournalsView, kudosView, kudosCard, spotlightLine, portfolioView } from './student.js';
 import { featureOn, applyFeatures } from './features.js';
@@ -1221,6 +1223,7 @@ function teacherClass(classId) {
       feat('help', help.el),
       commonErrorsCard({ backend, classId }),
       feat('controls', controls.el),
+      stepsCard({ backend, classId, channel }),
       poll.el,
       h('div', { class: 'card broadcast-card', 'data-feature': 'messages' }, h('h3', {}, 'Message the class'), msgForm, msgErr, msgList),
       reportsCard({ backend, classId }),
@@ -1729,6 +1732,7 @@ function render() {
     else if ((m = /^#\/exercises\/([\w-]+)(?:\?kind=(\w+))?$/.exec(hash))) view = exerciseLibrary({ backend, page, classId: m[1], kind: m[2] });
     else if ((m = /^#\/attendance\/([\w-]+)$/.exec(hash))) view = attendanceView({ backend, page, classId: m[1] });
     else if ((m = /^#\/assignment-edit\/([\w-]+)\/([\w-]+)$/.exec(hash))) view = assignmentEditor({ backend, page, classId: m[1], id: m[2] });
+    else if ((m = /^#\/stuck\/([\w-]+)\/([\w-]+)$/.exec(hash))) view = insightsView({ backend, page, classId: m[1], assignmentId: m[2] });
     else if ((m = /^#\/grades\/([\w-]+)(?:\?a=([\w-]+))?$/.exec(hash))) {
       const classId = m[1];
       view = gradebookView({ backend, page, classId, focus: m[2], openEmail: () => openEmailDialog({ backend, classId, me }) });

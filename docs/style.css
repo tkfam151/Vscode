@@ -1613,3 +1613,48 @@ button.parsons-line:hover:not(:disabled) { border-color: #2563eb; }
 .bug-dialog label.bug-opt input { width: auto; margin: 0; flex: none; }
 .mut-bar { height: 6px; background: #e5e7eb; border-radius: 3px; overflow: hidden; }
 .mut-bar > span { display: block; height: 100%; width: 0; background: #2563eb; transition: width .2s; }
+.screen-head .along { display: inline-flex; gap: 4px; margin-right: 4px; }
+.screen-head .along .btn { padding: 2px 8px; }
+.screen-new { background: #fef9c3; }
+
+/* ---- step checkpoints ---- */
+.steps-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 4px 14px; background: #eff6ff; border-bottom: 1px solid #bfdbfe; font-size: 13px; }
+.steps-bar .btn { padding: 1px 8px; }
+.step-chip { padding: 1px 8px; border-radius: 999px; background: #fff; border: 1px solid #cbd5e1; white-space: nowrap; }
+.step-chip.done { background: #dcfce7; border-color: #86efac; }
+.step-chip.next { border-color: #2563eb; font-weight: 600; }
+.step-row { display: grid; grid-template-columns: auto 1.3fr 1fr 1.3fr auto auto; gap: 6px; align-items: center; margin-bottom: 4px; }
+.step-row textarea { min-height: 34px; resize: vertical; }
+@media (max-width: 700px) { .step-row { grid-template-columns: auto 1fr; } }
+.steps-details > summary { cursor: pointer; font-weight: 600; margin: 4px 0; }
+.steps-table { border-collapse: collapse; font-size: 13px; margin-top: 6px; }
+.steps-table th, .steps-table td { border: 1px solid var(--line, #dde2ee); padding: 3px 8px; text-align: center; }
+.steps-table th:first-child, .steps-table td:first-child { text-align: left; }
+.steps-grid { overflow-x: auto; }
+
+/* ---- where they got stuck ---- */
+.ins-table { border-collapse: collapse; width: 100%; font-size: 14px; }
+.ins-table td, .ins-table th { padding: 4px 8px; border-bottom: 1px solid var(--line, #dde2ee); text-align: left; }
+.ins-table tr.ins-idle td { color: #b45309; }
+.ins-bar { display: inline-block; width: 160px; height: 8px; background: #e5e7eb; border-radius: 4px; overflow: hidden; vertical-align: middle; }
+.ins-bar > span { display: block; height: 100%; background: #2563eb; }
+.ins-bar.bad > span { background: #dc2626; }
+.ins-heat > span { display: block; }
+.ins-heat em { color: #92400e; font-style: normal; font-size: 12px; }
+.ins-heat .heat1 { background: #fef9c3; } .ins-heat .heat2 { background: #fde68a; } .ins-heat .heat3 { background: #fdba74; } .ins-heat .heat4 { background: #fca5a5; }
+
+/* the workspace's tool buttons are icons only, unless the screen is very wide (their title says what they do) */
+@media (max-width: 1440px) { #bar .tool-label { display: none; } }
+.ins-two { align-items: start; }
+.ins-two > .card + .card { margin-top: 0; }
+
+/* ---- import game ---- */
+.game-panel { align-items: stretch; }
+.game-text { font-weight: 600; min-height: 1.3em; }
+.game-stage { position: relative; display: flex; justify-content: center; }
+.game-canvas { border-radius: 6px; outline: none; max-width: 100%; }
+.game-canvas:focus-visible { box-shadow: 0 0 0 3px rgba(37, 99, 235, .5); }
+.game-over { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 22px; font-weight: 700; color: #fff; background: rgba(15, 23, 42, .6); border-radius: 6px; text-align: center; padding: 10px; }
+.game-over[hidden] { display: none; }
+.game-pad { display: grid; grid-template-columns: repeat(3, 44px); grid-template-areas: ". up ." "left space right" ". down ."; gap: 4px; justify-content: center; }
+.game-pad .pad-up { grid-area: up; } .game-pad .pad-left { grid-area: left; } .game-pad .pad-space { grid-area: space; } .game-pad .pad-right { grid-area: right; } .game-pad .pad-down { grid-area: down; }
