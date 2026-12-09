@@ -1525,3 +1525,17 @@ table.loans tr.overdue td { color: #b91c1c; }
 .symbol-bar button { flex: none; min-width: 38px; height: 36px; font: 600 16px ui-monospace, monospace; border: 1px solid #cbd5e1; border-radius: 6px; background: #fff; color: #0f172a; touch-action: manipulation; }
 .symbol-bar button:active { background: #e0e7ff; }
 #symbolsBtn.on { font-weight: 700; color: var(--accent, #2563eb); }
+
+/* 🔎 search code, 📤 send a file */
+.search-form input[type=search] { flex: 1; min-width: 180px; }
+.search-hit { padding: 10px 12px; }
+.search-lines { width: 100%; border-collapse: collapse; margin-top: 6px; table-layout: fixed; }
+.search-lines td { padding: 2px 6px; border-top: 1px solid var(--line, #e5e7eb); vertical-align: top; }
+.search-lines td:first-child { width: 28%; word-break: break-all; }
+.search-lines td.num { width: 3.5em; text-align: right; }
+.search-lines code { white-space: pre-wrap; word-break: break-all; }
+.search-lines mark { background: #fde68a; border-radius: 2px; }
+.push-dialog { width: min(560px, calc(100vw - 32px)); }
+.push-dialog label { display: grid; gap: 4px; margin-bottom: 8px; }
+.push-dialog label.check, .push-dialog label.inline { display: flex; }
+.push-dialog textarea { width: 100%; }

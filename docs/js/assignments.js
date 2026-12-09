@@ -230,6 +230,7 @@ export function assignmentEditor({ backend, page, classId, id }) {
     const testFile = h('input', { value: a.testFile || '', placeholder: 'main.py' });
     let tests = [...(a.tests || []).map((t) => ({ ...t })), ...(a.key?.__hidden || []).map((t) => ({ ...t, hidden: true }))];
     const board = h('input', { type: 'checkbox', checked: !!a.settings?.board });
+    const autoMark = h('input', { type: 'checkbox', checked: !!a.settings?.autoMark });
     const testList = h('div', { class: 'tests' });
     const drawTests = () =>
       testList.replaceChildren(
@@ -263,6 +264,7 @@ export function assignmentEditor({ backend, page, classId, id }) {
       h('label', {}, 'File to run (inside the folder)', testFile),
       testList,
       h('label', { class: 'check small', 'data-feature': 'hiddenchecks' }, board, ' 🏆 Show students a class leaderboard for the hidden checks'),
+      h('label', { class: 'check small', 'data-feature': 'automark' }, autoMark, ' ✅ Mark it from the checks when it is handed in (e.g. 4 of 5 checks = 80% of the points; you can still change the mark)'),
       h('p', { class: 'muted small', 'data-feature': 'hiddenchecks' }, '🔒 Hidden checks: students press “Hidden checks” to run them. The server compares the output, so the answers never reach their browser; they see how many passed and a question that points them at the problem.'),
     );
 
@@ -586,6 +588,7 @@ export function assignmentEditor({ backend, page, classId, id }) {
                 checklist: checklistIn.value.split('\n').map((x) => x.trim().slice(0, 120)).filter(Boolean).slice(0, 6),
                 category: category || undefined,
                 board: isCode && hiddenTests.length && board.checked ? true : undefined,
+                autoMark: isCode && autoMark.checked ? true : undefined,
                 ...kindSettings,
               },
             };
@@ -987,7 +990,7 @@ export function gradeView({ backend, page, classId, assignmentId, studentId, wor
     // ---- marking panel ----
     const rubric = a.rubric || [];
     const rs = { ...(s.rubricScores || {}) };
-    const score = h('input', { type: 'number', min: 0, step: 'any', value: fmtNum(s.score ?? (a.kind === 'quiz' ? s.autoScore : null)), class: 'score-input' });
+    const score = h('input', { type: 'number', min: 0, step: 'any', value: fmtNum(s.score ?? s.autoScore), class: 'score-input' });
     const fromRubric = () => {
       if (!rubric.length) return;
       score.value = fmtNum(rubric.reduce((n, r) => n + Number(rs[r.id] || 0), 0));
@@ -1032,7 +1035,7 @@ export function gradeView({ backend, page, classId, assignmentId, studentId, wor
     const panel = h(
       'div',
       { class: 'card grade-panel' },
-      h('div', { class: 'row' }, h('label', { class: 'grow' }, 'Mark', h('span', { class: 'row' }, score, h('span', { class: 'muted' }, `/ ${fmtNum(a.points)}`))), a.kind === 'quiz' && s.autoScore != null && h('span', { class: 'muted small' }, `Quiz key: ${fmtNum(s.autoScore)}`)),
+      h('div', { class: 'row' }, h('label', { class: 'grow' }, 'Mark', h('span', { class: 'row' }, score, h('span', { class: 'muted' }, `/ ${fmtNum(a.points)}`))), s.autoScore != null && h('span', { class: 'muted small' }, `${a.kind === 'quiz' ? 'Quiz key' : '✅ From the checks'}: ${fmtNum(s.autoScore)}`)),
       lateHint(a, s, score),
       rubricBox,
       h('label', {}, 'Feedback', feedback),

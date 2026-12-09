@@ -40,7 +40,7 @@ import { lessonsCard, lessonEditor } from './lessons.js';
 import { peerCard, peerReviewsView, studentPeerView } from './peer.js';
 import { hackathonCard, hackathonView } from './hackathon.js';
 import { pairsCard, familyLinksView } from './together.js';
-import { classToolsCard, watchView, similarityView, seatingView } from './classtools.js';
+import { classToolsCard, watchView, similarityView, seatingView, codeSearchView } from './classtools.js';
 import { replayView } from './replay.js';
 import { robotCard } from './robot.js';
 import { consentView, myDataView, dataProtectionView, CONSENT_VERSION } from './privacy.js';
@@ -1181,7 +1181,7 @@ function teacherClass(classId) {
       poll.el,
       h('div', { class: 'card broadcast-card', 'data-feature': 'messages' }, h('h3', {}, 'Message the class'), msgForm, msgErr, msgList),
       reportsCard({ backend, classId }),
-      classToolsCard({ backend, classId }),
+      classToolsCard({ backend, classId, channel }),
       focusLogCard({ backend, classId }),
     ),
     tabPanel('students',
@@ -1670,6 +1670,7 @@ function render() {
     else if ((m = /^#\/peer-reviews\/([\w-]+)\/([\w-]+)$/.exec(hash))) view = peerReviewsView({ backend, page, classId: m[1], assignmentId: m[2] });
     else if ((m = /^#\/hackathon\/([\w-]+)$/.exec(hash))) view = hackathonView({ backend, page, classId: m[1], me });
     else if ((m = /^#\/watch\/([\w-]+)$/.exec(hash))) view = watchView({ backend, page, classId: m[1], workspaceUrl });
+    else if ((m = /^#\/codesearch\/([\w-]+)$/.exec(hash))) view = codeSearchView({ backend, page, classId: m[1], workspaceUrl });
     else if ((m = /^#\/battle\/([\w-]+)$/.exec(hash))) view = battleView({ backend, page, classId: m[1] });
     else if ((m = /^#\/replay\/([\w-]+)\/([\w-]+)$/.exec(hash))) view = replayView({ backend, page, classId: m[1], workspaceId: m[2] });
     else if ((m = /^#\/seating\/([\w-]+)$/.exec(hash))) view = seatingView({ backend, page, classId: m[1], workspaceUrl });

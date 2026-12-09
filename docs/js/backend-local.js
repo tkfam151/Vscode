@@ -32,6 +32,14 @@ function checkMaterial(m) {
 }
 
 // Quiz settings: shuffle the questions, and a time limit in minutes (1 to 300).
+// ✅ a mark from the checks: visible checks (run on the student's computer) plus hidden ones (checked on the server)
+function checkMark(a, checks, hiddenResult, hiddenCount) {
+  const visible = (a.tests || []).length;
+  const passedVisible = Math.min(visible, Array.isArray(checks) ? checks.filter((c) => c?.pass === true).length : 0);
+  const total = visible + hiddenCount;
+  if (!total) return null;
+  return Math.round(((Number(a.points) || 0) * (passedVisible + Math.min(hiddenCount, hiddenResult?.passed || 0))) / total * 10) / 10;
+}
 function cleanSettings(x) {
   const out = {};
   if (x?.shuffle) out.shuffle = true;
@@ -52,6 +60,7 @@ function cleanSettings(x) {
   const cat = String(x?.category || '').trim().slice(0, 40);
   if (cat) out.category = cat;
   if (x?.board) out.board = true;
+  if (x?.autoMark) out.autoMark = true;
   return out;
 }
 // Students see an assignment once it is published and its scheduled time has come.
@@ -881,12 +890,13 @@ export function create({ tryDemo = false } = {}) {
       if (!a || !db.enrollments.some((e) => e.classId === a.classId && e.studentId === me.id && (e.kind || 'student') === 'student')) throw new Error('Assignment not found');
       if (JSON.stringify(files).length > 4_000_000) throw new Error('That work is too big to hand in (about 3 MB at most)');
       if (a.dueAt && new Date().toISOString() > a.dueAt && a.settings?.late?.closed) throw new Error('This assignment closed at the due date. Ask your teacher if you need more time.');
-      const auto = a.kind === 'quiz' ? quizScore(a, db.keys?.[id] || {}, answers) : null;
+      let auto = a.kind === 'quiz' ? quizScore(a, db.keys?.[id] || {}, answers) : null;
+      if (a.kind === 'code' && a.settings?.autoMark) auto = checkMark(a, checks, db.challenges?.[id]?.[me.id], (db.keys?.[id]?.__hidden || []).length);
       db.submissions ||= [];
       let s = db.submissions.find((x) => x.assignmentId === id && x.studentId === me.id);
       if (!s) db.submissions.push((s = blankSubmission(a, me.id)));
       Object.assign(s, { status: 'turned_in', files, answers, turnedInAt: new Date().toISOString(), autoScore: auto, checkResults: checks, updatedAt: new Date().toISOString() });
-      if (a.kind === 'quiz' && !s.gradedAt) s.score = auto;
+      if ((a.kind === 'quiz' || auto != null) && !s.gradedAt) s.score = auto;
       save(db);
       return { status: 'turned_in', turnedInAt: s.turnedInAt, late: !!a.dueAt && s.turnedInAt > a.dueAt };
     },
@@ -1464,6 +1474,47 @@ export function create({ tryDemo = false } = {}) {
       ownClass(db, classId);
       if (db.classFiles?.[classId]) delete db.classFiles[classId][path];
       save(db);
+    },
+
+    // 🔍 find text in every student's files
+    async classCodeSearch(classId, query, matchCase = false) {
+      const db = load();
+      ownClass(db, classId);
+      const q = String(query || '').slice(0, 100);
+      if (q.trim().length < 2) throw new Error('Type at least 2 letters to search for');
+      const out = [];
+      const name = (id) => db.users.find((u) => u.id === id)?.displayName || '';
+      const studs = db.enrollments.filter((x) => x.classId === classId && (x.kind || 'student') === 'student').sort((a, b) => name(a.studentId).toLowerCase().localeCompare(name(b.studentId).toLowerCase()));
+      for (const e of studs) {
+        for (const [path, content] of Object.entries(db.files[e.id] || {}).sort(([a], [b]) => a.localeCompare(b))) {
+          if (typeof content !== 'string' || content.startsWith('data:')) continue;
+          content.split('\n').forEach((line, i) => {
+            if (out.length < 500 && (matchCase ? line.includes(q) : line.toLowerCase().includes(q.toLowerCase()))) out.push({ workspaceId: e.id, studentId: e.studentId, name: name(e.studentId), path, line: i + 1, text: line.slice(0, 300) });
+          });
+        }
+      }
+      return out;
+    },
+
+    // 📤 put a file into every student's workspace now
+    async pushFileToClass(classId, path, content, replace = false) {
+      const db = load();
+      ownClass(db, classId);
+      if (!path || /^\/|\/$|(^|\/)\.\.?(\/|$)|[\\:*?"<>|]/.test(path) || path.length > 200) throw new Error('That file name will not work');
+      let added = 0;
+      let replaced = 0;
+      let kept = 0;
+      for (const e of db.enrollments.filter((x) => x.classId === classId && (x.kind || 'student') === 'student')) {
+        const mine = (db.files[e.id] ||= {});
+        if (!(path in mine)) (mine[path] = content), added++;
+        else if (replace) {
+          if (mine[path] !== content) keepVersion(db, e.id, path, mine[path], content, false);
+          mine[path] = content;
+          replaced++;
+        } else kept++;
+      }
+      save(db);
+      return { added, replaced, kept };
     },
 
     async copyStarterToStudents(classId) {

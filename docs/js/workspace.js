@@ -2869,6 +2869,19 @@ async function main() {
       shown = all.slice(0, 10);
       draw();
     };
+    // 📤 the teacher sent a file to everyone: fetch it now
+    classChannel.on('pushed-file', async ({ path } = {}) => {
+      if (typeof path !== 'string' || badName(path)) return;
+      try {
+        const f = (await store.list()).find((x) => x.path === path);
+        if (!f) return;
+        const fresh = !vfs.has(path);
+        if (vfs.get(path) !== f.content) vfs.set(path, f.content, 'remote');
+        $('saved').textContent = `📤 Your teacher sent you ${path}`;
+        $('saved').className = '';
+        if (fresh && !active) openFile(path, { announce: false });
+      } catch {}
+    });
     classChannel.on('announce', (a) => {
       if (!a || typeof a.body !== 'string' || all.some((x) => x.id === a.id)) return;
       all = [a, ...all];

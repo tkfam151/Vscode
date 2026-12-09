@@ -38,7 +38,7 @@ function watchPresence(backend, classId, el, onChange) {
 
 // --------------------------------------------------------------- tools card --
 
-export function classToolsCard({ backend, classId }) {
+export function classToolsCard({ backend, classId, channel = null }) {
   return h(
     'div',
     { class: 'card tools-card' },
@@ -51,6 +51,8 @@ export function classToolsCard({ backend, classId }) {
       h('a', { class: 'btn', href: `#/seating/${classId}`, 'data-feature': 'seating', title: 'Where everyone sits, with who is online and who needs help' }, '🪑 Seating plan'),
       h('button', { class: 'btn', type: 'button', 'data-feature': 'picker', onclick: () => openPicker({ backend, classId }) }, '🎲 Pick a name / make groups'),
       h('a', { class: 'btn', href: `#/similar/${classId}`, 'data-feature': 'similarity', title: 'Find handed-in work that looks very alike' }, '🔍 Check for copied work'),
+      h('a', { class: 'btn', href: `#/codesearch/${classId}`, 'data-feature': 'codesearch', title: "Search every student's code for some text" }, '🔎 Search code'),
+      h('button', { class: 'btn', type: 'button', 'data-feature': 'pushfile', title: "Put a file into every student's workspace now", onclick: () => pushFileDialog({ backend, classId, channel }) }, '📤 Send a file'),
     ),
   );
 }
@@ -592,4 +594,131 @@ export async function openPicker({ backend, classId }) {
     h('details', { class: 'small' }, h('summary', {}, '🚫 Students to keep apart'), apart, h('p', { class: 'muted small' }, 'Kept on this computer only.')),
     groupsOut,
   );
+}
+
+// ------------------------------------------------------------ search code --
+
+/** 🔎 Search every student's files in a class. */
+export function codeSearchView({ backend, page, classId, workspaceUrl }) {
+  const err = errorBox();
+  const q = h('input', { type: 'search', placeholder: 'e.g. input(  or  while True', 'aria-label': 'Text to find', maxlength: 100 });
+  const caseBox = h('input', { type: 'checkbox' });
+  const out = h('div', { class: 'search-out' });
+  const heading = h('h2', {}, '🔎 Search code');
+  backend.getRoster(classId).then((r) => (heading.textContent = `🔎 ${r.class.name} · Search code`)).catch(() => {});
+  const mark = (text, needle) => {
+    const i = caseBox.checked ? text.indexOf(needle) : text.toLowerCase().indexOf(needle.toLowerCase());
+    return i < 0 ? text : [text.slice(0, i), h('mark', {}, text.slice(i, i + needle.length)), text.slice(i + needle.length)];
+  };
+  const run = async (e) => {
+    e?.preventDefault();
+    err.hidden = true;
+    out.replaceChildren(h('p', { class: 'muted' }, 'Searching…'));
+    try {
+      const needle = q.value;
+      const rows = await backend.classCodeSearch(classId, needle, caseBox.checked);
+      if (!rows.length) return out.replaceChildren(h('p', { class: 'muted' }, `Nobody's code has "${needle}".`));
+      const by = new Map();
+      for (const r of rows) (by.get(r.workspaceId) || by.set(r.workspaceId, { name: r.name, rows: [] }).get(r.workspaceId)).rows.push(r);
+      out.replaceChildren(
+        h('p', { class: 'muted small' }, `${rows.length}${rows.length >= 500 ? '+' : ''} line${rows.length === 1 ? '' : 's'} in ${by.size} student${by.size === 1 ? "'s" : "s'"} code.`),
+        ...[...by].map(([ws, g]) =>
+          h(
+            'div',
+            { class: 'card search-hit' },
+            h('div', { class: 'row spread' }, h('strong', {}, g.name), h('a', { class: 'btn small', href: workspaceUrl(ws), target: '_blank' }, 'Open workspace ↗')),
+            h('table', { class: 'search-lines' }, g.rows.map((r) => h('tr', {}, h('td', { class: 'muted small' }, r.path), h('td', { class: 'muted small num' }, String(r.line)), h('td', {}, h('code', {}, mark(r.text, needle)))))),
+          ),
+        ),
+      );
+    } catch (x) {
+      out.replaceChildren();
+      showError(err, x);
+    }
+  };
+  setTimeout(() => q.focus(), 50);
+  return page(
+    h('p', {}, h('a', { href: `#/class/${classId}` }, '← Back to the class')),
+    heading,
+    h('form', { class: 'row search-form', onsubmit: run }, q, h('label', { class: 'inline small' }, caseBox, ' Match capitals'), h('button', { class: 'btn primary', type: 'submit' }, 'Search')),
+    h('p', { class: 'muted small' }, "Finds the text in every student's files in this class (not pictures). Handy for: who used a while loop, who still has the starter's TODO, who imported a library."),
+    err,
+    out,
+  );
+}
+
+// -------------------------------------------------------------- push file --
+
+/** 📤 Put a file into every student's workspace, now. */
+function pushFileDialog({ backend, classId, channel }) {
+  const dlg = h('dialog', { class: 'push-dialog' });
+  const close = () => (dlg.close(), dlg.remove());
+  const path = h('input', { placeholder: 'e.g. data.txt or lesson3/main.py', maxlength: 200, 'aria-label': 'File name' });
+  const text = h('textarea', { rows: 8, class: 'mono', placeholder: 'What goes in the file', 'aria-label': 'File contents' });
+  const starter = h('select', { 'aria-label': 'Starter file' }, h('option', { value: '' }, 'Or pick one of your starter files…'));
+  const upload = h('input', { type: 'file', 'aria-label': 'Upload a file' });
+  const replace = h('input', { type: 'checkbox' });
+  const msg = h('p', { class: 'small', role: 'status' });
+  let starters = [];
+  backend
+    .listStarterFiles(classId)
+    .then((list) => {
+      starters = list || [];
+      starter.append(...starters.filter((f) => !f.path.endsWith('/')).map((f) => h('option', { value: f.path }, f.path)));
+    })
+    .catch(() => {});
+  starter.onchange = () => {
+    const f = starters.find((x) => x.path === starter.value);
+    if (f) (path.value = f.path), (text.value = f.content.startsWith('data:') ? '' : f.content), (text.dataset.data = f.content.startsWith('data:') ? f.content : '');
+  };
+  upload.onchange = () => {
+    const f = upload.files[0];
+    if (!f) return;
+    if (f.size > 3_000_000) return (msg.className = 'error small'), (msg.textContent = 'That file is too big (about 3 MB at most).');
+    const r = new FileReader();
+    const isText = /^text\/|json|javascript|xml|csv/.test(f.type) || /\.(py|js|mjs|html?|css|txt|csv|json|md|lua|java|c|cpp|h)$/i.test(f.name);
+    r.onload = () => {
+      path.value ||= f.name;
+      if (isText) (text.value = r.result), (text.dataset.data = '');
+      else (text.value = ''), (text.dataset.data = r.result), (text.placeholder = `📎 ${f.name} (a picture or other file) is ready to send`);
+    };
+    isText ? r.readAsText(f) : r.readAsDataURL(f);
+  };
+  const send = h(
+    'button',
+    {
+      class: 'btn primary',
+      type: 'button',
+      onclick: async () => {
+        msg.className = 'small';
+        const p = path.value.trim().replace(/^\/+/, '');
+        if (!p) return (msg.className = 'error small'), (msg.textContent = 'Give the file a name.');
+        send.disabled = true;
+        try {
+          const r = await backend.pushFileToClass(classId, p, text.dataset.data || text.value, replace.checked);
+          channel?.send('pushed-file', { path: p });
+          msg.className = 'ok-line small';
+          msg.textContent = `✓ Sent ${p}: added for ${r.added} student${r.added === 1 ? '' : 's'}${r.replaced ? `, replaced for ${r.replaced}` : ''}${r.kept ? `. ${r.kept} already had a file with that name, so theirs was kept` : ''}. Students with ClassCode open get it straight away.`;
+        } catch (e) {
+          msg.className = 'error small';
+          msg.textContent = e.message;
+        }
+        send.disabled = false;
+      },
+    },
+    '📤 Send to everyone',
+  );
+  dlg.append(
+    h('h3', {}, "📤 Send a file to everyone"),
+    h('p', { class: 'muted small' }, "Puts the file into every student's workspace in this class, right now: a data file, a new task, or a fixed version of the starter code."),
+    h('label', {}, 'File name', path),
+    h('label', {}, 'Contents', text),
+    h('div', { class: 'row' }, starter, h('label', { class: 'inline small' }, 'or upload ', upload)),
+    h('label', { class: 'check small' }, replace, ' Replace it for students who already have this file (their old version stays in 🕘 Code history)'),
+    msg,
+    h('div', { class: 'row' }, send, h('button', { class: 'btn', type: 'button', onclick: close }, 'Close')),
+  );
+  document.body.append(dlg);
+  dlg.showModal();
+  path.focus();
 }

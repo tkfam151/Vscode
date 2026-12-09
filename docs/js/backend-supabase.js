@@ -622,6 +622,14 @@ export function create(url, anonKey) {
       ok(await sb.from('class_files').delete().eq('class_id', classId).eq('path', path));
     },
 
+    async classCodeSearch(classId, query, matchCase = false) {
+      return ok(await sb.rpc('class_code_search', { p_class: classId, p_query: query, p_case: !!matchCase })) || [];
+    },
+
+    async pushFileToClass(classId, path, content, replace = false) {
+      return ok(await sb.rpc('class_push_file', { p_class: classId, p_path: path, p_content: content, p_replace: !!replace }));
+    },
+
     async copyStarterToStudents(classId) {
       return ok(await sb.rpc('copy_starter_files', { p_class: classId }));
     },

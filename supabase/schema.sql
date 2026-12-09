@@ -886,6 +886,10 @@ language plpgsql security definer set search_path = '' as $$
 declare
   v_a public.assignments;
   v_auto numeric;
+  v_hidden_n integer;
+  v_hidden_ok integer;
+  v_vis_n integer;
+  v_vis_ok integer;
   v_row public.submissions;
 begin
   select * into v_a from public.assignments a where a.id = p_assignment and public.cc_open(a.published, a.settings) and public.cc_for(a.assignees, (select auth.uid()));
@@ -896,15 +900,26 @@ begin
     raise exception 'This assignment closed at the due date. Ask your teacher if you need more time.';
   end if;
   if v_a.kind = 'quiz' then v_auto := public.quiz_score(p_assignment, coalesce(p_answers, '{}')); end if;
+  -- ✅ marked from the checks: visible ones (run on the student's computer) plus hidden ones (checked on the server)
+  if v_a.kind = 'code' and coalesce((v_a.settings ->> 'autoMark')::boolean, false) then
+    select coalesce(jsonb_array_length(k.answers -> '__hidden'), 0) into v_hidden_n from public.assignment_keys k where k.assignment_id = p_assignment;
+    v_hidden_n := coalesce(v_hidden_n, 0);
+    select least(v_hidden_n, r.passed) into v_hidden_ok from public.challenge_results r where r.assignment_id = p_assignment and r.student_id = (select auth.uid());
+    v_vis_n := jsonb_array_length(coalesce(v_a.tests, '[]'));
+    v_vis_ok := least(v_vis_n, (select count(*) from jsonb_array_elements(case when jsonb_typeof(p_checks) = 'array' then p_checks else '[]' end) x where x ->> 'pass' = 'true'));
+    if v_vis_n + v_hidden_n > 0 then
+      v_auto := round(v_a.points * (v_vis_ok + coalesce(v_hidden_ok, 0)) / (v_vis_n + v_hidden_n), 1);
+    end if;
+  end if;
   insert into public.submissions as s (assignment_id, class_id, student_id, status, files, answers, turned_in_at, auto_score, check_results)
   values (p_assignment, v_a.class_id, (select auth.uid()), 'turned_in', coalesce(p_files, '[]'), coalesce(p_answers, '{}'), now(), v_auto, p_checks)
   on conflict (assignment_id, student_id) do update
     set status = 'turned_in', files = excluded.files, answers = excluded.answers, turned_in_at = now(),
         auto_score = excluded.auto_score, check_results = excluded.check_results,
         -- a quiz nobody has marked by hand yet is marked from the key
-        score = case when v_a.kind = 'quiz' and s.graded_at is null then excluded.auto_score else s.score end
+        score = case when (v_a.kind = 'quiz' or excluded.auto_score is not null) and s.graded_at is null then excluded.auto_score else s.score end
   returning * into v_row;
-  if v_a.kind = 'quiz' and v_row.graded_at is null then
+  if (v_a.kind = 'quiz' or v_auto is not null) and v_row.graded_at is null then
     update public.submissions set score = v_auto where id = v_row.id;
   end if;
   return json_build_object('status', 'turned_in', 'turnedInAt', v_row.turned_in_at, 'late', v_a.due_at is not null and v_row.turned_in_at > v_a.due_at);
@@ -4598,3 +4613,52 @@ language sql security definer set search_path = '' as $$
 $$;
 revoke all on function public.password_changed() from public, anon;
 grant execute on function public.password_changed() to authenticated;
+
+-- --------------------------------------- v35: search code, send a file --
+-- 🔍 Teachers: find text in every student's files in a class (pictures skipped).
+create or replace function public.class_code_search(p_class uuid, p_query text, p_case boolean default false) returns json
+language plpgsql stable security definer set search_path = '' as $$
+declare
+  v_q text := left(coalesce(p_query, ''), 100);
+begin
+  if not public.is_class_teacher(p_class) then raise exception 'Class not found'; end if;
+  if char_length(trim(v_q)) < 2 then raise exception 'Type at least 2 letters to search for'; end if;
+  return (select coalesce(json_agg(json_build_object('workspaceId', m.ws, 'studentId', m.sid, 'name', m.name, 'path', m.path, 'line', m.n, 'text', left(m.line, 300))
+            order by lower(m.name), m.path, m.n), '[]'::json)
+          from (select e.id as ws, e.student_id as sid, p.display_name as name, f.path, l.n, l.line
+                from public.enrollments e
+                join public.profiles p on p.id = e.student_id
+                join public.files f on f.workspace_id = e.id
+                cross join lateral regexp_split_to_table(f.content, E'\n') with ordinality as l(line, n)
+                where e.class_id = p_class and e.kind = 'student' and f.content not like 'data:%' and octet_length(f.content) <= 500000
+                  and case when p_case then position(v_q in l.line) > 0 else position(lower(v_q) in lower(l.line)) > 0 end
+                order by lower(p.display_name), f.path, l.n
+                limit 500) m);
+end $$;
+
+-- 📤 Teachers: put a file into every student's workspace in a class, now.
+-- p_replace: also replace it for students who already have that file (their old version stays in Code history).
+create or replace function public.class_push_file(p_class uuid, p_path text, p_content text, p_replace boolean default false) returns json
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_added int;
+  v_replaced int;
+begin
+  if not public.is_class_teacher(p_class) then raise exception 'Class not found'; end if;
+  if p_path is null or p_path !~ '^[^/][^\\:*?"<>|]{0,199}$' or p_path ~ '(^|/)\.\.?(/|$)' or p_path ~ '/$' then raise exception 'That file name will not work'; end if;
+  if octet_length(coalesce(p_content, '')) > 3500000 then raise exception 'That file is too big (about 3 MB at most)'; end if;
+  select count(*) filter (where not exists (select 1 from public.files f where f.workspace_id = e.id and f.path = p_path)),
+         count(*) filter (where exists (select 1 from public.files f where f.workspace_id = e.id and f.path = p_path))
+    into v_added, v_replaced
+  from public.enrollments e where e.class_id = p_class and e.kind = 'student';
+  insert into public.files (workspace_id, path, content, updated_at)
+  select e.id, p_path, coalesce(p_content, ''), now() from public.enrollments e where e.class_id = p_class and e.kind = 'student'
+  on conflict (workspace_id, path) do update set content = excluded.content, updated_at = now()
+    where p_replace and public.files.content is distinct from excluded.content;
+  return json_build_object('added', v_added, 'replaced', case when p_replace then v_replaced else 0 end, 'kept', case when p_replace then 0 else v_replaced end);
+end $$;
+
+revoke all on function public.class_code_search(uuid, text, boolean) from public, anon;
+revoke all on function public.class_push_file(uuid, text, text, boolean) from public, anon;
+grant execute on function public.class_code_search(uuid, text, boolean) to authenticated;
+grant execute on function public.class_push_file(uuid, text, text, boolean) to authenticated;
