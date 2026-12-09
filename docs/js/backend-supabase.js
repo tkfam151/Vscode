@@ -307,6 +307,23 @@ export function create(url, anonKey) {
       ok(await sb.rpc('set_classwork', { p_class: classId, p_topics: topics, p_order: order }));
     },
 
+    // ---- flashcards ----
+    async flashSets(classId) {
+      return ok(await sb.rpc('flash_sets', { p_class: classId })) || [];
+    },
+    async flashSaveSet(classId, { id = null, title, cards, published = true }) {
+      return ok(await sb.rpc('flash_save_set', { p_class: classId, p_id: id, p_title: title, p_cards: cards, p_published: published }));
+    },
+    async flashDeleteSet(id) {
+      ok(await sb.rpc('flash_delete_set', { p_id: id }));
+    },
+    async flashSaveProgress(setId, progress) {
+      ok(await sb.rpc('flash_save_progress', { p_set: setId, p_progress: progress }));
+    },
+    async flashClassProgress(setId) {
+      return ok(await sb.rpc('flash_class_progress', { p_set: setId })) || [];
+    },
+
     async classGrading(classId) {
       return ok(await sb.rpc('class_grading', { p_class: classId })) || {};
     },

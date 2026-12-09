@@ -4177,3 +4177,104 @@ begin
 end $$;
 revoke all on function public.save_draft(uuid, jsonb, jsonb) from public, anon;
 grant execute on function public.save_draft(uuid, jsonb, jsonb) to authenticated;
+
+-- -------------------------------------------------------------- flashcards --
+-- Card sets a teacher makes for a class: [{ id, front, back }].
+create table if not exists public.flashcard_sets (
+  id uuid primary key default gen_random_uuid(),
+  class_id uuid not null references public.classes (id) on delete cascade,
+  title text not null check (char_length(title) between 1 and 120),
+  cards jsonb not null default '[]' check (jsonb_typeof(cards) = 'array' and jsonb_array_length(cards) <= 300 and octet_length(cards::text) <= 300000),
+  published boolean not null default true,
+  created_by uuid references public.profiles (id) on delete set null,
+  created_at timestamptz not null default now()
+);
+create index if not exists flashcard_sets_by_class on public.flashcard_sets (class_id);
+-- Each student's spaced review: { "<card id>": { "box": 1-5, "due": "YYYY-MM-DD" }, "best": seconds }
+create table if not exists public.flashcard_progress (
+  set_id uuid not null references public.flashcard_sets (id) on delete cascade,
+  student_id uuid not null references public.profiles (id) on delete cascade,
+  progress jsonb not null default '{}' check (jsonb_typeof(progress) = 'object' and octet_length(progress::text) <= 60000),
+  updated_at timestamptz not null default now(),
+  primary key (set_id, student_id)
+);
+alter table public.flashcard_sets enable row level security;
+alter table public.flashcard_progress enable row level security;
+-- everything goes through the functions below
+drop policy if exists "no direct access" on public.flashcard_sets;
+create policy "no direct access" on public.flashcard_sets for select to authenticated using (false);
+drop policy if exists "no direct access" on public.flashcard_progress;
+create policy "no direct access" on public.flashcard_progress for select to authenticated using (false);
+
+create or replace function public.flash_sets(p_class uuid) returns json
+language sql stable security definer set search_path = '' as $$
+  select coalesce(json_agg(json_build_object('id', f.id, 'title', f.title, 'cards', f.cards, 'published', f.published, 'createdAt', f.created_at,
+           'mine', (select p.progress from public.flashcard_progress p where p.set_id = f.id and p.student_id = (select auth.uid())))
+         order by f.created_at desc), '[]'::json)
+  from public.flashcard_sets f
+  where f.class_id = p_class and (public.is_class_teacher(p_class) or (f.published and public.is_class_member(p_class)));
+$$;
+
+create or replace function public.flash_save_set(p_class uuid, p_id uuid, p_title text, p_cards jsonb, p_published boolean) returns uuid
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_id uuid;
+begin
+  if not public.is_class_teacher(p_class) then raise exception 'Only the class teacher can change this'; end if;
+  if char_length(btrim(coalesce(p_title, ''))) not between 1 and 120 then raise exception 'A title must be 1 to 120 characters'; end if;
+  if jsonb_typeof(p_cards) <> 'array' or jsonb_array_length(p_cards) < 2 then raise exception 'A set needs at least two cards'; end if;
+  if exists (select 1 from jsonb_array_elements(p_cards) c where char_length(coalesce(c ->> 'front', '')) not between 1 and 500 or char_length(coalesce(c ->> 'back', '')) not between 1 and 1000 or coalesce(c ->> 'id', '') = '') then
+    raise exception 'Every card needs a front (up to 500 characters) and a back (up to 1000)';
+  end if;
+  if p_id is null then
+    if (select count(*) from public.flashcard_sets f where f.class_id = p_class) >= 100 then raise exception 'A class can have at most 100 sets'; end if;
+    insert into public.flashcard_sets (class_id, title, cards, published, created_by) values (p_class, btrim(p_title), p_cards, coalesce(p_published, true), (select auth.uid())) returning id into v_id;
+  else
+    update public.flashcard_sets f set title = btrim(p_title), cards = p_cards, published = coalesce(p_published, true) where f.id = p_id and f.class_id = p_class returning id into v_id;
+    if v_id is null then raise exception 'Set not found'; end if;
+  end if;
+  return v_id;
+end $$;
+
+create or replace function public.flash_delete_set(p_id uuid) returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  delete from public.flashcard_sets f where f.id = p_id and public.is_class_teacher(f.class_id);
+end $$;
+
+create or replace function public.flash_save_progress(p_set uuid, p_progress jsonb) returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  if not exists (select 1 from public.flashcard_sets f join public.enrollments e on e.class_id = f.class_id
+                 where f.id = p_set and f.published and e.student_id = (select auth.uid()) and e.kind = 'student') then
+    raise exception 'Set not found';
+  end if;
+  if jsonb_typeof(p_progress) <> 'object' or octet_length(p_progress::text) > 60000 then raise exception 'Bad progress'; end if;
+  insert into public.flashcard_progress (set_id, student_id, progress) values (p_set, (select auth.uid()), p_progress)
+  on conflict (set_id, student_id) do update set progress = excluded.progress, updated_at = now();
+end $$;
+
+-- Teacher: how far each student has got (cards in box 4 or 5 count as learnt).
+create or replace function public.flash_class_progress(p_set uuid) returns json
+language sql stable security definer set search_path = '' as $$
+  select coalesce(json_agg(json_build_object('studentId', e.student_id, 'name', pr.display_name,
+           'learnt', (select count(*) from jsonb_each(coalesce(p.progress, '{}')) x where jsonb_typeof(x.value) = 'object' and (x.value ->> 'box')::int >= 4),
+           'seen', (select count(*) from jsonb_each(coalesce(p.progress, '{}')) x where jsonb_typeof(x.value) = 'object'),
+           'best', p.progress -> 'best', 'updatedAt', p.updated_at) order by pr.display_name), '[]'::json)
+  from public.flashcard_sets f
+  join public.enrollments e on e.class_id = f.class_id and e.kind = 'student'
+  join public.profiles pr on pr.id = e.student_id
+  left join public.flashcard_progress p on p.set_id = f.id and p.student_id = e.student_id
+  where f.id = p_set and public.is_class_teacher(f.class_id);
+$$;
+
+revoke all on function public.flash_sets(uuid) from public, anon;
+revoke all on function public.flash_save_set(uuid, uuid, text, jsonb, boolean) from public, anon;
+revoke all on function public.flash_delete_set(uuid) from public, anon;
+revoke all on function public.flash_save_progress(uuid, jsonb) from public, anon;
+revoke all on function public.flash_class_progress(uuid) from public, anon;
+grant execute on function public.flash_sets(uuid) to authenticated;
+grant execute on function public.flash_save_set(uuid, uuid, text, jsonb, boolean) to authenticated;
+grant execute on function public.flash_delete_set(uuid) to authenticated;
+grant execute on function public.flash_save_progress(uuid, jsonb) to authenticated;
+grant execute on function public.flash_class_progress(uuid) to authenticated;

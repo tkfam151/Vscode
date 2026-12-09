@@ -45,6 +45,7 @@ import { consentView, myDataView, dataProtectionView, CONSENT_VERSION } from './
 import { materialsPanel } from './materials.js';
 import { classworkCard, joinPanel, rememberJoin, takeJoin, meetControl } from './classwork.js';
 import { todoView, toReviewView } from './grading.js';
+import { flashcardsView } from './flashcards.js';
 import { assignmentEditor, gradebookView, gradeView, studentWork, studentAssignment } from './assignments.js';
 
 const root = document.getElementById('app');
@@ -379,6 +380,7 @@ function studentHome() {
                 // the few things used every lesson stay in view; everything else is under "More"
                 const more = [
                   featureOn(c.features, 'materials') && h('a', { href: `#/materials/${c.id}` }, '📚 Materials'),
+                  featureOn(c.features, 'flashcards') && h('a', { href: `#/flashcards/${c.id}` }, '🃏 Flashcards'),
                   featureOn(c.features, 'badges') && h('a', { href: `#/progress/${c.id}` }, '🏅 Badges'),
                   featureOn(c.features, 'journal') && h('a', { href: `#/journal/${c.id}` }, '📓 Journal'),
                   featureOn(c.features, 'kudos') && h('a', { href: `#/kudos/${c.id}` }, '🙌 Kudos'),
@@ -1144,7 +1146,7 @@ function teacherClass(classId) {
       kudosCard({ backend, classId }),
     ),
     tabPanel('work',
-      h('div', { class: 'row' }, h('a', { class: 'btn small', href: `#/library/${classId}`, 'data-feature': 'library' }, '🏫 School library'), h('a', { class: 'btn small', href: `#/skills/${classId}`, 'data-feature': 'skills' }, '🧭 Skills map')),
+      h('div', { class: 'row' }, h('a', { class: 'btn small', href: `#/library/${classId}`, 'data-feature': 'library' }, '🏫 School library'), h('a', { class: 'btn small', href: `#/skills/${classId}`, 'data-feature': 'skills' }, '🧭 Skills map'), h('a', { class: 'btn small', href: `#/flashcards/${classId}`, 'data-feature': 'flashcards' }, '🃏 Flashcards')),
       feat('assignments', assignments.el),
       lessonsCard({ backend, classId }),
       peerCard({ backend, classId }),
@@ -1422,6 +1424,7 @@ function render() {
     else if (hash === '#/typing') view = typingView({ page });
     else if (hash === '#/calendar') view = calendarView({ backend, page, me });
     else if (hash === '#/todo') view = todoView({ backend, page, me });
+    else if ((m = /^#\/flashcards\/([\w-]+)$/.exec(hash))) view = flashcardsView({ backend, page, classId: m[1], me });
     else if ((m = /^#\/stream\/([\w-]+)$/.exec(hash))) view = streamView({ backend, page, classId: m[1], me });
     else if ((m = /^#\/journal\/([\w-]+)$/.exec(hash))) view = journalView({ backend, page, classId: m[1] });
     else if ((m = /^#\/kudos\/([\w-]+)$/.exec(hash))) view = kudosView({ backend, page, classId: m[1] });
@@ -1454,6 +1457,7 @@ function render() {
     let m;
     if ((m = /^#\/class\/([\w-]+)$/.exec(hash))) view = teacherClass(m[1]);
     else if (hash === '#/to-review') view = toReviewView({ backend, page, me });
+    else if ((m = /^#\/flashcards\/([\w-]+)$/.exec(hash))) view = flashcardsView({ backend, page, classId: m[1], me });
     else if ((m = /^#\/safety\/([\w-]+)$/.exec(hash))) view = safetyReportsView({ backend, page, classId: m[1] });
     else if ((m = /^#\/journals\/([\w-]+)$/.exec(hash))) view = classJournalsView({ backend, page, classId: m[1] });
     else if ((m = /^#\/doc-edit\/([\w-]+)\/([\w-]+)$/.exec(hash))) view = documentEditor({ backend, page, classId: m[1], id: m[2], me });

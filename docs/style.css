@@ -1336,3 +1336,16 @@ table.loans tr.overdue td { color: #b91c1c; }
 .label-pic img { display: block; max-width: 100%; border-radius: 8px; }
 .label-pic.small img { max-width: 320px; }
 .label-pic .pin { position: absolute; transform: translate(-50%, -50%); background: #1d4ed8; color: #fff; border-radius: 50%; width: 24px; height: 24px; display: grid; place-items: center; font: 700 12px/1 system-ui; border: 2px solid #fff; box-shadow: 0 1px 3px rgba(0,0,0,.35); pointer-events: none; }
+/* flashcards */
+.flash-set h3 { margin: 0; }
+.flash-card { display: grid; place-items: center; gap: 6px; position: relative; width: 100%; max-width: 560px; min-height: 220px; margin: 10px 0; padding: 24px; border: 1px solid var(--line); border-radius: 14px; background: #fff; box-shadow: 0 2px 8px rgba(15, 23, 42, .06); cursor: pointer; text-align: center; }
+.flash-card.flipped { background: #f0f7ff; }
+.flash-text { font-size: 26px; font-weight: 600; overflow-wrap: anywhere; }
+.flash-side { position: absolute; top: 10px; left: 14px; }
+.flash-card .say { position: absolute; top: 8px; right: 10px; }
+.flash-rate .btn { min-width: 110px; }
+.match-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; margin-top: 10px; }
+.match-tile { min-height: 80px; padding: 10px; border: 1px solid var(--line); border-radius: 10px; background: #fff; font: inherit; font-weight: 600; cursor: pointer; overflow-wrap: anywhere; }
+.match-tile.picked { border-color: #2563eb; background: #eff6ff; }
+.match-tile.wrong { border-color: #dc2626; background: #fef2f2; }
+.match-tile.gone { visibility: hidden; }
