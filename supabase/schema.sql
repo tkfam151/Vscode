@@ -4662,3 +4662,53 @@ revoke all on function public.class_code_search(uuid, text, boolean) from public
 revoke all on function public.class_push_file(uuid, text, text, boolean) from public, anon;
 grant execute on function public.class_code_search(uuid, text, boolean) to authenticated;
 grant execute on function public.class_push_file(uuid, text, text, boolean) to authenticated;
+
+-- ------------------------------------------------- v35: plan the term --
+-- 🗓 Teachers set when each assignment appears (settings.publishAt) and,
+-- optionally, when it is due. p_plan: [{ id, publishAt, dueAt? }]; publishAt null = no plan.
+create or replace function public.plan_assignments(p_class uuid, p_plan jsonb) returns integer
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_x jsonb;
+  v_n integer := 0;
+begin
+  if not public.is_class_teacher(p_class) then raise exception 'Class not found'; end if;
+  if jsonb_typeof(coalesce(p_plan, 'null')) <> 'array' or jsonb_array_length(p_plan) > 300 then raise exception 'Bad plan'; end if;
+  for v_x in select * from jsonb_array_elements(p_plan) loop
+    update public.assignments a set
+      settings = case when nullif(v_x ->> 'publishAt', '') is null then a.settings - 'publishAt'
+                      else a.settings || jsonb_build_object('publishAt', to_char((v_x ->> 'publishAt')::timestamptz at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')) end,
+      published = case when nullif(v_x ->> 'publishAt', '') is null then a.published else true end,
+      due_at = case when v_x ? 'dueAt' then nullif(v_x ->> 'dueAt', '')::timestamptz else a.due_at end
+    where a.id = (v_x ->> 'id')::uuid and a.class_id = p_class;
+    if found then v_n := v_n + 1; end if;
+  end loop;
+  return v_n;
+end $$;
+revoke all on function public.plan_assignments(uuid, jsonb) from public, anon;
+grant execute on function public.plan_assignments(uuid, jsonb) to authenticated;
+
+-- --------------------------------------------- v35: school coding report --
+-- 📊 For the term report: per class, how the coding went since p_from.
+create or replace function public.school_coding_report(p_org uuid, p_from timestamptz) returns json
+language plpgsql stable security definer set search_path = '' as $$
+begin
+  if not public.can_admin_org(p_org) then raise exception 'Only this school''s admins can see this'; end if;
+  return (select coalesce(json_agg(r order by r.class), '[]'::json) from (
+    select c.name as class,
+      (select count(*) from public.submissions s join public.assignments a on a.id = s.assignment_id
+         where a.class_id = c.id and a.kind = 'code' and s.turned_in_at >= p_from) as "codeHandedIn",
+      (select round(avg(x.share) * 100) from (
+         select (select count(*) filter (where t ->> 'pass' = 'true')::numeric / nullif(count(*), 0) from jsonb_array_elements(s.check_results) t) as share
+         from public.submissions s join public.assignments a on a.id = s.assignment_id
+         where a.class_id = c.id and jsonb_typeof(s.check_results) = 'array' and s.turned_in_at >= p_from) x) as "checksPct",
+      (select round(avg(r.passed::numeric / nullif(r.total, 0)) * 100) from public.challenge_results r
+         where r.class_id = c.id and r.updated_at >= p_from) as "hiddenPct",
+      (select count(*) from public.battles b where b.class_id = c.id and b.status = 'done' and b.created_at >= p_from) as battles,
+      (select count(*) from public.contest_solves cs join public.contests k on k.id = cs.contest_id
+         where k.class_id = c.id and cs.solved_at >= p_from) as "contestSolves",
+      (select count(*) from public.published_sites x where x.class_id = c.id) as sites
+    from public.classes c where c.org_id is not distinct from p_org) r);
+end $$;
+revoke all on function public.school_coding_report(uuid, timestamptz) from public, anon;
+grant execute on function public.school_coding_report(uuid, timestamptz) to authenticated;

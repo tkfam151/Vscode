@@ -17,6 +17,7 @@ import { galleryView, statsView, certificatesView } from './extras.js';
 import { dailyCard } from './daily.js';
 import { contestCard, contestView } from './contest.js';
 import { battleView } from './battle.js';
+import { termPlanView } from './termplan.js';
 import { clearSnapshots } from './offline.js';
 import { journalView, classJournalsView, kudosView, kudosCard, spotlightLine, portfolioView } from './student.js';
 import { featureOn, applyFeatures } from './features.js';
@@ -1671,6 +1672,7 @@ function render() {
     else if ((m = /^#\/hackathon\/([\w-]+)$/.exec(hash))) view = hackathonView({ backend, page, classId: m[1], me });
     else if ((m = /^#\/watch\/([\w-]+)$/.exec(hash))) view = watchView({ backend, page, classId: m[1], workspaceUrl });
     else if ((m = /^#\/codesearch\/([\w-]+)$/.exec(hash))) view = codeSearchView({ backend, page, classId: m[1], workspaceUrl });
+    else if ((m = /^#\/plan\/([\w-]+)$/.exec(hash))) view = termPlanView({ backend, page, classId: m[1] });
     else if ((m = /^#\/battle\/([\w-]+)$/.exec(hash))) view = battleView({ backend, page, classId: m[1] });
     else if ((m = /^#\/replay\/([\w-]+)\/([\w-]+)$/.exec(hash))) view = replayView({ backend, page, classId: m[1], workspaceId: m[2] });
     else if ((m = /^#\/seating\/([\w-]+)$/.exec(hash))) view = seatingView({ backend, page, classId: m[1], workspaceUrl });

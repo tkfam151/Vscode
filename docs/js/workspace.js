@@ -23,12 +23,13 @@ import { DATASETS } from './datasets.js';
 import { watchFocus } from './term.js';
 import { askChecklist, peerHelpers } from './teach.js';
 import { debugPanel, snippetMenu } from './codetools.js';
+import { webCheckPanel } from './webcheck.js';
 import { quietNow, quietScreen } from './safety.js';
 import { backend, demoMode, tryDemo } from './backend.js';
 import { IDLE_MINUTES, SCHOOL_NAME } from '../config.js';
 import { VFS, entryFor } from './vfs.js';
 import { isImage, isDataUrl, imageUrl, readUpload, sizeLabel } from './media.js';
-import { makeZip } from './zip.js';
+import { makeZip, readZip } from './zip.js';
 
 // Per-person settings for this browser (text size, word wrap, panel sizes).
 const PREFS_KEY = 'classcode_prefs';
@@ -518,6 +519,7 @@ async function main() {
     editor.setModel(path && !picture && !blocks ? modelFor(path) : null);
     $('editor').hidden = !!picture || !!blocks || !path;
     showSymbols();
+    $('webCheckBtn').hidden = !(on('webcheck') && /\.(html?|css)$/i.test(path || ''));
     $('imageView').hidden = !picture;
     $('blocksView').hidden = !blocks;
     $('emptyState').hidden = !!path;
@@ -2576,6 +2578,14 @@ async function main() {
     const problems = [];
     let last = null;
     for (const file of fileList) {
+      if (/\.zip$/i.test(file.name) && on('restorezip')) {
+        try {
+          last = (await unpackZip(file, base)) || last;
+        } catch (e) {
+          problems.push(`${file.name}: ${e.message}`);
+        }
+        continue;
+      }
       const path = (base ? base + '/' : '') + file.name.replace(/[\\/]/g, '_');
       if (badName(path)) {
         problems.push(`${file.name}: that name is not allowed`);
@@ -2597,6 +2607,39 @@ async function main() {
     if (last) openFile(last);
     if (problems.length) alert(problems.join('\n'));
   }
+  // 💾 put back work from a .zip (like one made with ⬇ Download as .zip)
+  async function unpackZip(file, base) {
+    if (file.size > 20_000_000) throw new Error('that .zip is too big (20 MB at most).');
+    const entries = (await readZip(await file.arrayBuffer())).filter((e) => !/(^|\/)(__MACOSX|\.git)(\/|$)|(^|\/)\.DS_Store$/.test(e.name));
+    const files = entries.filter((e) => !e.name.endsWith('/'));
+    if (!files.length) throw new Error('there are no files in it.');
+    if (files.length > 300) throw new Error('it has more than 300 files.');
+    const where = base ? `the ${base}/ folder` : 'your workspace';
+    const same = files.filter((e) => vfs.has((base ? base + '/' : '') + e.name)).length;
+    if (!confirm(`Unpack ${file.name} into ${where}?\n\n${files.length} file${files.length === 1 ? '' : 's'}${same ? `, ${same} of them replacing files you already have (the old versions stay in 🕘 Code history)` : ''}.`)) return null;
+    const skipped = [];
+    let first = null;
+    for (const e of entries) {
+      const path = (base ? base + '/' : '') + e.name.replace(/\/+$/, '');
+      if (badName(path)) {
+        skipped.push(e.name);
+        continue;
+      }
+      if (e.name.endsWith('/')) {
+        vfs.mkdir(path, 'editor');
+        continue;
+      }
+      try {
+        const { content } = await readUpload(new File([e.data], e.name.split('/').pop()));
+        vfs.set(path, content);
+        first ||= path;
+      } catch {
+        skipped.push(e.name);
+      }
+    }
+    if (skipped.length) alert(`Unpacked ${file.name}. Not added (not a text, code or picture file, too big, or a name that is not allowed):\n${skipped.slice(0, 15).join('\n')}${skipped.length > 15 ? `\n…and ${skipped.length - 15} more` : ''}`);
+    return first;
+  }
   $('upload').onclick = () => $('uploadInput').click();
   // 📊 practice data: pick a ready-made file and add it to the selected folder
   // 🐞 step through Python, and 🧷 snippets
@@ -2612,6 +2655,22 @@ async function main() {
       onClose: () => (($('preview').hidden = true), fit()),
     });
     showSidePanel(dbg.el);
+  };
+  // 🩺 check a web page for common mistakes
+  let wc = null;
+  $('webCheckBtn').onclick = () => {
+    wc ||= webCheckPanel({
+      getFile: () => (active ? { path: active, content: vfs.get(active) || '' } : null),
+      exists: (p) => vfs.has(p) || vfs.isDir(p),
+      goTo: (line) => {
+        editor.revealLineInCenter(line);
+        editor.setPosition({ lineNumber: line, column: 1 });
+        editor.focus();
+      },
+      onClose: () => (($('preview').hidden = true), fit()),
+    });
+    showSidePanel(wc.el);
+    wc.run();
   };
   const snips = snippetMenu({ editor, getPath: () => active || '' });
   $('snipBtn').after(snips.menu);

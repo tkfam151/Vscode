@@ -206,6 +206,7 @@ export function classworkCard({ backend, classId }) {
         h('button', { type: 'button', class: 'btn', 'data-feature': 'reuse', onclick: () => reuseDialog({ backend, classId, onDone: reload }) }, '♻ Reuse work'),
         h('a', { class: 'btn', href: `#/exercises/${classId}` }, '📚 Exercise library'),
         h('a', { class: 'btn', href: `#/grades/${classId}` }, '📊 Gradebook'),
+        h('a', { class: 'btn', href: `#/plan/${classId}`, 'data-feature': 'termplan', title: 'Put each assignment in a week of the term' }, '🗓 Plan the term'),
       ),
     ),
     h('p', { class: 'muted' }, 'Set work or a quiz, and group it under topics. Drag work or topics (or use ↑ ↓) to change the order students see.'),

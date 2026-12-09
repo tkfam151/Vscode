@@ -511,6 +511,7 @@ export function termReportCard({ backend, org }) {
     err.hidden = true;
     try {
       const x = await backend.schoolExport(org.id);
+      const coding = await backend.schoolCodingReport?.(org.id, from.value || '2000-01-01').catch(() => null);
       const be = !!org.print?.beDates;
       const start = from.value || '0000';
       const rows = x.classes.map((c) => {
@@ -530,6 +531,10 @@ export function termReportCard({ backend, org }) {
         <table><thead><tr><th>Class</th><th>Teacher</th><th class="num">Students</th><th class="num">Average mark</th><th class="num">Work handed in</th><th class="num">Days per student</th></tr></thead>
         <tbody>${rows.map((r) => `<tr><td>${esc(r.class)}</td><td>${esc(r.teacher)}</td><td class="num">${r.students}</td><td class="num">${r.avg == null ? '–' : `${r.avg}%`}</td><td class="num">${r.handIn == null ? '–' : `${r.handIn}%`}</td><td class="num">${r.days}</td></tr>`).join('') || '<tr><td colspan="6">No classes yet.</td></tr>'}</tbody></table>
         <p class="meta">Average mark: the mean of each student's overall mark on marked work. Work handed in: of the work that is due. Days: days a student opened ClassCode in class since the start date.</p>
+        ${coding?.length ? `<h2>Coding</h2>
+        <table><thead><tr><th>Class</th><th class="num">Code handed in</th><th class="num">Checks passed</th><th class="num">Hidden checks passed</th><th class="num">Battles</th><th class="num">Contest problems solved</th><th class="num">Websites published</th></tr></thead>
+        <tbody>${coding.map((r) => `<tr><td>${esc(r.class)}</td><td class="num">${r.codeHandedIn}</td><td class="num">${r.checksPct == null ? '–' : `${r.checksPct}%`}</td><td class="num">${r.hiddenPct == null ? '–' : `${r.hiddenPct}%`}</td><td class="num">${r.battles}</td><td class="num">${r.contestSolves}</td><td class="num">${r.sites}</td></tr>`).join('')}</tbody></table>
+        <p class="meta">Code handed in: code work handed in since the start date. Checks passed: the average share of a task's checks that handed-in work passed. Hidden checks: the average best result on hidden checks (checked on the server).</p>` : ''}
         <h2>Comments</h2><div class="lines"></div>
         ${signatures([{ role: 'Head of department' }, { role: org.print?.principalTitle || 'Principal' }], { stamp: true })}`;
       printDocs({ title: `${org.name} – term report`, org, pages: [{ html, ref }], flow: true, css: '.stats{display:flex;gap:3mm;margin:3mm 0 4mm}.stats div{flex:1;border:1px solid var(--line);border-radius:3px;padding:2mm;text-align:center}.stats b{display:block;font-size:15pt}.stats span{color:var(--soft);font-size:8pt}.meta{color:var(--soft);font-size:8pt}.lines{height:26mm;background:repeating-linear-gradient(transparent 0 6.5mm,#d1d5db 6.5mm 6.8mm)}' });
@@ -537,5 +542,5 @@ export function termReportCard({ backend, org }) {
       showError(err, e);
     }
   };
-  return h('details', { class: 'card', 'data-feature': 'printing' }, h('summary', {}, h('strong', {}, "🏫 Term report for the principal")), h('p', { class: 'muted small' }, 'One page with every class in the school: students, average marks, work handed in and attendance.'), h('div', { class: 'row' }, h('label', { class: 'inline' }, 'Term started ', from), h('button', { class: 'btn small primary', onclick: go }, '🖨 Print')), err);
+  return h('details', { class: 'card', 'data-feature': 'printing' }, h('summary', {}, h('strong', {}, "🏫 Term report for the principal")), h('p', { class: 'muted small' }, 'One page with every class in the school: students, average marks, work handed in, attendance, and how the coding went (checks passed, battles, contests, websites).'), h('div', { class: 'row' }, h('label', { class: 'inline' }, 'Term started ', from), h('button', { class: 'btn small primary', onclick: go }, '🖨 Print')), err);
 }

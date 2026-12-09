@@ -622,6 +622,10 @@ export function create(url, anonKey) {
       ok(await sb.from('class_files').delete().eq('class_id', classId).eq('path', path));
     },
 
+    async planAssignments(classId, plan) {
+      return ok(await sb.rpc('plan_assignments', { p_class: classId, p_plan: plan }));
+    },
+
     async classCodeSearch(classId, query, matchCase = false) {
       return ok(await sb.rpc('class_code_search', { p_class: classId, p_query: query, p_case: !!matchCase })) || [];
     },
@@ -1053,6 +1057,10 @@ export function create(url, anonKey) {
     },
 
     // ---- school data export ----
+    async schoolCodingReport(orgId, from) {
+      return ok(await sb.rpc('school_coding_report', { p_org: orgId || null, p_from: new Date(from).toISOString() })) || [];
+    },
+
     async schoolExport(orgId) {
       return ok(await sb.rpc('school_export', { p_org: orgId || null }));
     },

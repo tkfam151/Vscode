@@ -1539,3 +1539,29 @@ table.loans tr.overdue td { color: #b91c1c; }
 .push-dialog label { display: grid; gap: 4px; margin-bottom: 8px; }
 .push-dialog label.check, .push-dialog label.inline { display: flex; }
 .push-dialog textarea { width: 100%; }
+
+/* 🩺 web page checker */
+.wc-list { display: grid; gap: 4px; }
+.wc-item { display: flex; gap: 6px; align-items: flex-start; text-align: left; border: 1px solid #e2e8f0; border-left-width: 4px; border-radius: 6px; padding: 5px 8px; background: #fff; font: inherit; font-size: 12.5px; cursor: pointer; }
+.wc-item:disabled { cursor: default; color: inherit; }
+.wc-item.error { border-left-color: #ef4444; }
+.wc-item.warn { border-left-color: #f59e0b; }
+.wc-item.tip { border-left-color: #3b82f6; }
+.wc-item:hover:not(:disabled) { background: #f8fafc; }
+.wc-sum { font-weight: 600; }
+
+/* 🗓 plan the term */
+.plan-settings { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: end; }
+.plan-settings label { display: grid; gap: 4px; }
+.plan-due { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.plan-settings .plan-due label.inline { display: flex; align-items: center; gap: 4px; }
+.plan-layout { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 14px; align-items: start; }
+@media (max-width: 860px) { .plan-layout { grid-template-columns: minmax(0, 1fr); } }
+.plan-table { width: 100%; border-collapse: collapse; margin-bottom: 10px; }
+.plan-table th, .plan-table td { text-align: left; padding: 5px 6px; border-bottom: 1px solid var(--line, #e5e7eb); }
+.plan-table select { max-width: 100%; }
+.plan-board { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; }
+.plan-week { border: 1px solid #c7d2fe; background: #eef2ff; border-radius: 8px; padding: 6px 8px; display: grid; gap: 4px; align-content: start; }
+.plan-week.empty { border-color: #e5e7eb; background: #f8fafc; }
+.plan-week-head { display: flex; justify-content: space-between; align-items: baseline; }
+.plan-item { font-size: 12.5px; background: #fff; border-radius: 4px; padding: 2px 6px; }

@@ -1476,6 +1476,25 @@ export function create({ tryDemo = false } = {}) {
       save(db);
     },
 
+    // 🗓 plan the term: when each assignment appears (and is due)
+    async planAssignments(classId, plan) {
+      const db = load();
+      ownClass(db, classId);
+      if (!Array.isArray(plan) || plan.length > 300) throw new Error('Bad plan');
+      let n = 0;
+      for (const x of plan) {
+        const a = (db.assignments || []).find((y) => y.id === x.id && y.classId === classId);
+        if (!a) continue;
+        a.settings ||= {};
+        if (x.publishAt) Object.assign(a, { published: true }), (a.settings.publishAt = new Date(x.publishAt).toISOString());
+        else delete a.settings.publishAt;
+        if ('dueAt' in x) a.dueAt = x.dueAt ? new Date(x.dueAt).toISOString() : null;
+        n++;
+      }
+      save(db);
+      return n;
+    },
+
     // 🔍 find text in every student's files
     async classCodeSearch(classId, query, matchCase = false) {
       const db = load();
@@ -2683,6 +2702,33 @@ export function create({ tryDemo = false } = {}) {
     },
 
     // ---- school data export ----
+    async schoolCodingReport(orgId, from) {
+      need('admin');
+      const db = load();
+      orgId = orgId || null;
+      if (me.role !== 'owner' && (me.orgId || null) !== orgId) throw new Error("Only this school's admins can see this");
+      const since = new Date(from).toISOString();
+      const avg = (xs) => (xs.length ? Math.round((xs.reduce((a, b) => a + b, 0) / xs.length) * 100) : null);
+      return db.classes
+        .filter((c) => (c.orgId || null) === orgId)
+        .sort((a, b) => a.name.localeCompare(b.name))
+        .map((c) => {
+          const code = (db.assignments || []).filter((a) => a.classId === c.id && a.kind === 'code');
+          const subs = (db.submissions || []).filter((s) => code.some((a) => a.id === s.assignmentId) && s.turnedInAt >= since);
+          const withChecks = subs.filter((s) => Array.isArray(s.checkResults) && s.checkResults.length);
+          const hidden = Object.entries(db.challenges || {}).filter(([id]) => code.some((a) => a.id === id)).flatMap(([, by]) => Object.values(by)).filter((r) => r.total && (r.bestAt || '') >= since);
+          return {
+            class: c.name,
+            codeHandedIn: subs.length,
+            checksPct: avg(withChecks.map((s) => s.checkResults.filter((t) => t.pass).length / s.checkResults.length)),
+            hiddenPct: avg(hidden.map((r) => r.passed / r.total)),
+            battles: (db.battles || []).filter((b) => b.classId === c.id && b.status === 'done' && b.createdAt >= since).length,
+            contestSolves: (db.contests || []).filter((k) => k.classId === c.id).flatMap((k) => k.solves).filter((x) => x.solvedAt && x.solvedAt >= since).length,
+            sites: (db.sites || []).filter((x) => x.classId === c.id).length,
+          };
+        });
+    },
+
     async schoolExport(orgId) {
       need('admin');
       const db = load();
