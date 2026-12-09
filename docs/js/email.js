@@ -51,7 +51,7 @@ export function tagValues({ student, gb, a, className, teacherName, attendance =
       got += Number(sx.score);
       max += Number(x.points);
     }
-    if (x.published !== false && statusOf(x, sx).key === 'missing') missing.push(x.title);
+    if (x.published !== false && statusOf(x, sx, student.studentId).key === 'missing') missing.push(x.title);
   }
   const avg = max ? Math.round((got / max) * 1000) / 10 : null;
   const pct = a ? percent(s?.score, a.points) : null;
@@ -319,7 +319,7 @@ export async function openEmailDialog({ backend, classId, me }) {
         case 'pick':
           return picks.has(s.studentId);
         case 'missing':
-          return x && !['turned_in', 'late', 'returned'].includes(statusOf(x, sub).key);
+          return x && !['turned_in', 'late', 'returned', 'notassigned'].includes(statusOf(x, sub, s.studentId).key);
         case 'below':
           return x && sub?.score != null && percent(sub.score, x.points) < Number(below.value);
         case 'anymissing':

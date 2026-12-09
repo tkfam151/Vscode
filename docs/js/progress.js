@@ -140,11 +140,12 @@ export function reportsView({ backend, page, classId, me }) {
           const subOf = (a) => gb.submissions.find((s) => s.assignmentId === a.id && s.studentId === st.studentId);
           let got = 0;
           let max = 0;
+          const mineOnly = (a) => a.published !== false && (!a.assignees?.length || a.assignees.includes(st.studentId));
           const lines = gb.assignments
-            .filter((a) => a.published !== false)
+            .filter(mineOnly)
             .map((a) => {
               const s = subOf(a);
-              const status = statusOf(a, s);
+              const status = statusOf(a, s, st.studentId);
               if (s?.score != null && s.status === 'returned') {
                 got += Number(s.score);
                 max += Number(a.points);
@@ -161,7 +162,7 @@ export function reportsView({ backend, page, classId, me }) {
           return { ref, html: `${titleBlock({ title: 'Progress report', subtitle: roster.class.name, ref, be: !!org.print.beDates })}
             <dl class="kv"><dt>Student</dt><dd>${esc(st.displayName)}</dd><dt>Class</dt><dd>${esc(roster.class.name)}</dd><dt>Teacher</dt><dd>${esc(roster.class.teacherName || me.displayName)}</dd></dl>
             
-            <div class="stats"><div><b>${pct == null ? '–' : `${pct}%`}</b><span>overall mark${pct == null ? '' : ` (${letter(pct)})`}</span></div><div><b>${lines.length ? gb.assignments.filter((a) => ['turned_in', 'late', 'returned', 'graded'].includes(statusOf(a, subOf(a)).key)).length : 0} / ${lines.length}</b><span>assignments handed in</span></div><div><b>${days}</b><span>days in class</span></div>${p ? `<div><b>${p.points}</b><span>points</span></div>` : ''}</div>
+            <div class="stats"><div><b>${pct == null ? '–' : `${pct}%`}</b><span>overall mark${pct == null ? '' : ` (${letter(pct)})`}</span></div><div><b>${lines.length ? gb.assignments.filter((a) => mineOnly(a) && ['turned_in', 'late', 'returned', 'graded'].includes(statusOf(a, subOf(a)).key)).length : 0} / ${lines.length}</b><span>assignments handed in</span></div><div><b>${days}</b><span>days in class</span></div>${p ? `<div><b>${p.points}</b><span>points</span></div>` : ''}</div>
             <table><thead><tr><th>Assignment</th><th>Status</th><th>Mark</th></tr></thead><tbody>${lines.join('') || '<tr><td colspan="3">No assignments yet.</td></tr>'}</tbody></table>
             ${badges.length ? `<p class="badges">Badges: ${badges.map((b) => `${b.icon} ${esc(b.name)}`).join(' · ')}</p>` : ''}
             ${general.value.trim() ? `<div class="note"><b>About the class</b><p>${esc(general.value)}</p></div>` : ''}

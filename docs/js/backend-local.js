@@ -50,7 +50,27 @@ function cleanSettings(x) {
   return out;
 }
 // Students see an assignment once it is published and its scheduled time has come.
-const isOpen = (a) => !!a?.published && (!a.settings?.publishAt || a.settings.publishAt <= new Date().toISOString());
+// With a student id, it must also be for that student (assignees: null = the whole class).
+const isOpen = (a, who) => !!a?.published && (!a.settings?.publishAt || a.settings.publishAt <= new Date().toISOString()) && (!who || !a.assignees || a.assignees.includes(who));
+// Links, YouTube videos and small files on an assignment.
+function cleanAttachments(list) {
+  if (!Array.isArray(list)) return [];
+  const out = [];
+  for (const x of list.slice(0, 10)) {
+    const title = String(x?.title || '').trim().slice(0, 120);
+    if (x?.kind === 'file') {
+      const data = String(x.data || '');
+      if (!/^data:[\w.+-]+\/[\w.+-]+;base64,/.test(data)) continue;
+      out.push({ kind: 'file', title: title || String(x.name || 'file').slice(0, 120), name: String(x.name || 'file').slice(0, 120), data });
+    } else {
+      const url = String(x?.url || '').trim();
+      if (!/^https?:\/\/\S+$/.test(url) || url.length > 1000) continue;
+      out.push({ kind: x?.kind === 'youtube' ? 'youtube' : 'link', title: title || url, url });
+    }
+  }
+  if (JSON.stringify(out).length > 2000000) throw new Error('The attached files are too big (2 MB in all)');
+  return out;
+}
 const cleanHints = (list) => (Array.isArray(list) ? list.map((x) => String(x || '').trim().slice(0, 2000)).filter(Boolean).slice(0, 5) : []);
 
 // Days in a row with a right daily-challenge answer; weekends don't break it.
@@ -86,6 +106,9 @@ function checkAssignment(a) {
     rubric: a.rubric || [],
     published: a.published !== false,
     settings: cleanSettings(a.settings),
+    topic: String(a.topic || '').trim().slice(0, 60) || null,
+    assignees: Array.isArray(a.assignees) && a.assignees.length ? [...new Set(a.assignees)].slice(0, 500) : null,
+    attachments: cleanAttachments(a.attachments),
   };
   if (!out.title || out.title.length > 120) throw new Error('A title must be 1 to 120 characters');
   if (!(out.points >= 0 && out.points <= 10000)) throw new Error('Points must be from 0 to 10000');
@@ -468,7 +491,7 @@ export function create({ tryDemo = false } = {}) {
       const name = (id) => db.users.find((u) => u.id === id)?.displayName || '';
       const coTeachers = (db.classTeachers || []).filter((t) => t.classId === c.id).map((t) => ({ id: t.teacherId, displayName: name(t.teacherId) }));
       return {
-        class: { id: c.id, name: c.name, joinCode: c.joinCode, archivedAt: c.archivedAt || null, teacherId: c.teacherId, teacherName: name(c.teacherId), orgId: c.orgId || null, orgName: (db.orgs || []).find((o) => o.id === c.orgId)?.name || '', orgLogo: (db.orgs || []).find((o) => o.id === c.orgId)?.logo || null, orgColor: (db.orgs || []).find((o) => o.id === c.orgId)?.color || null, orgPrint: (db.orgs || []).find((o) => o.id === c.orgId)?.print || {}, features: (db.orgs || []).find((o) => o.id === c.orgId)?.features || {}, coTeachers },
+        class: { id: c.id, name: c.name, joinCode: c.joinCode, joinOpen: c.joinOpen !== false, topics: c.topics || [], archivedAt: c.archivedAt || null, teacherId: c.teacherId, teacherName: name(c.teacherId), orgId: c.orgId || null, orgName: (db.orgs || []).find((o) => o.id === c.orgId)?.name || '', orgLogo: (db.orgs || []).find((o) => o.id === c.orgId)?.logo || null, orgColor: (db.orgs || []).find((o) => o.id === c.orgId)?.color || null, orgPrint: (db.orgs || []).find((o) => o.id === c.orgId)?.print || {}, features: (db.orgs || []).find((o) => o.id === c.orgId)?.features || {}, coTeachers },
         students,
       };
     },
@@ -696,14 +719,15 @@ export function create({ tryDemo = false } = {}) {
       const teacher = teaches(c, db);
       if (!teacher && !db.enrollments.some((e) => e.classId === classId && e.studentId === me.id)) return [];
       return (db.assignments || [])
-        .filter((a) => a.classId === classId && (teacher || isOpen(a)))
+        .filter((a) => a.classId === classId && (teacher || isOpen(a, me.id)))
         .sort((a, b) => a.position - b.position)
         .map((a) => {
-          const { starter, quiz, tests, instructions, ...rest } = a;
+          const { starter, quiz, tests, instructions, attachments, assignees, ...rest } = a;
           const mine = (db.submissions || []).find((s) => s.assignmentId === a.id && s.studentId === me.id);
           return {
             ...rest,
             questions: quiz.length,
+            assignees: teacher ? assignees || null : null,
             peerReview: (db.peerRounds || {})[a.id]?.open ?? null,
             turnedIn: teacher ? (db.submissions || []).filter((s) => s.assignmentId === a.id && s.status !== 'working').length : null,
             mine: mine ? (({ files, answers, ...m }) => m)(subView(mine, false)) : null,
@@ -718,10 +742,11 @@ export function create({ tryDemo = false } = {}) {
       const c = a && db.classes.find((x) => x.id === a.classId);
       if (!a || !c) throw new Error('Assignment not found');
       const teacher = teaches(c, db);
-      if (!teacher && !(isOpen(a) && db.enrollments.some((e) => e.classId === a.classId && e.studentId === me.id))) throw new Error('Assignment not found');
+      if (!teacher && !(isOpen(a, me.id) && db.enrollments.some((e) => e.classId === a.classId && e.studentId === me.id))) throw new Error('Assignment not found');
       const mine = (db.submissions || []).find((s) => s.assignmentId === id && s.studentId === me.id);
       const hints = db.hints?.[id] || [];
-      const out = { settings: {}, ...structuredClone(a) };
+      const out = { settings: {}, attachments: [], ...structuredClone(a) };
+      if (!teacher) delete out.assignees;
       const extra = teacher ? 0 : db.enrollments.find((e) => e.classId === a.classId && e.studentId === me.id)?.extraTime || 0;
       if (out.settings.timeLimit && extra) Object.assign(out.settings, { timeLimit: Math.ceil((out.settings.timeLimit * (100 + extra)) / 100), extraTime: extra });
       return { ...out, className: c.name, key: teacher ? structuredClone(db.keys?.[id] || {}) : null, hints: teacher ? [...hints] : null, hintCount: hints.length, mine: mine ? subView(mine, false) : null };
@@ -763,7 +788,7 @@ export function create({ tryDemo = false } = {}) {
     async turnIn(id, { files = [], answers = {}, checks = null } = {}) {
       need('student');
       const db = load();
-      const a = (db.assignments || []).find((x) => x.id === id && isOpen(x));
+      const a = (db.assignments || []).find((x) => x.id === id && isOpen(x, me.id));
       if (!a || !db.enrollments.some((e) => e.classId === a.classId && e.studentId === me.id && (e.kind || 'student') === 'student')) throw new Error('Assignment not found');
       if (JSON.stringify(files).length > 4_000_000) throw new Error('That work is too big to hand in (about 3 MB at most)');
       if (a.dueAt && new Date().toISOString() > a.dueAt && a.settings?.late?.closed) throw new Error('This assignment closed at the due date. Ask your teacher if you need more time.');
@@ -780,7 +805,7 @@ export function create({ tryDemo = false } = {}) {
     async revealHint(id, more = false) {
       need('student');
       const db = load();
-      const a = (db.assignments || []).find((x) => x.id === id && isOpen(x));
+      const a = (db.assignments || []).find((x) => x.id === id && isOpen(x, me.id));
       if (!a || !db.enrollments.some((e) => e.classId === a.classId && e.studentId === me.id && (e.kind || 'student') === 'student')) throw new Error('Assignment not found');
       const hints = db.hints?.[id] || [];
       db.submissions ||= [];
@@ -797,7 +822,7 @@ export function create({ tryDemo = false } = {}) {
     async startQuiz(id) {
       need('student');
       const db = load();
-      const a = (db.assignments || []).find((x) => x.id === id && isOpen(x) && x.kind === 'quiz');
+      const a = (db.assignments || []).find((x) => x.id === id && isOpen(x, me.id) && x.kind === 'quiz');
       if (!a || !db.enrollments.some((e) => e.classId === a.classId && e.studentId === me.id && (e.kind || 'student') === 'student')) throw new Error('Assignment not found');
       db.submissions ||= [];
       let s = db.submissions.find((x) => x.assignmentId === id && x.studentId === me.id);
@@ -1017,7 +1042,7 @@ export function create({ tryDemo = false } = {}) {
         assignments: (db.assignments || [])
           .filter((a) => a.classId === classId)
           .sort((a, b) => a.position - b.position)
-          .map(({ id, title, kind, dueAt, points, published, folder, rubric, settings }) => ({ id, title, kind, dueAt, points, published, folder, rubric, settings: settings || {}, hintCount: (db.hints?.[id] || []).length })),
+          .map(({ id, title, kind, dueAt, points, published, folder, rubric, settings, topic, assignees }) => ({ id, title, kind, dueAt, points, published, folder, rubric, settings: settings || {}, topic: topic || null, assignees: assignees || null, hintCount: (db.hints?.[id] || []).length })),
         submissions: (db.submissions || [])
           .filter((s) => s.classId === classId)
           .map((s) => {
@@ -1998,7 +2023,7 @@ export function create({ tryDemo = false } = {}) {
               daysActive30: att.filter((a) => a.day >= since).length,
               lastActive: att.map((a) => a.day).sort().pop() || null,
               work: (db.assignments || [])
-                .filter((a) => a.classId === c.id && isOpen(a))
+                .filter((a) => a.classId === c.id && isOpen(a, sid))
                 .map((a) => {
                   const s = (db.submissions || []).find((x) => x.assignmentId === a.id && x.studentId === sid);
                   return { title: a.title, dueAt: a.dueAt || null, points: a.points, status: s?.status || 'not started', score: s?.status === 'returned' ? s.score : null, feedback: s?.status === 'returned' ? s.feedback || null : null };
@@ -2553,6 +2578,46 @@ export function create({ tryDemo = false } = {}) {
       return { demo: true };
     },
 
+    // ---- classwork: topics and order, join code ----
+    async classTopics(classId) {
+      need();
+      const db = load();
+      const c = db.classes.find((x) => x.id === classId);
+      if (!c || !(teaches(c, db) || db.enrollments.some((e) => e.classId === classId && e.studentId === me.id))) return [];
+      return [...(c.topics || [])];
+    },
+
+    async setClasswork(classId, topics, order) {
+      const db = load();
+      const c = ownClass(db, classId);
+      c.topics = [...new Set((topics || []).map((t) => String(t || '').trim()).filter((t) => t && t.length <= 60))].slice(0, 40);
+      for (const x of order || []) {
+        const a = (db.assignments || []).find((y) => y.id === x.id && y.classId === classId);
+        if (!a) continue;
+        a.topic = String(x.topic || '').trim() || null;
+        if (Number.isFinite(x.position)) a.position = x.position;
+      }
+      save(db);
+    },
+
+    async resetJoinCode(classId) {
+      const db = load();
+      const c = ownClass(db, classId);
+      let joinCode;
+      do {
+        joinCode = Array.from(crypto.getRandomValues(new Uint8Array(8)), (b) => CODE_ALPHABET[b % CODE_ALPHABET.length]).join('');
+      } while (db.classes.some((x) => x.joinCode === joinCode));
+      c.joinCode = joinCode;
+      save(db);
+      return joinCode;
+    },
+
+    async setJoinOpen(classId, open) {
+      const db = load();
+      ownClass(db, classId).joinOpen = !!open;
+      save(db);
+    },
+
     async setJoinCode(classId, code) {
       need('admin');
       const db = load();
@@ -2597,6 +2662,7 @@ export function create({ tryDemo = false } = {}) {
       const db = load();
       const c = db.classes.find((x) => x.joinCode === code.toUpperCase().replace(/[^A-Z0-9]/g, '') && (!orgId || x.orgId === orgId));
       if (!c) throw new Error('No class found with that code');
+      if (c.joinOpen === false && !db.enrollments.some((e) => e.classId === c.id && e.studentId === me.id)) throw new Error('Joining this class is turned off. Ask your teacher.');
       if (c.archivedAt && !db.enrollments.some((e) => e.classId === c.id && e.studentId === me.id)) throw new Error("This class has ended. Ask your teacher for the code of this term's class.");
       if (!db.enrollments.some((e) => e.classId === c.id && e.studentId === me.id)) {
         const e = { id: uid(), classId: c.id, studentId: me.id };

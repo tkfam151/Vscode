@@ -43,7 +43,8 @@ import { classToolsCard, watchView, similarityView, seatingView } from './classt
 import { robotCard } from './robot.js';
 import { consentView, myDataView, dataProtectionView, CONSENT_VERSION } from './privacy.js';
 import { materialsPanel } from './materials.js';
-import { assignmentsCard, assignmentEditor, gradebookView, gradeView, studentWork, studentAssignment } from './assignments.js';
+import { classworkCard, joinPanel, rememberJoin, takeJoin } from './classwork.js';
+import { assignmentEditor, gradebookView, gradeView, studentWork, studentAssignment } from './assignments.js';
 
 const root = document.getElementById('app');
 let me = null;
@@ -908,6 +909,12 @@ function teacherClass(classId) {
     archiveBtn.textContent = archived ? '↩ Restore class' : '📦 Archive';
     archivedBanner.hidden = !archived;
     code.textContent = data.class.joinCode;
+    const jkey = `${data.class.joinCode}:${data.class.joinOpen !== false}`;
+    if (joinHost.dataset.key !== jkey && !data.class.archivedAt) {
+      joinHost.dataset.key = jkey;
+      joinHost.replaceChildren(joinPanel({ backend, classId, cls: data.class, onChange: (c) => ((code.textContent = c.joinCode), (joinHost.dataset.key = `${c.joinCode}:${c.joinOpen !== false}`)) }));
+      applyFeatures(joinHost, data.class.features);
+    }
     showTeacher(data.class);
     applyFeatures(view, data.class.features);
     refreshTabs();
@@ -974,7 +981,8 @@ function teacherClass(classId) {
     },
   });
   materials.reload().catch((e) => showError(err, e));
-  const assignments = assignmentsCard({ backend, classId });
+  const assignments = classworkCard({ backend, classId });
+  const joinHost = h('div', {});
   const controls = classControlsCard({ backend, classId, channel });
   const poll = pollCard({ backend, classId, channel });
   const hack = hackathonCard({ backend, classId, channel });
@@ -1097,6 +1105,7 @@ function teacherClass(classId) {
                 err.hidden = true;
                 try {
                   code.textContent = (await backend.setJoinCode(classId, next)).joinCode;
+                  load().catch(() => {});
                 } catch (e) {
                   showError(err, e);
                   err.scrollIntoView({ block: 'center' });
@@ -1106,6 +1115,7 @@ function teacherClass(classId) {
             '✎ Change code',
           ),
       ),
+      joinHost,
       feat('invites', invitesCard({ backend, classId, onChange: () => load().catch(() => {}) })),
       needsAttentionCard({ backend, classId }),
       coverCard({ backend, classId }),
@@ -1346,6 +1356,12 @@ function render() {
   cleanup();
   cleanup = () => {};
   let view;
+  // a join link (#/join/CODE): remember the code, then sign in or join
+  const jm = /^#\/join\/([A-Za-z0-9-]{4,24})$/.exec(location.hash);
+  if (jm) {
+    rememberJoin(jm[1].toUpperCase());
+    history.replaceState(null, '', location.pathname + location.search + (me ? '' : '#/signin'));
+  }
   if (!me) {
     // the homepage first; the sign-in box at #/signin or #/signup
     const back = new URLSearchParams(location.search + '&' + location.hash.slice(1));
@@ -1362,6 +1378,12 @@ function render() {
   } else if (consentNeeded) view = consentView({ backend, page, me, onDone: () => { consentNeeded = false; // a hash change renders by itself; render now only when it won't change
     if (location.hash && location.hash !== '#') location.hash = ''; else render(); } });
   else if (me.role === 'student') {
+    const pj = takeJoin();
+    if (pj)
+      backend
+        .joinClass(pj)
+        .then(() => (location.hash && location.hash !== '#' ? (location.hash = '') : render()))
+        .catch((e) => alert(e.message || String(e)));
     // students a teacher added by email join those classes now
     if (!claimedInvites) {
       claimedInvites = true;

@@ -347,6 +347,7 @@ table.gradebook { border: 0; border-radius: 0; }
 .dot { font-size: 11px; font-weight: 700; }
 .dot.turned_in { color: #1d4ed8; } .dot.late { color: #b45309; } .dot.missing { color: #b91c1c; } .dot.returned { color: #15803d; }
 .gb-link.missing { background: #fff5f5; }
+.gb-link.notassigned { background: repeating-linear-gradient(135deg, #f8fafc 0 6px, #eef2f7 6px 12px); }
 .legend { margin-top: 8px; }
 .grade-layout { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 16px; align-items: start; }
 @media (max-width: 900px) { .grade-layout { grid-template-columns: 1fr; } }
@@ -1287,3 +1288,21 @@ table.loans tr.overdue td { color: #b91c1c; }
 .choices { display: flex; flex-direction: column; gap: 4px; }
 .private-comments .pc { padding: 6px 8px; border-radius: 8px; background: #f1f5f9; margin: 4px 0; }
 .private-comments .pc.mine { background: #ecfdf5; }
+
+/* classwork: topics, drag to reorder, attachments, join panel */
+.cw-topic { margin-top: 10px; }
+.cw-topic[data-topic] { border-top: 2px solid var(--line); padding-top: 6px; }
+.cw-head h4 { margin: 4px 0; }
+.cw-topic .assign-list { min-height: 28px; }
+.cw-grip { cursor: grab; color: var(--muted, #6b7280); user-select: none; }
+.cw-topic li.dragging, .cw-topic.dragging { opacity: .45; }
+.cw-move { display: inline-flex; gap: 2px; margin-left: auto; }
+.cw-student-topic h3 { margin: 18px 0 8px; }
+.cw-attach p { margin: 6px 0; }
+.cw-video iframe { width: 100%; max-width: 560px; aspect-ratio: 16 / 9; border: 0; border-radius: 8px; }
+.cw-join { display: flex; gap: 16px; flex-wrap: wrap; align-items: center; justify-content: space-between; }
+.cw-link { word-break: break-all; }
+.cw-qr svg { display: block; width: 160px; height: 160px; }
+.reuse-dialog { max-width: 560px; width: calc(100% - 32px); }
+.reuse-list { max-height: 50vh; overflow: auto; margin: 8px 0; }
+.reuse-row { padding: 6px 0; border-top: 1px solid var(--line); }

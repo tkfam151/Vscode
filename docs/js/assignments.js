@@ -7,6 +7,7 @@
 
 import { askChecklist } from './teach.js';
 import { privateComments } from './stream.js';
+import { groupByTopic, editorExtras, attachmentsView } from './classwork.js';
 import { noteFrame } from './materials.js';
 import { isImage, imageUrl } from './media.js';
 import { fillTags, tagValues } from './email.js';
@@ -58,7 +59,8 @@ export const letter = (pct) => (pct == null ? '' : pct >= 80 ? 'A' : pct >= 70 ?
 export const percent = (score, points) => (score == null || !Number(points) ? null : Math.round((Number(score) / Number(points)) * 1000) / 10);
 
 /** Where a student is with a piece of work. */
-export function statusOf(a, s) {
+export function statusOf(a, s, studentId) {
+  if (studentId && a.assignees?.length && !a.assignees.includes(studentId) && !s) return { key: 'notassigned', label: 'Not given to this student', cls: '' };
   const past = a.dueAt && new Date(a.dueAt) < new Date();
   if (s?.status === 'returned') return { key: 'returned', label: 'Returned', cls: 'on' };
   if (s?.status === 'turned_in') {
@@ -86,51 +88,6 @@ const csvCell = (v) => {
 // ------------------------------------------------- teacher: class page card --
 
 /** The "Assignments" card on a teacher's class page. */
-export function assignmentsCard({ backend, classId }) {
-  const list = h('ul', { class: 'assign-list' });
-  const err = errorBox();
-  const reload = async () => {
-    const items = await backend.listAssignments(classId);
-    list.replaceChildren(
-      ...(items.length
-        ? items.map((a) =>
-            h(
-              'li',
-              {},
-              h('a', { href: `#/assignment-edit/${classId}/${a.id}`, class: 'assign-title' }, `${a.kind === 'quiz' ? '❓' : '💻'} ${a.title}`),
-              !a.published && h('span', { class: 'pill' }, 'Draft'),
-              a.published && a.settings?.publishAt > new Date().toISOString() && h('span', { class: 'pill', title: 'Students see it from then' }, `⏰ Shows ${when(a.settings.publishAt)}`),
-              h('span', { class: 'muted small' }, a.dueAt ? `Due ${when(a.dueAt)}` : 'No due date'),
-              h('span', { class: 'muted small' }, `${a.turnedIn ?? 0} handed in`),
-              h('a', { class: 'btn small', href: `#/grades/${classId}?a=${a.id}` }, 'Mark'),
-            ),
-          )
-        : [h('li', { class: 'muted small' }, 'No assignments yet.')]),
-    );
-  };
-  reload().catch((e) => showError(err, e));
-  const el = h(
-    'div',
-    { class: 'card assign-card' },
-    h(
-      'div',
-      { class: 'row spread' },
-      h('h3', {}, '📝 Assignments & grades'),
-      h(
-        'div',
-        { class: 'row' },
-        h('a', { class: 'btn primary', href: `#/assignment-edit/${classId}/new` }, '＋ New assignment'),
-        h('a', { class: 'btn', href: `#/exercises/${classId}` }, '📚 Exercise library'),
-        h('a', { class: 'btn', href: `#/grades/${classId}` }, '📊 Gradebook'),
-      ),
-    ),
-    h('p', { class: 'muted' }, 'Set coding work or a quiz. Students hand it in from their workspace; you mark it, write feedback and return it.'),
-    err,
-    list,
-  );
-  return { el, reload };
-}
-
 // ------------------------------------------------ teacher: assignment editor --
 
 /** Was a timed quiz handed in after its time limit (with a minute to spare)? */
@@ -521,7 +478,18 @@ export function assignmentEditor({ backend, page, classId, id }) {
       h('button', { type: 'button', class: 'btn small', onclick: () => (rubric.push({ id: uid(), text: '', points: 1 }), drawRubric()) }, '＋ Add a criterion'),
     );
 
+    const extras = editorExtras({
+      backend,
+      classId,
+      a,
+      isCode: () => kind.value === 'code',
+      addStarter: (f) => {
+        starter = starter.filter((x) => x.path !== f.path).concat(f);
+        drawStarter();
+      },
+    });
     const showKind = () => {
+      extras.showCopy();
       codeBox.hidden = kind.value !== 'code';
       quizBox.hidden = kind.value !== 'quiz';
       points.disabled = kind.value === 'quiz';
@@ -551,6 +519,7 @@ export function assignmentEditor({ backend, page, classId, id }) {
               });
             }
             const data = {
+              ...extras.values(),
               id: id === 'new' ? undefined : id,
               title: title.value,
               kind: kind.value,
@@ -578,7 +547,7 @@ export function assignmentEditor({ backend, page, classId, id }) {
             if (!data.settings.checklist.length) delete data.settings.checklist;
             if (!isQuiz && data.tests.length && !data.testFile) throw new Error('Say which file the checks should run, e.g. main.py');
             await backend.saveAssignment(classId, data);
-            for (const box of otherClasses.querySelectorAll('input:checked')) await backend.saveAssignment(box.value, { ...structuredClone(data), id: undefined });
+            for (const box of otherClasses.querySelectorAll('input:checked')) await backend.saveAssignment(box.value, { ...structuredClone(data), id: undefined, assignees: null });
             location.hash = `#/class/${classId}`;
           } catch (e) {
             showError(err, e);
@@ -593,6 +562,7 @@ export function assignmentEditor({ backend, page, classId, id }) {
       h('label', {}, 'Instructions', instr),
       h('div', { class: 'row' }, previewBtn),
       instrPreview,
+      extras.el,
       codeBox,
       quizBox,
       hintBox,
@@ -706,7 +676,7 @@ export function gradebookView({ backend, page, classId, focus, openEmail }) {
         h('td', { class: 'sticky' }, h('strong', {}, st.displayName)),
         ...assignments.map((a) => {
           const s = subOf(a.id, st.studentId);
-          const status = statusOf(a, s);
+          const status = statusOf(a, s, st.studentId);
           return h(
             'td',
             { class: 'gb-cell' },
@@ -746,7 +716,7 @@ export function gradebookView({ backend, page, classId, focus, openEmail }) {
     const simBox = h('div', {});
     const counts = {};
     for (const st of data.students) {
-      const k = statusOf(a, subOf(a.id, st.studentId)).key;
+      const k = statusOf(a, subOf(a.id, st.studentId), st.studentId).key;
       counts[k] = (counts[k] || 0) + 1;
     }
     const toReturn = data.students.filter((st) => {
@@ -755,7 +725,7 @@ export function gradebookView({ backend, page, classId, focus, openEmail }) {
     });
     out.append(
       h('div', { class: 'row spread' }, h('h3', {}, a.title), h('div', { class: 'row' }, h('a', { class: 'btn small', href: `#/assignment-edit/${classId}/${a.id}` }, '✎ Edit assignment'), h('button', { class: 'icon', title: 'Close', onclick: () => detail.replaceChildren() }, '✕'))),
-      h('p', { class: 'muted' }, Object.entries(counts).map(([k, n]) => `${n} ${{ returned: 'returned', turned_in: 'handed in', late: 'late', missing: 'missing', assigned: 'not handed in yet', graded: 'marked, not returned' }[k]}`).join(' · ')),
+      h('p', { class: 'muted' }, Object.entries(counts).map(([k, n]) => `${n} ${{ returned: 'returned', turned_in: 'handed in', late: 'late', missing: 'missing', assigned: 'not handed in yet', graded: 'marked, not returned', notassigned: 'not given it' }[k]}`).join(' · ')),
       h(
         'div',
         { class: 'row' },
@@ -1098,17 +1068,15 @@ function quizReview(a, s) {
 export function studentWork({ backend, page, classId, workspaceUrl }) {
   const err = errorBox();
   const title = h('h2', {}, 'Assignments');
-  const list = h('div', { class: 'grid' });
+  const list = h('div', {});
   const view = page(h('p', {}, h('a', { href: '#' }, '← My classes')), title, err, list);
   (async () => {
     const classes = await backend.listClasses();
     const c = classes.find((x) => x.id === classId);
     if (!c) throw new Error("You aren't in this class.");
     title.textContent = `${c.name} · Assignments`;
-    const items = await backend.listAssignments(classId);
-    list.replaceChildren(
-      ...(items.length
-        ? items.map((a) => {
+    const [items, topics] = await Promise.all([backend.listAssignments(classId), backend.classTopics ? backend.classTopics(classId).catch(() => []) : []]);
+    const tile = (a) => {
             const st = statusOf(a, a.mine);
             return h(
               'a',
@@ -1118,7 +1086,12 @@ export function studentWork({ backend, page, classId, workspaceUrl }) {
               a.mine?.score != null && h('div', {}, `Mark: `, h('strong', {}, `${fmtNum(a.mine.score)} / ${fmtNum(a.points)}`)),
               a.peerReview != null && h('div', { class: 'small peer-note' }, a.peerReview ? '🤝 Peer review is open' : '🤝 Peer review'),
             );
-          })
+          };
+    list.replaceChildren(
+      ...(items.length
+        ? groupByTopic(items, topics)
+            .filter((g) => g.items.length)
+            .map((g) => h('section', { class: 'cw-student-topic' }, g.topic ? h('h3', {}, `📂 ${g.topic}`) : '', h('div', { class: 'grid' }, ...g.items.map(tile))))
         : [h('p', { class: 'muted' }, 'No assignments yet.')]),
     );
   })().catch((e) => showError(err, e));
@@ -1183,6 +1156,7 @@ export function studentAssignment({ backend, page, id, workspaceUrl }) {
       choose(texts[start]?.trim() ? start : 'standard');
       parts.push(h('div', { class: 'card' }, h('p', { class: 'muted small' }, 'Pick the level that suits you. You can change it any time.'), btns, frame));
     } else if (a.instructions.trim()) parts.push(h('div', { class: 'card' }, noteFrame(a.instructions)));
+    if (a.attachments?.length) parts.push(attachmentsView(a.attachments));
     if (hintState?.total && s?.status !== 'returned') parts.push(hintCard());
     if (a.kind === 'quiz') parts.push(quizForm());
     else {

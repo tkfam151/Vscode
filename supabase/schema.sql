@@ -467,6 +467,12 @@ end $$;
 
 -- p_org: on a school's own link (classcode.net/<school>), only that school's classes can be joined.
 drop function if exists public.join_class(text);
+-- The order of a class's topics, and whether its join code works.
+alter table public.classes add column if not exists topics jsonb not null default '[]';
+alter table public.classes drop constraint if exists classes_topics_check;
+alter table public.classes add constraint classes_topics_check check (jsonb_typeof(topics) = 'array' and jsonb_array_length(topics) <= 40 and octet_length(topics::text) <= 4000);
+alter table public.classes add column if not exists join_open boolean not null default true;
+
 create or replace function public.join_class(p_code text, p_org uuid default null) returns json
 language plpgsql security definer set search_path = '' as $$
 declare
@@ -481,6 +487,9 @@ begin
      and (p_org is null or c.org_id = p_org);
   if not found then
     raise exception 'No class found with that code';
+  end if;
+  if not coalesce(v_class.join_open, true) and not exists (select 1 from public.enrollments e where e.class_id = v_class.id and e.student_id = (select auth.uid())) then
+    raise exception 'Joining this class is turned off. Ask your teacher.';
   end if;
   insert into public.enrollments (class_id, student_id) values (v_class.id, (select auth.uid()))
   on conflict (class_id, student_id) do nothing
@@ -498,7 +507,7 @@ end $$;
 create or replace function public.class_roster(p_class uuid) returns json
 language sql stable security definer set search_path = '' as $$
   select json_build_object(
-    'class', json_build_object('id', c.id, 'name', c.name, 'joinCode', c.join_code, 'teacherId', c.teacher_id, 'archivedAt', c.archived_at,
+    'class', json_build_object('id', c.id, 'name', c.name, 'joinCode', c.join_code, 'joinOpen', c.join_open, 'topics', c.topics, 'teacherId', c.teacher_id, 'archivedAt', c.archived_at,
                                'teacherName', (select t.display_name from public.profiles t where t.id = c.teacher_id),
                                'orgId', c.org_id, 'orgName', (select o.name from public.organizations o where o.id = c.org_id),
                                'orgLogo', (select o.logo from public.organizations o where o.id = c.org_id),
@@ -718,6 +727,24 @@ alter table public.assignment_keys add constraint assignment_keys_hints_check ch
 alter table public.submissions add column if not exists started_at timestamptz;
 alter table public.submissions add column if not exists hints_used int not null default 0;
 
+-- Classwork: the topic an assignment sits under, the students it is for (null = the whole
+-- class) and attachments (links, YouTube videos, small files).
+alter table public.assignments add column if not exists topic text;
+alter table public.assignments drop constraint if exists assignments_topic_check;
+alter table public.assignments add constraint assignments_topic_check check (topic is null or char_length(topic) between 1 and 60);
+alter table public.assignments add column if not exists assignees uuid[];
+alter table public.assignments drop constraint if exists assignments_assignees_check;
+alter table public.assignments add constraint assignments_assignees_check check (assignees is null or cardinality(assignees) between 1 and 500);
+alter table public.assignments add column if not exists attachments jsonb not null default '[]';
+alter table public.assignments drop constraint if exists assignments_attachments_check;
+alter table public.assignments add constraint assignments_attachments_check check (jsonb_typeof(attachments) = 'array' and jsonb_array_length(attachments) <= 10 and octet_length(attachments::text) <= 2000000);
+
+-- Is an assignment for this student? (null = for everyone in the class)
+create or replace function public.cc_for(p_assignees uuid[], p_user uuid) returns boolean
+language sql immutable set search_path = '' as $$
+  select p_assignees is null or p_user = any (p_assignees);
+$$;
+
 -- An assignment students can see: published, and its scheduled time (settings.publishAt) has come.
 create or replace function public.cc_open(p_published boolean, p_settings jsonb) returns boolean
 language sql stable set search_path = '' as $$
@@ -730,7 +757,7 @@ alter table public.submissions enable row level security;
 
 drop policy if exists "class reads assignments" on public.assignments;
 create policy "class reads assignments" on public.assignments for select to authenticated
-  using (public.is_class_teacher(class_id) or (public.cc_open(published, settings) and public.is_class_member(class_id)));
+  using (public.is_class_teacher(class_id) or (public.cc_open(published, settings) and public.cc_for(assignees, (select auth.uid())) and public.is_class_member(class_id)));
 drop policy if exists "teacher manages assignments" on public.assignments;
 create policy "teacher manages assignments" on public.assignments for all to authenticated
   using (public.is_class_teacher(class_id)) with check (public.is_class_teacher(class_id));
@@ -809,7 +836,7 @@ declare
   v_auto numeric;
   v_row public.submissions;
 begin
-  select * into v_a from public.assignments a where a.id = p_assignment and public.cc_open(a.published, a.settings);
+  select * into v_a from public.assignments a where a.id = p_assignment and public.cc_open(a.published, a.settings) and public.cc_for(a.assignees, (select auth.uid()));
   if not found or not exists (select 1 from public.enrollments e where e.class_id = v_a.class_id and e.student_id = (select auth.uid()) and e.kind = 'student') then
     raise exception 'Assignment not found';
   end if;
@@ -840,7 +867,7 @@ declare
   v_hints jsonb;
   v_used int;
 begin
-  select * into v_a from public.assignments a where a.id = p_assignment and public.cc_open(a.published, a.settings);
+  select * into v_a from public.assignments a where a.id = p_assignment and public.cc_open(a.published, a.settings) and public.cc_for(a.assignees, (select auth.uid()));
   if not found or not exists (select 1 from public.enrollments e where e.class_id = v_a.class_id and e.student_id = (select auth.uid()) and e.kind = 'student') then
     raise exception 'Assignment not found';
   end if;
@@ -864,7 +891,7 @@ declare
   v_a public.assignments;
   v_at timestamptz;
 begin
-  select * into v_a from public.assignments a where a.id = p_assignment and public.cc_open(a.published, a.settings) and a.kind = 'quiz';
+  select * into v_a from public.assignments a where a.id = p_assignment and public.cc_open(a.published, a.settings) and public.cc_for(a.assignees, (select auth.uid())) and a.kind = 'quiz';
   if not found or not exists (select 1 from public.enrollments e where e.class_id = v_a.class_id and e.student_id = (select auth.uid()) and e.kind = 'student') then
     raise exception 'Assignment not found';
   end if;
@@ -913,6 +940,7 @@ language sql stable security definer set search_path = '' as $$
   select coalesce(json_agg(json_build_object(
            'id', a.id, 'classId', a.class_id, 'title', a.title, 'kind', a.kind, 'dueAt', a.due_at, 'points', a.points,
            'folder', a.folder, 'published', a.published, 'position', a.position, 'createdAt', a.created_at,
+           'topic', a.topic, 'assignees', case when public.is_class_teacher(p_class) then a.assignees end,
            'questions', jsonb_array_length(a.quiz),
            'settings', jsonb_strip_nulls(jsonb_build_object('publishAt', a.settings -> 'publishAt')),
            'peerReview', (select r.open from public.peer_review_rounds r where r.assignment_id = a.id),
@@ -920,7 +948,7 @@ language sql stable security definer set search_path = '' as $$
            'mine', (select public.submission_json(s, false)::jsonb - 'files' - 'answers' from public.submissions s where s.assignment_id = a.id and s.student_id = (select auth.uid())))
          order by a.position, a.created_at), '[]'::json)
   from public.assignments a
-  where a.class_id = p_class and (public.is_class_teacher(p_class) or (public.cc_open(a.published, a.settings) and public.is_class_member(p_class)));
+  where a.class_id = p_class and (public.is_class_teacher(p_class) or (public.cc_open(a.published, a.settings) and public.cc_for(a.assignees, (select auth.uid())) and public.is_class_member(p_class)));
 $$;
 
 -- One assignment in full (with the quiz key for its teacher) and the caller's own submission.
@@ -930,6 +958,7 @@ language sql stable security definer set search_path = '' as $$
     'id', a.id, 'classId', a.class_id, 'className', c.name, 'title', a.title, 'instructions', a.instructions, 'kind', a.kind,
     'dueAt', a.due_at, 'points', a.points, 'folder', a.folder, 'starter', a.starter, 'tests', a.tests, 'testFile', a.test_file,
     'quiz', a.quiz, 'rubric', a.rubric, 'published', a.published, 'position', a.position, 'createdAt', a.created_at,
+    'topic', a.topic, 'attachments', a.attachments, 'assignees', case when public.is_class_teacher(a.class_id) then a.assignees end,
     'settings', case when public.is_class_teacher(a.class_id) or (a.settings ->> 'timeLimit') is null then a.settings
                      else a.settings || jsonb_build_object('timeLimit', public.cc_time_limit(a.settings, a.class_id, (select auth.uid())),
                                                            'extraTime', (select e.extra_time from public.enrollments e where e.class_id = a.class_id and e.student_id = (select auth.uid()) and e.kind = 'student' limit 1)) end,
@@ -938,7 +967,7 @@ language sql stable security definer set search_path = '' as $$
     'hintCount', coalesce((select jsonb_array_length(k.hints) from public.assignment_keys k where k.assignment_id = a.id), 0),
     'mine', (select public.submission_json(s, false) from public.submissions s where s.assignment_id = a.id and s.student_id = (select auth.uid())))
   from public.assignments a join public.classes c on c.id = a.class_id
-  where a.id = p_id and (public.is_class_teacher(a.class_id) or (public.cc_open(a.published, a.settings) and public.is_class_member(a.class_id)));
+  where a.id = p_id and (public.is_class_teacher(a.class_id) or (public.cc_open(a.published, a.settings) and public.cc_for(a.assignees, (select auth.uid())) and public.is_class_member(a.class_id)));
 $$;
 
 -- Everything for the gradebook (teacher/admin): students with emails, assignments, and every submission without its files.
@@ -950,7 +979,7 @@ language sql stable security definer set search_path = '' as $$
                  from public.enrollments e join public.profiles p on p.id = e.student_id join auth.users u on u.id = p.id
                  where e.class_id = p_class and e.kind = 'student'),
     'assignments', (select coalesce(json_agg(json_build_object('id', a.id, 'title', a.title, 'kind', a.kind, 'dueAt', a.due_at,
-                     'points', a.points, 'published', a.published, 'folder', a.folder, 'rubric', a.rubric, 'settings', a.settings,
+                     'points', a.points, 'published', a.published, 'folder', a.folder, 'rubric', a.rubric, 'settings', a.settings, 'topic', a.topic, 'assignees', a.assignees,
                      'hintCount', coalesce((select jsonb_array_length(k.hints) from public.assignment_keys k where k.assignment_id = a.id), 0)) order by a.position, a.created_at), '[]'::json)
                     from public.assignments a where a.class_id = p_class),
     'submissions', (select coalesce(json_agg(public.submission_json(s, true)::jsonb - 'files' - 'answers'), '[]'::json)
@@ -2166,7 +2195,7 @@ begin
                      'status', coalesce(s.status, 'not started'), 'score', case when s.status = 'returned' then s.score end,
                      'feedback', case when s.status = 'returned' then nullif(s.feedback, '') end) order by a.due_at nulls last, a.created_at), '[]'::json)
                    from public.assignments a left join public.submissions s on s.assignment_id = a.id and s.student_id = v_student
-                   where a.class_id = c.id and public.cc_open(a.published, a.settings)))
+                   where a.class_id = c.id and public.cc_open(a.published, a.settings) and public.cc_for(a.assignees, v_student)))
         order by c.name), '[]'::json) from cls c)));
 end $$;
 
@@ -3933,7 +3962,7 @@ begin
     if not exists (select 1 from public.enrollments e where e.class_id = v_a.class_id and e.student_id = v_student and e.kind = 'student') then raise exception 'Student not found'; end if;
   else
     v_student := (select auth.uid());
-    if not public.cc_open(v_a.published, v_a.settings) or not exists (select 1 from public.enrollments e where e.class_id = v_a.class_id and e.student_id = v_student and e.kind = 'student') then raise exception 'Assignment not found'; end if;
+    if not public.cc_open(v_a.published, v_a.settings) or not public.cc_for(v_a.assignees, v_student) or not exists (select 1 from public.enrollments e where e.class_id = v_a.class_id and e.student_id = v_student and e.kind = 'student') then raise exception 'Assignment not found'; end if;
     if (select count(*) from public.private_comments x where x.author_id = v_student and x.created_at > now() - interval '1 hour') >= 30 then raise exception 'You have written a lot. Try again later.'; end if;
   end if;
   if char_length(btrim(coalesce(p_body, ''))) not between 1 and 1000 then raise exception 'A comment must be 1 to 1000 characters'; end if;
@@ -3965,3 +3994,65 @@ grant execute on function public.stream_settings(uuid, text) to authenticated;
 grant execute on function public.stream_mute(uuid, uuid, boolean) to authenticated;
 grant execute on function public.private_thread(uuid, uuid) to authenticated;
 grant execute on function public.private_comment(uuid, text, uuid) to authenticated;
+
+-- ---------------------------------------------------------------- classwork --
+-- Topics in order, and where each assignment sits: p_order is [{ id, topic, position }].
+create or replace function public.set_classwork(p_class uuid, p_topics jsonb, p_order jsonb) returns void
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_t jsonb;
+  v_x jsonb;
+begin
+  if not public.is_class_teacher(p_class) then raise exception 'Only the class teacher can change this'; end if;
+  if jsonb_typeof(coalesce(p_topics, '[]')) <> 'array' or jsonb_typeof(coalesce(p_order, '[]')) <> 'array' then raise exception 'Bad order'; end if;
+  select coalesce(jsonb_agg(distinct_t.t order by distinct_t.i), '[]') into v_t
+    from (select btrim(x #>> '{}') t, min(i) i from jsonb_array_elements(coalesce(p_topics, '[]')) with ordinality as e(x, i)
+          where jsonb_typeof(x) = 'string' and char_length(btrim(x #>> '{}')) between 1 and 60 group by btrim(x #>> '{}')) distinct_t;
+  update public.classes c set topics = v_t where c.id = p_class;
+  for v_x in select * from jsonb_array_elements(coalesce(p_order, '[]')) loop
+    update public.assignments a
+       set topic = nullif(btrim(coalesce(v_x ->> 'topic', '')), ''),
+           position = coalesce((v_x ->> 'position')::double precision, a.position)
+     where a.id = (v_x ->> 'id')::uuid and a.class_id = p_class;
+  end loop;
+end $$;
+
+create or replace function public.class_topics(p_class uuid) returns jsonb
+language sql stable security definer set search_path = '' as $$
+  select c.topics from public.classes c where c.id = p_class and (public.is_class_teacher(p_class) or public.is_class_member(p_class));
+$$;
+
+-- A fresh join code, or turn joining off and on.
+create or replace function public.reset_join_code(p_class uuid) returns text
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_code text;
+  v_abc text := 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+begin
+  if not public.is_class_teacher(p_class) then raise exception 'Only the class teacher can change this'; end if;
+  loop
+    select string_agg(substr(v_abc, 1 + (get_byte(b, i) % 31), 1), '') into v_code
+      from (select extensions.gen_random_bytes(8) as b) r, generate_series(0, 7) i;
+    exit when not exists (select 1 from public.classes c where c.join_code = v_code);
+  end loop;
+  update public.classes c set join_code = v_code where c.id = p_class;
+  return v_code;
+end $$;
+
+create or replace function public.set_join_open(p_class uuid, p_open boolean) returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  if not public.is_class_teacher(p_class) then raise exception 'Only the class teacher can change this'; end if;
+  update public.classes c set join_open = coalesce(p_open, true) where c.id = p_class;
+end $$;
+
+revoke all on function public.cc_for(uuid[], uuid) from public, anon;
+grant execute on function public.cc_for(uuid[], uuid) to authenticated;
+revoke all on function public.set_classwork(uuid, jsonb, jsonb) from public, anon;
+revoke all on function public.class_topics(uuid) from public, anon;
+revoke all on function public.reset_join_code(uuid) from public, anon;
+revoke all on function public.set_join_open(uuid, boolean) from public, anon;
+grant execute on function public.set_classwork(uuid, jsonb, jsonb) to authenticated;
+grant execute on function public.class_topics(uuid) to authenticated;
+grant execute on function public.reset_join_code(uuid) to authenticated;
+grant execute on function public.set_join_open(uuid, boolean) to authenticated;

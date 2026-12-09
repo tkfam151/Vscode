@@ -240,7 +240,7 @@ export function needsAttentionCard({ backend, classId }) {
           let got = 0;
           let max = 0;
           let missing = 0;
-          for (const a of gb.assignments.filter((x) => x.published !== false)) {
+          for (const a of gb.assignments.filter((x) => x.published !== false && (!x.assignees?.length || x.assignees.includes(st.studentId)))) {
             const s = gb.submissions.find((x) => x.assignmentId === a.id && x.studentId === st.studentId);
             if (s?.score != null && s.status === 'returned') {
               got += Number(s.score);

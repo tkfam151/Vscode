@@ -95,6 +95,11 @@
 //   getAssignment(id) -> a
 //   saveAssignment(classId, a) -> { id }        create or update (teacher/admin)
 //   deleteAssignment(id)
+//     a.topic (a name or null), a.assignees ([student ids] or null = everyone),
+//     a.attachments ([{ kind: 'link'|'youtube', title, url } | { kind: 'file', title, name, data }])
+//   classTopics(classId) -> [topic names in order]
+//   setClasswork(classId, topics, [{ id, topic, position }])   (teacher) topic order and where work sits
+//   resetJoinCode(classId) -> new code      setJoinOpen(classId, open)   (teacher)
 //   turnIn(id, { files, answers, checks }) -> { status, turnedInAt, late }    student
 //   unsubmit(id)                                                            student
 //   revealHint(id, more) -> { total, used, hints }   hint ladder (more: reveal the next one)  student

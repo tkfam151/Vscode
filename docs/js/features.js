@@ -85,6 +85,11 @@ export const FEATURES = [
   ['helpers', '🙋 Peer helpers', "Students who have finished offer to help classmates; the Help tab in the workspace shows who can help."],
   ['stream', '💬 Class stream', 'Announcements, question posts and comments for each class. Teachers choose whether students can post, only comment, or neither, and can mute a student.'],
   ['privatecomments', '🔒 Private comments', 'A private conversation between a student and the teacher on each assignment.'],
+  ['topics', '📂 Topics', 'Group classwork under topics such as "Week 3: Loops", and drag work or topics to change the order.'],
+  ['assignsome', '👥 Work for some students', 'Give an assignment to only some students in a class, e.g. extension work or a catch-up task.'],
+  ['reuse', '♻ Reuse work', 'Copy work from any of your classes, past classes too, into another class as a draft.'],
+  ['attachments', '📎 Attachments', 'Attach links, YouTube videos and small files to work, or give each student their own copy of a file.'],
+  ['joinlink', '🔗 Join by link or QR code', 'Students join with a link or by scanning a QR code. Teachers can make a new code or turn joining off.'],
   ['printing', '🖨 Printing', 'Official paperwork on the school letterhead: mark sheets, attendance registers, letters to parents, completion records, paper quizzes, join slips and sign-in cards.'],
 ];
 

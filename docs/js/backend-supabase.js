@@ -285,6 +285,7 @@ export function create(url, anonKey) {
         class_id: classId, title: String(a.title || '').trim(), instructions: a.instructions || '', kind: a.kind === 'quiz' ? 'quiz' : 'code',
         due_at: a.dueAt || null, points: Number(a.points ?? 100), folder: a.folder || null, starter: a.starter || [], tests: a.tests || [],
         test_file: a.testFile || null, quiz: a.quiz || [], rubric: a.rubric || [], published: a.published !== false, settings: a.settings || {},
+        topic: String(a.topic || '').trim() || null, assignees: a.assignees?.length ? a.assignees : null, attachments: a.attachments || [],
       };
       if (a.id) row.id = a.id;
       const saved = ok(await sb.from('assignments').upsert(row).select('id').single());
@@ -295,6 +296,23 @@ export function create(url, anonKey) {
         ok(await sb.from('assignment_keys').upsert(k));
       }
       return { id: saved.id };
+    },
+
+    // ---- classwork: topics and order, join code ----
+    async classTopics(classId) {
+      return ok(await sb.rpc('class_topics', { p_class: classId })) || [];
+    },
+
+    async setClasswork(classId, topics, order) {
+      ok(await sb.rpc('set_classwork', { p_class: classId, p_topics: topics, p_order: order }));
+    },
+
+    async resetJoinCode(classId) {
+      return ok(await sb.rpc('reset_join_code', { p_class: classId }));
+    },
+
+    async setJoinOpen(classId, open) {
+      ok(await sb.rpc('set_join_open', { p_class: classId, p_open: !!open }));
     },
 
     async deleteAssignment(id) {
