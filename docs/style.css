@@ -1450,3 +1450,14 @@ table.loans tr.overdue td { color: #b91c1c; }
 .replay-code .rl { display: block; padding: 0 12px 0 0; white-space: pre; }
 .replay-code .rl.add { background: #dcfce7; }
 .replay-code .ln { display: inline-block; width: 3em; padding-right: 10px; text-align: right; color: #9ca3af; user-select: none; }
+
+/* hidden checks and leaderboard */
+.hidden-box { display: grid; gap: 6px; padding: 8px; border: 1px dashed #c7d2fe; border-radius: 8px; background: #f8faff; }
+.hidden-score { margin: 0; font-weight: 700; }
+.hidden-score.all { color: #166534; }
+.hidden-hint { background: #fff7ed; border-left: 3px solid #f59e0b; border-radius: 4px; padding: 6px 8px; }
+.hidden-hint p { margin: 4px 0 0; }
+.board-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.board-table th, .board-table td { padding: 4px 6px; border-bottom: 1px solid var(--line); text-align: left; }
+.board-table tr.me td { background: #eff6ff; font-weight: 600; }
+.board-details summary { cursor: pointer; font-weight: 700; margin: 8px 0; }

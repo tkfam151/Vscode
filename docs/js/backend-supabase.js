@@ -526,6 +526,17 @@ export function create(url, anonKey) {
       return ok(await sb.rpc('claim_invites')) || 0;
     },
 
+    // ---- 🔒 hidden checks (the server compares; answers never reach students) ----
+    async hiddenChecks(id) {
+      return ok(await sb.rpc('hidden_checks', { p_assignment: id })) || [];
+    },
+    async checkHidden(id, outputs) {
+      return ok(await sb.rpc('check_hidden', { p_assignment: id, p_outputs: outputs }));
+    },
+    async challengeBoard(id) {
+      return ok(await sb.rpc('challenge_board', { p_assignment: id })) || [];
+    },
+
     async workspaceTimeline(workspaceId) {
       return ok(await sb.rpc('workspace_timeline', { p_ws: workspaceId })) || [];
     },

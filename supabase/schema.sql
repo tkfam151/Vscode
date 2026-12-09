@@ -4360,3 +4360,118 @@ begin
 end $$;
 revoke all on function public.workspace_timeline(uuid) from public, anon;
 grant execute on function public.workspace_timeline(uuid) to authenticated;
+
+-- --------------------------------------- v35: hidden checks and challenges --
+-- A teacher can mark some automatic checks as hidden: the expected output is
+-- kept in assignment_keys.answers -> '__hidden' and never sent to students.
+-- Students run their program on the hidden inputs and send what it printed;
+-- the server compares, says which checks passed and what kind of difference
+-- there was (never the answer), and keeps each student's best result.
+create table if not exists public.challenge_results (
+  assignment_id uuid not null references public.assignments (id) on delete cascade,
+  class_id uuid not null references public.classes (id) on delete cascade,
+  student_id uuid not null references public.profiles (id) on delete cascade,
+  passed integer not null default 0,
+  total integer not null default 0,
+  tries integer not null default 0,
+  best_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  primary key (assignment_id, student_id)
+);
+alter table public.challenge_results enable row level security;
+drop policy if exists "no direct access" on public.challenge_results;
+create policy "no direct access" on public.challenge_results for select to authenticated using (false);
+
+-- Output as compared: no carriage returns, no spaces at line ends, no blank lines around it.
+create or replace function public.cc_out_norm(p text) returns text
+language sql immutable set search_path = '' as $$
+  select btrim(regexp_replace(replace(coalesce(p, ''), E'\r', ''), '[ \t]+(\n|$)', '\1', 'g'), E' \n\t');
+$$;
+
+create or replace function public.check_hidden(p_assignment uuid, p_outputs jsonb) returns json
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_a public.assignments;
+  v_hidden jsonb;
+  v_t jsonb;
+  v_got text;
+  v_want text;
+  v_pass boolean;
+  v_why text;
+  v_out jsonb := '[]';
+  v_passed integer := 0;
+  v_total integer := 0;
+  v_tries integer;
+begin
+  select * into v_a from public.assignments a where a.id = p_assignment and a.kind = 'code' and public.cc_open(a.published, a.settings) and public.cc_for(a.assignees, (select auth.uid()));
+  if not found or not exists (select 1 from public.enrollments e where e.class_id = v_a.class_id and e.student_id = (select auth.uid()) and e.kind = 'student') then
+    raise exception 'Assignment not found';
+  end if;
+  if jsonb_typeof(coalesce(p_outputs, '{}')) <> 'object' or octet_length(p_outputs::text) > 200000 then raise exception 'Bad results'; end if;
+  select coalesce(k.answers -> '__hidden', '[]') into v_hidden from public.assignment_keys k where k.assignment_id = p_assignment;
+  if v_hidden is null or jsonb_array_length(v_hidden) = 0 then raise exception 'This assignment has no hidden checks'; end if;
+  select r.tries into v_tries from public.challenge_results r where r.assignment_id = p_assignment and r.student_id = (select auth.uid());
+  if coalesce(v_tries, 0) >= 300 then raise exception 'That is a lot of tries! Ask your teacher to look at your code with you.'; end if;
+  for v_t in select * from jsonb_array_elements(v_hidden) loop
+    v_total := v_total + 1;
+    v_got := public.cc_out_norm(p_outputs ->> (v_t ->> 'id'));
+    v_want := public.cc_out_norm(v_t ->> 'expected');
+    v_pass := case when v_t ->> 'match' = 'contains' then position(v_want in v_got) > 0 else v_got = v_want end;
+    v_why := case
+      when v_pass then null
+      when v_got = '' then 'nothing'
+      when lower(v_got) = lower(v_want) then 'case'
+      when regexp_replace(v_got, '\s', '', 'g') = regexp_replace(v_want, '\s', '', 'g') then 'space'
+      when position(v_want in v_got) > 0 then 'extra'
+      when position(v_got in v_want) = 1 then 'missing'
+      when array_length(string_to_array(v_got, E'\n'), 1) <> array_length(string_to_array(v_want, E'\n'), 1) then 'lines'
+      else 'different' end;
+    if v_pass then v_passed := v_passed + 1; end if;
+    v_out := v_out || jsonb_build_object('id', v_t ->> 'id', 'name', coalesce(nullif(v_t ->> 'name', ''), 'Hidden check ' || v_total), 'input', v_t ->> 'input', 'pass', v_pass, 'why', v_why);
+  end loop;
+  insert into public.challenge_results as r (assignment_id, class_id, student_id, passed, total, tries, best_at, updated_at)
+  values (p_assignment, v_a.class_id, (select auth.uid()), v_passed, v_total, 1, now(), now())
+  on conflict (assignment_id, student_id) do update
+    set tries = r.tries + 1, updated_at = now(), total = excluded.total,
+        best_at = case when excluded.passed > r.passed then now() else r.best_at end,
+        passed = greatest(r.passed, excluded.passed);
+  return json_build_object('passed', v_passed, 'total', v_total, 'results', v_out);
+end $$;
+
+-- The class leaderboard for an assignment's hidden checks: most passed, then who got there first.
+-- Teachers always; students when the teacher turned the board on (settings.board).
+create or replace function public.challenge_board(p_assignment uuid) returns json
+language plpgsql stable security definer set search_path = '' as $$
+declare
+  v_a public.assignments;
+begin
+  select * into v_a from public.assignments a where a.id = p_assignment;
+  if not found or not (public.is_class_teacher(v_a.class_id)
+      or (coalesce((v_a.settings ->> 'board')::boolean, false) and public.cc_open(v_a.published, v_a.settings) and public.is_class_member(v_a.class_id))) then
+    raise exception 'Leaderboard not found';
+  end if;
+  return (select coalesce(json_agg(json_build_object('studentId', case when public.is_class_teacher(v_a.class_id) or r.student_id = (select auth.uid()) then r.student_id end,
+            'name', p.display_name, 'passed', r.passed, 'total', r.total, 'tries', r.tries, 'at', r.best_at, 'me', r.student_id = (select auth.uid()))
+            order by r.passed desc, r.best_at), '[]'::json)
+          from public.challenge_results r join public.profiles p on p.id = r.student_id
+          where r.assignment_id = p_assignment);
+end $$;
+
+-- Students: the hidden checks' names and inputs (never the expected output).
+create or replace function public.hidden_checks(p_assignment uuid) returns json
+language sql stable security definer set search_path = '' as $$
+  select coalesce(json_agg(json_build_object('id', x ->> 'id', 'name', x ->> 'name', 'input', x ->> 'input')), '[]'::json)
+  from public.assignments a join public.assignment_keys k on k.assignment_id = a.id,
+       jsonb_array_elements(coalesce(k.answers -> '__hidden', '[]')) x
+  where a.id = p_assignment and (public.is_class_teacher(a.class_id)
+    or (public.cc_open(a.published, a.settings) and public.cc_for(a.assignees, (select auth.uid())) and public.is_class_member(a.class_id)));
+$$;
+
+revoke all on function public.cc_out_norm(text) from public, anon;
+revoke all on function public.check_hidden(uuid, jsonb) from public, anon;
+revoke all on function public.challenge_board(uuid) from public, anon;
+revoke all on function public.hidden_checks(uuid) from public, anon;
+grant execute on function public.cc_out_norm(text) to authenticated;
+grant execute on function public.check_hidden(uuid, jsonb) to authenticated;
+grant execute on function public.challenge_board(uuid) to authenticated;
+grant execute on function public.hidden_checks(uuid) to authenticated;

@@ -54,6 +54,7 @@ function cleanSettings(x) {
   if (wmin || wmax) out.words = { ...(wmin && { min: wmin }), ...(wmax && { max: wmax }) };
   const cat = String(x?.category || '').trim().slice(0, 40);
   if (cat) out.category = cat;
+  if (x?.board) out.board = true;
   // drawing background, and the voice / video answer's kind and length
   if (['blank', 'grid', 'lines', 'dots', 'picture'].includes(x?.drawing?.bg)) out.drawing = { bg: x.drawing.bg, ...(x.drawing.bg === 'picture' && { ratio: Math.min(3, Math.max(0.2, Number(x.drawing.ratio) || 0.65)) }) };
   if (['audio', 'video', 'either'].includes(x?.media?.mode)) out.media = { mode: x.media.mode, maxSecs: Math.min(300, Math.max(10, Math.round(Number(x.media.maxSecs) || 120))) };
@@ -2901,6 +2902,51 @@ export function create({ tryDemo = false } = {}) {
       keepVersion(db, workspaceId, path, db.files[workspaceId]?.[path], null, true);
       if (db.files[workspaceId]) delete db.files[workspaceId][path];
       save(db);
+    },
+
+    // ---- 🔒 hidden checks: the same comparison the database does (check_hidden) ----
+    async hiddenChecks(id) {
+      need();
+      const db = load();
+      const a = (db.assignments || []).find((x) => x.id === id);
+      if (!a) return [];
+      const teacher = db.classes.some((c) => c.id === a.classId && c.teacherId === me.id) || isAdmin(me);
+      if (!teacher && !(isOpen(a, me.id) && db.enrollments.some((e) => e.classId === a.classId && e.studentId === me.id))) return [];
+      return (db.keys?.[id]?.__hidden || []).map((t) => ({ id: t.id, name: t.name || null, input: t.input }));
+    },
+    async checkHidden(id, outputs) {
+      need('student');
+      const db = load();
+      const a = (db.assignments || []).find((x) => x.id === id && x.kind === 'code' && isOpen(x, me.id));
+      if (!a || !db.enrollments.some((e) => e.classId === a.classId && e.studentId === me.id && (e.kind || 'student') === 'student')) throw new Error('Assignment not found');
+      const hidden = db.keys?.[id]?.__hidden || [];
+      if (!hidden.length) throw new Error('This assignment has no hidden checks');
+      const norm = (t) => String(t ?? '').replace(/\r/g, '').replace(/[ \t]+(\n|$)/g, '$1').replace(/^[\s]+|[\s]+$/g, '');
+      const rec = ((db.challenges ||= {})[id] ||= {})[me.id] || { passed: 0, total: 0, tries: 0, bestAt: new Date().toISOString() };
+      if (rec.tries >= 300) throw new Error('That is a lot of tries! Ask your teacher to look at your code with you.');
+      const results = hidden.map((t, i) => {
+        const got = norm(outputs?.[t.id]);
+        const want = norm(t.expected);
+        const pass = t.match === 'contains' ? got.includes(want) : got === want;
+        const why = pass ? null : !got ? 'nothing' : got.toLowerCase() === want.toLowerCase() ? 'case' : got.replace(/\s/g, '') === want.replace(/\s/g, '') ? 'space' : got.includes(want) ? 'extra' : want.startsWith(got) ? 'missing' : got.split('\n').length !== want.split('\n').length ? 'lines' : 'different';
+        return { id: t.id, name: t.name || `Hidden check ${i + 1}`, input: t.input, pass, why };
+      });
+      const passed = results.filter((r) => r.pass).length;
+      if (passed > rec.passed) rec.bestAt = new Date().toISOString();
+      Object.assign(rec, { passed: Math.max(rec.passed, passed), total: hidden.length, tries: rec.tries + 1 });
+      db.challenges[id][me.id] = rec;
+      save(db);
+      return { passed, total: hidden.length, results };
+    },
+    async challengeBoard(id) {
+      need();
+      const db = load();
+      const a = (db.assignments || []).find((x) => x.id === id);
+      const teacher = a && (db.classes.some((c) => c.id === a.classId && c.teacherId === me.id) || isAdmin(me));
+      if (!a || !(teacher || (a.settings?.board && isOpen(a, me.id) && db.enrollments.some((e) => e.classId === a.classId && e.studentId === me.id)))) throw new Error('Leaderboard not found');
+      return Object.entries(db.challenges?.[id] || {})
+        .map(([sid, r]) => ({ studentId: teacher || sid === me.id ? sid : null, name: db.users.find((u) => u.id === sid)?.displayName || 'Student', passed: r.passed, total: r.total, tries: r.tries, at: r.bestAt, me: sid === me.id }))
+        .sort((x, y) => y.passed - x.passed || x.at.localeCompare(y.at));
     },
 
     // Every version of every file, oldest first, with the same paste / pause flags the database works out.

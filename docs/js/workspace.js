@@ -58,6 +58,7 @@ import { turtlePanel } from './turtle.js';
 import { uiPanel, playSound } from './apppanel.js';
 import { offlineStore, isNetworkError, saveSnapshot, loadSnapshot } from './offline.js';
 import { pythonHints } from './codehints.js';
+import { hiddenChecksBox } from './challenge.js';
 
 applyBrand();
 
@@ -1373,7 +1374,8 @@ async function main() {
     }
 
     // Runs each check in a copy of the files, so nothing the program writes changes the real ones.
-    async function runChecks(a, out) {
+    // list: run these instead of the assignment's checks (the hidden ones: only what was printed is kept)
+    async function runChecks(a, out, list) {
       const x = await get(a.id);
       const f = folderOf(x);
       const file = (f ? f + '/' : '') + x.testFile;
@@ -1388,7 +1390,7 @@ async function main() {
       const results = [];
       const norm = (t) => t.replace(/\x1b\[2mStarting Python\.\.\.\x1b\[0m\n?/g, '').replace(/\x1b\[[0-9;?]*[A-Za-z]/g, '').replace(/\r/g, '').split('\n').map((l) => l.replace(/\s+$/, '')).join('\n').trim();
       try {
-        for (const [i, t] of x.tests.entries()) {
+        for (const [i, t] of (list || x.tests).entries()) {
           const name = t.name || `Check ${i + 1}`;
           out?.(`Running ${name}…`);
           printed = '';
@@ -1404,7 +1406,7 @@ async function main() {
           const got = norm(printed);
           const want = norm(t.expected || '');
           const pass = t.match === 'contains' ? got.includes(want) : got === want;
-          results.push({ name, pass, got: pass ? null : got.slice(0, 4000) });
+          results.push(list ? { id: t.id, printed: got.slice(0, 20000) } : { name, pass, got: pass ? null : got.slice(0, 4000) });
         }
       } finally {
         s.dispose();
@@ -1475,7 +1477,20 @@ async function main() {
         const handedIn = s?.status === 'turned_in';
         if (!handedIn) d.append(el('button', { class: 'btn small', title: 'Get the folder and starter files (files you already have are kept)', onclick: act(() => start(a)) }, folderOf(a) ? `▶ Start (${folderOf(a)}/)` : '▶ Start'));
         get(a.id)
-          .then((x) => {
+          .then(async (x) => {
+            // 🔒 hidden checks: answers stay on the server
+            const hidden = x.testFile ? await backend.hiddenChecks?.(a.id).catch(() => []) : [];
+            if (hidden?.length && on('hiddenchecks'))
+              d.insertBefore(
+                hiddenChecksBox({
+                  backend,
+                  a: x,
+                  hidden,
+                  run: (list) => runChecks(a, say, list).then((r) => (say(''), r)),
+                  onResult: (r) => reportRun({ s: r.passed === r.total ? 'pass' : r.passed ? 'some' : 'fail', checks: `${r.passed}/${r.total}`, at: Date.now() }),
+                }),
+                note,
+              );
             if (!x.tests?.length || !x.testFile) return;
             d.insertBefore(
               el(

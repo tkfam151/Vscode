@@ -9,6 +9,7 @@ import { askChecklist } from './teach.js';
 import { privateComments } from './stream.js';
 import { groupByTopic, editorExtras, attachmentsView } from './classwork.js';
 import { WORK_KINDS, SUBJECTS } from './subjects.js';
+import { boardTable } from './challenge.js';
 import { NEW_TYPES, isNewType, initQuestion, finishQuestion, editQuestion, answerInput, reviewAnswer, scoreQuestion } from './quiztypes.js';
 import { overallGrade, gradeText, periodSelect, gradingDialog, returnMany, inPeriod } from './grading.js';
 import { noteFrame } from './materials.js';
@@ -227,7 +228,8 @@ export function assignmentEditor({ backend, page, classId, id }) {
     );
 
     const testFile = h('input', { value: a.testFile || '', placeholder: 'main.py' });
-    let tests = (a.tests || []).map((t) => ({ ...t }));
+    let tests = [...(a.tests || []).map((t) => ({ ...t })), ...(a.key?.__hidden || []).map((t) => ({ ...t, hidden: true }))];
+    const board = h('input', { type: 'checkbox', checked: !!a.settings?.board });
     const testList = h('div', { class: 'tests' });
     const drawTests = () =>
       testList.replaceChildren(
@@ -235,7 +237,7 @@ export function assignmentEditor({ backend, page, classId, id }) {
           const row = h(
             'div',
             { class: 'test-row card' },
-            h('div', { class: 'row' }, h('input', { value: t.name || '', placeholder: `Check ${i + 1}`, oninput: (e) => (t.name = e.target.value) }), h('select', { value: t.match || 'exact', onchange: (e) => (t.match = e.target.value) }, h('option', { value: 'exact' }, 'Output must match exactly'), h('option', { value: 'contains' }, 'Output must contain')), h('button', { type: 'button', class: 'icon', title: 'Remove', onclick: () => (tests.splice(i, 1), drawTests()) }, '✕')),
+            h('div', { class: 'row' }, h('input', { value: t.name || '', placeholder: `Check ${i + 1}`, oninput: (e) => (t.name = e.target.value) }), h('select', { value: t.match || 'exact', onchange: (e) => (t.match = e.target.value) }, h('option', { value: 'exact' }, 'Output must match exactly'), h('option', { value: 'contains' }, 'Output must contain')), h('label', { class: 'inline small', 'data-feature': 'hiddenchecks', title: 'Students never see this check\'s expected output: the server marks it' }, h('input', { type: 'checkbox', checked: !!t.hidden, onchange: (e) => (t.hidden = e.target.checked) }), ' 🔒 Hidden'), h('button', { type: 'button', class: 'icon', title: 'Remove', onclick: () => (tests.splice(i, 1), drawTests()) }, '✕')),
             h(
               'div',
               { class: 'two' },
@@ -260,6 +262,8 @@ export function assignmentEditor({ backend, page, classId, id }) {
       h('p', { class: 'muted small' }, 'Each check runs the file below with the typed input and compares what it prints. Students can run the checks before handing in; you see the results when marking, and you still choose the mark.'),
       h('label', {}, 'File to run (inside the folder)', testFile),
       testList,
+      h('label', { class: 'check small', 'data-feature': 'hiddenchecks' }, board, ' 🏆 Show students a class leaderboard for the hidden checks'),
+      h('p', { class: 'muted small', 'data-feature': 'hiddenchecks' }, '🔒 Hidden checks: students press “Hidden checks” to run them. The server compares the output, so the answers never reach their browser; they see how many passed and a question that points them at the problem.'),
     );
 
     // ---- quiz ----
@@ -553,6 +557,8 @@ export function assignmentEditor({ backend, page, classId, id }) {
                 if (k == null || (Array.isArray(k) && !k.length)) throw new Error(`Question ${i + 1} has no correct answer`);
               });
             }
+            const hiddenTests = !isCode ? [] : tests.filter((t) => t.hidden && (t.expected?.trim() || t.input?.trim())).map((t, n) => ({ id: t.id || `h${n + 1}-${Math.random().toString(36).slice(2, 7)}`, name: t.name || '', input: t.input || '', expected: t.expected || '', match: t.match || 'exact' }));
+            if (hiddenTests.length && !testFile.value.trim()) throw new Error('Say which file the hidden checks should run, e.g. main.py');
             const { category, ...ex } = extras.values();
             const data = {
               ...ex,
@@ -565,11 +571,11 @@ export function assignmentEditor({ backend, page, classId, id }) {
               published: published.checked,
               folder: !isCode ? null : folder.value.trim() || slug(title.value),
               starter: isCode ? starter : kindEditors[kind.value]?.starter?.() || [],
-              tests: !isCode ? [] : tests.filter((t) => t.expected?.trim() || t.input?.trim()),
+              tests: !isCode ? [] : tests.filter((t) => !t.hidden && (t.expected?.trim() || t.input?.trim())).map(({ hidden, ...t }) => t),
               testFile: !isCode ? null : testFile.value.trim() || null,
               quiz: isQuiz ? quiz.map((q) => ({ ...q, options: q.type === 'short' ? [] : q.options })) : [],
               rubric: rubric.filter((r) => r.text.trim()),
-              key: isQuiz ? key : undefined,
+              key: isQuiz ? key : isCode && (hiddenTests.length || a.key?.__hidden) ? { __hidden: hiddenTests } : undefined,
               hints: hints.map((x) => x.trim()).filter(Boolean),
               settings: {
                 ...(isQuiz ? { shuffle: shuffle.checked || undefined, timeLimit: Number(timeLimit.value) > 0 ? Math.min(300, Math.round(Number(timeLimit.value))) : undefined } : {}),
@@ -579,6 +585,7 @@ export function assignmentEditor({ backend, page, classId, id }) {
                 late: Number(perDay.value) > 0 || closed.checked ? { perDay: Math.min(100, Math.max(0, Math.round(Number(perDay.value) || 0))) || undefined, closed: closed.checked || undefined } : undefined,
                 checklist: checklistIn.value.split('\n').map((x) => x.trim().slice(0, 120)).filter(Boolean).slice(0, 6),
                 category: category || undefined,
+                board: isCode && hiddenTests.length && board.checked ? true : undefined,
                 ...kindSettings,
               },
             };
@@ -786,6 +793,7 @@ export function gradebookView({ backend, page, classId, focus, openEmail }) {
     if (!a) return;
     const out = h('div', { class: 'card' });
     const simBox = h('div', {});
+    const boardBox = h('div', { 'data-feature': 'hiddenchecks' });
     const counts = {};
     for (const st of data.students) {
       const k = statusOf(a, subOf(a.id, st.studentId), st.studentId).key;
@@ -849,7 +857,14 @@ export function gradebookView({ backend, page, classId, focus, openEmail }) {
       ),
       pickList,
       simBox,
+      boardBox,
     );
+    // 🔒 hidden checks: the class leaderboard (only when the assignment has some)
+    if (a.kind === 'code')
+      backend
+        .challengeBoard?.(a.id)
+        .then((rows) => backend.hiddenChecks(a.id).then((hc) => hc.length && boardBox.replaceChildren(h('details', { class: 'board-details', open: true }, h('summary', {}, `🏆 Hidden checks leaderboard (${hc.length} checks · ${rows.length} tried)`), boardTable(rows)))))
+        .catch(() => {});
     detail.replaceChildren(out);
     out.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
