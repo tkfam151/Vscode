@@ -6,6 +6,7 @@
 // - the skills map: each student against the skills the assignments practise
 // - cover links: a page for a cover teacher, for a few hours, without an account
 
+import { SUBJECTS } from './subjects.js';
 import { h } from './assignments.js';
 
 const errorBox = () => h('p', { class: 'error', role: 'alert', hidden: true });
@@ -128,6 +129,10 @@ export async function openQuestionBank({ backend, onPick }) {
     return;
   }
   const search = h('input', { type: 'search', placeholder: 'Search questions', 'aria-label': 'Search questions' });
+  // filter by subject (the first tag a question was shared with)
+  const subjects = [...new Set(list.flatMap((x) => x.tags).filter((t) => SUBJECTS.includes(t)))].sort();
+  const subject = h('select', { 'aria-label': 'Subject' }, h('option', { value: '' }, 'All subjects'), ...subjects.map((x) => h('option', { value: x }, x)));
+  subject.onchange = () => draw();
   const picked = new Set();
   const box = h('div', { class: 'bank-list' });
   const draw = () => {
@@ -135,8 +140,8 @@ export async function openQuestionBank({ backend, onPick }) {
     box.replaceChildren(
       ...(list.length
         ? list
-            .filter((x) => !q || `${x.title} ${x.tags.join(' ')}`.toLowerCase().includes(q))
-            .map((x) => h('label', { class: 'inline bank-q' }, h('input', { type: 'checkbox', checked: picked.has(x.id), onchange: (e) => (e.target.checked ? picked.add(x.id) : picked.delete(x.id)) }), h('span', {}, x.title, h('span', { class: 'muted small' }, ` · ${x.author || 'a teacher'}`))))
+            .filter((x) => (!q || `${x.title} ${x.tags.join(' ')}`.toLowerCase().includes(q)) && (!subject.value || x.tags.includes(subject.value)))
+            .map((x) => h('label', { class: 'inline bank-q' }, h('input', { type: 'checkbox', checked: picked.has(x.id), onchange: (e) => (e.target.checked ? picked.add(x.id) : picked.delete(x.id)) }), h('span', {}, x.title, h('span', { class: 'muted small' }, ` · ${[x.tags.find((t) => SUBJECTS.includes(t)), x.author || 'a teacher'].filter(Boolean).join(' · ')}`))))
         : [h('p', { class: 'muted' }, 'No questions in the bank yet. Use ⤴ on a question to add it.')]),
     );
   };
@@ -144,7 +149,7 @@ export async function openQuestionBank({ backend, onPick }) {
   draw();
   card.replaceChildren(
     h('div', { class: 'row spread' }, h('h3', {}, '📚 Question bank'), h('button', { class: 'icon', title: 'Close', onclick: close }, '✕')),
-    search,
+    h('div', { class: 'row' }, search, subjects.length ? subject : ''),
     box,
     h('div', { class: 'row' }, h('button', { class: 'btn primary', onclick: () => (onPick(list.filter((x) => picked.has(x.id)).map((x) => x.data)), close()) }, 'Add the ticked questions'), h('button', { class: 'btn', onclick: close }, 'Cancel')),
   );

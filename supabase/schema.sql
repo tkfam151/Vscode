@@ -810,6 +810,22 @@ create trigger classcode_limit_assignments before insert on public.assignments
 
 -- Marks a quiz from its key. Choice: the same option; several: the same set;
 -- short answer: any accepted answer, ignoring case and spaces at the ends.
+-- Quiz helpers: compare answers ignoring case and extra spaces; read a number or a fraction (3/4).
+create or replace function public.cc_norm(p text) returns text
+language sql immutable set search_path = '' as $$
+  select lower(regexp_replace(btrim(coalesce(p, '')), '\s+', ' ', 'g'));
+$$;
+create or replace function public.cc_number(p text) returns numeric
+language plpgsql immutable set search_path = '' as $$
+declare
+  t text := replace(btrim(coalesce(p, '')), ',', '');
+begin
+  if t ~ '^-?\d+(\.\d+)?$' then return t::numeric; end if;
+  if t ~ '^-?\d+\s*/\s*\d+$' then return split_part(t, '/', 1)::numeric / nullif(split_part(t, '/', 2)::numeric, 0); end if;
+  return null;
+exception when others then return null;
+end $$;
+
 create or replace function public.quiz_score(p_assignment uuid, p_answers jsonb) returns numeric
 language plpgsql stable security definer set search_path = '' as $$
 declare
@@ -818,6 +834,9 @@ declare
   v_total numeric := 0;
   v_ans jsonb;
   v_right jsonb;
+  v_n int;
+  v_len int;
+  v_num numeric;
 begin
   for q in select * from jsonb_array_elements((select a.quiz from public.assignments a where a.id = p_assignment)) loop
     v_ans := p_answers -> (q ->> 'id');
@@ -832,6 +851,26 @@ begin
       if jsonb_typeof(v_ans) = 'array' and jsonb_typeof(v_right) = 'array'
          and (select coalesce(array_agg(x order by x), '{}') from jsonb_array_elements_text(v_ans) x)
            = (select coalesce(array_agg(x order by x), '{}') from jsonb_array_elements_text(v_right) x) then
+        v_total := v_total + coalesce((q ->> 'points')::numeric, 1);
+      end if;
+    elsif (q ->> 'type') in ('blanks', 'label', 'match') then
+      -- part marks: one share of the points for each blank, label or pair that is right
+      if jsonb_typeof(v_ans) = 'array' and jsonb_typeof(v_right) = 'array' and jsonb_array_length(v_right) > 0 then
+        v_len := jsonb_array_length(v_right);
+        select count(*) into v_n from jsonb_array_elements(v_right) with ordinality r(val, i)
+         where exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(r.val) = 'array' then r.val else jsonb_build_array(r.val) end) alt
+                       where public.cc_norm(alt) = public.cc_norm(v_ans ->> (r.i::int - 1)));
+        v_total := v_total + round(coalesce((q ->> 'points')::numeric, 1) * v_n / v_len, 2);
+      end if;
+    elsif (q ->> 'type') = 'order' then
+      if jsonb_typeof(v_ans) = 'array' and jsonb_typeof(v_right) = 'array' and jsonb_array_length(v_ans) = jsonb_array_length(v_right)
+         and not exists (select 1 from jsonb_array_elements_text(v_right) with ordinality r(val, i) where public.cc_norm(r.val) is distinct from public.cc_norm(v_ans ->> (r.i::int - 1))) then
+        v_total := v_total + coalesce((q ->> 'points')::numeric, 1);
+      end if;
+    elsif (q ->> 'type') = 'number' then
+      v_num := public.cc_number(v_ans #>> '{}');
+      if v_num is not null and jsonb_typeof(v_right) = 'object'
+         and abs(v_num - (v_right ->> 'value')::numeric) <= coalesce((v_right ->> 'tol')::numeric, 0) + 0.000000001 then
         v_total := v_total + coalesce((q ->> 'points')::numeric, 1);
       end if;
     elsif v_ans = v_right then
@@ -2954,6 +2993,10 @@ grant select, insert, update, delete on public.submissions to authenticated;
 revoke all on function public.submission_defaults() from public, anon, authenticated;
 revoke all on function public.limit_assignments() from public, anon, authenticated;
 revoke all on function public.quiz_score(uuid, jsonb) from public, anon, authenticated;
+revoke all on function public.cc_norm(text) from public, anon;
+revoke all on function public.cc_number(text) from public, anon;
+grant execute on function public.cc_norm(text) to authenticated;
+grant execute on function public.cc_number(text) to authenticated;
 revoke all on function public.submission_json(public.submissions, boolean) from public, anon, authenticated;
 revoke all on function public.turn_in(uuid, jsonb, jsonb, jsonb) from public, anon;
 revoke all on function public.reveal_hint(uuid, boolean) from public, anon;

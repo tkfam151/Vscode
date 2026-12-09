@@ -90,6 +90,7 @@ export const FEATURES = [
   ['reuse', '♻ Reuse work', 'Copy work from any of your classes, past classes too, into another class as a draft.'],
   ['attachments', '📎 Attachments', 'Attach links, YouTube videos and small files to work, or give each student their own copy of a file.'],
   ['written', '✍️ Written work', 'Assignments where students write an answer (an essay, report or short answer) in a simple editor that saves as they type, with an optional word count.'],
+  ['quiztypes', '🧩 More quiz types', 'Fill in the blanks, matching, put in order, label a picture and number answers (maths, with a tolerance and fractions), with part marks.'],
   ['todo', '📋 Student to-do', 'One list of work across every class: assigned, missing and done.'],
   ['toreview', '📥 Teacher to-review', 'Work waiting to be marked or returned, across all your classes, on one page.'],
   ['gradecategories', '⚖ Grade categories and periods', 'Weighted grade categories (e.g. Homework 40%, Tests 60%), grading periods such as terms, and an overall grade students can be allowed to see.'],

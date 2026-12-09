@@ -8,7 +8,8 @@
 import { askChecklist } from './teach.js';
 import { privateComments } from './stream.js';
 import { groupByTopic, editorExtras, attachmentsView } from './classwork.js';
-import { WORK_KINDS } from './subjects.js';
+import { WORK_KINDS, SUBJECTS } from './subjects.js';
+import { NEW_TYPES, isNewType, initQuestion, finishQuestion, editQuestion, answerInput, reviewAnswer, scoreQuestion } from './quiztypes.js';
 import { overallGrade, gradeText, periodSelect, gradingDialog, returnMany, inPeriod } from './grading.js';
 import { noteFrame } from './materials.js';
 import { isImage, imageUrl } from './media.js';
@@ -267,12 +268,21 @@ export function assignmentEditor({ backend, page, classId, id }) {
     const quizList = h('div', { class: 'quiz-edit' });
     const totalNote = h('span', { class: 'muted small' });
     const quizTotal = () => quiz.reduce((n, q) => n + Number(q.points ?? 1), 0);
+    // the subject questions are filed under when shared (⤴) to the question bank
+    const bankSubject = h('select', { 'aria-label': 'Subject for the question bank' }, h('option', { value: '' }, 'No subject'), ...SUBJECTS.map((x) => h('option', { value: x }, x)));
+    try {
+      bankSubject.value = localStorage.getItem('classcode_bank_subject') || '';
+    } catch {}
     const drawQuiz = () => {
       totalNote.textContent = `Total: ${fmtNum(quizTotal())} points`;
       quizList.replaceChildren(
         ...quiz.map((q, i) => {
           const opts = h('div', { class: 'opts' });
           const drawOpts = () => {
+            if (isNewType(q.type)) {
+              opts.replaceChildren(editQuestion(q, key));
+              return;
+            }
             if (q.type === 'short') {
               opts.replaceChildren(
                 h(
@@ -341,13 +351,15 @@ export function assignmentEditor({ backend, page, classId, id }) {
                   onchange: (e) => {
                     q.type = e.target.value;
                     delete key[q.id];
-                    if (q.type !== 'short' && !q.options.length) q.options.push('', '');
+                    if (isNewType(q.type)) initQuestion(q, key);
+                    else if (q.type !== 'short' && !q.options?.length) q.options = ['', ''];
                     drawOpts();
                   },
                 },
                 h('option', { value: 'choice' }, 'One answer'),
                 h('option', { value: 'multi' }, 'Several answers'),
                 h('option', { value: 'short' }, 'Short answer'),
+                ...NEW_TYPES.map(([k, label]) => h('option', { value: k, 'data-feature': 'quiztypes' }, label)),
               ),
               h('label', { class: 'inline small' }, 'Points', h('input', { type: 'number', min: 0, step: 'any', value: fmtNum(q.points ?? 1), class: 'pts', oninput: (e) => ((q.points = Number(e.target.value)), (totalNote.textContent = `Total: ${fmtNum(quizTotal())} points`)) })),
               h('span', { class: 'spacer' }),
@@ -355,7 +367,11 @@ export function assignmentEditor({ backend, page, classId, id }) {
               h('button', { type: 'button', class: 'icon', title: 'Delete question', onclick: () => (quiz.splice(i, 1), delete key[q.id], drawQuiz()) }, '🗑'),
               shareButton({ backend, kind: 'question', label: '⤴', get: () => {
                 if (!q.text.trim()) throw new Error('Write the question first.');
-                return { title: q.text.trim().slice(0, 160), data: { question: { ...q, id: undefined }, key: key[q.id] ?? null } };
+                if (isNewType(q.type)) finishQuestion(q, key, i + 1);
+                try {
+                  localStorage.setItem('classcode_bank_subject', bankSubject.value);
+                } catch {}
+                return { title: q.text.trim().slice(0, 160), data: { question: { ...q, id: undefined }, key: key[q.id] ?? null }, tags: [bankSubject.value, q.type].filter(Boolean) };
               } }),
             ),
             h('textarea', { rows: 2, value: q.text, placeholder: 'Question (Markdown works, e.g. `code`)', oninput: (e) => (q.text = e.target.value) }),
@@ -462,6 +478,7 @@ export function assignmentEditor({ backend, page, classId, id }) {
         ),
         totalNote,
       ),
+      h('label', { class: 'inline small', 'data-feature': 'library' }, '⤴ shares a question to the bank under ', bankSubject),
       h('p', { class: 'muted small' }, 'Answers are kept secret from students. A quiz is marked as soon as it is handed in; you can change the mark and return it when you are ready.'),
       quizSettings,
     );
@@ -530,6 +547,7 @@ export function assignmentEditor({ backend, page, classId, id }) {
               if (!quiz.length) throw new Error('Add at least one question');
               quiz.forEach((q, i) => {
                 if (!q.text.trim()) throw new Error(`Question ${i + 1} has no text`);
+                if (isNewType(q.type)) return finishQuestion(q, key, i + 1);
                 if (q.type !== 'short' && q.options.filter((o) => o.trim()).length < 2) throw new Error(`Question ${i + 1} needs at least two options`);
                 const k = key[q.id];
                 if (k == null || (Array.isArray(k) && !k.length)) throw new Error(`Question ${i + 1} has no correct answer`);
@@ -1112,7 +1130,8 @@ function quizReview(a, s) {
       const right = key[q.id];
       let ok = false;
       let shown;
-      if (q.type === 'short') {
+      if (isNewType(q.type)) shown = reviewAnswer(q, ans, right);
+      else if (q.type === 'short') {
         ok = ans != null && (right || []).some((r) => r.trim().toLowerCase() === String(ans).trim().toLowerCase());
         shown = h('div', {}, h('div', {}, 'Answer: ', h('strong', {}, ans == null || ans === '' ? '(blank)' : String(ans))), h('div', { class: 'muted small' }, `Accepted: ${(right || []).join(' / ')}`));
       } else {
@@ -1121,7 +1140,11 @@ function quizReview(a, s) {
         ok = picked.length > 0 && [...picked].sort().join() === [...correct].sort().join();
         shown = h('ul', { class: 'opts-review' }, q.options.map((o, j) => h('li', { class: correct.includes(j) ? 'right' : picked.includes(j) ? 'wrong' : '' }, `${picked.includes(j) ? '◉' : '○'} ${o}`, correct.includes(j) ? ' ✓' : '')));
       }
-      return h('div', { class: 'card q-review' }, h('div', { class: 'row' }, h('strong', {}, `Q${i + 1}`), h('span', { class: `pill ${ok ? 'on' : 'bad'}` }, ok ? `✓ ${fmtNum(q.points ?? 1)}` : `✗ 0 / ${fmtNum(q.points ?? 1)}`)), noteFrame(q.text), shown);
+      // part marks for blanks, labels and matching
+      const got = scoreQuestion(q, ans, right);
+      const max = Number(q.points ?? 1);
+      ok = got >= max;
+      return h('div', { class: 'card q-review' }, h('div', { class: 'row' }, h('strong', {}, `Q${i + 1}`), h('span', { class: `pill ${ok ? 'on' : got > 0 ? 'wait' : 'bad'}` }, ok ? `✓ ${fmtNum(max)}` : `${got > 0 ? '◐' : '✗'} ${fmtNum(got)} / ${fmtNum(max)}`)), noteFrame(q.text), shown);
     }),
   );
 }
@@ -1395,7 +1418,8 @@ export function studentAssignment({ backend, page, id, workspaceUrl }) {
     order.forEach((q, i) => {
       const name = 'q' + q.id;
       let input;
-      if (q.type === 'short') {
+      if (isNewType(q.type)) input = answerInput(q, answers[q.id], (v) => ((answers[q.id] = v), keep()), locked, `${ws || ''}:${q.id}`);
+      else if (q.type === 'short') {
         input = h('input', { value: answers[q.id] ?? '', disabled: locked, placeholder: 'Your answer', oninput: (e) => ((answers[q.id] = e.target.value), keep()) });
       } else {
         input = h(

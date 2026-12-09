@@ -123,19 +123,8 @@ function checkAssignment(a) {
 
 function quizScore(a, key, answers) {
   let total = 0;
-  const norm = (x) => String(x ?? '').trim().toLowerCase();
-  for (const q of a.quiz) {
-    const ans = answers?.[q.id];
-    const right = key[q.id];
-    if (ans == null || right == null) continue;
-    const pts = Number(q.points ?? 1);
-    if (q.type === 'short') {
-      if ((Array.isArray(right) ? right : [right]).some((r) => norm(r) === norm(ans))) total += pts;
-    } else if (q.type === 'multi') {
-      if (Array.isArray(ans) && Array.isArray(right) && [...ans].sort().join('\u0000') === [...right].sort().join('\u0000')) total += pts;
-    } else if (JSON.stringify(ans) === JSON.stringify(right)) total += pts;
-  }
-  return total;
+  for (const q of a.quiz) total += scoreQuestion(q, answers?.[q.id], key[q.id]);
+  return Math.round(total * 100) / 100;
 }
 
 export const KUDOS_REASONS = ['helped', 'idea', 'kind', 'teamwork', 'effort'];
@@ -163,6 +152,7 @@ function checkSlug(db, slug, id) {
   return v;
 }
 
+import { scoreQuestion } from './quizscore.js';
 import { cleanText, quietNow } from './safety.js';
 
 const orgOf = (db, classId) => (db.orgs || []).find((o) => o.id === db.classes.find((c) => c.id === classId)?.orgId) || null;

@@ -167,6 +167,11 @@ function writtenTeacher({ s }) {
   return h('div', { class: 'card written-work' }, h('p', { class: 'muted small' }, `${wordCount(box.innerText || box.textContent)} words`), box);
 }
 
+// ------------------------------------------------------------- subjects --
+
+/** School subjects, for classes, the question bank and filters. */
+export const SUBJECTS = ['Mathematics', 'Science', 'English', 'Thai', 'Chinese', 'Other languages', 'Social studies', 'History', 'Geography', 'Computing', 'Design & technology', 'Art', 'Music', 'Drama', 'PE & health', 'Business & economics', 'Other'];
+
 // ------------------------------------------------------------- registry --
 
 export const WORK_KINDS = {
