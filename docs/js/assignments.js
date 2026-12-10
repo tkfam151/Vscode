@@ -898,6 +898,7 @@ export function gradebookView({ backend, page, classId, focus, openEmail }) {
         returnBtn,
         h('button', { class: 'btn', type: 'button', 'data-feature': 'bulkfeedback', title: 'One comment or rubric mark for several students', onclick: () => import('./bulkfeedback.js').then((m) => m.bulkFeedbackDialog({ backend, a, students: data.students, subOf, onDone: () => load() })) }, '💬 Feedback to many'),
         a.kind === 'quiz' && h('button', { class: 'btn', type: 'button', 'data-feature': 'quizanalysis', title: 'How many got each question right, and the most common wrong answers', onclick: () => import('./teachkit.js').then((m) => simBox.replaceChildren(m.questionAnalysis({ backend, a }))) }, '📊 Question analysis'),
+        a.kind === 'quiz' && h('button', { class: 'btn', type: 'button', 'data-feature': 'worksheets', title: 'Print this quiz on paper, with an answer sheet', onclick: () => import('./worksheet.js').then((m) => m.printWorksheet(backend, a.id, a.className || '')).catch((e) => alert(e.message)) }, '🖨 Worksheet'),
         h('a', { class: 'btn', href: `#/second-mark/${classId}/${a.id}`, 'data-feature': 'secondmark', title: 'Another teacher marks a sample without seeing the first marks' }, '🧾 Second marking'),
         a.kind === 'code' &&
           h(

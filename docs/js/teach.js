@@ -39,6 +39,24 @@ const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 
 const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
 /** A month of everything due across a student's classes, with school holidays. */
+/** A calendar (.ics) file: one event at each due time, with a reminder the day before. */
+export function icsFile(events) {
+  const esc = (t) => String(t).replace(/[\\;,]/g, (c) => `\\${c}`).replace(/\r?\n/g, '\\n');
+  const stamp = (d) => d.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
+  const fold = (line) => line.match(/.{1,70}/g).join('\r\n ');
+  const now = stamp(new Date());
+  return [
+    'BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//ClassCode//Due dates//EN', 'CALSCALE:GREGORIAN', 'X-WR-CALNAME:ClassCode due dates',
+    ...events.flatMap((e) => [
+      'BEGIN:VEVENT', `UID:${e.id}@classcode`, `DTSTAMP:${now}`, `DTSTART:${stamp(e.at)}`, `DTEND:${stamp(new Date(e.at.getTime() + 15 * 60000))}`,
+      fold(`SUMMARY:${esc(`Due: ${e.title}`)}`), fold(`URL:${e.url}`),
+      'BEGIN:VALARM', 'ACTION:DISPLAY', fold(`DESCRIPTION:${esc(`Due tomorrow: ${e.title}`)}`), 'TRIGGER:-P1D', 'END:VALARM',
+      'END:VEVENT',
+    ]),
+    'END:VCALENDAR',
+  ].join('\r\n');
+}
+
 export function calendarView({ backend, page, me }) {
   let month = new Date();
   month.setDate(1);
@@ -95,9 +113,19 @@ export function calendarView({ backend, page, me }) {
     })
     .catch(() => {});
   draw();
+  // 📅 every due date as a calendar file, for Google Calendar, Outlook or a phone
+  const icsBtn = h('button', {
+    class: 'btn small', type: 'button', 'data-feature': 'icsfeed', title: 'Download every due date as a file to add to Google Calendar, Outlook or your phone',
+    onclick: () => {
+      const text = icsFile(data.flatMap(({ c, work }) => work.filter((a) => a.dueAt && a.published !== false).map((a) => ({ id: a.id, title: `${a.title} (${c.name})`, at: new Date(a.dueAt), url: `${location.origin}${location.pathname}#/assignment/${a.id}` }))));
+      const link = h('a', { href: URL.createObjectURL(new Blob([text], { type: 'text/calendar' })), download: 'classcode-due-dates.ics' });
+      link.click();
+    },
+  }, '📅 Add to my calendar app');
   return page(
     h('p', {}, h('a', { href: '#' }, '← My classes')),
-    h('h2', {}, '🗓 My calendar'),
+    h('div', { class: 'row spread' }, h('h2', {}, '🗓 My calendar'), icsBtn),
+    h('p', { class: 'muted small', 'data-feature': 'icsfeed' }, '📅 Add to my calendar app downloads a file; open it (or import it in Google Calendar or Outlook) to see due dates there. Download it again when new work is set.'),
     h('div', { class: 'row cal-bar' }, h('button', { class: 'btn small', onclick: () => move(-1), 'aria-label': 'Previous month' }, '←'), title, h('button', { class: 'btn small', onclick: () => move(1), 'aria-label': 'Next month' }, '→'), h('button', { class: 'btn small', onclick: () => ((month = new Date()), month.setDate(1), draw()) }, 'Today')),
     grid,
     list,
