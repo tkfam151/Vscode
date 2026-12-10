@@ -226,7 +226,7 @@ export function setupView({ backend, page, me }) {
             ? item('ok', 'Sign in with Google is on')
             : item('bad', 'Sign in with Google is not switched on in Supabase', 'Supabase → Authentication → Sign In / Providers → Google (README: step 6).')
           : item('todo', 'Sign in with Google is off', 'Optional. See README step 6.'),
-        config.GOOGLE_CLIENT_ID ? item('ok', 'Google Classroom connection is set up') : item('todo', 'Google Classroom connection is not set up', 'Optional: GOOGLE_CLIENT_ID in docs/config.js (README: step 6).'),
+        config.GOOGLE_CLIENT_ID ? item('ok', 'Emailing students from Gmail is set up') : item('todo', 'Emailing students from Gmail is not set up', 'Optional: GOOGLE_CLIENT_ID in docs/config.js (README: step 6).'),
         item('todo', 'Check: email (SMTP) for invites and password resets', 'Supabase → Authentication → Emails → SMTP Settings. Supabase\'s built-in email only sends a few emails an hour (README: step 3).'),
         item('todo', 'Check: Site URL', `Supabase → Authentication → URL Configuration: Site URL ${location.origin}, and ${location.origin}/** under Redirect URLs.`),
         config.CONTACT_EMAIL ? item('ok', `Contact address: ${config.CONTACT_EMAIL}`) : item('todo', 'No contact address', 'Set CONTACT_EMAIL in docs/config.js so people know who to ask.'),

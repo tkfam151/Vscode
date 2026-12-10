@@ -24,6 +24,7 @@ import * as config from '../config.js';
 import { IDLE_MINUTES, GOOGLE_SIGN_IN } from '../config.js';
 
 const APPLE_SIGN_IN = config.APPLE_SIGN_IN ?? false; // older config.js files don't have it
+import { openEmailDialog, guardianLastSent } from './email.js';
 import { openReport, reportsCard, safetyReportsView } from './safety.js';
 import { schoolDashboardView, bulkSetupView, activityView, applySchoolColor, holidayToday, termNow, teacherGuideCard } from './school.js';
 import { classControlsCard, invitesCard, attendanceView } from './controls.js';
@@ -1198,7 +1199,17 @@ function teacherClass(classId) {
   materials.reload().catch((e) => showError(err, e));
   const assignments = classworkCard({ backend, classId });
   const joinHost = h('div', {});
-
+  // the weekly family summary: says when this browser last sent it
+  const familyBtn = () => {
+    const last = guardianLastSent(classId);
+    const days = last ? Math.floor((Date.now() - new Date(last)) / 86400000) : null;
+    return h(
+      'button',
+      { class: 'btn', 'data-feature': 'guardiansummary', title: last ? `Last sent ${new Date(last).toLocaleDateString()}` : 'Not sent from this browser yet', onclick: () => openEmailDialog({ backend, classId, me, preset: 'guardians' }) },
+      '👪 Family summary',
+      days == null || days >= 7 ? h('span', { class: 'pill wait' }, days == null ? 'not sent' : `${days} days ago`) : h('span', { class: 'muted small' }, days === 0 ? ' sent today' : ` ${days}d ago`),
+    );
+  };
   const meetHost = h('div', { 'data-feature': 'videocall' });
   const controls = classControlsCard({ backend, classId, channel });
   const timetable = timetableCard({ backend, classId, channel });
@@ -1342,7 +1353,7 @@ function teacherClass(classId) {
       feat('invites', invitesCard({ backend, classId, onChange: () => load().catch(() => {}) })),
       needsAttentionCard({ backend, classId }),
       coverCard({ backend, classId }),
-      h('div', { class: 'row spread roster-head' }, h('h3', {}, 'Students'), h('div', { class: 'row' }, h('a', { class: 'btn', href: `#/gallery/${classId}`, 'data-feature': 'publish' }, '🌐 Gallery'), h('a', { class: 'btn', href: `#/certificates/${classId}`, 'data-feature': 'certificates' }, '🎓 Certificates'), h('a', { class: 'btn', href: `#/reports/${classId}`, 'data-feature': 'reports' }, '📄 Reports'), h('a', { class: 'btn', href: `#/printing/${classId}`, 'data-feature': 'printing' }, '🖨 Printing'), h('a', { class: 'btn', href: `#/loans/${classId}`, 'data-feature': 'loans' }, '🎒 Loans'), h('a', { class: 'btn', href: `#/attendance/${classId}`, 'data-feature': 'attendance' }, '🗓 Attendance'), h('a', { class: 'btn', href: `#/journals/${classId}`, 'data-feature': 'journal' }, '📓 Journals'), zipBtn)),
+      h('div', { class: 'row spread roster-head' }, h('h3', {}, 'Students'), h('div', { class: 'row' }, h('a', { class: 'btn', href: `#/gallery/${classId}`, 'data-feature': 'publish' }, '🌐 Gallery'), h('a', { class: 'btn', href: `#/certificates/${classId}`, 'data-feature': 'certificates' }, '🎓 Certificates'), h('a', { class: 'btn', href: `#/reports/${classId}`, 'data-feature': 'reports' }, '📄 Reports'), h('a', { class: 'btn', href: `#/printing/${classId}`, 'data-feature': 'printing' }, '🖨 Printing'), h('a', { class: 'btn', href: `#/loans/${classId}`, 'data-feature': 'loans' }, '🎒 Loans'), h('a', { class: 'btn', href: `#/attendance/${classId}`, 'data-feature': 'attendance' }, '🗓 Attendance'), h('a', { class: 'btn', href: `#/journals/${classId}`, 'data-feature': 'journal' }, '📓 Journals'), h('button', { class: 'btn', 'data-feature': 'email', title: 'Email every student, or some, with their own marks filled in', onclick: () => openEmailDialog({ backend, classId, me }) }, '✉ Email students'), familyBtn(), zipBtn)),
       h('table', {}, h('thead', {}, h('tr', {}, h('th', {}, 'Student'), h('th', {}, 'Workspace'), h('th', {}, ''))), body),
       empty,
       pairsCard({ backend, classId }),
@@ -1876,7 +1887,7 @@ function render() {
     else if ((m = /^#\/stuck\/([\w-]+)\/([\w-]+)$/.exec(hash))) view = insightsView({ backend, page, classId: m[1], assignmentId: m[2] });
     else if ((m = /^#\/grades\/([\w-]+)(?:\?a=([\w-]+))?$/.exec(hash))) {
       const classId = m[1];
-      view = gradebookView({ backend, page, classId, focus: m[2] });
+      view = gradebookView({ backend, page, classId, focus: m[2], openEmail: () => openEmailDialog({ backend, classId, me }) });
     }
     else if ((m = /^#\/grade\/([\w-]+)\/([\w-]+)\/([\w-]+)$/.exec(hash))) view = gradeView({ backend, page, classId: m[1], assignmentId: m[2], studentId: m[3], workspaceUrl, me });
     else view = teacherHome();

@@ -282,7 +282,7 @@ const dpaHtml = (o, ref, be) => `${titleBlock({ title: 'Data processing agreemen
   <h2>4. Sub-processors</h2><table class="ropa"><thead><tr><th>Who</th><th>For</th><th>Where</th></tr></thead><tbody>
   <tr><td>Supabase</td><td>Database, sign-in, live connections</td><td>${fill(o.print?.dbRegion, 40)}</td></tr>
   <tr><td>GitHub Pages</td><td>Hosting the website (no personal data stored)</td><td>Worldwide</td></tr>
-  <tr><td>Google (optional)</td><td>Google sign-in; Google Classroom for teachers who connect it</td><td>Worldwide</td></tr></tbody></table>
+  <tr><td>Google (optional)</td><td>Google sign-in; teachers' own Gmail for emails they send</td><td>Worldwide</td></tr></tbody></table>
   <h2>5. Transfers outside Thailand</h2><p>Allowed only with the safeguards the PDPA requires (sections 28–29), such as the providers' data processing terms.</p>
   ${sigs(o, { role: 'Data processor: for ClassCode', name: '' })}
   <p class="note">A template prepared with ClassCode. Have it checked by your DPO or a lawyer before signing: it is not legal advice.</p>`;
