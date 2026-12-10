@@ -112,6 +112,7 @@ export const FEATURES = [
   ['studentphotos', '🖼 Student photos', 'Students can upload their own profile picture in Settings. When off, students choose an emoji instead (teachers can always upload one).'],
   ['icsfeed', '📅 Calendar file', 'On the student calendar: download every due date as a calendar file for Google Calendar, Outlook or a phone, with a reminder the day before.'],
   ['worksheets', '🖨 Printable worksheets', 'Print a quiz as a paper worksheet (trace tables, code puzzles, predict the output…) for lessons without computers, with an answer sheet for the teacher.'],
+  ['voicefeedback', '🎙 Spoken feedback', 'Teachers record a short voice note (up to 2 minutes) on a student\'s work; the student hears it when the work is returned.'],
   ['eventthemes', '🎉 Event themes', 'Admins add their own themes (a name, emoji decorations and colours) on dates they choose, such as sports day.'],
   ['variants', '🎲 Question variants', 'A maths quiz question with {letters} that become different numbers for each student, marked automatically.'],
   ['tracetable', '🧮 Trace tables', 'A quiz question where students fill in a table of variable values as code runs; the teacher can fill in the answer by running it. Marks per filled-in cell.'],

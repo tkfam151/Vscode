@@ -4793,6 +4793,52 @@ begin
   delete from public.files f where f.workspace_id = p_workspace and f.path = p_path;
 end $$;
 
+-- 🎙 Spoken feedback: a short voice note from the teacher on one student's work (up to 2 minutes)
+create table if not exists public.voice_feedback (
+  assignment_id uuid not null references public.assignments (id) on delete cascade,
+  student_id uuid not null references public.profiles (id) on delete cascade,
+  audio text not null check (audio ~ '^data:audio/(webm|ogg|mp4|mpeg|wav)(;codecs=[a-z0-9.,]+)?;base64,[A-Za-z0-9+/=]+$' and char_length(audio) <= 1500000),
+  seconds int not null default 0 check (seconds between 0 and 120),
+  created_by uuid references public.profiles (id) on delete set null,
+  created_at timestamptz not null default now(),
+  primary key (assignment_id, student_id)
+);
+alter table public.voice_feedback enable row level security;
+
+create or replace function public.save_voice_feedback(p_assignment uuid, p_student uuid, p_audio text, p_seconds int) returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  if not public.is_class_teacher((select a.class_id from public.assignments a where a.id = p_assignment)) then raise exception 'Assignment not found'; end if;
+  if not exists (select 1 from public.enrollments e join public.assignments a on a.class_id = e.class_id where a.id = p_assignment and e.student_id = p_student and e.kind = 'student') then
+    raise exception 'Student not found';
+  end if;
+  if p_audio is null or char_length(p_audio) > 1500000 or p_audio !~ '^data:audio/(webm|ogg|mp4|mpeg|wav)(;codecs=[a-z0-9.,]+)?;base64,[A-Za-z0-9+/=]+$' then
+    raise exception 'That recording is too long or not a sound file (up to 2 minutes)';
+  end if;
+  insert into public.voice_feedback (assignment_id, student_id, audio, seconds, created_by)
+  values (p_assignment, p_student, p_audio, least(greatest(coalesce(p_seconds, 0), 0), 120), (select auth.uid()))
+  on conflict (assignment_id, student_id) do update set audio = excluded.audio, seconds = excluded.seconds, created_by = excluded.created_by, created_at = now();
+end $$;
+
+create or replace function public.delete_voice_feedback(p_assignment uuid, p_student uuid) returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  if not public.is_class_teacher((select a.class_id from public.assignments a where a.id = p_assignment)) then raise exception 'Assignment not found'; end if;
+  delete from public.voice_feedback v where v.assignment_id = p_assignment and v.student_id = p_student;
+end $$;
+
+-- the teacher, or the student once the work has been returned
+create or replace function public.get_voice_feedback(p_assignment uuid, p_student uuid default null) returns json
+language plpgsql stable security definer set search_path = '' as $$
+declare v_student uuid := coalesce(p_student, (select auth.uid()));
+begin
+  if not (public.is_class_teacher((select a.class_id from public.assignments a where a.id = p_assignment))
+          or (v_student = (select auth.uid()) and exists (select 1 from public.submissions s where s.assignment_id = p_assignment and s.student_id = v_student and s.status = 'returned'))) then
+    return null;
+  end if;
+  return (select json_build_object('audio', v.audio, 'seconds', v.seconds, 'createdAt', v.created_at) from public.voice_feedback v where v.assignment_id = p_assignment and v.student_id = v_student);
+end $$;
+
 -- 📓 My errors: the student's own list, with how they fix each one
 create or replace function public.my_errors() returns json
 language sql stable security definer set search_path = '' as $$
@@ -5049,6 +5095,12 @@ revoke all on function public.note_failed_sign_in(text) from public;
 grant execute on function public.note_failed_sign_in(text) to anon, authenticated;
 revoke all on function public.set_my_avatar(text) from public, anon;
 grant execute on function public.set_my_avatar(text) to authenticated;
+revoke all on function public.save_voice_feedback(uuid, uuid, text, int) from public, anon;
+grant execute on function public.save_voice_feedback(uuid, uuid, text, int) to authenticated;
+revoke all on function public.delete_voice_feedback(uuid, uuid) from public, anon;
+grant execute on function public.delete_voice_feedback(uuid, uuid) to authenticated;
+revoke all on function public.get_voice_feedback(uuid, uuid) from public, anon;
+grant execute on function public.get_voice_feedback(uuid, uuid) to authenticated;
 revoke all on function public.my_snippet_list() from public, anon;
 grant execute on function public.my_snippet_list() to authenticated;
 revoke all on function public.save_my_snippet(text, text, text) from public, anon;

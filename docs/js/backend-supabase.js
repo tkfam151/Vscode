@@ -193,6 +193,15 @@ export function create(url, anonKey) {
       return adminCall({ action: 'student_password', classId, id: studentId, password });
     },
     // ⚙ settings
+    async saveVoiceFeedback(aid, sid, audio, seconds) {
+      ok(await sb.rpc('save_voice_feedback', { p_assignment: aid, p_student: sid, p_audio: audio, p_seconds: Math.round(seconds) }));
+    },
+    async deleteVoiceFeedback(aid, sid) {
+      ok(await sb.rpc('delete_voice_feedback', { p_assignment: aid, p_student: sid }));
+    },
+    async voiceFeedback(aid, sid = null) {
+      return ok(await sb.rpc('get_voice_feedback', { p_assignment: aid, p_student: sid }));
+    },
     async setMyAvatar(avatar) {
       ok(await sb.rpc('set_my_avatar', { p_avatar: avatar || null }));
     },

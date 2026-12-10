@@ -1108,6 +1108,11 @@ export function gradeView({ backend, page, classId, assignmentId, studentId, wor
       rubricBox,
       h('label', {}, 'Feedback', feedback),
       commentBank({ backend, textarea: feedback }),
+      (() => {
+        const slot = h('div', { 'data-feature': 'voicefeedback' });
+        import('./voice.js').then((m) => slot.replaceChildren(m.voiceRecorder({ backend, a, studentId: st.studentId })));
+        return slot;
+      })(),
       a.kind === 'code' && h('p', { class: 'muted small' }, 'Click a line of code to leave a comment on it. Students see comments in their editor once the work is returned.'),
       h(
         'div',
@@ -1355,6 +1360,11 @@ export function studentAssignment({ backend, page, id, workspaceUrl, preview = f
       parts.push(slot);
     }
     if (s?.status === 'returned') parts.push(resultCard(a, s));
+    if (s?.status === 'returned' && !preview && featureOn(feats, 'voicefeedback')) {
+      const slot = h('div', {});
+      import('./voice.js').then((m) => slot.replaceChildren(m.voicePlayer({ backend, a })));
+      parts.push(slot);
+    }
     if (s?.status === 'returned' && a.kind === 'quiz' && !preview && featureOn(feats, 'retrywrong')) {
       const slot = h('div', {});
       import('./mylearning.js').then((m) => slot.replaceChildren(m.practiceCard({ backend, a, s })));

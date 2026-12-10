@@ -1087,6 +1087,33 @@ export function create({ tryDemo = false } = {}) {
       return {};
     },
     // ⚙ settings
+    // 🎙 spoken feedback
+    async saveVoiceFeedback(aid, sid, audio, seconds) {
+      const db = load();
+      const a = (db.assignments || []).find((x) => x.id === aid);
+      if (!a) throw new Error('Assignment not found');
+      ownClass(db, a.classId);
+      if (!/^data:audio\/(webm|ogg|mp4|mpeg|wav)(;codecs=[a-z0-9.,]+)?;base64,[A-Za-z0-9+/=]+$/.test(audio || '') || audio.length > 1500000) throw new Error('That recording is too long or not a sound file (up to 2 minutes)');
+      (db.voiceFeedback ||= {})[`${aid}:${sid}`] = { audio, seconds: Math.min(120, Math.max(0, Math.round(seconds || 0))), createdAt: new Date().toISOString() };
+      save(db);
+    },
+    async deleteVoiceFeedback(aid, sid) {
+      const db = load();
+      const a = (db.assignments || []).find((x) => x.id === aid);
+      if (!a) throw new Error('Assignment not found');
+      ownClass(db, a.classId);
+      delete db.voiceFeedback?.[`${aid}:${sid}`];
+      save(db);
+    },
+    async voiceFeedback(aid, sid = null) {
+      const db = load();
+      const a = (db.assignments || []).find((x) => x.id === aid);
+      const c = a && db.classes.find((x) => x.id === a.classId);
+      const who = sid || me?.id;
+      const teacher = c && teaches(c, db);
+      if (!teacher && !(who === me?.id && (db.submissions || []).some((x) => x.assignmentId === aid && x.studentId === who && x.status === 'returned'))) return null;
+      return db.voiceFeedback?.[`${aid}:${who}`] || null;
+    },
     async setMyAvatar(avatar) {
       need();
       if (avatar && !((/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(avatar) && avatar.length <= 60000) || (/^emoji:/.test(avatar) && avatar.length <= 20))) throw new Error('That picture is too big or not a picture');

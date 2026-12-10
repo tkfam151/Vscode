@@ -1943,3 +1943,9 @@ button.parsons-line:hover:not(:disabled) { border-color: #2563eb; }
   .set-shell[data-open='pane'] .set-side { display: none; }
   .set-back { display: inline-block; }
 }
+
+/* 🎙 spoken feedback */
+.voice-box { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 6px 0; }
+.voice-box audio { height: 32px; max-width: 260px; }
+.voice-live { color: #d70015; font-weight: 600; animation: voice-blink 1s steps(2) infinite; }
+@keyframes voice-blink { 50% { opacity: 0.4; } }
