@@ -412,7 +412,7 @@ function page(...content) {
       h('button', { class: 'btn small', title: 'Search (Ctrl+K)', 'aria-label': 'Search', onclick: () => openSearch() }, '🔍'),
       readingMenu(),
       bell({ backend, me }),
-      h('a', { class: 'muted me-link', href: '#/settings', title: 'Settings: picture, name, password and details' }, headAvatar(me), `${me.displayName} · ${ROLE_NAME[me.role] || me.role}`, h('span', { class: 'me-gear' }, ' ⚙ Settings')),
+      h('a', { class: 'muted me-link', href: '#/settings', title: 'Settings: picture, name, password and details' }, headAvatar(me), `${me.displayName} · ${ROLE_NAME[me.role] || me.role}`, h('span', { class: 'me-gear', 'aria-label': 'Settings' }, ' ⚙')),
       h(
         'button',
         {

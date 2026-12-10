@@ -1894,3 +1894,16 @@ button.parsons-line:hover:not(:disabled) { border-color: #2563eb; }
 .emoji-picks { display: flex; flex-wrap: wrap; gap: 0.3rem; }
 .emoji-pick { font-size: 1.3rem; width: 2.4rem; height: 2.4rem; border-radius: 50%; border: 1px solid var(--border, #ddd); background: #fff; cursor: pointer; }
 .emoji-pick:hover, .emoji-pick:focus-visible { background: #eef2ff; }
+
+/* ⚙ compact settings */
+.settings-grid { grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 8px; max-width: 980px; }
+.settings-card { padding: 10px 14px; }
+.settings-card h3 { margin: 0 0 6px; font-size: 1rem; }
+.settings-card p { margin: 4px 0; }
+.settings-card label { margin: 3px 0; font-size: 0.9rem; }
+.settings-card input { padding: 5px 8px; }
+.settings-card .btn { padding: 4px 10px; }
+.avatar-row { gap: 0.6rem; }
+.emoji-fold summary { cursor: pointer; margin: 4px 0; }
+.emoji-picks { gap: 2px; }
+.emoji-pick { font-size: 1rem; width: 1.9rem; height: 1.9rem; }

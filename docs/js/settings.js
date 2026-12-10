@@ -66,10 +66,10 @@ export function settingsView({ backend, page, me, schoolName = '', onNameChange,
   const picMsg = status();
   const preview = h('div', { class: 'avatar-preview' });
   const file = h('input', { type: 'file', accept: 'image/*', hidden: true });
-  const uploadBtn = h('button', { class: 'btn', type: 'button', onclick: () => file.click() }, '📷 Upload a picture');
-  const removeBtn = h('button', { class: 'btn', type: 'button' }, 'Remove picture');
+  const uploadBtn = h('button', { class: 'btn', type: 'button', onclick: () => file.click() }, '📷 Upload');
+  const removeBtn = h('button', { class: 'btn', type: 'button' }, 'Remove');
   const showPic = () => {
-    preview.replaceChildren(avatarEl(me, 96));
+    preview.replaceChildren(avatarEl(me, 56));
     removeBtn.hidden = !me.avatar;
   };
   const savePic = async (value, text) => {
@@ -113,8 +113,7 @@ export function settingsView({ backend, page, me, schoolName = '', onNameChange,
     { class: 'card settings-card' },
     h('h3', {}, '🖼 Profile picture'),
     h('div', { class: 'row avatar-row' }, preview, h('div', { class: 'row' }, uploadBtn, removeBtn, file)),
-    h('p', { class: 'small' }, 'Or pick an emoji:'),
-    h('div', { class: 'emoji-picks', role: 'group', 'aria-label': 'Emoji pictures' }, EMOJIS.map((e) => h('button', { type: 'button', class: 'emoji-pick', 'aria-label': `Use ${e} as my picture`, onclick: () => savePic(`emoji:${e}`, `✓ ${e} is your picture`) }, e))),
+    h('details', { class: 'emoji-fold' }, h('summary', { class: 'small' }, '😀 Or pick an emoji'), h('div', { class: 'emoji-picks', role: 'group', 'aria-label': 'Emoji pictures' }, EMOJIS.map((e) => h('button', { type: 'button', class: 'emoji-pick', 'aria-label': `Use ${e} as my picture`, onclick: () => savePic(`emoji:${e}`, `✓ ${e} is your picture`) }, e)))),
     photoNote,
     picMsg,
   );
@@ -180,9 +179,9 @@ export function settingsView({ backend, page, me, schoolName = '', onNameChange,
     },
     h('h3', {}, '🔑 Password'),
     h('label', {}, 'Current password', cur),
-    h('div', { class: 'row' }, h('label', {}, 'New password (8 or more characters)', pw1), h('label', {}, 'New password again', pw2)),
+    h('div', { class: 'row' }, h('label', {}, 'New (8+ characters)', pw1), h('label', {}, 'New again', pw2)),
     h('button', { class: 'btn primary' }, 'Change password'),
-    h('p', { class: 'muted small' }, 'If you sign in with Google, your password is looked after by Google instead.'),
+    h('p', { class: 'muted small' }, 'Google sign-in? Google looks after your password.'),
     pwMsg,
   );
 
