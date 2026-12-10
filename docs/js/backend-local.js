@@ -1179,6 +1179,40 @@ export function create({ tryDemo = false } = {}) {
       if (!teacher && !(who === me?.id && (db.submissions || []).some((x) => x.assignmentId === aid && x.studentId === who && x.status === 'returned'))) return null;
       return db.voiceFeedback?.[`${aid}:${who}`] || null;
     },
+    // 📖 coding words
+    async classWords(classId) {
+      need();
+      const db = load();
+      const c = db.classes.find((x) => x.id === classId);
+      if (!c || !(teaches(c, db) || db.enrollments.some((e) => e.classId === classId && e.studentId === me.id))) throw new Error('Class not found');
+      return (db.classWords || []).filter((w) => w.classId === classId).map(({ classId, ...w }) => w).sort((x, y) => x.word.toLowerCase().localeCompare(y.word.toLowerCase()));
+    },
+    async saveClassWords(classId, words) {
+      const db = load();
+      ownClass(db, classId);
+      if (!Array.isArray(words) || words.length > 300) throw new Error('Too many words at once');
+      db.classWords ||= [];
+      for (const x of words) {
+        const word = String(x.word || '').trim();
+        const meaning = String(x.meaning || '').trim();
+        const example = String(x.example || '');
+        if (!word || word.length > 60 || !meaning || meaning.length > 400 || example.length > 1000) throw new Error('Each word needs a word (up to 60 letters) and a meaning (up to 400)');
+        const old = x.id ? db.classWords.find((w) => w.id === x.id && w.classId === classId) : null;
+        if (old) Object.assign(old, { word, meaning, example });
+        else if (!db.classWords.some((w) => w.classId === classId && w.word.toLowerCase() === word.toLowerCase())) db.classWords.push({ id: uid(), classId, word, meaning, example });
+      }
+      if (db.classWords.filter((w) => w.classId === classId).length > 300) throw new Error('A class can have at most 300 words');
+      save(db);
+      return words.length;
+    },
+    async deleteClassWord(id) {
+      const db = load();
+      const w = (db.classWords || []).find((x) => x.id === id);
+      if (!w) throw new Error('Word not found');
+      ownClass(db, w.classId);
+      db.classWords = db.classWords.filter((x) => x.id !== id);
+      save(db);
+    },
     // 🔁 spaced review
     async reviewCards() {
       need();

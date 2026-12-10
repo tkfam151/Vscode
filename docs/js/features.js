@@ -163,6 +163,7 @@ export const FEATURES = [
   ['videocall', '🎥 Video call link', 'A Google Meet, Zoom or Teams link on each class: teachers start the call, students see a "Join video call" button.'],
   ['joinlink', '🔗 Join by link or QR code', 'Students join with a link or by scanning a QR code. Teachers can make a new code or turn joining off.'],
   ['spacedreview', '🔁 Spaced review', 'Quiz questions a student got wrong come back on their Review page after 1, 3, 7, 14 and 30 days until they know them. Marks do not change and answers are not shown.'],
+  ['codingwords', '📖 Coding words', 'A word list for each class (word, meaning, example code), with a starter list of Python words and a practice quiz.'],
   ['printing', '🖨 Printing', 'Official paperwork on the school letterhead: mark sheets, attendance registers, letters to parents, completion records, paper quizzes, join slips and sign-in cards.'],
 ];
 

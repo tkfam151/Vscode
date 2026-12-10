@@ -4965,6 +4965,57 @@ begin
   on conflict (student_id, assignment_id, question_id) do update set box = excluded.box, due_on = excluded.due_on, reviewed_at = now();
 end $$;
 
+-- 📖 Coding words: a class word list (word, meaning, example) with a practice quiz
+create table if not exists public.class_words (
+  id uuid primary key default gen_random_uuid(),
+  class_id uuid not null references public.classes (id) on delete cascade,
+  word text not null check (char_length(word) between 1 and 60),
+  meaning text not null check (char_length(meaning) between 1 and 400),
+  example text not null default '' check (char_length(example) <= 1000),
+  created_at timestamptz not null default now()
+);
+create unique index if not exists class_words_unique on public.class_words (class_id, lower(word));
+alter table public.class_words enable row level security;
+
+create or replace function public.class_word_list(p_class uuid) returns json
+language plpgsql stable security definer set search_path = '' as $$
+begin
+  if not public.is_class_member(p_class) then raise exception 'Class not found'; end if;
+  return (select coalesce(json_agg(json_build_object('id', w.id, 'word', w.word, 'meaning', w.meaning, 'example', w.example) order by lower(w.word)), '[]'::json)
+          from public.class_words w where w.class_id = p_class);
+end $$;
+
+-- add or change words: [{id?, word, meaning, example}], at most 300 a class
+create or replace function public.save_class_words(p_class uuid, p_words jsonb) returns int
+language plpgsql security definer set search_path = '' as $$
+declare x jsonb; v_word text; v_meaning text; v_example text; n int := 0;
+begin
+  if not public.is_class_teacher(p_class) then raise exception 'Class not found'; end if;
+  if jsonb_typeof(p_words) <> 'array' or jsonb_array_length(p_words) > 300 then raise exception 'Too many words at once'; end if;
+  for x in select * from jsonb_array_elements(p_words) loop
+    v_word := btrim(coalesce(x ->> 'word', '')); v_meaning := btrim(coalesce(x ->> 'meaning', '')); v_example := coalesce(x ->> 'example', '');
+    if char_length(v_word) not between 1 and 60 or char_length(v_meaning) not between 1 and 400 or char_length(v_example) > 1000 then
+      raise exception 'Each word needs a word (up to 60 letters) and a meaning (up to 400)';
+    end if;
+    if (x ->> 'id') is not null then
+      update public.class_words w set word = v_word, meaning = v_meaning, example = v_example where w.id = (x ->> 'id')::uuid and w.class_id = p_class;
+    else
+      insert into public.class_words (class_id, word, meaning, example) values (p_class, v_word, v_meaning, v_example)
+      on conflict (class_id, lower(word)) do nothing;
+    end if;
+    n := n + 1;
+  end loop;
+  if (select count(*) from public.class_words w where w.class_id = p_class) > 300 then raise exception 'A class can have at most 300 words'; end if;
+  return n;
+end $$;
+
+create or replace function public.delete_class_word(p_id uuid) returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  if not public.is_class_teacher((select w.class_id from public.class_words w where w.id = p_id)) then raise exception 'Word not found'; end if;
+  delete from public.class_words w where w.id = p_id;
+end $$;
+
 -- 📓 My errors: the student's own list, with how they fix each one
 create or replace function public.my_errors() returns json
 language sql stable security definer set search_path = '' as $$
@@ -5241,6 +5292,12 @@ revoke all on function public.my_review_cards() from public, anon;
 grant execute on function public.my_review_cards() to authenticated;
 revoke all on function public.save_review_card(uuid, text, int, date) from public, anon;
 grant execute on function public.save_review_card(uuid, text, int, date) to authenticated;
+revoke all on function public.class_word_list(uuid) from public, anon;
+grant execute on function public.class_word_list(uuid) to authenticated;
+revoke all on function public.save_class_words(uuid, jsonb) from public, anon;
+grant execute on function public.save_class_words(uuid, jsonb) to authenticated;
+revoke all on function public.delete_class_word(uuid) from public, anon;
+grant execute on function public.delete_class_word(uuid) to authenticated;
 revoke all on function public.my_snippet_list() from public, anon;
 grant execute on function public.my_snippet_list() to authenticated;
 revoke all on function public.save_my_snippet(text, text, text) from public, anon;
