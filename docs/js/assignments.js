@@ -733,7 +733,7 @@ export function assignmentEditor({ backend, page, classId, id }) {
 
 // ------------------------------------------------------ teacher: gradebook --
 
-export function gradebookView({ backend, page, classId, focus, openEmail }) {
+export function gradebookView({ backend, page, classId, focus }) {
   const err = errorBox();
   const title = h('h2', {}, 'Gradebook');
   const wrap = h('div', { class: 'gradebook-wrap' }, h('p', { class: 'muted' }, 'Loading…'));
@@ -800,7 +800,6 @@ export function gradebookView({ backend, page, classId, focus, openEmail }) {
         `↩ Return all marked (${waiting.length})`,
       ),
       h('button', { class: 'btn', onclick: exportCsv, disabled: !students.length }, '⬇ Export CSV'),
-      openEmail && h('button', { class: 'btn primary', onclick: () => openEmail(data), disabled: !students.length }, '✉ Email students'),
     );
     if (!assignments.length) {
       wrap.replaceChildren(h('p', { class: 'muted' }, 'No assignments yet. ', h('a', { href: `#/assignment-edit/${classId}/new` }, 'Create one')));
