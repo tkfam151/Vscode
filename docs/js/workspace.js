@@ -66,6 +66,7 @@ import { uiPanel, playSound } from './apppanel.js';
 import { offlineStore, isNetworkError, saveSnapshot, loadSnapshot } from './offline.js';
 import { pythonHints } from './codehints.js';
 import { hiddenChecksBox } from './challenge.js';
+import { ttStatus, closedMessage } from './timetable.js';
 
 applyBrand();
 
@@ -924,9 +925,13 @@ async function main() {
     const apply = (st) => {
       if (!st) return;
       for (const fn of stateListeners) fn(st);
-      const locked = isStudent && !!st.locked;
+      lastState = st;
+      // ⏰ timetable: closed outside lesson times
+      const tt = isStudent && on('timetable') && st.timetable?.on ? ttStatus(st.timetable) : null;
+      const closed = !!tt && !tt.open;
+      const locked = isStudent && (!!st.locked || closed);
       lock.hidden = !locked;
-      lock.querySelector('.lock-msg').textContent = st.lockMessage || '';
+      lock.querySelector('.lock-msg').textContent = st.locked ? st.lockMessage || '' : closed ? closedMessage(tt) : '';
       editor.updateOptions({ readOnly: locked || readOnlyView });
       term.options.disableStdin = locked;
       if (locked) document.activeElement?.blur?.();
@@ -980,8 +985,11 @@ async function main() {
         tick = setInterval(paint, 1000);
       }
     };
+    let lastState = null;
     classChannel.on('state', apply);
     backend.classState(info.classId).then(apply).catch(() => {});
+    // the timetable opens and closes the class as the clock moves
+    if (isStudent) setInterval(() => lastState?.timetable?.on && apply({ ...lastState }), 30000);
     // test mode: note when a student's page is hidden (another tab or app)
     if (isStudent && on('focuslog')) watchFocus({ backend, classId: info.classId, isOn: () => testOn });
 

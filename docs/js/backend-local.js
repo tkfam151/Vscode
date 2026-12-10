@@ -140,6 +140,25 @@ function quizScore(a, key, answers, who) {
 export const KUDOS_REASONS = ['helped', 'idea', 'kind', 'teamwork', 'effort'];
 
 const THEME_IDS = ['off', 'monthly', 'jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+// 🎉 event themes, checked like the database does
+const cleanEvents = (events) => {
+  if (!Array.isArray(events) || events.length > 30) throw new Error('Up to 30 events');
+  return events.map((e) => {
+    const name = String(e?.name || '').trim();
+    if (!name || name.length > 40) throw new Error('Give each event a name of up to 40 characters');
+    if (String(e.deco || '').length > 40) throw new Error('Decorations: up to 40 characters');
+    if (!THEME_IDS.slice(2).includes(e.colour)) throw new Error('Pick the colours for each event');
+    const ok = (d) => /^\d{4}-\d{2}-\d{2}$/.test(d || '') && !isNaN(new Date(d));
+    if (!ok(e.from) || !ok(e.to)) throw new Error('Each event needs a start and end date');
+    if (e.to < e.from || (new Date(e.to) - new Date(e.from)) / 86400000 > 62) throw new Error('An event ends on or after its start, and lasts up to 2 months');
+    return { id: e.id || crypto.randomUUID(), name, deco: String(e.deco || ''), colour: e.colour, from: e.from, to: e.to };
+  });
+};
+const eventToday = (events) => {
+  const d = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Bangkok' });
+  const e = (events || []).filter((x) => x.from <= d && d <= x.to).sort((a, b) => new Date(a.to) - new Date(a.from) - (new Date(b.to) - new Date(b.from)))[0];
+  return e ? 'ev:' + JSON.stringify({ name: e.name, deco: e.deco, colour: e.colour }) : null;
+};
 
 const blankSubmission = (a, studentId) => ({
   id: crypto.randomUUID(), assignmentId: a.id, classId: a.classId, studentId, status: 'working', files: [], answers: {},
@@ -1730,6 +1749,32 @@ export function create({ tryDemo = false } = {}) {
       o.theme = theme === 'site' ? '' : theme;
       save(db);
     },
+    async siteEvents() {
+      need('owner');
+      return load().siteEvents || [];
+    },
+    async setSiteEvents(events) {
+      need('owner');
+      const db = load();
+      db.siteEvents = cleanEvents(events);
+      save(db);
+      return db.siteEvents;
+    },
+    async orgEvents(orgId) {
+      need('admin');
+      if (!(me.role === 'owner' || me.orgId === orgId)) throw new Error("Only this school's admins can see its events");
+      return (load().orgs || []).find((x) => x.id === orgId)?.events || [];
+    },
+    async setOrgEvents(orgId, events) {
+      need('admin');
+      if (!(me.role === 'owner' || me.orgId === orgId)) throw new Error("Only this school's admins can change its events");
+      const db = load();
+      const o = (db.orgs || []).find((x) => x.id === orgId);
+      if (!o) throw new Error('School or CCA not found');
+      o.events = cleanEvents(events);
+      save(db);
+      return o.events;
+    },
     async orgTheme(orgId) {
       return (load().orgs || []).find((x) => x.id === orgId)?.theme || '';
     },
@@ -1742,11 +1787,13 @@ export function create({ tryDemo = false } = {}) {
         org = u?.orgId || db.enrollments.filter((e) => e.studentId === me.id).map((e) => db.classes.find((c) => c.id === e.classId)?.orgId).find(Boolean) || null;
       }
       if (org) {
+        const ev = eventToday((db.orgs || []).find((x) => x.id === org)?.events);
+        if (ev) return ev;
         const own = (db.orgs || []).find((x) => x.id === org)?.theme;
         if (own) return own;
         if (!(site.orgs || []).includes(org)) return 'off';
       }
-      return site.theme || 'off';
+      return eventToday(db.siteEvents) || site.theme || 'off';
     },
 
     async getOrg(id) {
@@ -2259,6 +2306,7 @@ export function create({ tryDemo = false } = {}) {
             minutes7: att.reduce((n, a) => n + (a.minutes || 0), 0),
             handIns7: subs.filter((x) => x.turnedInAt && new Date(x.turnedInAt) >= week).length,
             toMark: subs.filter((x) => x.status === 'turned_in').length,
+            oldestToMark: subs.filter((x) => x.status === 'turned_in' && x.turnedInAt).map((x) => x.turnedInAt).sort()[0] || null,
             openHelp: (db.help || []).filter((r) => r.classId === c.id && r.status === 'open').length,
             openReports: (db.reports || []).filter((r) => r.classId === c.id && r.status === 'open').length,
           };
@@ -3426,7 +3474,7 @@ export function create({ tryDemo = false } = {}) {
       const db = load();
       const c = db.classes.find((x) => x.id === classId);
       if (!c) return null;
-      return { locked: !!c.locked, lockMessage: c.lockMessage || '', testMode: !!c.testMode, timerEnd: c.timerEnd || null, timerLabel: c.timerLabel || '', showLeaderboard: !!c.showLeaderboard, objective: c.objective || '', steps: c.steps || [], problems: c.problems || [] };
+      return { locked: !!c.locked, lockMessage: c.lockMessage || '', testMode: !!c.testMode, timerEnd: c.timerEnd || null, timerLabel: c.timerLabel || '', showLeaderboard: !!c.showLeaderboard, objective: c.objective || '', steps: c.steps || [], problems: c.problems || [], timetable: c.timetable || {} };
     },
 
     async setClassState(classId, changes) {
@@ -3436,6 +3484,11 @@ export function create({ tryDemo = false } = {}) {
       if (Array.isArray(changes.steps)) {
         if (changes.steps.length > 8 || JSON.stringify(changes.steps).length > 30000) throw new Error('At most 8 steps');
         c.steps = changes.steps;
+      }
+      if (changes.timetable && typeof changes.timetable === 'object') {
+        const t = changes.timetable;
+        if (!Array.isArray(t.lessons) || t.lessons.length > 40 || JSON.stringify(t).length > 8000) throw new Error('At most 40 lessons');
+        c.timetable = { on: !!t.on, tz: String(t.tz || 'Asia/Bangkok').slice(0, 60), early: Math.max(0, Math.min(30, Number(t.early) || 0)), lessons: t.lessons };
       }
       if (Array.isArray(changes.problems)) {
         if (changes.problems.length > 20 || JSON.stringify(changes.problems).length > 60000) throw new Error('At most 20 problems');

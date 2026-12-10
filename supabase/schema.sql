@@ -1125,11 +1125,16 @@ alter table public.classes add column if not exists problems jsonb not null defa
 alter table public.classes drop constraint if exists classes_problems_check;
 alter table public.classes add constraint classes_problems_check check (jsonb_typeof(problems) = 'array' and jsonb_array_length(problems) <= 20 and octet_length(problems::text) <= 60000);
 
+-- v35: ⏰ timetable: { on, tz, early, lessons: [{ day 1-7, from 'HH:MM', to 'HH:MM' }] }; students' workspaces lock outside lessons
+alter table public.classes add column if not exists timetable jsonb not null default '{}';
+alter table public.classes drop constraint if exists classes_timetable_check;
+alter table public.classes add constraint classes_timetable_check check (jsonb_typeof(timetable) = 'object' and octet_length(timetable::text) <= 8000);
+
 create or replace function public.class_state(p_class uuid) returns json
 language sql stable security definer set search_path = '' as $$
   select json_build_object('locked', c.locked, 'lockMessage', c.lock_message, 'testMode', c.test_mode,
                            'timerEnd', c.timer_end, 'timerLabel', c.timer_label, 'showLeaderboard', c.show_leaderboard, 'objective', c.objective,
-                           'steps', c.steps, 'problems', c.problems)
+                           'steps', c.steps, 'problems', c.problems, 'timetable', c.timetable)
   from public.classes c where c.id = p_class and public.is_class_member(p_class);
 $$;
 
@@ -1146,7 +1151,14 @@ begin
     show_leaderboard = coalesce((p_state ->> 'showLeaderboard')::boolean, c.show_leaderboard),
     objective = left(coalesce(p_state ->> 'objective', c.objective), 300),
     steps = case when jsonb_typeof(p_state -> 'steps') = 'array' then p_state -> 'steps' else c.steps end,
-    problems = case when jsonb_typeof(p_state -> 'problems') = 'array' then p_state -> 'problems' else c.problems end
+    problems = case when jsonb_typeof(p_state -> 'problems') = 'array' then p_state -> 'problems' else c.problems end,
+    timetable = case when jsonb_typeof(p_state -> 'timetable') = 'object' then
+      jsonb_build_object('on', coalesce((p_state -> 'timetable' ->> 'on')::boolean, false),
+                         'tz', left(coalesce(p_state -> 'timetable' ->> 'tz', 'Asia/Bangkok'), 60),
+                         'early', greatest(0, least(30, coalesce((p_state -> 'timetable' ->> 'early')::int, 0))),
+                         'lessons', case when jsonb_typeof(p_state -> 'timetable' -> 'lessons') = 'array' and jsonb_array_length(p_state -> 'timetable' -> 'lessons') <= 40
+                                         then p_state -> 'timetable' -> 'lessons' else '[]'::jsonb end)
+      else c.timetable end
   where c.id = p_class;
   return public.class_state(p_class);
 end $$;
@@ -2942,6 +2954,7 @@ begin
                    where e.class_id = c.id and e.kind = 'student' and a.day >= current_date - 6),
       'handIns7', (select count(*) from public.submissions s where s.class_id = c.id and s.turned_in_at >= now() - interval '7 days'),
       'toMark', (select count(*) from public.submissions s where s.class_id = c.id and s.status = 'turned_in'),
+      'oldestToMark', (select min(s.turned_in_at) from public.submissions s where s.class_id = c.id and s.status = 'turned_in'),
       'openHelp', (select count(*) from public.help_requests r where r.class_id = c.id and r.status = 'open'),
       'openReports', (select count(*) from public.content_reports r where r.class_id = c.id and r.status = 'open'))
       order by (c.archived_at is not null), lower(c.name)), '[]'::json)
@@ -3548,6 +3561,82 @@ begin
   update public.organizations o set theme = case when p_theme = 'site' then '' else coalesce(p_theme, '') end where o.id = p_org;
 end $$;
 
+-- v35: 🎉 event themes: a school's own (organizations.events) or the owner's (site_settings 'events'),
+-- each { id, name, deco, colour (a month theme's colours), from, to (dates) }. On those dates the
+-- event's theme is shown instead of the usual one.
+alter table public.organizations add column if not exists events jsonb not null default '[]';
+alter table public.organizations drop constraint if exists organizations_events_check;
+alter table public.organizations add constraint organizations_events_check check (jsonb_typeof(events) = 'array' and jsonb_array_length(events) <= 30 and octet_length(events::text) <= 12000);
+
+create or replace function public.cc_events_clean(p jsonb) returns jsonb
+language plpgsql immutable set search_path = '' as $$
+declare
+  e jsonb;
+  v_out jsonb := '[]';
+  v_from date;
+  v_to date;
+begin
+  if p is null or jsonb_typeof(p) <> 'array' then raise exception 'Events must be a list'; end if;
+  if jsonb_array_length(p) > 30 then raise exception 'Up to 30 events'; end if;
+  for e in select x from jsonb_array_elements(p) x loop
+    if jsonb_typeof(e) <> 'object' then raise exception 'Each event needs a name and dates'; end if;
+    if char_length(trim(coalesce(e ->> 'name', ''))) not between 1 and 40 then raise exception 'Give each event a name of up to 40 characters'; end if;
+    if char_length(coalesce(e ->> 'deco', '')) > 40 then raise exception 'Decorations: up to 40 characters'; end if;
+    if not public.cc_theme_ok(coalesce(e ->> 'colour', '')) or (e ->> 'colour') in ('off', 'monthly') then raise exception 'Pick the colours for each event'; end if;
+    begin
+      v_from := (e ->> 'from')::date;
+      v_to := (e ->> 'to')::date;
+    exception when others then raise exception 'Each event needs a start and end date';
+    end;
+    if v_from is null or v_to is null or v_to < v_from or v_to - v_from > 62 then raise exception 'An event ends on or after its start, and lasts up to 2 months'; end if;
+    v_out := v_out || jsonb_build_array(jsonb_build_object('id', left(coalesce(e ->> 'id', md5(random()::text)), 40), 'name', trim(e ->> 'name'),
+      'deco', coalesce(e ->> 'deco', ''), 'colour', e ->> 'colour', 'from', v_from, 'to', v_to));
+  end loop;
+  return v_out;
+end $$;
+
+-- the event on today's date (Thailand time) in a list of events, as 'ev:{json}', or null
+create or replace function public.cc_event_today(p jsonb) returns text
+language sql stable set search_path = '' as $$
+  select 'ev:' || json_build_object('name', e ->> 'name', 'deco', e ->> 'deco', 'colour', e ->> 'colour')::text
+  from jsonb_array_elements(case when jsonb_typeof(p) = 'array' then p else '[]' end) e
+  where (now() at time zone 'Asia/Bangkok')::date between (e ->> 'from')::date and (e ->> 'to')::date
+  order by (e ->> 'to')::date - (e ->> 'from')::date limit 1;
+$$;
+
+create or replace function public.org_events(p_org uuid) returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+begin
+  if p_org is null or not public.can_admin_org(p_org) then raise exception 'Only this school''s admins can see its events'; end if;
+  return (select o.events from public.organizations o where o.id = p_org);
+end $$;
+
+create or replace function public.set_org_events(p_org uuid, p_events jsonb) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare v jsonb := public.cc_events_clean(p_events);
+begin
+  if p_org is null or not public.can_admin_org(p_org) then raise exception 'Only this school''s admins can change its events'; end if;
+  update public.organizations o set events = v where o.id = p_org;
+  return v;
+end $$;
+
+create or replace function public.site_events() returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+begin
+  if not public.is_owner() then raise exception 'Only the owner can see the site events'; end if;
+  return coalesce((select s.value from public.site_settings s where s.key = 'events'), '[]');
+end $$;
+
+create or replace function public.set_site_events(p_events jsonb) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare v jsonb := public.cc_events_clean(p_events);
+begin
+  if not public.is_owner() then raise exception 'Only the owner can change the site events'; end if;
+  insert into public.site_settings (key, value, updated_at) values ('events', v, now())
+  on conflict (key) do update set value = excluded.value, updated_at = now();
+  return v;
+end $$;
+
 -- the theme to show this person (or a visitor who isn't signed in)
 create or replace function public.my_theme(p_org uuid default null) returns text
 language plpgsql stable security definer set search_path = '' as $$
@@ -3562,12 +3651,15 @@ begin
                         where e.student_id = (select auth.uid()) and c.org_id is not null and c.archived_at is null order by e.created_at desc limit 1));
   end if;
   if v_org is not null then
+    -- 🎉 the school's own event on today's date comes first
+    v_own := public.cc_event_today((select o.events from public.organizations o where o.id = v_org));
+    if v_own is not null then return v_own; end if;
     v_own := (select o.theme from public.organizations o where o.id = v_org);
     if coalesce(v_own, '') <> '' then return v_own; end if;
     -- the owner's theme reaches a school only if the owner ticked it
     if not coalesce(v_site -> 'orgs', '[]') ? v_org::text then return 'off'; end if;
   end if;
-  return coalesce(v_site ->> 'theme', 'off');
+  return coalesce(public.cc_event_today((select s.value from public.site_settings s where s.key = 'events')), v_site ->> 'theme', 'off');
 end $$;
 
 revoke all on function public.set_site_theme(text, uuid[]) from public, anon;
@@ -3576,6 +3668,16 @@ revoke all on function public.set_org_theme(uuid, text) from public, anon;
 grant execute on function public.set_org_theme(uuid, text) to authenticated;
 grant execute on function public.site_theme() to anon, authenticated;
 grant execute on function public.my_theme(uuid) to anon, authenticated;
+revoke all on function public.cc_events_clean(jsonb) from public, anon, authenticated;
+revoke all on function public.cc_event_today(jsonb) from public, anon, authenticated;
+revoke all on function public.org_events(uuid) from public, anon;
+grant execute on function public.org_events(uuid) to authenticated;
+revoke all on function public.set_org_events(uuid, jsonb) from public, anon;
+grant execute on function public.set_org_events(uuid, jsonb) to authenticated;
+revoke all on function public.site_events() from public, anon;
+grant execute on function public.site_events() to authenticated;
+revoke all on function public.set_site_events(jsonb) from public, anon;
+grant execute on function public.set_site_events(jsonb) to authenticated;
 
 -- Issued documents: every certificate, report and record that is printed gets
 -- a reference number here, so anyone holding the paper can check it is genuine

@@ -28,6 +28,7 @@ import { openEmailDialog, guardianLastSent } from './email.js';
 import { openReport, reportsCard, safetyReportsView } from './safety.js';
 import { schoolDashboardView, bulkSetupView, activityView, applySchoolColor, holidayToday, termNow, teacherGuideCard } from './school.js';
 import { classControlsCard, invitesCard, attendanceView } from './controls.js';
+import { timetableCard } from './timetable.js';
 import { guideWidget, helpRequestsCard } from './help.js';
 import { documentsCard, documentEditor, documentStatus, studentDocuments, signView } from './sign.js';
 import { applyBrand } from './brand.js';
@@ -1158,6 +1159,7 @@ function teacherClass(classId) {
   };
   const meetHost = h('div', { 'data-feature': 'videocall' });
   const controls = classControlsCard({ backend, classId, channel });
+  const timetable = timetableCard({ backend, classId, channel });
   const poll = pollCard({ backend, classId, channel });
   const hack = hackathonCard({ backend, classId, channel });
   const contest = contestCard({ backend, classId });
@@ -1166,6 +1168,7 @@ function teacherClass(classId) {
   cleanup = () => {
     stopOther();
     controls.stop();
+    timetable.stop();
     poll.stop();
     hack.stop();
     contest.stop();
@@ -1256,6 +1259,7 @@ function teacherClass(classId) {
       feat('help', help.el),
       commonErrorsCard({ backend, classId }),
       feat('controls', controls.el),
+      feat('timetable', timetable.el),
       stepsCard({ backend, classId, channel }),
       poll.el,
       h('div', { class: 'card broadcast-card', 'data-feature': 'messages' }, h('h3', {}, 'Message the class'), msgForm, msgErr, msgList),

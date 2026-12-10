@@ -64,6 +64,7 @@ export function schoolDashboardView({ backend, page, orgId = null, pickOrg = fal
     err.hidden = false;
   };
   const tiles = h('div', { class: 'grid stat-grid' });
+  const backlog = h('div', { 'data-feature': 'backlog' });
   const table = h('div', { class: 'table-wrap' }, h('p', { class: 'muted' }, 'Loading…'));
   const picked = new Set();
   const archiveBtn = h('button', { class: 'btn', type: 'button', disabled: true }, '📦 Archive selected (end of term)');
@@ -104,6 +105,7 @@ export function schoolDashboardView({ backend, page, orgId = null, pickOrg = fal
       tile(sum('openHelp'), 'open help requests', sum('openHelp') > 0),
       tile(sum('openReports'), 'safety reports waiting', sum('openReports') > 0),
     );
+    backlog.replaceChildren(...backlogCard(live));
     const shown = rows.filter((r) => showArchived.checked || !r.archivedAt);
     if (!shown.length) return table.replaceChildren(h('p', { class: 'muted' }, 'No classes yet.'));
     const all = h('input', { type: 'checkbox', 'aria-label': 'Select every class' });
@@ -195,12 +197,64 @@ export function schoolDashboardView({ backend, page, orgId = null, pickOrg = fal
       h('a', { class: 'btn', href: '#/activity' }, '📜 Activity log'),
       h('a', { class: 'btn', href: '#/stats' }, '📈 Usage'),
       h('a', { class: 'btn', href: '#/safety' }, '🚩 Safety'),
+      h('a', { class: 'btn', href: 'check.html', target: '_blank', rel: 'noopener', 'data-feature': 'computercheck', title: 'Open this on a lab computer to see if ClassCode will work well on it' }, '💻 Computer check'),
     ),
     h('div', { class: 'card' }, h('h3', {}, '📢 Message the whole school'), h('p', { class: 'muted small' }, 'It shows on every current class page, like a teacher\'s class message.'), msg, h('div', { class: 'row' }, h('button', { class: 'btn primary', type: 'button', onclick: sendMsg }, 'Send to every class'), msgStatus)),
+    backlog,
     h('div', { class: 'row spread' }, h('h3', {}, 'Classes'), h('label', { class: 'inline small' }, showArchived, 'Show archived classes')),
     table,
     h('div', { class: 'card' }, h('h3', {}, '📦 End of term'), h('p', { class: 'muted small' }, "Tick the classes that have finished, then archive them. Archived classes are read-only for students and can't be joined; nothing is deleted. Download a copy of everything first if you like."), h('div', { class: 'row' }, archiveBtn, restoreBtn, exportWrap)),
   );
+}
+
+// ✍ Marking backlog: work waiting for a mark, per teacher, and how long the oldest
+// piece has waited. In name order on purpose: it helps admins offer help, it isn't a ranking.
+const daysAgo = (t) => (t ? Math.max(0, Math.floor((Date.now() - new Date(t)) / 86400000)) : null);
+function backlogCard(live) {
+  const by = new Map();
+  for (const r of live) {
+    if (!r.toMark) continue;
+    const k = r.teacherName || '—';
+    const t = by.get(k) || { name: k, toMark: 0, oldest: null, classes: [] };
+    t.toMark += Number(r.toMark) || 0;
+    if (r.oldestToMark && (!t.oldest || r.oldestToMark < t.oldest)) t.oldest = r.oldestToMark;
+    t.classes.push(r);
+    by.set(k, t);
+  }
+  const list = [...by.values()].sort((a, b) => a.name.localeCompare(b.name));
+  const age = (t) => {
+    const d = daysAgo(t);
+    return d == null ? '' : d === 0 ? 'today' : d === 1 ? '1 day' : `${d} days`;
+  };
+  return [
+    h(
+      'details',
+      { class: 'card backlog-card' },
+      h('summary', {}, h('strong', {}, '✍ Marking backlog'), h('span', { class: 'muted small' }, list.length ? ` · ${list.reduce((n, t) => n + t.toMark, 0)} waiting across ${list.length} teacher${list.length === 1 ? '' : 's'}` : ' · nothing waiting')),
+      h('p', { class: 'muted small' }, "Work handed in and not marked yet, by teacher, with how long the oldest piece has waited. It's in name order and only for offering help: it isn't a ranking."),
+      list.length
+        ? h(
+            'table',
+            { class: 'grid-table' },
+            h('thead', {}, h('tr', {}, ['Teacher', 'Waiting', 'Oldest has waited', 'Classes'].map((x) => h('th', {}, x)))),
+            h(
+              'tbody',
+              {},
+              list.map((t) =>
+                h(
+                  'tr',
+                  {},
+                  h('td', {}, t.name),
+                  h('td', {}, String(t.toMark)),
+                  h('td', { class: daysAgo(t.oldest) >= 14 ? 'warn' : '' }, age(t.oldest)),
+                  h('td', {}, t.classes.flatMap((c, i) => [i ? ', ' : '', h('a', { href: `#/class/${c.id}` }, c.name), ` (${c.toMark})`])),
+                ),
+              ),
+            ),
+          )
+        : h('p', { class: 'muted' }, 'Nothing is waiting to be marked. 🎉'),
+    ),
+  ];
 }
 
 // ------------------------------------------------------- CSV bulk setup --

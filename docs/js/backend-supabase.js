@@ -704,6 +704,18 @@ export function create(url, anonKey) {
       const res = await sb.rpc('my_theme', { p_org: orgId });
       return res.error ? 'off' : res.data || 'off'; // an older database has no themes yet
     },
+    async siteEvents() {
+      return ok(await sb.rpc('site_events')) || [];
+    },
+    async setSiteEvents(events) {
+      return ok(await sb.rpc('set_site_events', { p_events: events }));
+    },
+    async orgEvents(orgId) {
+      return ok(await sb.rpc('org_events', { p_org: orgId })) || [];
+    },
+    async setOrgEvents(orgId, events) {
+      return ok(await sb.rpc('set_org_events', { p_org: orgId, p_events: events }));
+    },
     async orgTheme(orgId) {
       const res = await sb.from('organizations').select('theme').eq('id', orgId).maybeSingle();
       return res.error ? '' : res.data?.theme || '';

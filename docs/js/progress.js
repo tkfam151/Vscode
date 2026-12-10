@@ -136,7 +136,13 @@ export function reportsView({ backend, page, classId, me }) {
         await qrReady();
         const issued = [];
         const esc = (x) => String(x ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+        const meeting = kind.value === 'meeting';
         const pages = chosen.map(({ st, note }) => {
+          if (meeting) {
+            const ref = refNo('MTG');
+            issued.push({ ref, studentId: st.studentId, title: `Parent meeting – ${roster.class.name}`.slice(0, 120) });
+            return { ref, html: meetingSheet({ st, note: note.value, general: general.value, gb, att, prog, roster, me, ref, esc }) };
+          }
           const subOf = (a) => gb.submissions.find((s) => s.assignmentId === a.id && s.studentId === st.studentId);
           let got = 0;
           let max = 0;
@@ -171,19 +177,21 @@ export function reportsView({ backend, page, classId, me }) {
         });
         try {
           printDocs({
-            title: `${roster.class.name} – progress reports`,
+            title: `${roster.class.name} – ${meeting ? 'parent meeting sheets' : 'progress reports'}`,
             org: orgFrom(roster.class),
             pages,
-            note: `${pages.length} report${pages.length === 1 ? '' : 's'} · one student per page`,
-            css: '.verify{margin-top:4mm}.stats{display:flex;gap:3mm;margin:3mm 0 4mm}.stats div{flex:1;border:1px solid var(--line);border-radius:3px;padding:2mm;text-align:center}.stats b{display:block;font-size:14pt}.stats span{color:var(--soft);font-size:8pt}.note{margin-top:3mm;border-left:2px solid var(--accent);padding:1mm 3mm}.note p{margin:1mm 0 0;white-space:pre-wrap}.badges{margin-top:3mm}',
+            note: `${pages.length} ${meeting ? 'sheet' : 'report'}${pages.length === 1 ? '' : 's'} · one student per page`,
+            css: MEETING_CSS + '.verify{margin-top:4mm}.stats{display:flex;gap:3mm;margin:3mm 0 4mm}.stats div{flex:1;border:1px solid var(--line);border-radius:3px;padding:2mm;text-align:center}.stats b{display:block;font-size:14pt}.stats span{color:var(--soft);font-size:8pt}.note{margin-top:3mm;border-left:2px solid var(--accent);padding:1mm 3mm}.note p{margin:1mm 0 0;white-space:pre-wrap}.badges{margin-top:3mm}',
           });
-          issue(backend, classId, 'report', issued);
+          issue(backend, classId, meeting ? 'other' : 'report', issued);
         } catch (e) {
           showError(err, e);
         }
       };
+      const kind = h('select', { 'aria-label': 'What to print' }, h('option', { value: 'report' }, '📄 Progress report'), h('option', { value: 'meeting' }, '🧾 Parent meeting sheet'));
       body.replaceChildren(
         h('p', { class: 'muted' }, "One page per student, with their marks, what they've handed in, attendance, points and badges, plus your comments. Comments aren't saved: they only go on the printed reports."),
+        h('label', { 'data-feature': 'meetingsheet', title: 'A meeting sheet adds skills, recent work, things to talk about and space to write notes in the meeting.' }, 'Print ', kind),
         h('label', {}, 'Note for every report', general),
         h('div', { class: 'row' }, h('button', { class: 'btn small', onclick: () => rows.forEach((r) => (r.pick.checked = true)) }, 'Select all'), h('button', { class: 'btn small', onclick: () => rows.forEach((r) => (r.pick.checked = false)) }, 'Select none')),
         h('div', { class: 'report-list' }, rows.length ? rows.map((r) => r.el) : h('p', { class: 'muted' }, 'No students yet.')),
@@ -192,4 +200,69 @@ export function reportsView({ backend, page, classId, me }) {
     })
     .catch((e) => showError(err, e));
   return page(h('p', {}, h('a', { href: `#/class/${classId}` }, '← Back to the class')), title, err, body);
+}
+
+// 🧾 Parent meeting sheet: one page to have on the table in a parents' meeting.
+const MEETING_CSS = '.mt-cols{display:flex;gap:4mm}.mt-cols>div{flex:1}.mt h4{margin:3mm 0 1mm;font-size:10pt}.mt ul{margin:0;padding-left:5mm}.lines div{border-bottom:1px solid var(--line);height:7mm}.skill-bar{display:inline-block;height:2.2mm;background:var(--accent);vertical-align:middle;margin-right:2mm}';
+function meetingSheet({ st, note, general, gb, att, prog, roster, me, ref, esc }) {
+  const mine = gb.assignments.filter((a) => a.published !== false && (!a.assignees?.length || a.assignees.includes(st.studentId)));
+  const subOf = (a) => gb.submissions.find((s) => s.assignmentId === a.id && s.studentId === st.studentId);
+  const marked = mine.map((a) => ({ a, s: subOf(a) })).filter(({ s }) => s?.status === 'returned' && s.score != null);
+  const pctOf = ({ a, s }) => (Number(a.points) ? (Number(s.score) / Number(a.points)) * 100 : null);
+  let got = 0;
+  let max = 0;
+  for (const { a, s } of marked) {
+    got += Number(s.score);
+    max += Number(a.points);
+  }
+  const pct = max ? Math.round((got / max) * 100) : null;
+  const status = mine.map((a) => ({ a, st: statusOf(a, subOf(a), st.studentId) }));
+  const missing = status.filter((x) => x.st.key === 'missing');
+  const late = mine.filter((a) => a.dueAt && subOf(a)?.turnedInAt > a.dueAt).length;
+  const handed = status.filter((x) => ['turned_in', 'late', 'returned', 'graded'].includes(x.st.key)).length;
+  const mineAtt = att.filter((x) => x.workspaceId === st.workspaceId);
+  const since = new Date(Date.now() - 30 * 86400000).toISOString().slice(0, 10);
+  const days30 = mineAtt.filter((x) => String(x.day) >= since).length;
+  // skills: the average mark on returned work tagged with each skill
+  const skills = new Map();
+  for (const m of marked) {
+    const p = pctOf(m);
+    if (p == null) continue;
+    for (const k of m.a.settings?.skills || []) skills.set(k, [...(skills.get(k) || []), p]);
+  }
+  const skillRows = [...skills].map(([k, ps]) => ({ k, n: ps.length, avg: Math.round(ps.reduce((x, y) => x + y, 0) / ps.length) })).sort((a, b) => b.avg - a.avg);
+  const recent = status
+    .filter((x) => x.a.dueAt || subOf(x.a))
+    .sort((x, y) => String(subOf(y.a)?.turnedInAt || y.a.dueAt || '').localeCompare(String(subOf(x.a)?.turnedInAt || x.a.dueAt || '')))
+    .slice(0, 6);
+  const talk = [];
+  if (skillRows.length) talk.push(`Strongest skill: <b>${esc(skillRows[0].k)}</b> (${skillRows[0].avg}%)`);
+  if (skillRows.length > 1) talk.push(`Skill to work on: <b>${esc(skillRows.at(-1).k)}</b> (${skillRows.at(-1).avg}%)`);
+  if (missing.length) talk.push(`Work not handed in: ${missing.slice(0, 5).map((x) => esc(x.a.title)).join(', ')}${missing.length > 5 ? ` and ${missing.length - 5} more` : ''}`);
+  if (late) talk.push(`${late} piece${late === 1 ? ' was' : 's were'} handed in late`);
+  if (!missing.length && mine.length) talk.push('Every piece of work so far has been handed in');
+  const p = prog.students.find((x) => x.studentId === st.studentId);
+  const badges = p ? badgesOf(p) : [];
+  if (badges.length) talk.push(`Badges: ${badges.map((b) => `${b.icon} ${esc(b.name)}`).join(' · ')}`);
+  const teacher = roster.class.teacherName || me.displayName;
+  const org = orgFrom(roster.class);
+  return `${titleBlock({ title: 'Parent meeting', subtitle: roster.class.name, ref, be: !!org.print.beDates })}
+    <div class="mt">
+    <dl class="kv"><dt>Student</dt><dd>${esc(st.displayName)}</dd><dt>Class</dt><dd>${esc(roster.class.name)}</dd><dt>Teacher</dt><dd>${esc(teacher)}</dd><dt>Meeting date</dt><dd>____________________</dd></dl>
+    <div class="stats"><div><b>${pct == null ? '–' : `${pct}%`}</b><span>average mark${pct == null ? '' : ` (${letter(pct)})`}</span></div><div><b>${handed} / ${mine.length}</b><span>handed in</span></div><div><b>${missing.length}</b><span>not handed in</span></div><div><b>${days30}</b><span>days in class (last 30)</span></div><div><b>${mineAtt.length}</b><span>days in class (this year)</span></div></div>
+    <div class="mt-cols"><div>
+      <h4>Skills</h4>
+      ${skillRows.length ? `<table><thead><tr><th>Skill</th><th>Average</th><th>Pieces</th></tr></thead><tbody>${skillRows.map((r) => `<tr><td>${esc(r.k)}</td><td><span class="skill-bar" style="width:${Math.max(1, Math.round(r.avg / 5))}mm"></span>${r.avg}%</td><td>${r.n}</td></tr>`).join('')}</tbody></table>` : '<p class="soft">No marked work is tagged with skills yet.</p>'}
+      <h4>Recent work</h4>
+      <table><thead><tr><th>Work</th><th>Status</th><th>Mark</th></tr></thead><tbody>${recent.map(({ a, st: x }) => { const s = subOf(a); return `<tr><td>${esc(a.title)}</td><td>${esc(x.label)}</td><td>${s?.status === 'returned' && s.score != null ? `${esc(s.score)} / ${esc(a.points)}` : '–'}</td></tr>`; }).join('') || '<tr><td colspan="3">No work yet.</td></tr>'}</tbody></table>
+    </div><div>
+      <h4>To talk about</h4>
+      <ul>${talk.map((t) => `<li>${t}</li>`).join('') || '<li>Nothing to flag yet.</li>'}</ul>
+      ${general.trim() ? `<div class="note"><b>About the class</b><p>${esc(general)}</p></div>` : ''}
+      ${note.trim() ? `<div class="note"><b>Teacher's notes</b><p>${esc(note)}</p></div>` : ''}
+      <h4>Notes from the meeting</h4><div class="lines">${'<div></div>'.repeat(6)}</div>
+      <h4>Agreed next steps</h4><div class="lines">${'<div></div>'.repeat(3)}</div>
+    </div></div>
+    </div>
+    ${signatures([{ role: 'Class teacher', name: teacher }, { role: 'Parent or guardian' }])}${verifyBlock(ref)}`;
 }

@@ -21,6 +21,18 @@ export const THEMES = [
 /** The theme to show for a setting ('off', 'monthly' or a month's id) on a date. */
 export function resolveTheme(id, date = new Date()) {
   if (!id || id === 'off' || id === 'site') return null;
+  // 🎉 an event theme from the school or the owner: 'ev:{"name","deco","colour"}'
+  if (typeof id === 'string' && id.startsWith('ev:')) {
+    let ev;
+    try {
+      ev = JSON.parse(id.slice(3));
+    } catch {
+      return null;
+    }
+    const base = THEMES.find((t) => t.id === ev?.colour) || THEMES[0];
+    const deco = String(ev.deco || '').slice(0, 40).trim() || base.deco;
+    return { ...base, id: 'event', name: String(ev.name || '').slice(0, 40), emoji: [...deco][0] || base.emoji, deco };
+  }
   if (id === 'monthly') return THEMES[date.getMonth()];
   return THEMES.find((t) => t.id === id) || null;
 }
@@ -31,8 +43,10 @@ export function applyTheme(id, { strip = true } = {}) {
   document.getElementById('cc-theme')?.remove();
   document.querySelector('.theme-strip')?.remove();
   document.documentElement.toggleAttribute('data-theme', !!t);
+  delete document.documentElement.dataset.event;
   if (!t) return null;
   document.documentElement.dataset.theme = t.id;
+  if (t.id === 'event' && strip) document.documentElement.dataset.event = t.name;
   // in a <style>, so a school's own colour (set on the page itself) still wins
   const css = document.createElement('style');
   css.id = 'cc-theme';
@@ -44,6 +58,7 @@ export function applyTheme(id, { strip = true } = {}) {
     s.setAttribute('aria-hidden', 'true');
     s.style.background = t.strip;
     s.textContent = Array(24).fill(t.deco).join('   ');
+    if (t.id === 'event' && t.name) s.prepend(Object.assign(document.createElement('strong'), { className: 'theme-event', textContent: `${t.name}  ` }));
     const top = document.querySelector('.top');
     if (top) top.after(s);
     else document.body.prepend(s);
@@ -107,6 +122,7 @@ export function ownerThemeCard({ backend, onApplied }) {
         'Save theme',
       ),
       msg,
+      eventsCard({ load: () => backend.siteEvents(), save: (ev) => backend.setSiteEvents(ev).then(() => onApplied?.()), who: 'everyone the site theme reaches' }),
     );
   });
   return box;
@@ -140,7 +156,59 @@ export function orgThemeCard({ backend, orgId, onApplied }) {
         'Save theme',
       ),
       msg,
+      eventsCard({ load: () => backend.orgEvents(orgId), save: (ev) => backend.setOrgEvents(orgId, ev).then(() => onApplied?.()), who: 'everyone in this school' }),
     );
   });
+  return box;
+}
+
+// 🎉 Event themes: a theme on dates you choose (sports day, a school anniversary,
+// exam week). They win over the usual theme while they're on.
+const COLOURS = THEMES.map((t) => [t.id, `${t.emoji} ${t.name} colours`]);
+export function eventsCard({ load, save, who }) {
+  const box = h('div', { class: 'card theme-card events-card', 'data-feature': 'eventthemes' }, h('h3', {}, '🎉 Event themes'), h('p', { class: 'muted small' }, 'Loading…'));
+  const list = h('div', { class: 'event-rows' });
+  const msg = h('p', { class: 'small', role: 'status' });
+  const today = new Date().toLocaleDateString('en-CA');
+  const row = (e = {}) => {
+    const name = h('input', { value: e.name || '', maxlength: 40, placeholder: 'Sports day', 'aria-label': 'Event name' });
+    const deco = h('input', { value: e.deco || '', maxlength: 40, placeholder: '🏅 🏃 🥇', 'aria-label': 'Decorations (emoji)', class: 'event-deco' });
+    const colour = h('select', { 'aria-label': 'Colours' }, COLOURS.map(([v, t]) => h('option', { value: v }, t)));
+    colour.value = e.colour || 'may';
+    const from = h('input', { type: 'date', value: e.from || today, 'aria-label': 'From' });
+    const to = h('input', { type: 'date', value: e.to || e.from || today, 'aria-label': 'To' });
+    const r = h('div', { class: 'event-row' }, name, deco, colour, from, h('span', { class: 'muted' }, 'to'), to, h('button', { class: 'icon', type: 'button', title: 'Remove', onclick: () => r.remove() }, '✕'));
+    r.read = () => ({ id: e.id, name: name.value.trim(), deco: deco.value.trim(), colour: colour.value, from: from.value, to: to.value });
+    list.append(r);
+  };
+  load()
+    .then((events) => {
+      for (const e of events || []) row(e);
+      box.replaceChildren(
+        h('h3', {}, '🎉 Event themes'),
+        h('p', { class: 'muted small' }, `A theme with your own name and emoji decorations on the dates you choose, for ${who}. While an event is on, it is shown instead of the usual theme.`),
+        list,
+        h('div', { class: 'row' }, h('button', { class: 'btn small', type: 'button', onclick: () => row() }, '＋ Add an event')),
+        h(
+          'button',
+          {
+            class: 'btn primary',
+            type: 'button',
+            onclick: async () => {
+              const events = [...list.children].map((r) => r.read()).filter((e) => e.name);
+              try {
+                await save(events);
+                msg.textContent = `✓ Saved ${events.length} event${events.length === 1 ? '' : 's'}`;
+              } catch (e) {
+                msg.textContent = '⚠ ' + e.message;
+              }
+            },
+          },
+          'Save events',
+        ),
+        msg,
+      );
+    })
+    .catch((e) => box.replaceChildren(h('h3', {}, '🎉 Event themes'), h('p', { class: 'error' }, e.message)));
   return box;
 }

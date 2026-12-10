@@ -1811,3 +1811,32 @@ button.parsons-line:hover:not(:disabled) { border-color: #2563eb; }
 .self-pill { color: #6d28d9; font-size: 12px; font-weight: 600; }
 .calc-q { font-size: 16px; margin: 4px 0 8px; }
 .calc-edit { display: grid; gap: 6px; }
+
+/* ⏰ timetable */
+.tt-rows { display: flex; flex-direction: column; gap: 6px; margin: 8px 0; }
+.tt-row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.tt-row select, .tt-row input { width: auto; }
+.tt-status { margin: 6px 0; }
+/* ✍ marking backlog */
+.backlog-card summary { cursor: pointer; }
+.backlog-card td.warn { color: #b45309; font-weight: 600; }
+/* 🎉 event themes */
+.events-card { margin-top: 12px; box-shadow: none; }
+.event-rows { display: flex; flex-direction: column; gap: 6px; margin: 8px 0; }
+.event-row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.event-row input, .event-row select { width: auto; }
+.event-row input:first-child { min-width: 140px; flex: 1; }
+.event-deco { width: 110px !important; }
+.theme-strip .theme-event { letter-spacing: 0; margin-right: 8px; }
+/* 💻 computer check */
+.check-card { max-width: 760px; width: 100%; }
+.check-table { width: 100%; margin: 10px 0; }
+.check-table caption { text-align: left; font-weight: 700; padding: 6px 0; }
+.check-table th { text-align: left; font-weight: 500; width: 40%; text-transform: none; letter-spacing: 0; font-size: inherit; color: inherit; }
+.check-table td:first-child { width: 28px; }
+.check-table tr.bad td:last-child { color: #b91c1c; }
+.check-table tr.warn td:last-child { color: #92400e; }
+.check-summary { padding: 10px 12px; border-radius: 8px; font-weight: 600; }
+.check-summary.ok { background: #ecfdf5; }
+.check-summary.warn { background: #fffbeb; }
+.check-summary.bad { background: #fef2f2; }
