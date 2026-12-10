@@ -174,6 +174,11 @@ export const FEATURES = [
   ['labnetwork', '🌐 Lab: network simulator', 'Packets, routes, broken links and the protocol layers.'],
   ['labcompress', '🗜 Lab: compression', 'Run-length encoding and Huffman trees.'],
   ['lablogic', '⚡ Lab: logic gates', 'Build circuits, truth tables, expressions and challenges.'],
+  ['labpseudo', '📝 Lab: pseudocode runner', 'Run exam-style pseudocode, step through it and see a trace table.'],
+  ['labcpu', '🖥 Lab: tiny CPU', 'The fetch–decode–execute cycle with registers and memory.'],
+  ['labstructures', '🧱 Lab: data structures', 'Stacks, queues, linked lists and binary trees.'],
+  ['labrecursion', '🌀 Lab: recursion view', 'The call stack and call tree of a recursive Python function.'],
+  ['labsql', '🗃 Lab: SQL playground', 'Query sample tables, with challenges.'],
   ['printing', '🖨 Printing', 'Official paperwork on the school letterhead: mark sheets, attendance registers, letters to parents, completion records, paper quizzes, join slips and sign-in cards.'],
 ];
 

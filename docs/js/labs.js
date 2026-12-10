@@ -12,6 +12,11 @@ export const LABS = [
   ['network', '🌐', 'Network simulator', 'Send packets across a network, break links and watch them reroute, and see the protocol layers.', 'labnetwork', () => import('./lab-network.js')],
   ['compress', '🗜', 'Compression', 'Run-length encoding and building a Huffman tree, with the bits saved.', 'labcompress', () => import('./lab-compress.js')],
   ['logic', '⚡', 'Logic gates', 'Build circuits from AND, OR, NOT, XOR, NAND and NOR, see the truth table and expression, and solve challenges.', 'lablogic', () => import('./lab-logic.js')],
+  ['pseudo', '📝', 'Pseudocode runner', 'Write exam-style pseudocode and run it, or step through it watching the variables and a trace table.', 'labpseudo', () => import('./lab-pseudo.js'), 'exam'],
+  ['cpu', '🖥', 'Tiny CPU', 'Watch fetch, decode and execute step by step, with PC, MAR, MDR, CIR, ACC and memory.', 'labcpu', () => import('./lab-cpu.js'), 'exam'],
+  ['structures', '🧱', 'Data structures', 'Stacks, circular queues, linked lists and binary search trees, drawn as you change them.', 'labstructures', () => import('./lab-structures.js'), 'exam'],
+  ['recursion', '🌀', 'Recursion view', 'Run a Python function and watch the calls stack up and unwind, with a call tree.', 'labrecursion', () => import('./lab-recursion.js'), 'exam'],
+  ['sql', '🗃', 'SQL playground', 'Sample tables to query with SELECT, WHERE, ORDER BY, GROUP BY and JOIN, plus challenges.', 'labsql', () => import('./lab-sql.js'), 'exam'],
 ];
 
 /** Labs switched on in at least one of the user's classes (all of them with no classes). */
@@ -28,11 +33,13 @@ export function labsView({ backend, page, lab }) {
     if (!one)
       return body.replaceChildren(
         h('p', { class: 'muted' }, 'Hands-on pages for the theory side of computer science. Use them in lessons, on the board, or to revise.'),
-        h(
-          'div',
-          { class: 'lab-grid' },
-          on.map(([k, icon, name, text]) => h('a', { class: 'card link lab-tile', href: `#/labs/${k}` }, h('div', { class: 'lab-icon' }, icon), h('h3', {}, name), h('p', { class: 'muted small' }, text))),
-        ),
+        ...[
+          ['', '🔬 Theory'],
+          ['exam', '📝 Exam-style computing'],
+        ].flatMap(([g, title]) => {
+          const list = on.filter((l) => (l[6] || '') === g);
+          return list.length ? [h('h3', { class: 'lab-group' }, title), h('div', { class: 'lab-grid' }, list.map(([k, icon, name, text]) => h('a', { class: 'card link lab-tile', href: `#/labs/${k}` }, h('div', { class: 'lab-icon' }, icon), h('h3', {}, name), h('p', { class: 'muted small' }, text))))] : [];
+        }),
       );
     const [k, icon, name, , , load] = one;
     try {
