@@ -107,6 +107,8 @@ const questionBankView = lazyView(() => import('./questionbank.js'), 'questionBa
 const labsView = lazyView(() => import('./labs.js'), 'labsView');
 const stagesView = lazyView(() => import('./milestones.js'), 'stagesView');
 const wordsView = lazyView(() => import('./words.js'), 'wordsView');
+const flashcardsView = lazyView(() => import('./flashcards.js'), 'flashcardsView');
+const revisionView = lazyView(() => import('./revision.js'), 'revisionView');
 const boardsView = lazyView(() => import('./board.js'), 'boardsView');
 const bookingView = lazyView(() => import('./booking.js'), 'bookingView');
 const tournamentView = lazyView(() => import('./tournament.js'), 'tournamentView');
@@ -470,6 +472,7 @@ function studentHome() {
   const calBtn = h('a', { class: 'btn small', href: '#/calendar', hidden: true, title: 'Everything due, month by month' }, '🗓 Calendar');
   const todoBtn = h('a', { class: 'btn small', href: '#/todo', hidden: true, title: 'Work to do, missing and done, in every class' }, '📋 To-do');
   const labsBtn = h('a', { class: 'btn small', href: '#/labs', hidden: true, title: 'Hands-on computer science labs' }, '🧪 CS labs');
+  const revisionBtn = h('a', { class: 'btn small', href: '#/revision', hidden: true, title: 'Plan revision before your exams, a little each day' }, '🗓 Revision plan');
   const reviewBtn = h('a', { class: 'btn small', href: '#/review', hidden: true, title: 'Practise the quiz questions you got wrong, a little each day' }, '🔁 Review');
   const errorsBtn = h('a', { class: 'btn small', href: '#/my-errors', hidden: true, title: 'The errors you met and how you fix them' }, '📓 My errors');
   const portfolioBtn = h('a', { class: 'btn small', href: '#/portfolio', hidden: true, title: 'Everything you have made and earned, ready to print' }, '🗂 My portfolio');
@@ -483,6 +486,7 @@ function studentHome() {
     portfolioBtn.hidden = !everything.some((c) => featureOn(c.features, 'portfolio'));
     errorsBtn.hidden = !classes.some((c) => featureOn(c.features, 'errorjournal'));
     labsBtn.hidden = !classes.some((c) => featureOn(c.features, 'cslabs'));
+    revisionBtn.hidden = !classes.some((c) => featureOn(c.features, 'revisionplanner'));
     reviewBtn.hidden = !classes.some((c) => featureOn(c.features, 'spacedreview') && featureOn(c.features, 'assignments'));
     typingBtn.hidden = !classes.some((c) => featureOn(c.features, 'typing'));
     calBtn.hidden = !classes.some((c) => featureOn(c.features, 'duecalendar') && featureOn(c.features, 'assignments'));
@@ -538,6 +542,7 @@ function studentHome() {
                   featureOn(c.features, 'documents') && c.docs.length > 0 && !todo && h('a', { href: `#/docs/${c.id}` }, '✍️ Signed'),
                   featureOn(c.features, 'questionbank') && !c.archivedAt && h('a', { href: `#/questions/${c.id}`, title: 'Write questions for your classmates and answer theirs' }, '🙋 Questions'),
                   featureOn(c.features, 'codingwords') && h('a', { href: `#/words/${c.id}`, title: 'Words to know, with a practice quiz' }, '📖 Words'),
+                  featureOn(c.features, 'flashcards') && h('a', { href: `#/flashcards/${c.id}`, title: 'Revision cards to learn, with a match game' }, '🃏 Flashcards'),
                   featureOn(c.features, 'teamboards') && h('a', { href: `#/boards/${c.id}`, title: 'Your team’s project board' }, '🗂 Team board'),
                   featureOn(c.features, 'booking') && !c.archivedAt && h('a', { href: `#/booking/${c.id}`, title: 'Book a time to get help from your teacher' }, '📅 Book help'),
                   featureOn(c.features, 'robottournament') && featureOn(c.features, 'mapchallenges') && h('a', { href: `#/tournament/${c.id}`, title: 'Robot races on a map, played as a knockout' }, '🏆 Robot tournament'),
@@ -600,7 +605,7 @@ function studentHome() {
 
   load().catch((e) => showError(err, e));
   return page(
-    h('div', { class: 'row spread' }, h('h2', {}, 'My classes'), h('div', { class: 'row' }, todoBtn, calBtn, reviewBtn, labsBtn, errorsBtn, typingBtn, portfolioBtn, familyBtn)),
+    h('div', { class: 'row spread' }, h('h2', {}, 'My classes'), h('div', { class: 'row' }, todoBtn, calBtn, reviewBtn, revisionBtn, labsBtn, errorsBtn, typingBtn, portfolioBtn, familyBtn)),
     h('p', { class: 'muted' }, `Your workspace closes after ${IDLE_MINUTES} minutes without activity. Your files are kept — just open it again.`),
     form,
     err,
@@ -1350,7 +1355,7 @@ function teacherClass(classId) {
       kudosCard({ backend, classId }),
     ),
     tabPanel('work',
-      h('div', { class: 'row' }, h('a', { class: 'btn small', href: `#/library/${classId}`, 'data-feature': 'library' }, '🏫 School library'), h('a', { class: 'btn small', href: `#/skills/${classId}`, 'data-feature': 'skills' }, '🧭 Skills map'), h('a', { class: 'btn small', href: `#/questions/${classId}`, 'data-feature': 'questionbank', title: 'Questions students wrote for each other, to check' }, '🙋 Question bank'), h('a', { class: 'btn small', href: `#/words/${classId}`, 'data-feature': 'codingwords', title: 'The class word list, with a practice quiz' }, '📖 Coding words'), h('a', { class: 'btn small', href: `#/boards/${classId}`, 'data-feature': 'teamboards', title: 'Split the class into teams, each with a to do / doing / done board' }, '🗂 Team boards'), h('a', { class: 'btn small', href: `#/booking/${classId}`, 'data-feature': 'booking', title: 'Help times students book, and parents’ meetings families book from the family page' }, '📅 Bookings'), h('a', { class: 'btn small', href: `#/tournament/${classId}`, 'data-feature': 'robottournament', title: 'A knockout robot race from everyone’s best run on a map' }, '🏆 Robot tournament'), h('a', { class: 'btn small', href: `#/gclassroom/${classId}`, 'data-feature': 'gclassroom', title: 'Bring in a Google Classroom class list, post work there and send marks back' }, '🎓 Google Classroom')),
+      h('div', { class: 'row' }, h('a', { class: 'btn small', href: `#/library/${classId}`, 'data-feature': 'library' }, '🏫 School library'), h('a', { class: 'btn small', href: `#/skills/${classId}`, 'data-feature': 'skills' }, '🧭 Skills map'), h('a', { class: 'btn small', href: `#/questions/${classId}`, 'data-feature': 'questionbank', title: 'Questions students wrote for each other, to check' }, '🙋 Question bank'), h('a', { class: 'btn small', href: `#/words/${classId}`, 'data-feature': 'codingwords', title: 'The class word list, with a practice quiz' }, '📖 Coding words'), h('a', { class: 'btn small', href: `#/flashcards/${classId}`, 'data-feature': 'flashcards', title: 'Revision card sets from your own cards, the coding words or quiz answers' }, '🃏 Flashcards'), h('a', { class: 'btn small', href: `#/boards/${classId}`, 'data-feature': 'teamboards', title: 'Split the class into teams, each with a to do / doing / done board' }, '🗂 Team boards'), h('a', { class: 'btn small', href: `#/booking/${classId}`, 'data-feature': 'booking', title: 'Help times students book, and parents’ meetings families book from the family page' }, '📅 Bookings'), h('a', { class: 'btn small', href: `#/tournament/${classId}`, 'data-feature': 'robottournament', title: 'A knockout robot race from everyone’s best run on a map' }, '🏆 Robot tournament'), h('a', { class: 'btn small', href: `#/gclassroom/${classId}`, 'data-feature': 'gclassroom', title: 'Bring in a Google Classroom class list, post work there and send marks back' }, '🎓 Google Classroom')),
       feat('assignments', assignments.el),
       kitSlot('extensions', (m) => m.extensionsCard({ backend, classId })),
       lessonsCard({ backend, classId }),
@@ -1779,6 +1784,8 @@ function render() {
     else if (hash === '#/calendar') view = calendarView({ backend, page, me });
     else if ((m = /^#\/questions\/([\w-]+)$/.exec(hash))) view = questionBankView({ backend, page, classId: m[1], me });
     else if ((m = /^#\/words\/([\w-]+)$/.exec(hash))) view = wordsView({ backend, page, classId: m[1], me });
+    else if ((m = /^#\/flashcards\/([\w-]+)$/.exec(hash))) view = flashcardsView({ backend, page, classId: m[1], me });
+    else if (hash === '#/revision') view = revisionView({ backend, page, me });
     else if ((m = /^#\/booking\/([\w-]+)$/.exec(hash))) view = bookingView({ backend, page, classId: m[1], me });
     else if ((m = /^#\/tournament\/([\w-]+)(?:\/([\w-]+))?$/.exec(hash))) view = tournamentView({ backend, page, classId: m[1], tid: m[2] || null, me });
     else if ((m = /^#\/boards\/([\w-]+)(?:\/([\w-]+))?$/.exec(hash))) view = boardsView({ backend, page, classId: m[1], teamId: m[2] || null, me });
@@ -1842,6 +1849,8 @@ function render() {
     else if ((m = /^#\/gclassroom\/([\w-]+)$/.exec(hash))) view = classroomView({ backend, page, classId: m[1], me });
     else if ((m = /^#\/questions\/([\w-]+)$/.exec(hash))) view = questionBankView({ backend, page, classId: m[1], me });
     else if ((m = /^#\/words\/([\w-]+)$/.exec(hash))) view = wordsView({ backend, page, classId: m[1], me });
+    else if ((m = /^#\/flashcards\/([\w-]+)$/.exec(hash))) view = flashcardsView({ backend, page, classId: m[1], me });
+    else if (hash === '#/revision') view = revisionView({ backend, page, me });
     else if ((m = /^#\/booking\/([\w-]+)$/.exec(hash))) view = bookingView({ backend, page, classId: m[1], me });
     else if ((m = /^#\/tournament\/([\w-]+)(?:\/([\w-]+))?$/.exec(hash))) view = tournamentView({ backend, page, classId: m[1], tid: m[2] || null, me });
     else if ((m = /^#\/boards\/([\w-]+)(?:\/([\w-]+))?$/.exec(hash))) view = boardsView({ backend, page, classId: m[1], teamId: m[2] || null, me });

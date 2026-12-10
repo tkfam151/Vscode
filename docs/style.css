@@ -2320,3 +2320,39 @@ html[data-tint]:not([data-tint=""]) .card { background: var(--card); }
 .sim-walk { width: 100%; max-width: 300px; height: auto; background: #fff; border: 1px solid var(--line); border-radius: 10px; }
 .sim-darts { border: 1px solid var(--line); border-radius: 8px; max-width: 100%; }
 .km-on td { background: #eff6ff; font-weight: 600; }
+/* 🗓 revision plan (compact) */
+.rv-form { display: flex; gap: 8px; flex-wrap: wrap; margin: 6px 0; }
+.rv-form input:first-child { flex: 1; min-width: 180px; }
+.rv-exam { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; padding: 4px 8px; border-left: 3px solid var(--primary); background: #fff; border-radius: 6px; margin: 4px 0; font-size: 14px; }
+.rv-exam .icon { margin-left: auto; }
+.rv-opts { margin: 8px 0; gap: 6px; }
+.rv-days { gap: 6px; }
+.rv-bar { width: 100%; height: 8px; margin: 4px 0 8px; }
+.rv-plan { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 6px; }
+.rv-day { background: #fff; border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; font-size: 13px; break-inside: avoid; }
+.rv-day.today { border-color: var(--primary); box-shadow: 0 0 0 1px var(--primary); }
+.rv-day.exam { background: #fff7ed; border-color: #fdba74; }
+.rv-date { font-weight: 700; font-size: 12px; color: var(--muted); margin-bottom: 2px; }
+.rv-s { padding: 2px 0; }
+.rv-s.done b { text-decoration: line-through; color: var(--muted); }
+.rv-links { display: flex; flex-wrap: wrap; gap: 2px 8px; padding-left: 22px; }
+/* 🤖 chatbot builder (compact) */
+.cb-wrap { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(260px, 1fr); gap: 10px; margin-top: 8px; }
+@media (max-width: 760px) { .cb-wrap { grid-template-columns: 1fr; } }
+.cb-rules { display: grid; gap: 6px; margin-bottom: 6px; }
+.cb-rule { display: grid; grid-template-columns: 22px 1fr 1.3fr auto; gap: 6px; align-items: start; padding: 6px; border: 1px solid var(--line); border-radius: 8px; background: #fff; }
+.cb-rule.lit { border-color: #16a34a; box-shadow: 0 0 0 2px #bbf7d0; }
+.cb-rule input, .cb-rule textarea { width: 100%; font-size: 13px; padding: 4px 6px; }
+.cb-n { font-weight: 700; color: var(--muted); font-size: 12px; padding-top: 4px; }
+.cb-if, .cb-then { display: grid; gap: 2px; }
+.cb-save { max-width: 120px; }
+.cb-tools { display: flex; flex-direction: column; }
+@media (max-width: 620px) { .cb-rule { grid-template-columns: 22px 1fr auto; } .cb-then { grid-column: 2 / 3; } }
+.cb-chat { display: flex; flex-direction: column; gap: 6px; }
+.cb-chat .row input { flex: 1; min-width: 0; }
+.cb-log { height: 320px; overflow: auto; background: #f8fafc; border: 1px solid var(--line); border-radius: 10px; padding: 8px; display: flex; flex-direction: column; gap: 4px; }
+.cb-msg { max-width: 85%; padding: 5px 9px; border-radius: 12px; font-size: 14px; white-space: pre-wrap; }
+.cb-msg.you { align-self: flex-end; background: var(--primary); color: #fff; }
+.cb-msg.bot { align-self: flex-start; background: #fff; border: 1px solid var(--line); }
+.cb-why { display: block; font-size: 11px; color: #16a34a; }
+.cb-code { max-height: 260px; overflow: auto; }

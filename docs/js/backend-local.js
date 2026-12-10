@@ -1530,6 +1530,74 @@ export function create({ tryDemo = false } = {}) {
       db.boardCards = db.boardCards.filter((y) => y !== x);
       save(db);
     },
+    // 🃏 revision flashcards
+    async flashSets(classId) {
+      need();
+      const db = load();
+      const c = db.classes.find((x) => x.id === classId);
+      const teacher = c && teaches(c, db);
+      if (!c || !(teacher || db.enrollments.some((e) => e.classId === classId && e.studentId === me.id))) throw new Error('Class not found');
+      return (db.flashSets || [])
+        .filter((s) => s.classId === classId && (teacher || s.published))
+        .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+        .map(({ classId: _c, createdAt, ...s }) => ({ ...structuredClone(s), mine: structuredClone((db.flashProgress || []).find((p) => p.setId === s.id && p.studentId === me.id)?.progress || null) }));
+    },
+    async flashSaveSet(classId, { id = null, title, cards, published = true }) {
+      const db = load();
+      ownClass(db, classId);
+      title = String(title || '').trim();
+      if (!title || title.length > 120) throw new Error('Give the set a title (up to 120 letters)');
+      if (!Array.isArray(cards) || !cards.length) throw new Error('Add at least one card');
+      if (cards.length > 300) throw new Error('A set can have at most 300 cards');
+      const clean = cards.map((c) => ({ id: String(c.id || uid()).slice(0, 20), front: String(c.front || '').trim().slice(0, 500), back: String(c.back || '').trim().slice(0, 1000) })).filter((c) => c.front && c.back);
+      if (!clean.length) throw new Error('Each card needs a front and a back');
+      db.flashSets ||= [];
+      let s = id && db.flashSets.find((x) => x.id === id && x.classId === classId);
+      if (id && !s) throw new Error('Set not found');
+      if (!s) {
+        if (db.flashSets.filter((x) => x.classId === classId).length >= 100) throw new Error('A class can have at most 100 sets');
+        s = { id: uid(), classId, createdAt: new Date().toISOString() };
+        db.flashSets.push(s);
+      }
+      Object.assign(s, { title, cards: clean, published: !!published });
+      save(db);
+      return s.id;
+    },
+    async flashDeleteSet(id) {
+      const db = load();
+      const s = (db.flashSets || []).find((x) => x.id === id);
+      if (!s) throw new Error('Set not found');
+      ownClass(db, s.classId);
+      db.flashSets = db.flashSets.filter((x) => x.id !== id);
+      db.flashProgress = (db.flashProgress || []).filter((p) => p.setId !== id);
+      save(db);
+    },
+    async flashSaveProgress(setId, progress) {
+      need();
+      const db = load();
+      const s = (db.flashSets || []).find((x) => x.id === setId && x.published);
+      if (!s || !db.enrollments.some((e) => e.classId === s.classId && e.studentId === me.id)) throw new Error('Set not found');
+      if (!progress || typeof progress !== 'object' || JSON.stringify(progress).length > 30000) throw new Error('Progress is too big');
+      db.flashProgress ||= [];
+      const row = db.flashProgress.find((p) => p.setId === setId && p.studentId === me.id);
+      if (row) row.progress = structuredClone(progress);
+      else db.flashProgress.push({ setId, studentId: me.id, progress: structuredClone(progress) });
+      save(db);
+    },
+    async flashClassProgress(setId) {
+      const db = load();
+      const s = (db.flashSets || []).find((x) => x.id === setId);
+      if (!s) throw new Error('Set not found');
+      ownClass(db, s.classId);
+      return db.enrollments
+        .filter((e) => e.classId === s.classId && (e.kind || 'student') === 'student')
+        .map((e) => {
+          const p = (db.flashProgress || []).find((x) => x.setId === setId && x.studentId === e.studentId)?.progress || {};
+          const cards = Object.values(p).filter((v) => v && typeof v === 'object');
+          return { name: db.users.find((u) => u.id === e.studentId)?.displayName || 'Student', learnt: cards.filter((v) => v.box >= 4).length, seen: cards.length, best: typeof p.best === 'number' ? p.best : null };
+        })
+        .sort((a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase()));
+    },
     // 📖 coding words
     async classWords(classId) {
       need();

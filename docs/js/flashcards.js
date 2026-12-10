@@ -1,5 +1,6 @@
-// 🃏 Flashcards for any subject: teachers make sets; students study with spaced review
-// (boxes 1-5: a card you know comes back later and later) and race a match game.
+// 🃏 Revision flashcards: teachers make sets (typed, or made from the class coding words and
+// quiz questions); students study with spaced review (boxes 1-5: a card you know comes back
+// later and later) and race a match game.
 
 import { h } from './assignments.js';
 
@@ -106,8 +107,8 @@ export function flashcardsView({ backend, page, classId, me }) {
 
   // ---- teacher: make or change a set ----
   function edit(s) {
-    const title = h('input', { value: s?.title || '', maxlength: 120, placeholder: 'e.g. Unit 3 vocabulary' });
-    const text = h('textarea', { rows: 12, value: s ? cardsText(s.cards) : '', placeholder: 'One card per line: the front, a dash, then the back\nphotosynthesis - how plants make food from light\nสุนัข - dog\n7 × 8 = 56' });
+    const title = h('input', { value: s?.title || '', maxlength: 120, placeholder: 'e.g. Unit 3: loops' });
+    const text = h('textarea', { rows: 12, value: s ? cardsText(s.cards) : '', placeholder: 'One card per line: the front, a dash, then the back\nvariable - a named box that stores a value\nloop - code that repeats\nlen() - how many items are in a list' });
     const count = h('span', { class: 'muted small' });
     const pub = h('input', { type: 'checkbox', checked: s ? s.published : true });
     const upd = () => (count.textContent = `${parseCards(text.value).length} cards`);
@@ -134,10 +135,42 @@ export function flashcardsView({ backend, page, classId, me }) {
         h('label', {}, 'Title', title),
         h('label', {}, 'Cards ', count, text),
         h('p', { class: 'muted small' }, 'Separate the front and back with a dash ( - ), a colon, an equals sign or a tab. You can paste two columns from a spreadsheet.'),
+        h('div', { class: 'row' }, h('span', { class: 'small muted' }, 'Add cards from:'), h('button', { type: 'button', class: 'btn small', onclick: () => addFrom(text, 'words', upd) }, '📖 Coding words'), h('button', { type: 'button', class: 'btn small', onclick: () => addFrom(text, 'quiz', upd) }, '📝 Quiz questions')),
         h('label', { class: 'inline' }, pub, ' Students can see it'),
         h('div', { class: 'row' }, save, h('button', { type: 'button', class: 'btn', onclick: list }, 'Cancel')),
       ),
     );
+  }
+
+  // ---- teacher: add cards from the class coding words or the answers to quiz questions ----
+  async function addFrom(text, what, upd) {
+    err.hidden = true;
+    try {
+      const flat = (t) => String(t || '').replace(/\s+/g, ' ').trim();
+      let lines = [];
+      if (what === 'words') {
+        lines = (await backend.classWords(classId)).map((w) => `${flat(w.word)} - ${flat(w.meaning)}`);
+      } else {
+        const quizzes = (await backend.listAssignments(classId)).filter((a) => a.questions > 0);
+        if (!quizzes.length) throw new Error('This class has no quiz questions yet.');
+        for (const q of quizzes) {
+          const a = await backend.getAssignment(q.id);
+          const key = a.key || {};
+          for (const qq of a.quiz || []) {
+            const k = key[qq.id];
+            const ans = qq.type === 'short' ? (Array.isArray(k) ? k[0] : '') : qq.type === 'multi' ? (k || []).map((j) => qq.options?.[j]).filter(Boolean).join('; ') : qq.type === 'choice' && Number.isInteger(k) ? qq.options?.[k] : '';
+            if (flat(qq.text) && flat(ans)) lines.push(`${flat(qq.text).replace(/ [-–—=] /g, ' ')} - ${flat(ans)}`);
+          }
+        }
+      }
+      const have = new Set(parseCards(text.value).map((c) => c.front));
+      const add = lines.filter((l) => !have.has(parseCards(l)[0]?.front));
+      if (!add.length) throw new Error(what === 'words' ? 'No new coding words to add.' : 'No new questions with a single written answer to add.');
+      text.value = [text.value.trim(), ...add].filter(Boolean).join('\n');
+      upd();
+    } catch (e) {
+      showError(err, e);
+    }
   }
 
   // ---- teacher: how each student is doing ----

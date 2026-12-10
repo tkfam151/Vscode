@@ -191,6 +191,9 @@ export const FEATURES = [
   ['labdatasci', '📊 Lab: data lab', 'CSV data as a table, summaries and charts, and Python to explore it.'],
   ['spritemaker', '👾 Sprite maker', 'Pixel-art sprites with animation frames, saved as PNG, sprite sheet or Python game-kit code (in the CS labs).'],
   ['labcss', '🎨 Lab: CSS layout playground', 'Flexbox and grid with live boxes and layout challenges.'],
+  ['flashcards', '🃏 Flashcards', 'Revision card sets the teacher makes (typed, or from the coding words and quiz answers); students study them with spaced review and a match game.'],
+  ['revisionplanner', '🗓 Revision planner', 'Students add their exam dates and topics and get a day-by-day plan with links to labs, flashcards and review; kept on their device.'],
+  ['chatbot', '🤖 Lab: chatbot builder', 'Build a rule-based chatbot from keywords and replies, test it, and turn it into Python (no AI).'],
   ['printing', '🖨 Printing', 'Official paperwork on the school letterhead: mark sheets, attendance registers, letters to parents, completion records, paper quizzes, join slips and sign-in cards.'],
 ];
 

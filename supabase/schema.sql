@@ -5507,6 +5507,98 @@ begin
                            'closesAt', v_t.closes_at, 'closedAt', v_t.closed_at, 'entries', v_t.entries);
 end $$;
 
+-- 🃏 Flashcards: teacher-made card sets for a class; each student's boxes (spaced review) and best match time
+create table if not exists public.flash_sets (
+  id uuid primary key default gen_random_uuid(),
+  class_id uuid not null references public.classes (id) on delete cascade,
+  title text not null check (char_length(title) between 1 and 120),
+  cards jsonb not null default '[]'::jsonb check (jsonb_typeof(cards) = 'array' and jsonb_array_length(cards) <= 300),
+  published boolean not null default true,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+create index if not exists flash_sets_class on public.flash_sets (class_id);
+alter table public.flash_sets enable row level security;
+
+create table if not exists public.flash_progress (
+  set_id uuid not null references public.flash_sets (id) on delete cascade,
+  student_id uuid not null references public.profiles (id) on delete cascade,
+  progress jsonb not null default '{}'::jsonb check (jsonb_typeof(progress) = 'object' and octet_length(progress::text) <= 30000),
+  updated_at timestamptz not null default now(),
+  primary key (set_id, student_id)
+);
+alter table public.flash_progress enable row level security;
+
+create or replace function public.flash_set_list(p_class uuid) returns json
+language plpgsql stable security definer set search_path = '' as $$
+declare v_teacher boolean := public.is_class_teacher(p_class);
+begin
+  if not public.is_class_member(p_class) then raise exception 'Class not found'; end if;
+  return (select coalesce(json_agg(json_build_object('id', s.id, 'title', s.title, 'cards', s.cards, 'published', s.published,
+            'mine', (select fp.progress from public.flash_progress fp where fp.set_id = s.id and fp.student_id = (select auth.uid())))
+            order by s.created_at desc), '[]'::json)
+          from public.flash_sets s where s.class_id = p_class and (v_teacher or s.published));
+end $$;
+
+-- save a set: cards [{id, front, back}]
+create or replace function public.flash_set_save(p_class uuid, p_id uuid, p_title text, p_cards jsonb, p_published boolean) returns uuid
+language plpgsql security definer set search_path = '' as $$
+declare v_id uuid; v_cards jsonb;
+begin
+  if not public.is_class_teacher(p_class) then raise exception 'Only the class teacher can do that'; end if;
+  if char_length(btrim(coalesce(p_title, ''))) not between 1 and 120 then raise exception 'Give the set a title (up to 120 letters)'; end if;
+  if jsonb_typeof(p_cards) <> 'array' or jsonb_array_length(p_cards) = 0 then raise exception 'Add at least one card'; end if;
+  if jsonb_array_length(p_cards) > 300 then raise exception 'A set can have at most 300 cards'; end if;
+  select coalesce(jsonb_agg(jsonb_build_object('id', left(coalesce(nullif(c ->> 'id', ''), md5(random()::text)), 20),
+           'front', left(btrim(c ->> 'front'), 500), 'back', left(btrim(c ->> 'back'), 1000))), '[]'::jsonb)
+    into v_cards from jsonb_array_elements(p_cards) c
+    where coalesce(btrim(c ->> 'front'), '') <> '' and coalesce(btrim(c ->> 'back'), '') <> '';
+  if jsonb_array_length(v_cards) = 0 then raise exception 'Each card needs a front and a back'; end if;
+  if p_id is null then
+    if (select count(*) from public.flash_sets s where s.class_id = p_class) >= 100 then raise exception 'A class can have at most 100 sets'; end if;
+    insert into public.flash_sets (class_id, title, cards, published) values (p_class, btrim(p_title), v_cards, coalesce(p_published, true)) returning id into v_id;
+  else
+    update public.flash_sets s set title = btrim(p_title), cards = v_cards, published = coalesce(p_published, true), updated_at = now()
+      where s.id = p_id and s.class_id = p_class returning s.id into v_id;
+    if v_id is null then raise exception 'Set not found'; end if;
+  end if;
+  return v_id;
+end $$;
+
+create or replace function public.flash_set_delete(p_id uuid) returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  if not public.is_class_teacher((select s.class_id from public.flash_sets s where s.id = p_id)) then raise exception 'Set not found'; end if;
+  delete from public.flash_sets s where s.id = p_id;
+end $$;
+
+-- a student's own progress: {cardId: {box, due}, best}
+create or replace function public.flash_progress_save(p_set uuid, p_progress jsonb) returns void
+language plpgsql security definer set search_path = '' as $$
+declare v_class uuid := (select s.class_id from public.flash_sets s where s.id = p_set and s.published);
+begin
+  if v_class is null or not exists (select 1 from public.enrollments e where e.class_id = v_class and e.student_id = (select auth.uid()) and e.kind = 'student') then raise exception 'Set not found'; end if;
+  if jsonb_typeof(p_progress) <> 'object' or octet_length(p_progress::text) > 30000 then raise exception 'Progress is too big'; end if;
+  insert into public.flash_progress (set_id, student_id, progress) values (p_set, (select auth.uid()), p_progress)
+  on conflict (set_id, student_id) do update set progress = excluded.progress, updated_at = now();
+end $$;
+
+-- the teacher's view: each student's learnt (box 4+), seen and best match time
+create or replace function public.flash_set_progress(p_set uuid) returns json
+language plpgsql stable security definer set search_path = '' as $$
+declare v_class uuid := (select s.class_id from public.flash_sets s where s.id = p_set);
+begin
+  if v_class is null or not public.is_class_teacher(v_class) then raise exception 'Set not found'; end if;
+  return (select coalesce(json_agg(json_build_object('name', p.display_name,
+            'learnt', (select count(*) from jsonb_each(coalesce(fp.progress, '{}'::jsonb)) x where jsonb_typeof(x.value) = 'object' and coalesce((x.value ->> 'box')::int, 0) >= 4),
+            'seen', (select count(*) from jsonb_each(coalesce(fp.progress, '{}'::jsonb)) x where jsonb_typeof(x.value) = 'object'),
+            'best', case when jsonb_typeof(fp.progress -> 'best') = 'number' then (fp.progress ->> 'best')::numeric end)
+            order by lower(p.display_name)), '[]'::json)
+          from public.enrollments e join public.profiles p on p.id = e.student_id
+          left join public.flash_progress fp on fp.set_id = p_set and fp.student_id = e.student_id
+          where e.class_id = v_class and e.kind = 'student');
+end $$;
+
 -- 📓 My errors: the student's own list, with how they fix each one
 create or replace function public.my_errors() returns json
 language sql stable security definer set search_path = '' as $$
@@ -5839,6 +5931,16 @@ revoke all on function public.tournament_list(uuid) from public, anon;
 grant execute on function public.tournament_list(uuid) to authenticated;
 revoke all on function public.tournament_get(uuid) from public, anon;
 grant execute on function public.tournament_get(uuid) to authenticated;
+revoke all on function public.flash_set_list(uuid) from public, anon;
+grant execute on function public.flash_set_list(uuid) to authenticated;
+revoke all on function public.flash_set_save(uuid, uuid, text, jsonb, boolean) from public, anon;
+grant execute on function public.flash_set_save(uuid, uuid, text, jsonb, boolean) to authenticated;
+revoke all on function public.flash_set_delete(uuid) from public, anon;
+grant execute on function public.flash_set_delete(uuid) to authenticated;
+revoke all on function public.flash_progress_save(uuid, jsonb) from public, anon;
+grant execute on function public.flash_progress_save(uuid, jsonb) to authenticated;
+revoke all on function public.flash_set_progress(uuid) from public, anon;
+grant execute on function public.flash_set_progress(uuid) to authenticated;
 revoke all on function public.my_snippet_list() from public, anon;
 grant execute on function public.my_snippet_list() to authenticated;
 revoke all on function public.save_my_snippet(text, text, text) from public, anon;
@@ -6193,7 +6295,8 @@ end $$;
 revoke all on function public.save_draft(uuid, jsonb, jsonb) from public, anon;
 grant execute on function public.save_draft(uuid, jsonb, jsonb) to authenticated;
 
--- An earlier v35 draft had flashcards; ClassCode is for coding classes, so they were taken out.
+-- An earlier v35 draft had general flashcards; they were taken out. Revision flashcards for
+-- coding words and quiz questions came back later as flash_set_* (above): these drops only remove the old ones.
 drop function if exists public.flash_sets(uuid);
 drop function if exists public.flash_save_set(uuid, uuid, text, jsonb, boolean);
 drop function if exists public.flash_delete_set(uuid);
