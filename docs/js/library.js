@@ -292,23 +292,41 @@ export function skillsView({ backend, page, classId }) {
       const work = gb.assignments.filter((a) => a.published !== false && a.settings?.skills?.length);
       const skills = [...new Set(work.flatMap((a) => a.settings.skills))].sort((a, b) => a.localeCompare(b));
       if (!skills.length) return body.replaceChildren(h('p', { class: 'muted' }, 'No skills yet. When you edit an assignment, fill in "Skills it practises" (e.g. loops, functions, lists). The map then shows how each student does on each skill.'));
-      const cell = (st, skill) => {
-        let got = 0;
-        let max = 0;
-        for (const a of work.filter((x) => x.settings.skills.includes(skill))) {
-          const s = gb.submissions.find((x) => x.assignmentId === a.id && x.studentId === st.studentId);
-          if (s?.score != null && s.status === 'returned') {
-            got += Number(s.score);
-            max += Number(a.points);
-          }
-        }
-        if (!max) return h('td', { class: 'skill none', title: 'No marked work yet' }, '–');
-        const p = Math.round((got / max) * 100);
-        return h('td', { class: `skill ${p >= 80 ? 'hi' : p >= 50 ? 'mid' : 'lo'}`, title: `${st.displayName}: ${skill} ${p}%` }, `${p}%`);
+      // 🎯 skills-based marking: a level for each skill, from all marked work or only the latest pieces
+      const LEVELS = [[85, 'Mastered', 'hi'], [70, 'Secure', 'hi'], [50, 'Developing', 'mid'], [0, 'Beginning', 'lo']];
+      const levelOf = (p) => LEVELS.find(([min]) => p >= min);
+      const asLevels = h('input', { type: 'checkbox', checked: true });
+      const latest = h('select', { 'aria-label': 'Which work counts' }, h('option', { value: '0' }, 'All marked work'), h('option', { value: '3' }, 'Latest 3 pieces of each skill'), h('option', { value: '1' }, 'Latest piece only'));
+      const pctOf = (st, skill) => {
+        let list = work
+          .filter((x) => x.settings.skills.includes(skill))
+          .map((a) => ({ a, s: gb.submissions.find((x) => x.assignmentId === a.id && x.studentId === st.studentId) }))
+          .filter(({ a, s }) => s?.score != null && s.status === 'returned' && Number(a.points) > 0)
+          .sort((x, y) => String(y.s.returnedAt || y.s.turnedInAt || '').localeCompare(String(x.s.returnedAt || x.s.turnedInAt || '')));
+        if (Number(latest.value)) list = list.slice(0, Number(latest.value));
+        const max = list.reduce((n, x) => n + Number(x.a.points), 0);
+        return max ? Math.round((list.reduce((n, x) => n + Number(x.s.score), 0) / max) * 100) : null;
       };
+      const cell = (st, skill) => {
+        const p = pctOf(st, skill);
+        if (p == null) return h('td', { class: 'skill none', title: 'No marked work yet' }, '–');
+        const [, name, cls] = levelOf(p);
+        return h('td', { class: `skill ${cls}`, title: `${st.displayName}: ${skill} ${p}% (${name})` }, asLevels.checked ? name : `${p}%`);
+      };
+      const csv = () => {
+        const q = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+        const rows = [['Student', ...skills].map(q).join(','), ...gb.students.map((st) => [st.displayName, ...skills.map((k) => { const p = pctOf(st, k); return p == null ? '' : asLevels.checked ? levelOf(p)[1] : p; })].map(q).join(','))];
+        const link = h('a', { href: URL.createObjectURL(new Blob(['\ufeff' + rows.join('\r\n')], { type: 'text/csv' })), download: 'skills.csv' });
+        link.click();
+      };
+      const table = h('div', { class: 'table-wrap' });
+      const draw = () => table.replaceChildren(h('table', { class: 'skills-map' }, h('thead', {}, h('tr', {}, h('th', {}, 'Student'), ...skills.map((k) => h('th', {}, k)))), h('tbody', {}, gb.students.map((st) => h('tr', {}, h('th', {}, st.displayName), ...skills.map((k) => cell(st, k)))))));
+      asLevels.onchange = latest.onchange = draw;
+      draw();
       body.replaceChildren(
-        h('p', { class: 'muted small' }, 'The average mark on returned work for each skill. Green 80% or more, yellow 50–79%, red under 50%.'),
-        h('div', { class: 'table-wrap' }, h('table', { class: 'skills-map' }, h('thead', {}, h('tr', {}, h('th', {}, 'Student'), ...skills.map((k) => h('th', {}, k)))), h('tbody', {}, gb.students.map((st) => h('tr', {}, h('th', {}, st.displayName), ...skills.map((k) => cell(st, k))))))),
+        h('div', { class: 'row', 'data-feature': 'skillsmarking' }, h('label', { class: 'inline small' }, asLevels, 'Show levels'), latest, h('button', { class: 'btn small', type: 'button', onclick: csv }, '⬇ CSV')),
+        h('p', { class: 'muted small' }, 'From returned work tagged with each skill. Levels: Mastered 85%+, Secure 70–84%, Developing 50–69%, Beginning under 50%. "Latest" counts the most recent work, to show where a student is now.'),
+        table,
       );
     })
     .catch((e) => showError(err, e));
