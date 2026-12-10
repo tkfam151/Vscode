@@ -911,7 +911,8 @@ export function create({ tryDemo = false } = {}) {
       const a = (db.assignments || []).find((x) => x.id === id && isOpen(x, me.id));
       if (!a || !db.enrollments.some((e) => e.classId === a.classId && e.studentId === me.id && (e.kind || 'student') === 'student')) throw new Error('Assignment not found');
       if (JSON.stringify(files).length > 4_000_000) throw new Error('That work is too big to hand in (about 3 MB at most)');
-      if (a.dueAt && new Date().toISOString() > a.dueAt && a.settings?.late?.closed) throw new Error('This assignment closed at the due date. Ask your teacher if you need more time.');
+      const due = (db.submissions || []).find((x) => x.assignmentId === id && x.studentId === me.id)?.extendedTo || a.dueAt; // ⏳ more time
+      if (due && new Date().toISOString() > due && a.settings?.late?.closed) throw new Error('This assignment closed at the due date. Ask your teacher if you need more time.');
       const before = a.settings?.after && (db.assignments || []).find((x) => x.id === a.settings.after && x.classId === a.classId);
       if (before && !(db.submissions || []).some((s) => s.assignmentId === before.id && s.studentId === me.id && ['turned_in', 'returned'].includes(s.status))) throw new Error(`Hand in ${before.title} first: this one unlocks after it.`);
       let auto = a.kind === 'quiz' ? quizScore(a, db.keys?.[id] || {}, answers, me.id) : null;
@@ -922,7 +923,7 @@ export function create({ tryDemo = false } = {}) {
       Object.assign(s, { status: 'turned_in', files, answers, turnedInAt: new Date().toISOString(), autoScore: auto, checkResults: checks, updatedAt: new Date().toISOString() });
       if ((a.kind === 'quiz' || auto != null) && !s.gradedAt) s.score = auto;
       save(db);
-      return { status: 'turned_in', turnedInAt: s.turnedInAt, late: !!a.dueAt && s.turnedInAt > a.dueAt };
+      return { status: 'turned_in', turnedInAt: s.turnedInAt, late: !!due && s.turnedInAt > due };
     },
 
     async revealHint(id, more = false) {
@@ -1749,6 +1750,167 @@ export function create({ tryDemo = false } = {}) {
       o.theme = theme === 'site' ? '' : theme;
       save(db);
     },
+    // 🗂 rubric bank
+    async rubricBank() {
+      need('teacher');
+      const db = load();
+      return (db.rubricBank || [])
+        .filter((r) => r.ownerId === me.id || (r.shared && r.orgId && r.orgId === me.orgId))
+        .map((r) => ({ id: r.id, name: r.name, rubric: r.rubric, shared: r.shared, mine: r.ownerId === me.id, ownerName: db.users.find((u) => u.id === r.ownerId)?.displayName || '' }))
+        .sort((a, b) => b.mine - a.mine || a.name.localeCompare(b.name));
+    },
+    async saveRubric(name, rubric, shared = false, id = null) {
+      need('teacher');
+      name = String(name || '').trim();
+      if (!name || name.length > 80) throw new Error('Give the rubric a name of up to 80 characters');
+      const clean = (rubric || []).filter((r) => String(r.text || '').trim()).map((r) => ({ id: r.id || uid(), text: String(r.text).slice(0, 300), points: Math.max(0, Math.min(1000, Number(r.points) || 0)) }));
+      if (!clean.length || clean.length > 20) throw new Error('A rubric has 1 to 20 criteria');
+      const db = load();
+      db.rubricBank ||= [];
+      if (id) {
+        const r = db.rubricBank.find((x) => x.id === id && x.ownerId === me.id);
+        if (!r) throw new Error('Rubric not found');
+        Object.assign(r, { name, rubric: clean, shared: !!shared });
+      } else {
+        if (db.rubricBank.filter((x) => x.ownerId === me.id).length >= 100) throw new Error('You have 100 saved rubrics: delete one first');
+        db.rubricBank.push({ id: (id = uid()), ownerId: me.id, orgId: me.orgId || null, name, rubric: clean, shared: !!shared });
+      }
+      save(db);
+      return id;
+    },
+    async deleteRubric(id) {
+      need('teacher');
+      const db = load();
+      db.rubricBank = (db.rubricBank || []).filter((x) => !(x.id === id && x.ownerId === me.id));
+      save(db);
+    },
+
+    // ⏳ ask for more time
+    async requestExtension(assignmentId, days, reason) {
+      need('student');
+      const db = load();
+      const a = (db.assignments || []).find((x) => x.id === assignmentId && isOpen(x, me.id));
+      if (!a || !db.enrollments.some((e) => e.classId === a.classId && e.studentId === me.id && (e.kind || 'student') === 'student')) throw new Error('Assignment not found');
+      if (!a.dueAt) throw new Error('This work has no due date');
+      days = Number(days);
+      if (!(days >= 1 && days <= 30)) throw new Error('Ask for 1 to 30 days');
+      reason = String(reason || '').trim();
+      if (reason.length < 3 || reason.length > 300) throw new Error('Say why in a few words (up to 300 characters)');
+      if ((db.submissions || []).some((x) => x.assignmentId === assignmentId && x.studentId === me.id && x.status === 'returned')) throw new Error('This work has already been marked');
+      db.extensions ||= [];
+      let r = db.extensions.find((x) => x.assignmentId === assignmentId && x.studentId === me.id);
+      if (r?.status === 'pending') throw new Error('You have already asked: wait for your teacher to answer');
+      if (!r) db.extensions.push((r = { id: uid(), assignmentId, classId: a.classId, studentId: me.id }));
+      Object.assign(r, { days, reason, status: 'pending', reply: '', createdAt: new Date().toISOString(), decidedAt: null });
+      save(db);
+      return this.myExtension(assignmentId);
+    },
+    async myExtension(assignmentId) {
+      need();
+      const db = load();
+      const r = (db.extensions || []).find((x) => x.assignmentId === assignmentId && x.studentId === me.id);
+      if (!r) return null;
+      const extendedTo = (db.submissions || []).find((x) => x.assignmentId === assignmentId && x.studentId === me.id)?.extendedTo || null;
+      return { days: r.days, reason: r.reason, status: r.status, reply: r.reply, createdAt: r.createdAt, decidedAt: r.decidedAt, extendedTo };
+    },
+    async classExtensions(classId) {
+      const db = load();
+      ownClass(db, classId);
+      const month = new Date(Date.now() - 30 * 86400000).toISOString();
+      return (db.extensions || [])
+        .filter((r) => r.classId === classId && (r.status === 'pending' || r.decidedAt > month))
+        .map((r) => {
+          const a = db.assignments.find((x) => x.id === r.assignmentId);
+          return { ...r, title: a?.title || '', dueAt: a?.dueAt || null, studentName: db.users.find((u) => u.id === r.studentId)?.displayName || '', extendedTo: (db.submissions || []).find((x) => x.assignmentId === r.assignmentId && x.studentId === r.studentId)?.extendedTo || null };
+        })
+        .sort((a, b) => (a.status !== 'pending') - (b.status !== 'pending') || (b.createdAt > a.createdAt ? 1 : -1));
+    },
+    async decideExtension(id, approve, days = null, reply = '') {
+      const db = load();
+      const r = (db.extensions || []).find((x) => x.id === id);
+      if (!r) throw new Error('Request not found');
+      ownClass(db, r.classId);
+      const d = Number(days ?? r.days);
+      if (approve && !(d >= 1 && d <= 60)) throw new Error('Give 1 to 60 days');
+      Object.assign(r, { status: approve ? 'approved' : 'declined', reply: String(reply || '').slice(0, 300), days: approve ? d : r.days, decidedAt: new Date().toISOString() });
+      if (approve) {
+        const a = db.assignments.find((x) => x.id === r.assignmentId);
+        const from = Math.max(new Date(a.dueAt).getTime(), Date.now());
+        db.submissions ||= [];
+        let sub = db.submissions.find((x) => x.assignmentId === r.assignmentId && x.studentId === r.studentId);
+        if (!sub) db.submissions.push((sub = blankSubmission(a, r.studentId)));
+        sub.extendedTo = new Date(from + d * 86400000).toISOString();
+      }
+      save(db);
+    },
+
+    // 📊 question analysis
+    async quizAnswers(assignmentId) {
+      const db = load();
+      const a = (db.assignments || []).find((x) => x.id === assignmentId);
+      if (!a) throw new Error('Assignment not found');
+      ownClass(db, a.classId);
+      return (db.submissions || []).filter((x) => x.assignmentId === assignmentId && ['turned_in', 'returned'].includes(x.status)).map((x) => ({ studentId: x.studentId, answers: (({ __self, ...rest }) => rest)(x.answers || {}) }));
+    },
+
+    // 🧾 second marking
+    async setSecondMarkSample(assignmentId, students) {
+      const db = load();
+      const a = (db.assignments || []).find((x) => x.id === assignmentId);
+      if (!a) throw new Error('Assignment not found');
+      ownClass(db, a.classId);
+      if (students.length > 40) throw new Error('Pick up to 40 pieces of work');
+      const inClass = new Set(db.enrollments.filter((e) => e.classId === a.classId && (e.kind || 'student') === 'student').map((e) => e.studentId));
+      a.settings = { ...(a.settings || {}), secondMark: { sample: [...new Set(students)].filter((x) => inClass.has(x)), by: me.id, at: new Date().toISOString() } };
+      save(db);
+    },
+    async saveSecondMark(assignmentId, studentId, score, rubricScores = {}, note = '') {
+      const db = load();
+      const a = (db.assignments || []).find((x) => x.id === assignmentId);
+      if (!a) throw new Error('Assignment not found');
+      ownClass(db, a.classId);
+      if (!(a.settings?.secondMark?.sample || []).includes(studentId)) throw new Error('That work is not in the sample');
+      db.secondMarks ||= [];
+      let m = db.secondMarks.find((x) => x.assignmentId === assignmentId && x.studentId === studentId && x.markerId === me.id);
+      if (!m) db.secondMarks.push((m = { assignmentId, studentId, markerId: me.id }));
+      Object.assign(m, { score: score == null || score === '' ? null : Number(score), rubricScores: rubricScores || {}, note: String(note || '').slice(0, 1000), at: new Date().toISOString() });
+      save(db);
+    },
+    async secondMarks(assignmentId) {
+      const db = load();
+      const a = (db.assignments || []).find((x) => x.id === assignmentId);
+      if (!a) throw new Error('Assignment not found');
+      ownClass(db, a.classId);
+      return (db.secondMarks || []).filter((x) => x.assignmentId === assignmentId).map((x) => ({ ...x, markerName: db.users.find((u) => u.id === x.markerId)?.displayName || '' }));
+    },
+
+    // 📝 lesson log
+    async saveLessonLog(classId, title, note, data) {
+      const db = load();
+      ownClass(db, classId);
+      title = String(title || '').trim();
+      if (!title || title.length > 120) throw new Error('Give the lesson a title of up to 120 characters');
+      if (JSON.stringify(data || {}).length > 60000) throw new Error('This lesson log is too big');
+      db.lessonLogs ||= [];
+      const id = uid();
+      db.lessonLogs.push({ id, classId, by: me.displayName, title, note: String(note || '').slice(0, 4000), data: data || {}, createdAt: new Date().toISOString() });
+      save(db);
+      return id;
+    },
+    async lessonLogs(classId) {
+      const db = load();
+      ownClass(db, classId);
+      return (db.lessonLogs || []).filter((x) => x.classId === classId).sort((a, b) => (b.createdAt > a.createdAt ? 1 : -1));
+    },
+    async deleteLessonLog(id) {
+      const db = load();
+      const l = (db.lessonLogs || []).find((x) => x.id === id);
+      if (!l) throw new Error('Lesson log not found');
+      ownClass(db, l.classId);
+      db.lessonLogs = db.lessonLogs.filter((x) => x.id !== id);
+      save(db);
+    },
+
     // 🧷 my snippets
     async mySnippets() {
       need();

@@ -935,6 +935,7 @@ declare
   v_vis_n integer;
   v_vis_ok integer;
   v_row public.submissions;
+  v_due timestamptz;
 begin
   select * into v_a from public.assignments a where a.id = p_assignment and public.cc_open(a.published, a.settings) and public.cc_for(a.assignees, (select auth.uid()));
   if not found or not exists (select 1 from public.enrollments e where e.class_id = v_a.class_id and e.student_id = (select auth.uid()) and e.kind = 'student') then
@@ -945,7 +946,9 @@ begin
      and not exists (select 1 from public.submissions s where s.assignment_id::text = v_a.settings ->> 'after' and s.student_id = (select auth.uid()) and s.status in ('turned_in', 'returned')) then
     raise exception 'Hand in % first: this one unlocks after it.', (select p.title from public.assignments p where p.id::text = v_a.settings ->> 'after');
   end if;
-  if v_a.due_at is not null and now() > v_a.due_at and coalesce((v_a.settings #>> '{late,closed}')::boolean, false) then
+  -- ⏳ an approved request for more time moves this student's due date
+  v_due := coalesce((select s.extended_to from public.submissions s where s.assignment_id = p_assignment and s.student_id = (select auth.uid())), v_a.due_at);
+  if v_due is not null and now() > v_due and coalesce((v_a.settings #>> '{late,closed}')::boolean, false) then
     raise exception 'This assignment closed at the due date. Ask your teacher if you need more time.';
   end if;
   if v_a.kind = 'quiz' then v_auto := public.quiz_score(p_assignment, coalesce(p_answers, '{}')); end if;
@@ -971,7 +974,7 @@ begin
   if (v_a.kind = 'quiz' or v_auto is not null) and v_row.graded_at is null then
     update public.submissions set score = v_auto where id = v_row.id;
   end if;
-  return json_build_object('status', 'turned_in', 'turnedInAt', v_row.turned_in_at, 'late', v_a.due_at is not null and v_row.turned_in_at > v_a.due_at);
+  return json_build_object('status', 'turned_in', 'turnedInAt', v_row.turned_in_at, 'late', v_due is not null and v_row.turned_in_at > v_due);
 end $$;
 
 -- Hint ladder: a student reveals the next hint (p_more) or just reads the ones
@@ -1024,6 +1027,9 @@ language sql security definer set search_path = '' as $$
   where assignment_id = p_assignment and student_id = (select auth.uid()) and status = 'turned_in';
 $$;
 
+-- v35: ⏳ a new due date for one student (an approved request for more time)
+alter table public.submissions add column if not exists extended_to timestamptz;
+
 -- A student's view of one submission: the mark, feedback and comments only once it is returned.
 create or replace function public.submission_json(s public.submissions, p_full boolean) returns json
 language sql stable security definer set search_path = '' as $$
@@ -1031,7 +1037,7 @@ language sql stable security definer set search_path = '' as $$
     'id', s.id, 'assignmentId', s.assignment_id, 'studentId', s.student_id, 'status', s.status,
     'turnedInAt', s.turned_in_at, 'returnedAt', s.returned_at, 'gradedAt', s.graded_at,
     'files', s.files, 'answers', s.answers, 'checkResults', s.check_results,
-    'startedAt', s.started_at, 'hintsUsed', s.hints_used,
+    'startedAt', s.started_at, 'hintsUsed', s.hints_used, 'extendedTo', s.extended_to,
     'overtime', (select s.started_at is not null and s.turned_in_at is not null and (a.settings ->> 'timeLimit') is not null
                    and s.turned_in_at > s.started_at + make_interval(mins => public.cc_time_limit(a.settings, a.class_id, s.student_id)) + interval '1 minute'
                  from public.assignments a where a.id = s.assignment_id),
@@ -4206,6 +4212,247 @@ language sql security definer set search_path = '' as $$
   delete from public.my_snippets s where s.id = p_id and s.user_id = (select auth.uid());
 $$;
 
+-- ⏳ Ask for more time: a student asks for a few more days and says why; a teacher
+-- approves (the student's own due date moves) or declines. One request per piece of work
+-- at a time; asking again after a decision replaces the old request.
+create table if not exists public.extension_requests (
+  id uuid primary key default gen_random_uuid(),
+  assignment_id uuid not null references public.assignments (id) on delete cascade,
+  class_id uuid not null references public.classes (id) on delete cascade,
+  student_id uuid not null references public.profiles (id) on delete cascade,
+  days int not null check (days between 1 and 30),
+  reason text not null check (char_length(reason) between 3 and 300),
+  status text not null default 'pending' check (status in ('pending', 'approved', 'declined')),
+  reply text not null default '' check (char_length(reply) <= 300),
+  created_at timestamptz not null default now(),
+  decided_at timestamptz,
+  decided_by uuid references public.profiles (id) on delete set null,
+  unique (assignment_id, student_id)
+);
+create index if not exists extension_requests_by_class on public.extension_requests (class_id, status);
+alter table public.extension_requests enable row level security;
+
+create or replace function public.request_extension(p_assignment uuid, p_days int, p_reason text) returns json
+language plpgsql security definer set search_path = '' as $$
+declare v_a public.assignments;
+begin
+  select * into v_a from public.assignments a where a.id = p_assignment and public.cc_open(a.published, a.settings) and public.cc_for(a.assignees, (select auth.uid()));
+  if not found or not exists (select 1 from public.enrollments e where e.class_id = v_a.class_id and e.student_id = (select auth.uid()) and e.kind = 'student') then
+    raise exception 'Assignment not found';
+  end if;
+  if v_a.due_at is null then raise exception 'This work has no due date'; end if;
+  if coalesce(p_days, 0) not between 1 and 30 then raise exception 'Ask for 1 to 30 days'; end if;
+  if char_length(trim(coalesce(p_reason, ''))) not between 3 and 300 then raise exception 'Say why in a few words (up to 300 characters)'; end if;
+  if exists (select 1 from public.submissions s where s.assignment_id = p_assignment and s.student_id = (select auth.uid()) and s.status = 'returned') then
+    raise exception 'This work has already been marked';
+  end if;
+  if exists (select 1 from public.extension_requests r where r.assignment_id = p_assignment and r.student_id = (select auth.uid()) and r.status = 'pending') then
+    raise exception 'You have already asked: wait for your teacher to answer';
+  end if;
+  insert into public.extension_requests as r (assignment_id, class_id, student_id, days, reason)
+  values (p_assignment, v_a.class_id, (select auth.uid()), p_days, trim(p_reason))
+  on conflict (assignment_id, student_id) do update set days = excluded.days, reason = excluded.reason, status = 'pending', reply = '',
+    created_at = now(), decided_at = null, decided_by = null;
+  return public.my_extension(p_assignment);
+end $$;
+
+create or replace function public.my_extension(p_assignment uuid) returns json
+language sql stable security definer set search_path = '' as $$
+  select json_build_object('days', r.days, 'reason', r.reason, 'status', r.status, 'reply', r.reply, 'createdAt', r.created_at, 'decidedAt', r.decided_at,
+    'extendedTo', (select s.extended_to from public.submissions s where s.assignment_id = r.assignment_id and s.student_id = r.student_id))
+  from public.extension_requests r where r.assignment_id = p_assignment and r.student_id = (select auth.uid());
+$$;
+
+create or replace function public.class_extension_requests(p_class uuid) returns json
+language plpgsql stable security definer set search_path = '' as $$
+begin
+  if not public.is_class_teacher(p_class) then raise exception 'Class not found'; end if;
+  return (select coalesce(json_agg(json_build_object('id', r.id, 'assignmentId', r.assignment_id, 'title', a.title, 'dueAt', a.due_at,
+      'studentId', r.student_id, 'studentName', p.display_name, 'days', r.days, 'reason', r.reason, 'status', r.status, 'reply', r.reply,
+      'createdAt', r.created_at, 'decidedAt', r.decided_at,
+      'extendedTo', (select s.extended_to from public.submissions s where s.assignment_id = r.assignment_id and s.student_id = r.student_id))
+      order by (r.status <> 'pending'), r.created_at desc), '[]'::json)
+    from public.extension_requests r join public.assignments a on a.id = r.assignment_id join public.profiles p on p.id = r.student_id
+    where r.class_id = p_class and (r.status = 'pending' or r.decided_at > now() - interval '30 days'));
+end $$;
+
+-- p_days: the days to give (the teacher can change what was asked); counted from the due date, or from now if that has passed
+create or replace function public.decide_extension(p_id uuid, p_approve boolean, p_days int default null, p_reply text default '') returns void
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_r public.extension_requests;
+  v_due timestamptz;
+  v_days int;
+begin
+  select * into v_r from public.extension_requests r where r.id = p_id;
+  if not found or not public.is_class_teacher(v_r.class_id) then raise exception 'Request not found'; end if;
+  v_days := coalesce(p_days, v_r.days);
+  if p_approve and v_days not between 1 and 60 then raise exception 'Give 1 to 60 days'; end if;
+  update public.extension_requests set status = case when p_approve then 'approved' else 'declined' end, reply = left(coalesce(p_reply, ''), 300),
+    days = case when p_approve then v_days else days end, decided_at = now(), decided_by = (select auth.uid())
+  where id = p_id;
+  if p_approve then
+    v_due := greatest((select a.due_at from public.assignments a where a.id = v_r.assignment_id), now()) + make_interval(days => v_days);
+    insert into public.submissions as s (assignment_id, class_id, student_id, extended_to)
+    values (v_r.assignment_id, v_r.class_id, v_r.student_id, v_due)
+    on conflict (assignment_id, student_id) do update set extended_to = excluded.extended_to;
+  end if;
+end $$;
+
+-- 🗂 Rubric bank: a teacher's saved rubrics, and the ones other teachers in the same school shared
+create table if not exists public.rubric_bank (
+  id uuid primary key default gen_random_uuid(),
+  owner_id uuid not null references public.profiles (id) on delete cascade,
+  org_id uuid references public.organizations (id) on delete cascade,
+  name text not null check (char_length(name) between 1 and 80),
+  rubric jsonb not null check (jsonb_typeof(rubric) = 'array' and jsonb_array_length(rubric) between 1 and 20 and octet_length(rubric::text) <= 8000),
+  shared boolean not null default false,
+  created_at timestamptz not null default now()
+);
+create index if not exists rubric_bank_by_owner on public.rubric_bank (owner_id);
+create index if not exists rubric_bank_by_org on public.rubric_bank (org_id) where shared;
+alter table public.rubric_bank enable row level security;
+
+create or replace function public.rubric_bank_list() returns json
+language sql stable security definer set search_path = '' as $$
+  select coalesce(json_agg(json_build_object('id', r.id, 'name', r.name, 'rubric', r.rubric, 'shared', r.shared,
+      'mine', r.owner_id = (select auth.uid()), 'ownerName', p.display_name) order by (r.owner_id <> (select auth.uid())), lower(r.name)), '[]'::json)
+  from public.rubric_bank r join public.profiles p on p.id = r.owner_id
+  where public.is_staff() and (r.owner_id = (select auth.uid())
+     or (r.shared and r.org_id is not null and r.org_id = (select me.org_id from public.profiles me where me.id = (select auth.uid()))));
+$$;
+
+create or replace function public.save_rubric(p_name text, p_rubric jsonb, p_shared boolean default false, p_id uuid default null) returns uuid
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_id uuid;
+  v_clean jsonb;
+begin
+  if not public.is_staff() then raise exception 'Only teachers can save rubrics'; end if;
+  if char_length(trim(coalesce(p_name, ''))) not between 1 and 80 then raise exception 'Give the rubric a name of up to 80 characters'; end if;
+  if jsonb_typeof(p_rubric) <> 'array' or jsonb_array_length(p_rubric) not between 1 and 20 then raise exception 'A rubric has 1 to 20 criteria'; end if;
+  select jsonb_agg(jsonb_build_object('id', left(coalesce(x ->> 'id', md5(random()::text)), 40), 'text', left(x ->> 'text', 300),
+                                      'points', greatest(0, least(1000, coalesce((x ->> 'points')::numeric, 0)))))
+    into v_clean from jsonb_array_elements(p_rubric) x where char_length(trim(coalesce(x ->> 'text', ''))) > 0;
+  if v_clean is null then raise exception 'Write at least one criterion'; end if;
+  if (select count(*) from public.rubric_bank r where r.owner_id = (select auth.uid())) >= 100 and p_id is null then raise exception 'You have 100 saved rubrics: delete one first'; end if;
+  if p_id is not null then
+    update public.rubric_bank r set name = trim(p_name), rubric = v_clean, shared = coalesce(p_shared, false)
+    where r.id = p_id and r.owner_id = (select auth.uid()) returning r.id into v_id;
+    if v_id is null then raise exception 'Rubric not found'; end if;
+  else
+    insert into public.rubric_bank (owner_id, org_id, name, rubric, shared)
+    values ((select auth.uid()), (select p.org_id from public.profiles p where p.id = (select auth.uid())), trim(p_name), v_clean, coalesce(p_shared, false))
+    returning id into v_id;
+  end if;
+  return v_id;
+end $$;
+
+create or replace function public.delete_rubric(p_id uuid) returns void
+language sql security definer set search_path = '' as $$
+  delete from public.rubric_bank r where r.id = p_id and r.owner_id = (select auth.uid());
+$$;
+
+-- 📊 Question analysis: every handed-in quiz's answers, for the class's teachers
+create or replace function public.quiz_answers(p_assignment uuid) returns json
+language plpgsql stable security definer set search_path = '' as $$
+declare v_class uuid := (select a.class_id from public.assignments a where a.id = p_assignment);
+begin
+  if v_class is null or not public.is_class_teacher(v_class) then raise exception 'Assignment not found'; end if;
+  return (select coalesce(json_agg(json_build_object('studentId', s.student_id, 'answers', s.answers - '__self')), '[]'::json)
+          from public.submissions s where s.assignment_id = p_assignment and s.status in ('turned_in', 'returned'));
+end $$;
+
+-- 🧾 Second marking: another teacher of the class marks a sample without seeing the first marks
+create table if not exists public.second_marks (
+  assignment_id uuid not null references public.assignments (id) on delete cascade,
+  student_id uuid not null references public.profiles (id) on delete cascade,
+  marker_id uuid not null references public.profiles (id) on delete cascade,
+  score numeric check (score is null or score between 0 and 100000),
+  rubric_scores jsonb not null default '{}' check (jsonb_typeof(rubric_scores) = 'object' and octet_length(rubric_scores::text) <= 4000),
+  note text not null default '' check (char_length(note) <= 1000),
+  created_at timestamptz not null default now(),
+  primary key (assignment_id, student_id, marker_id)
+);
+alter table public.second_marks enable row level security;
+
+create or replace function public.set_second_mark_sample(p_assignment uuid, p_students uuid[]) returns void
+language plpgsql security definer set search_path = '' as $$
+declare v_class uuid := (select a.class_id from public.assignments a where a.id = p_assignment);
+begin
+  if v_class is null or not public.is_class_teacher(v_class) then raise exception 'Assignment not found'; end if;
+  if coalesce(array_length(p_students, 1), 0) > 40 then raise exception 'Pick up to 40 pieces of work'; end if;
+  update public.assignments a set settings = coalesce(a.settings, '{}') || jsonb_build_object('secondMark', jsonb_build_object(
+    'sample', to_jsonb(coalesce((select array_agg(distinct e.student_id) from public.enrollments e where e.class_id = v_class and e.kind = 'student' and e.student_id = any(p_students)), '{}'::uuid[])),
+    'by', (select auth.uid()), 'at', now()))
+  where a.id = p_assignment;
+end $$;
+
+create or replace function public.save_second_mark(p_assignment uuid, p_student uuid, p_score numeric, p_rubric jsonb default '{}', p_note text default '') returns void
+language plpgsql security definer set search_path = '' as $$
+declare v_class uuid := (select a.class_id from public.assignments a where a.id = p_assignment);
+begin
+  if v_class is null or not public.is_class_teacher(v_class) then raise exception 'Assignment not found'; end if;
+  if not exists (select 1 from public.assignments a where a.id = p_assignment and a.settings #> '{secondMark,sample}' ? p_student::text) then
+    raise exception 'That work is not in the sample';
+  end if;
+  insert into public.second_marks as m (assignment_id, student_id, marker_id, score, rubric_scores, note)
+  values (p_assignment, p_student, (select auth.uid()), p_score, case when jsonb_typeof(p_rubric) = 'object' then p_rubric else '{}' end, left(coalesce(p_note, ''), 1000))
+  on conflict (assignment_id, student_id, marker_id) do update set score = excluded.score, rubric_scores = excluded.rubric_scores, note = excluded.note, created_at = now();
+end $$;
+
+create or replace function public.second_marks_list(p_assignment uuid) returns json
+language plpgsql stable security definer set search_path = '' as $$
+declare v_class uuid := (select a.class_id from public.assignments a where a.id = p_assignment);
+begin
+  if v_class is null or not public.is_class_teacher(v_class) then raise exception 'Assignment not found'; end if;
+  return (select coalesce(json_agg(json_build_object('studentId', m.student_id, 'markerId', m.marker_id, 'markerName', p.display_name,
+            'score', m.score, 'rubricScores', m.rubric_scores, 'note', m.note, 'at', m.created_at)), '[]'::json)
+          from public.second_marks m join public.profiles p on p.id = m.marker_id where m.assignment_id = p_assignment);
+end $$;
+
+-- 📝 Lesson log: a dated record the teacher saves at the end of a lesson
+create table if not exists public.lesson_logs (
+  id uuid primary key default gen_random_uuid(),
+  class_id uuid not null references public.classes (id) on delete cascade,
+  created_by uuid references public.profiles (id) on delete set null,
+  created_at timestamptz not null default now(),
+  title text not null check (char_length(title) between 1 and 120),
+  note text not null default '' check (char_length(note) <= 4000),
+  data jsonb not null default '{}' check (jsonb_typeof(data) = 'object' and octet_length(data::text) <= 60000)
+);
+create index if not exists lesson_logs_by_class on public.lesson_logs (class_id, created_at desc);
+alter table public.lesson_logs enable row level security;
+
+create or replace function public.save_lesson_log(p_class uuid, p_title text, p_note text, p_data jsonb) returns uuid
+language plpgsql security definer set search_path = '' as $$
+declare v_id uuid;
+begin
+  if not public.is_class_teacher(p_class) then raise exception 'Class not found'; end if;
+  if char_length(trim(coalesce(p_title, ''))) not between 1 and 120 then raise exception 'Give the lesson a title of up to 120 characters'; end if;
+  if (select count(*) from public.lesson_logs l where l.class_id = p_class) >= 400 then raise exception 'This class has 400 lesson logs: delete old ones first'; end if;
+  insert into public.lesson_logs (class_id, created_by, title, note, data)
+  values (p_class, (select auth.uid()), trim(p_title), left(coalesce(p_note, ''), 4000), case when jsonb_typeof(p_data) = 'object' then p_data else '{}' end)
+  returning id into v_id;
+  return v_id;
+end $$;
+
+create or replace function public.class_lesson_logs(p_class uuid) returns json
+language plpgsql stable security definer set search_path = '' as $$
+begin
+  if not public.is_class_teacher(p_class) then raise exception 'Class not found'; end if;
+  return (select coalesce(json_agg(json_build_object('id', l.id, 'title', l.title, 'note', l.note, 'data', l.data, 'createdAt', l.created_at,
+            'by', (select p.display_name from public.profiles p where p.id = l.created_by)) order by l.created_at desc), '[]'::json)
+          from public.lesson_logs l where l.class_id = p_class);
+end $$;
+
+create or replace function public.delete_lesson_log(p_id uuid) returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  if not exists (select 1 from public.lesson_logs l where l.id = p_id and public.is_class_teacher(l.class_id)) then raise exception 'Lesson log not found'; end if;
+  delete from public.lesson_logs where id = p_id;
+end $$;
+
 -- 📓 My errors: the student's own list, with how they fix each one
 create or replace function public.my_errors() returns json
 language sql stable security definer set search_path = '' as $$
@@ -4395,6 +4642,34 @@ revoke all on function public.puzzle_board(uuid) from public, anon;
 grant execute on function public.puzzle_board(uuid) to authenticated;
 revoke all on function public.set_my_name(text) from public, anon;
 grant execute on function public.set_my_name(text) to authenticated;
+revoke all on function public.request_extension(uuid, int, text) from public, anon;
+grant execute on function public.request_extension(uuid, int, text) to authenticated;
+revoke all on function public.my_extension(uuid) from public, anon;
+grant execute on function public.my_extension(uuid) to authenticated;
+revoke all on function public.class_extension_requests(uuid) from public, anon;
+grant execute on function public.class_extension_requests(uuid) to authenticated;
+revoke all on function public.decide_extension(uuid, boolean, int, text) from public, anon;
+grant execute on function public.decide_extension(uuid, boolean, int, text) to authenticated;
+revoke all on function public.rubric_bank_list() from public, anon;
+grant execute on function public.rubric_bank_list() to authenticated;
+revoke all on function public.save_rubric(text, jsonb, boolean, uuid) from public, anon;
+grant execute on function public.save_rubric(text, jsonb, boolean, uuid) to authenticated;
+revoke all on function public.delete_rubric(uuid) from public, anon;
+grant execute on function public.delete_rubric(uuid) to authenticated;
+revoke all on function public.quiz_answers(uuid) from public, anon;
+grant execute on function public.quiz_answers(uuid) to authenticated;
+revoke all on function public.set_second_mark_sample(uuid, uuid[]) from public, anon;
+grant execute on function public.set_second_mark_sample(uuid, uuid[]) to authenticated;
+revoke all on function public.save_second_mark(uuid, uuid, numeric, jsonb, text) from public, anon;
+grant execute on function public.save_second_mark(uuid, uuid, numeric, jsonb, text) to authenticated;
+revoke all on function public.second_marks_list(uuid) from public, anon;
+grant execute on function public.second_marks_list(uuid) to authenticated;
+revoke all on function public.save_lesson_log(uuid, text, text, jsonb) from public, anon;
+grant execute on function public.save_lesson_log(uuid, text, text, jsonb) to authenticated;
+revoke all on function public.class_lesson_logs(uuid) from public, anon;
+grant execute on function public.class_lesson_logs(uuid) to authenticated;
+revoke all on function public.delete_lesson_log(uuid) from public, anon;
+grant execute on function public.delete_lesson_log(uuid) to authenticated;
 revoke all on function public.my_snippet_list() from public, anon;
 grant execute on function public.my_snippet_list() to authenticated;
 revoke all on function public.save_my_snippet(text, text, text) from public, anon;

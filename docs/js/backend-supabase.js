@@ -12,7 +12,7 @@ const fromSubmission = (s) => ({
   id: s.id, assignmentId: s.assignment_id, studentId: s.student_id, status: s.status, turnedInAt: s.turned_in_at,
   returnedAt: s.returned_at, gradedAt: s.graded_at, files: s.files, answers: s.answers, checkResults: s.check_results,
   score: s.score == null ? null : Number(s.score), autoScore: s.auto_score == null ? null : Number(s.auto_score),
-  feedback: s.feedback, rubricScores: s.rubric_scores, comments: s.comments,
+  feedback: s.feedback, rubricScores: s.rubric_scores, comments: s.comments, extendedTo: s.extended_to || null,
 });
 
 export const GUEST_DOMAIN = 'guest.classcode.net';
@@ -703,6 +703,54 @@ export function create(url, anonKey) {
     async myTheme(orgId = null) {
       const res = await sb.rpc('my_theme', { p_org: orgId });
       return res.error ? 'off' : res.data || 'off'; // an older database has no themes yet
+    },
+    // 🗂 rubric bank
+    async rubricBank() {
+      return ok(await sb.rpc('rubric_bank_list')) || [];
+    },
+    async saveRubric(name, rubric, shared = false, id = null) {
+      return ok(await sb.rpc('save_rubric', { p_name: name, p_rubric: rubric, p_shared: !!shared, p_id: id }));
+    },
+    async deleteRubric(id) {
+      ok(await sb.rpc('delete_rubric', { p_id: id }));
+    },
+    // ⏳ ask for more time
+    async requestExtension(assignmentId, days, reason) {
+      return ok(await sb.rpc('request_extension', { p_assignment: assignmentId, p_days: days, p_reason: reason }));
+    },
+    async myExtension(assignmentId) {
+      const r = await sb.rpc('my_extension', { p_assignment: assignmentId });
+      return r.error ? null : r.data; // an older database has no requests yet
+    },
+    async classExtensions(classId) {
+      return ok(await sb.rpc('class_extension_requests', { p_class: classId })) || [];
+    },
+    async decideExtension(id, approve, days = null, reply = '') {
+      ok(await sb.rpc('decide_extension', { p_id: id, p_approve: !!approve, p_days: days, p_reply: reply }));
+    },
+    // 📊 question analysis
+    async quizAnswers(assignmentId) {
+      return ok(await sb.rpc('quiz_answers', { p_assignment: assignmentId })) || [];
+    },
+    // 🧾 second marking
+    async setSecondMarkSample(assignmentId, students) {
+      ok(await sb.rpc('set_second_mark_sample', { p_assignment: assignmentId, p_students: students }));
+    },
+    async saveSecondMark(assignmentId, studentId, score, rubricScores = {}, note = '') {
+      ok(await sb.rpc('save_second_mark', { p_assignment: assignmentId, p_student: studentId, p_score: score === '' ? null : score, p_rubric: rubricScores, p_note: note }));
+    },
+    async secondMarks(assignmentId) {
+      return ok(await sb.rpc('second_marks_list', { p_assignment: assignmentId })) || [];
+    },
+    // 📝 lesson log
+    async saveLessonLog(classId, title, note, data) {
+      return ok(await sb.rpc('save_lesson_log', { p_class: classId, p_title: title, p_note: note, p_data: data }));
+    },
+    async lessonLogs(classId) {
+      return ok(await sb.rpc('class_lesson_logs', { p_class: classId })) || [];
+    },
+    async deleteLessonLog(id) {
+      ok(await sb.rpc('delete_lesson_log', { p_id: id }));
     },
     // 🧷 my snippets
     async mySnippets() {

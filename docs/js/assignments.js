@@ -68,12 +68,16 @@ export const letter = (pct) => (pct == null ? '' : pct >= 80 ? 'A' : pct >= 70 ?
 export const percent = (score, points) => (score == null || !Number(points) ? null : Math.round((Number(score) / Number(points)) * 1000) / 10);
 
 /** Where a student is with a piece of work. */
+/** The due date for one student: their own if they were given more time. */
+export const dueFor = (a, s) => s?.extendedTo || a?.dueAt || null;
+
 export function statusOf(a, s, studentId) {
   if (studentId && a.assignees?.length && !a.assignees.includes(studentId) && !s) return { key: 'notassigned', label: 'Not given to this student', cls: '' };
-  const past = a.dueAt && new Date(a.dueAt) < new Date();
+  const due = dueFor(a, s); // ⏳ a student given more time has their own due date
+  const past = due && new Date(due) < new Date();
   if (s?.status === 'returned') return { key: 'returned', label: 'Returned', cls: 'on' };
   if (s?.status === 'turned_in') {
-    const late = a.dueAt && s.turnedInAt > a.dueAt;
+    const late = due && s.turnedInAt > due;
     return { key: late ? 'late' : 'turned_in', label: late ? 'Handed in late' : 'Handed in', cls: late ? 'wait' : 'blue' };
   }
   if (s?.gradedAt && s?.score != null) return { key: 'graded', label: 'Marked', cls: 'blue' };
@@ -549,6 +553,7 @@ export function assignmentEditor({ backend, page, classId, id }) {
         ),
       );
     drawRubric();
+    const bankSlot = h('div', {});
     const rubricBox = h(
       'fieldset',
       { class: 'card' },
@@ -556,7 +561,10 @@ export function assignmentEditor({ backend, page, classId, id }) {
       h('p', { class: 'muted small' }, 'Criteria you score while marking. The mark is filled in from them, and students see the breakdown.'),
       rubricList,
       h('button', { type: 'button', class: 'btn small', onclick: () => (rubric.push({ id: uid(), text: '', points: 1 }), drawRubric()) }, '＋ Add a criterion'),
+      bankSlot,
     );
+    // 🗂 rubric bank: use a saved rubric, or save this one
+    import('./teachkit.js').then((m) => bankSlot.replaceChildren(m.rubricBankRow({ backend, getRubric: () => rubric, setRubric: (r) => ((rubric = r), drawRubric()) })));
 
     const extras = editorExtras({
       backend,
@@ -889,6 +897,8 @@ export function gradebookView({ backend, page, classId, focus, openEmail }) {
         { class: 'row' },
         returnBtn,
         h('button', { class: 'btn', type: 'button', 'data-feature': 'bulkfeedback', title: 'One comment or rubric mark for several students', onclick: () => import('./bulkfeedback.js').then((m) => m.bulkFeedbackDialog({ backend, a, students: data.students, subOf, onDone: () => load() })) }, '💬 Feedback to many'),
+        a.kind === 'quiz' && h('button', { class: 'btn', type: 'button', 'data-feature': 'quizanalysis', title: 'How many got each question right, and the most common wrong answers', onclick: () => import('./teachkit.js').then((m) => simBox.replaceChildren(m.questionAnalysis({ backend, a }))) }, '📊 Question analysis'),
+        h('a', { class: 'btn', href: `#/second-mark/${classId}/${a.id}`, 'data-feature': 'secondmark', title: 'Another teacher marks a sample without seeing the first marks' }, '🧾 Second marking'),
         a.kind === 'code' &&
           h(
             'button',
@@ -1124,8 +1134,9 @@ export function gradeView({ backend, page, classId, assignmentId, studentId, wor
 /** Late work: with a "% a day" rule, how much to take off, and a button to apply it. */
 export function latePenalty(a, s) {
   const per = Number(a.settings?.late?.perDay) || 0;
-  if (!per || !a.dueAt || !s?.turnedInAt || s.turnedInAt <= a.dueAt) return null;
-  const days = Math.ceil((new Date(s.turnedInAt) - new Date(a.dueAt)) / 86400000);
+  const due = dueFor(a, s);
+  if (!per || !due || !s?.turnedInAt || s.turnedInAt <= due) return null;
+  const days = Math.ceil((new Date(s.turnedInAt) - new Date(due)) / 86400000);
   return { days, pct: Math.min(100, days * per) };
 }
 function lateHint(a, s, score) {
@@ -1268,7 +1279,7 @@ export function studentWork({ backend, page, classId, workspaceUrl }) {
               { class: `card link assign-tile${lock ? ' locked' : ''}${a === nextUp ? ' next-up' : ''}`, href: `#/assignment/${a.id}` },
               h('div', { class: 'row spread' }, h('strong', {}, `${lock ? '🔒' : kindIcon(a)} ${a.title}`), a === nextUp ? h('span', { class: 'pill next-pill' }, '▶ Next up') : pill(st)),
               lock && h('div', { class: 'small muted' }, `Unlocks after ${lock.title}`),
-              h('div', { class: 'muted small' }, a.dueAt ? `Due ${when(a.dueAt)}` : 'No due date'),
+              h('div', { class: 'muted small' }, dueFor(a, a.mine) ? `Due ${when(dueFor(a, a.mine))}${a.mine?.extendedTo ? ' (more time given)' : ''}` : 'No due date'),
               a.mine?.score != null && h('div', {}, `Mark: `, h('strong', {}, `${fmtNum(a.mine.score)} / ${fmtNum(a.points)}`)),
               a.peerReview != null && h('div', { class: 'small peer-note' }, a.peerReview ? '🤝 Peer review is open' : '🤝 Peer review'),
             );
@@ -1334,8 +1345,14 @@ export function studentAssignment({ backend, page, id, workspaceUrl, preview = f
     const s = a.mine;
     const st = statusOf(a, s);
     const parts = [
-      h('div', { class: 'row' }, pill(st), h('span', { class: 'muted' }, a.dueAt ? `Due ${when(a.dueAt)}` : 'No due date'), h('span', { class: 'muted' }, `· ${fmtNum(a.points)} points`)),
+      h('div', { class: 'row' }, pill(st), h('span', { class: 'muted' }, dueFor(a, s) ? `Due ${when(dueFor(a, s))}${s?.extendedTo ? ' (more time given)' : ''}` : 'No due date'), h('span', { class: 'muted' }, `· ${fmtNum(a.points)} points`)),
     ];
+    // ⏳ ask for more time: work with a due date that isn't marked yet
+    if (!preview && a.dueAt && s?.status !== 'returned' && featureOn(feats, 'extensions')) {
+      const slot = h('div', {});
+      import('./teachkit.js').then((m) => slot.replaceChildren(m.extensionBox({ backend, a, onChange: (to) => { if (a.mine?.extendedTo !== to) { a.mine = { ...(a.mine || { status: 'working' }), extendedTo: to }; draw(); } } })));
+      parts.push(slot);
+    }
     if (s?.status === 'returned') parts.push(resultCard(a, s));
     if (s?.status === 'returned' && a.kind === 'quiz' && !preview && featureOn(feats, 'retrywrong')) {
       const slot = h('div', {});

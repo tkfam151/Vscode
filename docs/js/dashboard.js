@@ -94,6 +94,15 @@ const statsView = lazyView(() => import('./extras.js'), 'statsView');
 const certificatesView = lazyView(() => import('./extras.js'), 'certificatesView');
 const battleView = lazyView(() => import('./battle.js'), 'battleView');
 const puzzlesView = lazyView(() => import('./puzzles.js'), 'puzzlesView');
+const rubricBankView = lazyView(() => import('./teachkit.js'), 'rubricBankView');
+const secondMarkView = lazyView(() => import('./teachkit.js'), 'secondMarkView');
+const lessonLogsView = lazyView(() => import('./teachkit.js'), 'lessonLogsView');
+// a card from teachkit.js, loaded when the class page opens
+const kitSlot = (key, make) => {
+  const d = h('div', { 'data-feature': key });
+  import('./teachkit.js').then((m) => d.replaceChildren(make(m)));
+  return d;
+};
 const streamView = lazyView(() => import('./stream.js'), 'streamView');
 // Cards on the class page fold up to their heading: click the heading. Remembered per card in this browser.
 const FOLD_KEY = 'classcode_folded_cards';
@@ -1262,6 +1271,7 @@ function teacherClass(classId) {
       feat('timetable', timetable.el),
       stepsCard({ backend, classId, channel }),
       poll.el,
+      kitSlot('lessonlog', (m) => m.lessonLogButton({ backend, classId })),
       h('div', { class: 'card broadcast-card', 'data-feature': 'messages' }, h('h3', {}, 'Message the class'), msgForm, msgErr, msgList),
       reportsCard({ backend, classId }),
       classToolsCard({ backend, classId, channel }),
@@ -1308,6 +1318,7 @@ function teacherClass(classId) {
     tabPanel('work',
       h('div', { class: 'row' }, h('a', { class: 'btn small', href: `#/library/${classId}`, 'data-feature': 'library' }, '🏫 School library'), h('a', { class: 'btn small', href: `#/skills/${classId}`, 'data-feature': 'skills' }, '🧭 Skills map')),
       feat('assignments', assignments.el),
+      kitSlot('extensions', (m) => m.extensionsCard({ backend, classId })),
       lessonsCard({ backend, classId }),
       peerCard({ backend, classId }),
       feat('documents', documentsCard({ backend, classId })),
@@ -1782,6 +1793,9 @@ function render() {
     else if ((m = /^#\/plan\/([\w-]+)$/.exec(hash))) view = termPlanView({ backend, page, classId: m[1] });
     else if ((m = /^#\/battle\/([\w-]+)$/.exec(hash))) view = battleView({ backend, page, classId: m[1] });
     else if ((m = /^#\/(escape|bugs)\/([\w-]+)$/.exec(hash))) view = puzzlesView({ backend, page, classId: m[2], kind: m[1], me });
+    else if (hash === '#/rubrics') view = rubricBankView({ backend, page });
+    else if ((m = /^#\/second-mark\/([\w-]+)\/([\w-]+)$/.exec(hash))) view = secondMarkView({ backend, page, classId: m[1], assignmentId: m[2], me });
+    else if ((m = /^#\/lesson-logs\/([\w-]+)$/.exec(hash))) view = lessonLogsView({ backend, page, classId: m[1] });
     else if ((m = /^#\/replay\/([\w-]+)\/([\w-]+)$/.exec(hash))) view = replayView({ backend, page, classId: m[1], workspaceId: m[2] });
     else if ((m = /^#\/seating\/([\w-]+)$/.exec(hash))) view = seatingView({ backend, page, classId: m[1], workspaceUrl });
     else if ((m = /^#\/similar\/([\w-]+)(?:\/([\w-]+))?$/.exec(hash))) view = similarityView({ backend, page, classId: m[1], assignmentId: m[2] });
