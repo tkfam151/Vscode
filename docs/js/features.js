@@ -109,6 +109,7 @@ export const FEATURES = [
   ['staffnotices', '📣 Staff notices', 'Admins post notices to every teacher in the school, on their home page, and see who has read them.'],
   ['signinactivity', '🔐 Sign-in activity', 'Admins see when each person last signed in and wrong passwords this week, and can make someone choose a new password.'],
   ['storage', '📦 Storage use', "How much space each class's work takes and the biggest files, which admins can delete."],
+  ['studentphotos', '🖼 Student photos', 'Students can upload their own profile picture in Settings. When off, students choose an emoji instead (teachers can always upload one).'],
   ['eventthemes', '🎉 Event themes', 'Admins add their own themes (a name, emoji decorations and colours) on dates they choose, such as sports day.'],
   ['variants', '🎲 Question variants', 'A maths quiz question with {letters} that become different numbers for each student, marked automatically.'],
   ['predict', '🔮 Predict the output', 'A quiz question where students read code and type exactly what it will print; the teacher can fill in the answer by running it.'],

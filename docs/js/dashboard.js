@@ -50,6 +50,12 @@ const root = document.getElementById('app');
 let me = null;
 let themeId = null; // 🎄 this month's theme (set by the owner or the school admin), once it is known
 let school = null; // set when the page was opened from a school's own link (classcode.net/<school>)
+// the small round picture next to your name (photo, emoji or first letter)
+const headAvatar = (u) => {
+  const a = u?.avatar || '';
+  if (a.startsWith('data:image/')) return h('img', { class: 'avatar', src: a, alt: '' });
+  return h('span', { class: 'avatar', 'aria-hidden': 'true' }, a.startsWith('emoji:') ? a.slice(6) : (u?.displayName || '?').trim().charAt(0).toUpperCase());
+};
 const isAdminRole = (u) => u?.role === 'admin' || u?.role === 'owner';
 const ROLE_NAME = { owner: 'Owner', admin: 'Admin', teacher: 'Teacher', student: 'Student' };
 let cleanup = () => {};
@@ -406,7 +412,7 @@ function page(...content) {
       h('button', { class: 'btn small', title: 'Search (Ctrl+K)', 'aria-label': 'Search', onclick: () => openSearch() }, '🔍'),
       readingMenu(),
       bell({ backend, me }),
-      h('a', { class: 'muted me-link', href: '#/settings', title: 'Settings: name, password and details' }, `⚙ ${me.displayName} · ${ROLE_NAME[me.role] || me.role}`),
+      h('a', { class: 'muted me-link', href: '#/settings', title: 'Settings: picture, name, password and details' }, headAvatar(me), `${me.displayName} · ${ROLE_NAME[me.role] || me.role}`, h('span', { class: 'me-gear' }, ' ⚙ Settings')),
       h(
         'button',
         {

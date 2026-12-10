@@ -911,6 +911,14 @@ begin
          and abs(v_num - public.cc_calc(v_right ->> 'formula', q, (select auth.uid()))) <= greatest(coalesce((v_right ->> 'tol')::numeric, 0), 0.005) + 0.000000001 then
         v_total := v_total + coalesce((q ->> 'points')::numeric, 1);
       end if;
+    elsif (q ->> 'type') = 'trace' then
+      -- 🧮 trace table: a share of the points for each filled-in cell of the answer
+      if jsonb_typeof(v_ans) = 'array' and jsonb_typeof(v_right) = 'array' then
+        select count(*) filter (where public.cc_norm(r.val) = coalesce(public.cc_norm(v_ans ->> (r.i::int - 1)), '')), count(*)
+          into v_n, v_len
+          from jsonb_array_elements_text(v_right) with ordinality r(val, i) where public.cc_norm(r.val) <> '';
+        if v_len > 0 then v_total := v_total + round(coalesce((q ->> 'points')::numeric, 1) * v_n / v_len, 2); end if;
+      end if;
     elsif (q ->> 'type') = 'predict' then
       -- predict the output: compared as program output is (cc_out_norm)
       if jsonb_typeof(v_ans) = 'string' and public.cc_out_norm(v_ans #>> '{}') = public.cc_out_norm(v_right #>> '{}') then
@@ -4173,6 +4181,23 @@ begin
   return v;
 end $$;
 
+-- 🖼 Profile picture: a small picture (made 160×160 in the browser) or an emoji, for everyone
+alter table public.profiles add column if not exists avatar text;
+alter table public.profiles drop constraint if exists profiles_avatar_check;
+alter table public.profiles add constraint profiles_avatar_check check (avatar is null
+  or (avatar ~ '^data:image/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$' and char_length(avatar) <= 60000)
+  or (avatar ~ '^emoji:' and char_length(avatar) <= 20));
+create or replace function public.set_my_avatar(p_avatar text) returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  if p_avatar is not null and not (
+       (p_avatar ~ '^data:image/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$' and char_length(p_avatar) <= 60000)
+       or (p_avatar ~ '^emoji:' and char_length(p_avatar) <= 20)) then
+    raise exception 'That picture is too big or not a picture';
+  end if;
+  update public.profiles p set avatar = p_avatar where p.id = (select auth.uid());
+end $$;
+
 -- 🧷 My snippets: pieces of code a person keeps for themselves (up to 60), shown in the
 -- workspace's snippet menu on any computer they sign in on.
 create table if not exists public.my_snippets (
@@ -5022,6 +5047,8 @@ revoke all on function public.cc_sign_ins(uuid, int) from public, anon, authenti
 revoke all on function public.cc_sign_in_places(uuid, int) from public, anon, authenticated;
 revoke all on function public.note_failed_sign_in(text) from public;
 grant execute on function public.note_failed_sign_in(text) to anon, authenticated;
+revoke all on function public.set_my_avatar(text) from public, anon;
+grant execute on function public.set_my_avatar(text) to authenticated;
 revoke all on function public.my_snippet_list() from public, anon;
 grant execute on function public.my_snippet_list() to authenticated;
 revoke all on function public.save_my_snippet(text, text, text) from public, anon;

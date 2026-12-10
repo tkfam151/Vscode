@@ -1,5 +1,7 @@
-// ⚙ Settings: your name (staff only: a student's name is set by their teacher
-// or school, so it's shown greyed out), your details, and your password.
+// ⚙ Settings: your profile picture, your name (staff only: a student's name is set
+// by their teacher or school, so it's shown greyed out), your details, and your password.
+
+import { featureOn } from './features.js';
 
 const ROLE = { owner: 'Owner', admin: 'School admin', teacher: 'Teacher', student: 'Student' };
 
@@ -22,8 +24,100 @@ const say = (box, text, bad = false) => {
   box.className = `small ${bad ? 'error' : 'ok-line'}`;
 };
 
+/** A round picture for someone: their photo, their emoji, or their first letter. */
+export function avatarEl(user, size = 32) {
+  const a = user?.avatar || '';
+  const style = `width:${size}px;height:${size}px;font-size:${Math.round(size * (a.startsWith('emoji:') ? 0.6 : 0.45))}px`;
+  if (a.startsWith('data:image/')) return h('img', { class: 'avatar', src: a, alt: '', style });
+  return h('span', { class: 'avatar', 'aria-hidden': 'true', style }, a.startsWith('emoji:') ? a.slice(6) : (user?.displayName || '?').trim().charAt(0).toUpperCase());
+}
+
+const EMOJIS = ['🐱', '🐶', '🦊', '🐼', '🐯', '🐸', '🐧', '🦉', '🐢', '🐙', '🦄', '🐝', '🌵', '🌻', '🍉', '⚽', '🎸', '🚀', '🤖', '💻', '🎮', '⭐', '🌈', '🔥'];
+
+/** Squares the middle of a picture and makes it small (160×160 JPEG), so it saves quickly. */
+async function squarePicture(file, size = 160) {
+  if (!/^image\//.test(file.type)) throw new Error('Choose a picture file (JPEG, PNG…)');
+  if (file.size > 15 * 1024 * 1024) throw new Error('That picture is too big (over 15 MB)');
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise((res, rej) => {
+      const i = new Image();
+      i.onload = () => res(i);
+      i.onerror = () => rej(new Error('That picture could not be opened'));
+      i.src = url;
+    });
+    const side = Math.min(img.naturalWidth, img.naturalHeight);
+    const c = document.createElement('canvas');
+    c.width = c.height = size;
+    const g = c.getContext('2d');
+    g.fillStyle = '#fff';
+    g.fillRect(0, 0, size, size);
+    g.drawImage(img, (img.naturalWidth - side) / 2, (img.naturalHeight - side) / 2, side, side, 0, 0, size, size);
+    return c.toDataURL('image/jpeg', 0.82);
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
 export function settingsView({ backend, page, me, schoolName = '', onNameChange, onTutorial }) {
   const staff = ['teacher', 'admin', 'owner'].includes(me.role);
+
+  // ---- picture ----
+  const picMsg = status();
+  const preview = h('div', { class: 'avatar-preview' });
+  const file = h('input', { type: 'file', accept: 'image/*', hidden: true });
+  const uploadBtn = h('button', { class: 'btn', type: 'button', onclick: () => file.click() }, '📷 Upload a picture');
+  const removeBtn = h('button', { class: 'btn', type: 'button' }, 'Remove picture');
+  const showPic = () => {
+    preview.replaceChildren(avatarEl(me, 96));
+    removeBtn.hidden = !me.avatar;
+  };
+  const savePic = async (value, text) => {
+    try {
+      await backend.setMyAvatar(value);
+      me.avatar = value || null;
+      showPic();
+      onNameChange?.();
+      say(picMsg, text);
+    } catch (x) {
+      say(picMsg, x.message, true);
+    }
+  };
+  file.onchange = async () => {
+    const f = file.files[0];
+    file.value = '';
+    if (!f) return;
+    try {
+      await savePic(await squarePicture(f), '✓ Picture saved');
+    } catch (x) {
+      say(picMsg, x.message, true);
+    }
+  };
+  removeBtn.onclick = () => savePic(null, '✓ Picture removed');
+  showPic();
+  const photoNote = h('p', { class: 'muted small' }, staff ? 'Students and colleagues see it next to your name.' : 'Your teacher and classmates may see it. Use a picture you are happy for your class to see.');
+  // students: a school can switch photo uploads off (emoji only)
+  if (!staff) {
+    uploadBtn.hidden = true;
+    backend
+      .listClasses()
+      .then((cl) => {
+        const off = cl.some((c) => c.orgId && !featureOn(c.features, 'studentphotos'));
+        uploadBtn.hidden = off;
+        if (off) photoNote.textContent = 'Your school has turned off uploading photos: pick an emoji instead.';
+      })
+      .catch(() => (uploadBtn.hidden = false));
+  }
+  const picCard = h(
+    'div',
+    { class: 'card settings-card' },
+    h('h3', {}, '🖼 Profile picture'),
+    h('div', { class: 'row avatar-row' }, preview, h('div', { class: 'row' }, uploadBtn, removeBtn, file)),
+    h('p', { class: 'small' }, 'Or pick an emoji:'),
+    h('div', { class: 'emoji-picks', role: 'group', 'aria-label': 'Emoji pictures' }, EMOJIS.map((e) => h('button', { type: 'button', class: 'emoji-pick', 'aria-label': `Use ${e} as my picture`, onclick: () => savePic(`emoji:${e}`, `✓ ${e} is your picture`) }, e))),
+    photoNote,
+    picMsg,
+  );
 
   // ---- name ----
   const name = h('input', { value: me.displayName, maxlength: 60, autocomplete: 'name', disabled: !staff, 'aria-describedby': 'name-note' });
@@ -95,5 +189,5 @@ export function settingsView({ backend, page, me, schoolName = '', onNameChange,
   // ---- help ----
   const helpCard = h('div', { class: 'card settings-card' }, h('h3', {}, '🧭 Tour'), h('p', { class: 'muted small' }, 'A short tour of the main buttons.'), h('button', { class: 'btn', type: 'button', onclick: () => onTutorial?.() }, '▶ Show the tour again'));
 
-  return page(h('p', {}, h('a', { href: '#' }, '← Home')), h('h2', {}, '⚙ Settings'), h('div', { class: 'settings-grid' }, nameCard, details, pwCard, helpCard));
+  return page(h('p', {}, h('a', { href: '#' }, '← Home')), h('h2', {}, '⚙ Settings'), h('div', { class: 'settings-grid' }, picCard, nameCard, details, pwCard, helpCard));
 }

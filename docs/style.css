@@ -1884,3 +1884,13 @@ button.parsons-line:hover:not(:disabled) { border-color: #2563eb; }
 .signin-table .warn { color: #a15c00; }
 .storage-total { font-size: 1.1rem; }
 .storage-bar { height: 6px; width: var(--w); min-width: 2px; background: var(--accent, #2563eb); border-radius: 3px; margin-bottom: 2px; }
+
+/* 🖼 profile pictures */
+.avatar { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 50%; background: #e0e7ff; color: #3730a3; font-weight: 700; font-size: 12px; object-fit: cover; vertical-align: middle; margin-right: 0.35rem; flex: none; overflow: hidden; }
+.me-link { display: inline-flex; align-items: center; }
+.me-gear { margin-left: 0.25rem; }
+.avatar-row { align-items: center; gap: 1rem; }
+.avatar-preview .avatar { margin: 0; }
+.emoji-picks { display: flex; flex-wrap: wrap; gap: 0.3rem; }
+.emoji-pick { font-size: 1.3rem; width: 2.4rem; height: 2.4rem; border-radius: 50%; border: 1px solid var(--border, #ddd); background: #fff; cursor: pointer; }
+.emoji-pick:hover, .emoji-pick:focus-visible { background: #eef2ff; }

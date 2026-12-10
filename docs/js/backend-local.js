@@ -16,7 +16,7 @@ const load = () => {
 };
 const save = (db) => localStorage.setItem(DB_KEY, JSON.stringify(db));
 const uid = () => crypto.randomUUID();
-const publicUser = (u) => ({ id: u.id, displayName: u.displayName, role: u.role, email: u.email, orgId: u.orgId || null, guestUntil: u.guestUntil || null, mustChangePassword: !!u.mustChangePassword });
+const publicUser = (u) => ({ id: u.id, displayName: u.displayName, role: u.role, email: u.email, orgId: u.orgId || null, guestUntil: u.guestUntil || null, mustChangePassword: !!u.mustChangePassword, avatar: u.avatar || null });
 const GUEST_DOMAIN = 'guest.classcode.net';
 const GUEST_HOURS = 48;
 
@@ -1087,6 +1087,15 @@ export function create({ tryDemo = false } = {}) {
       return {};
     },
     // ⚙ settings
+    async setMyAvatar(avatar) {
+      need();
+      if (avatar && !((/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(avatar) && avatar.length <= 60000) || (/^emoji:/.test(avatar) && avatar.length <= 20))) throw new Error('That picture is too big or not a picture');
+      const db = load();
+      const u = db.users.find((x) => x.id === me.id);
+      u.avatar = avatar || null;
+      save(db);
+      me = publicUser(u);
+    },
     async setMyName(name) {
       need();
       if (!['teacher', 'admin', 'owner'].includes(me.role)) throw new Error('Ask your teacher to change your name');

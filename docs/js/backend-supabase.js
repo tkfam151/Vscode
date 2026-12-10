@@ -64,7 +64,7 @@ export function create(url, anonKey) {
   const profile = async (authUser) => {
     if (!authUser) return null;
     const row = ok(await sb.from('profiles').select('*').eq('id', authUser.id).maybeSingle());
-    return row ? { id: row.id, displayName: row.display_name, role: row.role, email: authUser.email, orgId: row.org_id, guestUntil: row.guest_until || null, mustChangePassword: !!row.must_change_password } : null;
+    return row ? { id: row.id, displayName: row.display_name, role: row.role, email: authUser.email, orgId: row.org_id, guestUntil: row.guest_until || null, mustChangePassword: !!row.must_change_password, avatar: row.avatar || null } : null;
   };
 
   return {
@@ -193,6 +193,9 @@ export function create(url, anonKey) {
       return adminCall({ action: 'student_password', classId, id: studentId, password });
     },
     // ⚙ settings
+    async setMyAvatar(avatar) {
+      ok(await sb.rpc('set_my_avatar', { p_avatar: avatar || null }));
+    },
     async setMyName(name) {
       return ok(await sb.rpc('set_my_name', { p_name: name }));
     },
