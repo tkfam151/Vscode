@@ -14,6 +14,7 @@ export const NEW_TYPES = [
   ['calc', '🎲 Number with variants (each student gets their own numbers)', 'variants'],
   ['parsons', '🧩 Code puzzle (put the lines in order)', 'parsons'],
   ['predict', '🔮 Predict the output', 'predict'],
+  ['trace', '🧮 Trace table (fill in the values as the code runs)', 'tracetable'],
 ];
 export const isNewType = (t) => NEW_TYPES.some(([k]) => k === t);
 
@@ -50,6 +51,11 @@ export function initQuestion(q, key) {
   } else if (q.type === 'predict') {
     q.code = '';
     q.input = '';
+  } else if (q.type === 'trace') {
+    q.code = 'total = 0\nfor i in range(1, 4):\n    total = total + i';
+    q.cols = ['i', 'total'];
+    q.rows = 7;
+    key[q.id] = ['', '0', '1', '', '', '1', '2', '', '', '3', '3', '', '', '6'];
   } else if (q.type === 'calc') {
     if (!String(q.text || '').trim()) q.text = 'Work it out.';
     q.template = 'A shop sells pens for {a} baht each. How much do {b} pens cost?';
@@ -139,6 +145,16 @@ export function finishQuestion(q, key, n) {
     q.vars = vars;
     delete q.varText;
     key[q.id] = { formula: String(k.formula).trim(), tol: Math.abs(Number(k.tol) || 0) };
+  } else if (q.type === 'trace') {
+    if (!String(q.code || '').trim()) throw new Error(`${where}: type the code students trace`);
+    const cols = (q.cols || []).map((c) => String(c).trim()).filter(Boolean);
+    if (!cols.length || cols.length > 8) throw new Error(`${where}: name 1 to 8 columns (variables), e.g. i, total`);
+    const rows = Math.max(1, Math.min(30, Number(q.rows) || 1));
+    const cells = Array.from({ length: rows * cols.length }, (_, i) => String(key[q.id]?.[i] ?? '').trim().slice(0, 60));
+    if (!cells.some(Boolean)) throw new Error(`${where}: fill in the table, or press "Run it to fill in"`);
+    q.cols = cols;
+    q.rows = rows;
+    key[q.id] = cells;
   } else if (q.type === 'predict') {
     if (!String(q.code || '').trim()) throw new Error(`${where}: type the code students read`);
     if (!outNorm(key[q.id])) throw new Error(`${where}: type what it prints, or press "Run it to fill in"`);
@@ -176,6 +192,119 @@ async function smallPicture(file, max = 900) {
   g.fillRect(0, 0, c.width, c.height);
   g.drawImage(img, 0, 0, c.width, c.height);
   return c.toDataURL('image/jpeg', 0.8);
+}
+
+// -------------------------------------------------------------- 🧮 trace --
+
+/** Runs Python and writes down each variable's new value whenever it changes: [{ i: '1', total: '1' }, …]. */
+export async function traceRun(code, cols, input = '') {
+  const wrap = `import sys as _sys, json as _json
+_cols = _json.loads(${JSON.stringify(JSON.stringify(cols))})
+_rows, _last = [], {}
+def _snap(f):
+    loc = f.f_globals if f.f_code.co_name == '<module>' else f.f_locals
+    row = {}
+    for c in _cols:
+        if c in loc:
+            try:
+                v = str(loc[c])
+            except Exception:
+                v = '?'
+            if _last.get(c) != v:
+                row[c] = v[:60]
+                _last[c] = v
+    if row and len(_rows) < 30:
+        _rows.append(row)
+def _t(f, e, a):
+    if f.f_code.co_filename != '<trace>':
+        return None
+    if e in ('line', 'return'):
+        _snap(f)
+    return _t
+_code = compile(${JSON.stringify(code)}, '<trace>', 'exec')
+_sys.settrace(_t)
+try:
+    exec(_code, {'__name__': '__main__'})
+finally:
+    _sys.settrace(None)
+    print('\\n@@TRACE@@' + _json.dumps(_rows))
+`;
+  const { runPython } = await import('./contest.js');
+  const r = await runPython(wrap, input, 10000);
+  const at = r.output.lastIndexOf('@@TRACE@@');
+  if (at < 0) throw new Error(r.status === 124 ? 'It ran for too long: is there a loop that never ends?' : 'It could not be run');
+  return { rows: JSON.parse(r.output.slice(at + 9).trim().split('\n')[0]), error: /Traceback|Error/.test(r.output.slice(0, at)) };
+}
+
+function traceEditor(q, key) {
+  q.cols ??= ['i'];
+  q.rows ??= 3;
+  const colsIn = h('input', { value: q.cols.join(', '), placeholder: 'i, total', 'aria-label': 'Columns (variable names)' });
+  const grid = h('div', {});
+  const note = h('span', { class: 'muted small', role: 'status' });
+  const cells = () => (key[q.id] = Array.from({ length: q.rows * q.cols.length }, (_, i) => key[q.id]?.[i] ?? ''));
+  const draw = () => {
+    cells();
+    grid.replaceChildren(
+      h(
+        'table',
+        { class: 'trace-table' },
+        h('thead', {}, h('tr', {}, q.cols.map((c) => h('th', {}, h('code', {}, c))))),
+        h('tbody', {}, Array.from({ length: q.rows }, (_, r) => h('tr', {}, q.cols.map((c, ci) => h('td', {}, h('input', { value: key[q.id][r * q.cols.length + ci], size: 6, 'aria-label': `Answer row ${r + 1}, ${c}`, oninput: (e) => (key[q.id][r * q.cols.length + ci] = e.target.value) })))))),
+      ),
+      h(
+        'div',
+        { class: 'row' },
+        h('button', { type: 'button', class: 'btn small', onclick: () => ((q.rows = Math.min(30, q.rows + 1)), draw()) }, '＋ Row'),
+        h('button', { type: 'button', class: 'btn small', disabled: q.rows <= 1, onclick: () => ((q.rows = Math.max(1, q.rows - 1)), (key[q.id] = key[q.id].slice(0, q.rows * q.cols.length)), draw()) }, '－ Row'),
+      ),
+    );
+  };
+  colsIn.onchange = () => {
+    const old = q.cols;
+    const next = colsIn.value.split(',').map((c) => c.trim()).filter((c) => /^[A-Za-z_]\w*$/.test(c)).slice(0, 8);
+    const prev = cells();
+    key[q.id] = Array.from({ length: q.rows * next.length }, (_, i) => {
+      const at = old.indexOf(next[i % next.length]);
+      return at < 0 ? '' : prev[Math.floor(i / next.length) * old.length + at] ?? '';
+    });
+    q.cols = next;
+    colsIn.value = next.join(', ');
+    draw();
+  };
+  draw();
+  return h(
+    'div',
+    {},
+    h('label', {}, 'The code students trace (Python)', h('textarea', { class: 'code-input', rows: 6, value: q.code || '', spellcheck: 'false', oninput: (e) => (q.code = e.target.value) })),
+    h('label', {}, 'Typed input, if it asks for any (optional, one answer per line)', h('textarea', { class: 'code-input', rows: 1, value: q.input || '', spellcheck: 'false', oninput: (e) => (q.input = e.target.value) })),
+    h('label', {}, 'Columns: the variables to trace, separated by commas', colsIn),
+    h('p', { class: 'muted small' }, 'The answer: one row each time a variable changes, with only the new value(s) in that row. Students get one mark share per filled-in cell.'),
+    grid,
+    h(
+      'div',
+      { class: 'row' },
+      h('button', {
+        type: 'button', class: 'btn small',
+        onclick: async (e) => {
+          colsIn.onchange();
+          e.target.disabled = true;
+          note.textContent = 'Running…';
+          try {
+            const t = await traceRun(q.code || '', q.cols, q.input || '');
+            q.rows = Math.max(1, t.rows.length);
+            key[q.id] = t.rows.flatMap((r) => q.cols.map((c) => r[c] ?? ''));
+            draw();
+            note.textContent = t.error ? '⚠ It stopped with an error part way: the table shows what ran.' : `✅ Filled in from a real run (${t.rows.length} rows).`;
+          } catch (err) {
+            note.textContent = err.message;
+          }
+          e.target.disabled = false;
+        },
+      }, '▶ Run it to fill in'),
+      note,
+    ),
+  );
 }
 
 // ------------------------------------------------------------------ editor --
@@ -290,6 +419,7 @@ export function editQuestion(q, key) {
       h('p', { class: 'muted small' }, 'Students get the lines jumbled and without indents. They put them in order and indent them. Right only when the whole program matches.'),
     );
   }
+  if (q.type === 'trace') return traceEditor(q, key);
   if (q.type === 'predict') {
     const out = h('textarea', { class: 'code-input', rows: 3, value: key[q.id] ?? '', spellcheck: 'false', 'aria-label': 'What it prints', oninput: (e) => (key[q.id] = e.target.value) });
     const note = h('span', { class: 'muted small' });
@@ -442,6 +572,24 @@ export function answerInput(q, value, onChange, locked, seed) {
       q.input ? h('p', { class: 'muted small' }, 'Typed in when it asks: ', h('code', {}, q.input.split('\n').join(' ⏎ '))) : '',
       h('label', {}, 'What will it print?', h('textarea', { class: 'code-input', rows: Math.min(8, Math.max(3, String(value || '').split('\n').length + 1)), value: value ?? '', disabled: locked, spellcheck: 'false', placeholder: 'Type exactly what you think appears, one line per printed line', oninput: (e) => onChange(e.target.value) })),
     );
+  if (q.type === 'trace') {
+    const cols = q.cols || [];
+    const vals = Array.from({ length: (q.rows || 0) * cols.length }, (_, i) => (Array.isArray(value) ? value[i] ?? '' : ''));
+    if (!locked && !Array.isArray(value)) queueMicrotask(() => onChange([...vals]));
+    return h(
+      'div',
+      { class: 'trace-q' },
+      codeBlock(q.code),
+      q.input ? h('p', { class: 'muted small' }, 'Typed in when it asks: ', h('code', {}, q.input.split('\n').join(' ⏎ '))) : '',
+      h('p', { class: 'muted small' }, 'Write the new value of a variable each time it changes, one row per change. Leave a cell empty if that variable did not change.'),
+      h(
+        'table',
+        { class: 'trace-table' },
+        h('thead', {}, h('tr', {}, cols.map((c) => h('th', {}, h('code', {}, c))))),
+        h('tbody', {}, Array.from({ length: q.rows || 0 }, (_, r) => h('tr', {}, cols.map((c, ci) => h('td', {}, h('input', { value: vals[r * cols.length + ci], disabled: locked, size: 6, 'aria-label': `Row ${r + 1}, ${c}`, oninput: (e) => ((vals[r * cols.length + ci] = e.target.value), onChange([...vals])) })))))),
+      ),
+    );
+  }
   if (q.type === 'number') return h('input', { value: value ?? '', disabled: locked, inputmode: 'decimal', placeholder: 'Your answer, e.g. 12.5 or 3/4', 'aria-label': 'Your answer', oninput: (e) => onChange(e.target.value) });
   if (q.type === 'calc')
     return h(
@@ -534,6 +682,26 @@ export function reviewAnswer(q, ans, right, who) {
   if (q.type === 'predict') {
     const good = outNorm(ans) === outNorm(right);
     return h('div', {}, codeBlock(q.code), h('div', { class: 'two' }, h('div', {}, h('p', { class: 'small' }, good ? 'They predicted ✓' : 'They predicted ✗'), codeBlock(outNorm(ans) || '(blank)', good ? 'right' : 'wrong')), h('div', {}, h('p', { class: 'muted small' }, 'It really prints'), codeBlock(outNorm(right)))));
+  }
+  if (q.type === 'trace') {
+    const cols = q.cols || [];
+    return h(
+      'div',
+      {},
+      codeBlock(q.code),
+      h(
+        'table',
+        { class: 'trace-table' },
+        h('thead', {}, h('tr', {}, cols.map((c) => h('th', {}, h('code', {}, c))))),
+        h('tbody', {}, Array.from({ length: q.rows || 0 }, (_, r) => h('tr', {}, cols.map((c, ci) => {
+          const i = r * cols.length + ci;
+          const want = right?.[i] ?? '';
+          const got = ans?.[i] ?? '';
+          const good = norm(want) === norm(got);
+          return h('td', { class: !want && !got ? '' : good ? 'right' : 'wrong' }, got || (want ? '(blank)' : ''), want && !good ? h('div', { class: 'muted small' }, `✗ ${want}`) : want ? ' ✓' : '');
+        })))),
+      ),
+    );
   }
   if (q.type === 'calc') {
     const vals = variantValues(q, who);

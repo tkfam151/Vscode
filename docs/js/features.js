@@ -112,6 +112,7 @@ export const FEATURES = [
   ['studentphotos', '🖼 Student photos', 'Students can upload their own profile picture in Settings. When off, students choose an emoji instead (teachers can always upload one).'],
   ['eventthemes', '🎉 Event themes', 'Admins add their own themes (a name, emoji decorations and colours) on dates they choose, such as sports day.'],
   ['variants', '🎲 Question variants', 'A maths quiz question with {letters} that become different numbers for each student, marked automatically.'],
+  ['tracetable', '🧮 Trace tables', 'A quiz question where students fill in a table of variable values as code runs; the teacher can fill in the answer by running it. Marks per filled-in cell.'],
   ['predict', '🔮 Predict the output', 'A quiz question where students read code and type exactly what it will print; the teacher can fill in the answer by running it.'],
   ['fixbug', '🐞 Fix the bug', 'In a coding assignment, plant small bugs (< becomes <=, + becomes -…) in working starter code; students fix them until the checks pass.'],
   ['mutants', '🧪 Test my tests', 'In the workspace, students check whether their test file notices small bugs planted in a copy of their code.'],

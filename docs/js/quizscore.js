@@ -72,6 +72,13 @@ export function scoreQuestion(q, ans, right, who = quizUser) {
       const r = calcAnswer(right.formula, variantValues(q, who));
       return v != null && r != null && Math.abs(v - r) <= Math.max(Number(right.tol) || 0, 0.005) + 1e-9 ? pts : 0;
     }
+    case 'trace': {
+      // a share of the points for each filled-in cell of the answer; empty cells don't count
+      if (!Array.isArray(ans) || !Array.isArray(right)) return 0;
+      const filled = right.map((r, i) => [r, i]).filter(([r]) => norm(r));
+      if (!filled.length) return 0;
+      return round2((pts * filled.filter(([r, i]) => norm(r) === norm(ans[i])).length) / filled.length);
+    }
     case 'predict': {
       const o = (x) => String(x ?? '').replace(/\r/g, '').replace(/[ \t]+(\n|$)/g, '$1').replace(/^[ \n\t]+|[ \n\t]+$/g, '');
       return o(ans) === o(right) ? pts : 0;
