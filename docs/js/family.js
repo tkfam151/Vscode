@@ -18,9 +18,12 @@ if (!r) {
   root.replaceChildren(h('div', { class: 'card' }, h('h2', {}, 'Link not found'), h('p', { class: 'muted' }, 'This family link was turned off, or it is not complete. Ask your child to make a new one from their ClassCode dashboard (👪 Family view).')));
 } else {
   document.title = `${r.name} · Family view · ClassCode`;
+  // 👪 book a parents' meeting, when a teacher has offered times
+  const bookingSlot = h('div', {});
+  import('./booking.js').then((m) => bookingSlot.replaceChildren(m.familyBookingCard({ backend, token }))).catch(() => {});
   root.replaceChildren(
     h('h1', {}, `${r.name}'s coding`),
-    h('p', { class: 'muted' }, 'What they are working on in ClassCode. This page is private to your family and cannot change anything.'),
+    h('p', { class: 'muted' }, 'What they are working on in ClassCode. This page is private to your family and cannot change their work.'),
     r.classes.length > 0 && h('p', {}, h('button', { class: 'btn small', onclick: () => printReport(r) }, '🖨 Print or save as PDF')),
     ...(r.classes.length
       ? r.classes.map((c) => {
@@ -64,6 +67,7 @@ if (!r) {
           );
         })
       : [h('p', { class: 'muted' }, 'No classes to show.')]),
+    bookingSlot,
   );
 }
 applyBrand(root);

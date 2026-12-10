@@ -230,6 +230,31 @@ export function create(url, anonKey) {
     async stageFeedback(aid, sid, idx, feedback, checked) {
       ok(await sb.rpc('stage_feedback', { p_assignment: aid, p_student: sid, p_idx: idx, p_feedback: feedback || '', p_checked: !!checked }));
     },
+    // 📅 booking: help times and parents' meetings
+    async bookingList(classId) {
+      return ok(await sb.rpc('booking_list', { p_class: classId })) || [];
+    },
+    async addBookingSlots(classId, x) {
+      return ok(await sb.rpc('booking_add', { p_class: classId, p_kind: x.kind, p_starts: x.starts, p_minutes: x.minutes, p_place: x.place || '', p_note: x.note || '' }));
+    },
+    async deleteBookingSlots(ids) {
+      return ok(await sb.rpc('booking_delete', { p_ids: ids }));
+    },
+    async bookSlot(id, note) {
+      ok(await sb.rpc('booking_book', { p_slot: id, p_note: note || '' }));
+    },
+    async cancelBooking(id) {
+      ok(await sb.rpc('booking_cancel', { p_slot: id }));
+    },
+    async familyBookings(token) {
+      return ok(await sb.rpc('family_booking_list', { p_token: token }));
+    },
+    async familyBook(token, id, name, note) {
+      ok(await sb.rpc('family_book', { p_token: token, p_slot: id, p_name: name || '', p_note: note || '' }));
+    },
+    async familyCancel(token, id) {
+      ok(await sb.rpc('family_cancel', { p_token: token, p_slot: id }));
+    },
     // 🗂 team project boards
     async boardList(classId) {
       return ok(await sb.rpc('board_list', { p_class: classId })) || [];

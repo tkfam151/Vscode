@@ -1231,6 +1231,114 @@ export function create({ tryDemo = false } = {}) {
       Object.assign(s, { feedback: String(feedback || ''), checked: !!checked });
       save(db);
     },
+    // 📅 booking: the teacher offers times; students book help times, families book parents' meetings
+    async bookingList(classId) {
+      need();
+      const db = load();
+      const c = db.classes.find((x) => x.id === classId);
+      const teacher = c && teaches(c, db);
+      if (!c || (!teacher && !db.enrollments.some((e) => e.classId === classId && e.studentId === me.id && (e.kind || 'student') === 'student'))) throw new Error('Class not found');
+      const now = Date.now();
+      const name = (id) => (id && db.users.find((u) => u.id === id)?.displayName) || null;
+      return (db.bookings || [])
+        .filter((b) => b.classId === classId && new Date(b.startsAt) > now - 86400000 && (teacher || b.studentId === me.id || (b.kind === 'help' && new Date(b.startsAt) > now)))
+        .sort((a, b) => a.startsAt.localeCompare(b.startsAt))
+        .map((b) => {
+          const see = teacher || b.studentId === me.id;
+          return { id: b.id, kind: b.kind, startsAt: b.startsAt, minutes: b.minutes, place: b.place, note: b.note, taken: !!b.bookedAt, mine: b.studentId === me.id, studentName: see ? name(b.studentId) : null, bookedName: see ? b.bookedName : null, bookedNote: see ? b.bookedNote : null, bookedAt: teacher ? b.bookedAt : null };
+        });
+    },
+    async addBookingSlots(classId, x) {
+      const db = load();
+      ownClass(db, classId);
+      if (!['help', 'parents'].includes(x.kind)) throw new Error('Unknown kind of time');
+      if (!(x.minutes >= 5 && x.minutes <= 120)) throw new Error('Each time can be 5 to 120 minutes');
+      const starts = [...new Set(x.starts || [])];
+      if (!starts.length || starts.length > 60) throw new Error('Add 1 to 60 times at once');
+      if (starts.some((t) => new Date(t) < Date.now())) throw new Error('Times must be in the future');
+      if (String(x.place || '').length > 300 || String(x.note || '').length > 300) throw new Error('Place and note can be up to 300 letters');
+      db.bookings ||= [];
+      if (db.bookings.filter((b) => b.classId === classId && new Date(b.startsAt) > Date.now()).length + starts.length > 300) throw new Error('A class can have up to 300 future times');
+      for (const t of starts) db.bookings.push({ id: uid(), classId, kind: x.kind, startsAt: new Date(t).toISOString(), minutes: x.minutes, place: String(x.place || '').trim(), note: String(x.note || '').trim(), studentId: null, bookedName: '', bookedNote: '', bookedAt: null });
+      save(db);
+      return starts.length;
+    },
+    async deleteBookingSlots(ids) {
+      need('teacher');
+      const db = load();
+      const before = (db.bookings || []).length;
+      db.bookings = (db.bookings || []).filter((b) => !(ids.includes(b.id) && teaches(db.classes.find((c) => c.id === b.classId), db)));
+      save(db);
+      return before - db.bookings.length;
+    },
+    async bookSlot(id, note) {
+      need('student');
+      const db = load();
+      const b = (db.bookings || []).find((x) => x.id === id);
+      const c = b && db.classes.find((x) => x.id === b.classId);
+      if (!b || b.kind !== 'help' || !db.enrollments.some((e) => e.classId === b.classId && e.studentId === me.id && (e.kind || 'student') === 'student') || (db.orgs || []).find((o) => o.id === c?.orgId)?.features?.booking === false) throw new Error('Time not found');
+      if (new Date(b.startsAt) <= Date.now()) throw new Error('That time has passed');
+      if (b.bookedAt) throw new Error('Someone has just booked that time. Pick another one.');
+      if (String(note || '').length > 500) throw new Error('The note can be up to 500 letters');
+      if (db.bookings.filter((x) => x.classId === b.classId && x.kind === 'help' && x.studentId === me.id && new Date(x.startsAt) > Date.now()).length >= 2) throw new Error('You can book up to 2 help times at once. Cancel one first.');
+      Object.assign(b, { studentId: me.id, bookedName: '', bookedNote: String(note || ''), bookedAt: new Date().toISOString() });
+      save(db);
+    },
+    async cancelBooking(id) {
+      need();
+      const db = load();
+      const b = (db.bookings || []).find((x) => x.id === id);
+      const ok = b && (teaches(db.classes.find((c) => c.id === b.classId), db) || (b.studentId === me.id && b.kind === 'help' && new Date(b.startsAt) > Date.now()));
+      if (!ok) throw new Error('Booking not found');
+      Object.assign(b, { studentId: null, bookedName: '', bookedNote: '', bookedAt: null });
+      save(db);
+    },
+    async familyBookings(token) {
+      const db = load();
+      const f = (db.familyLinks || []).find((x) => x.token === token);
+      if (!f) return null;
+      const sid = f.studentId;
+      const on = (c) => { const ft = (db.orgs || []).find((o) => o.id === c.orgId)?.features || {}; return ft.family !== false && ft.booking !== false; };
+      const future = (b) => new Date(b.startsAt) > Date.now();
+      return db.enrollments
+        .filter((e) => e.studentId === sid && (e.kind || 'student') === 'student')
+        .map((e) => db.classes.find((c) => c.id === e.classId))
+        .filter((c) => c && !c.archivedAt && on(c) && (db.bookings || []).some((b) => b.classId === c.id && b.kind === 'parents' && future(b)))
+        .sort((a, b) => a.name.localeCompare(b.name))
+        .map((c) => ({
+          classId: c.id,
+          className: c.name,
+          teacher: db.users.find((u) => u.id === c.teacherId)?.displayName || '',
+          slots: (db.bookings || [])
+            .filter((b) => b.classId === c.id && b.kind === 'parents' && future(b) && (!b.bookedAt || b.studentId === sid))
+            .sort((a, b) => a.startsAt.localeCompare(b.startsAt))
+            .map((b) => ({ id: b.id, startsAt: b.startsAt, minutes: b.minutes, place: b.place, note: b.note, taken: !!b.bookedAt, mine: b.studentId === sid, bookedName: b.studentId === sid ? b.bookedName : null })),
+        }));
+    },
+    async familyBook(token, id, name, note) {
+      const db = load();
+      const f = (db.familyLinks || []).find((x) => x.token === token);
+      const b = (db.bookings || []).find((x) => x.id === id);
+      const c = b && db.classes.find((x) => x.id === b.classId);
+      const ft = (c && (db.orgs || []).find((o) => o.id === c.orgId)?.features) || {};
+      if (!f || !b || b.kind !== 'parents' || !db.enrollments.some((e) => e.classId === b.classId && e.studentId === f.studentId && (e.kind || 'student') === 'student') || ft.family === false || ft.booking === false) throw new Error('Time not found');
+      if (new Date(b.startsAt) <= Date.now()) throw new Error('That time has passed');
+      if (b.bookedAt) throw new Error('Someone has just booked that time. Pick another one.');
+      const nm = String(name || '').trim();
+      if (!nm || nm.length > 80) throw new Error('Please give your name');
+      if (String(note || '').length > 500) throw new Error('The note can be up to 500 letters');
+      if (db.bookings.some((x) => x.classId === b.classId && x.kind === 'parents' && x.studentId === f.studentId && new Date(x.startsAt) > Date.now())) throw new Error('You already have a meeting booked for this class. Cancel it first to pick another time.');
+      Object.assign(b, { studentId: f.studentId, bookedName: nm, bookedNote: String(note || ''), bookedAt: new Date().toISOString() });
+      save(db);
+    },
+    async familyCancel(token, id) {
+      const db = load();
+      const f = (db.familyLinks || []).find((x) => x.token === token);
+      const b = (db.bookings || []).find((x) => x.id === id);
+      if (!f || !b || b.kind !== 'parents' || b.studentId !== f.studentId || new Date(b.startsAt) <= Date.now()) throw new Error('Booking not found');
+      Object.assign(b, { studentId: null, bookedName: '', bookedNote: '', bookedAt: null });
+      save(db);
+    },
     // 🗂 team project boards (teams of students share a to do / doing / done board)
     async boardList(classId) {
       need();

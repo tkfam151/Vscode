@@ -5259,6 +5259,156 @@ begin
   delete from public.board_cards c where c.id = p_card;
 end $$;
 
+-- 📅 Booking: the teacher offers times; students book 🙋 help times, and parents book 👪 parents'
+-- meetings from the family page (the family link stands in for a sign-in).
+create table if not exists public.booking_slots (
+  id uuid primary key default gen_random_uuid(),
+  class_id uuid not null references public.classes (id) on delete cascade,
+  kind text not null check (kind in ('help', 'parents')),
+  starts_at timestamptz not null,
+  minutes smallint not null check (minutes between 5 and 120),
+  place text not null default '' check (char_length(place) <= 300),
+  note text not null default '' check (char_length(note) <= 300),
+  student_id uuid references public.profiles (id) on delete set null,
+  booked_name text not null default '' check (char_length(booked_name) <= 80),
+  booked_note text not null default '' check (char_length(booked_note) <= 500),
+  booked_at timestamptz,
+  created_at timestamptz not null default now()
+);
+create index if not exists booking_slots_class on public.booking_slots (class_id, starts_at);
+create index if not exists booking_slots_student on public.booking_slots (student_id) where student_id is not null;
+alter table public.booking_slots enable row level security;
+
+-- the teacher adds times: one slot for each start time
+create or replace function public.booking_add(p_class uuid, p_kind text, p_starts timestamptz[], p_minutes int, p_place text, p_note text) returns int
+language plpgsql security definer set search_path = '' as $$
+declare v_n int;
+begin
+  if not public.is_class_teacher(p_class) then raise exception 'Class not found'; end if;
+  if p_kind not in ('help', 'parents') then raise exception 'Unknown kind of time'; end if;
+  if p_minutes is null or p_minutes not between 5 and 120 then raise exception 'Each time can be 5 to 120 minutes'; end if;
+  if coalesce(array_length(p_starts, 1), 0) not between 1 and 60 then raise exception 'Add 1 to 60 times at once'; end if;
+  if exists (select 1 from unnest(p_starts) s where s < now()) then raise exception 'Times must be in the future'; end if;
+  if char_length(coalesce(p_place, '')) > 300 or char_length(coalesce(p_note, '')) > 300 then raise exception 'Place and note can be up to 300 letters'; end if;
+  if (select count(*) from public.booking_slots b where b.class_id = p_class and b.starts_at > now()) + array_length(p_starts, 1) > 300 then
+    raise exception 'A class can have up to 300 future times';
+  end if;
+  insert into public.booking_slots (class_id, kind, starts_at, minutes, place, note)
+  select p_class, p_kind, s, p_minutes, trim(coalesce(p_place, '')), trim(coalesce(p_note, '')) from (select distinct unnest(p_starts) as s) x;
+  get diagnostics v_n = row_count;
+  return v_n;
+end $$;
+
+create or replace function public.booking_delete(p_ids uuid[]) returns int
+language plpgsql security definer set search_path = '' as $$
+declare v_n int;
+begin
+  delete from public.booking_slots b where b.id = any (p_ids) and public.is_class_teacher(b.class_id);
+  get diagnostics v_n = row_count;
+  return v_n;
+end $$;
+
+-- teacher: every time from yesterday on, with who booked it. Student: free help times, and their own bookings.
+create or replace function public.booking_list(p_class uuid) returns json
+language plpgsql stable security definer set search_path = '' as $$
+declare v_teacher boolean := public.is_class_teacher(p_class);
+begin
+  if not v_teacher and not public.is_class_member(p_class) then raise exception 'Class not found'; end if;
+  return (select coalesce(json_agg(json_build_object(
+      'id', b.id, 'kind', b.kind, 'startsAt', b.starts_at, 'minutes', b.minutes, 'place', b.place, 'note', b.note,
+      'taken', b.student_id is not null or b.booked_at is not null,
+      'mine', coalesce(b.student_id = (select auth.uid()), false),
+      'studentName', case when v_teacher or b.student_id = (select auth.uid()) then (select p.display_name from public.profiles p where p.id = b.student_id) end,
+      'bookedName', case when v_teacher or b.student_id = (select auth.uid()) then b.booked_name end,
+      'bookedNote', case when v_teacher or b.student_id = (select auth.uid()) then b.booked_note end,
+      'bookedAt', case when v_teacher then b.booked_at end) order by b.starts_at), '[]'::json)
+    from public.booking_slots b
+    where b.class_id = p_class and b.starts_at > now() - interval '1 day'
+      and (v_teacher or b.student_id = (select auth.uid()) or (b.kind = 'help' and b.starts_at > now())));
+end $$;
+
+-- a student books a help time (up to 2 upcoming in a class)
+create or replace function public.booking_book(p_slot uuid, p_note text) returns void
+language plpgsql security definer set search_path = '' as $$
+declare v_s public.booking_slots;
+begin
+  select * into v_s from public.booking_slots b where b.id = p_slot for update;
+  if v_s.id is null or v_s.kind <> 'help' or not exists (select 1 from public.enrollments e where e.class_id = v_s.class_id and e.student_id = (select auth.uid()) and e.kind = 'student')
+     or not public.feature_on((select c.org_id from public.classes c where c.id = v_s.class_id), 'booking') then
+    raise exception 'Time not found';
+  end if;
+  if v_s.starts_at <= now() then raise exception 'That time has passed'; end if;
+  if v_s.booked_at is not null then raise exception 'Someone has just booked that time. Pick another one.'; end if;
+  if char_length(coalesce(p_note, '')) > 500 then raise exception 'The note can be up to 500 letters'; end if;
+  if (select count(*) from public.booking_slots b where b.class_id = v_s.class_id and b.kind = 'help' and b.student_id = (select auth.uid()) and b.starts_at > now()) >= 2 then
+    raise exception 'You can book up to 2 help times at once. Cancel one first.';
+  end if;
+  update public.booking_slots b set student_id = (select auth.uid()), booked_name = '', booked_note = coalesce(p_note, ''), booked_at = now() where b.id = p_slot;
+end $$;
+
+-- the student cancels their own help time before it starts; a teacher can free any time
+create or replace function public.booking_cancel(p_slot uuid) returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  update public.booking_slots b set student_id = null, booked_name = '', booked_note = '', booked_at = null
+   where b.id = p_slot and (public.is_class_teacher(b.class_id) or (b.student_id = (select auth.uid()) and b.kind = 'help' and b.starts_at > now()));
+  if not found then raise exception 'Booking not found'; end if;
+end $$;
+
+-- the family page: parents' meeting times in the student's classes (school has family view and booking on)
+create or replace function public.family_booking_list(p_token text) returns json
+language plpgsql stable security definer set search_path = '' as $$
+declare v_student uuid;
+begin
+  select f.student_id into v_student from public.family_links f where f.token = p_token;
+  if v_student is null then return null; end if;
+  return (select coalesce(json_agg(json_build_object('classId', c.id, 'className', c.name,
+      'teacher', (select t.display_name from public.profiles t where t.id = c.teacher_id),
+      'slots', (select coalesce(json_agg(json_build_object('id', b.id, 'startsAt', b.starts_at, 'minutes', b.minutes, 'place', b.place, 'note', b.note,
+                  'taken', b.booked_at is not null, 'mine', coalesce(b.student_id = v_student, false),
+                  'bookedName', case when b.student_id = v_student then b.booked_name end) order by b.starts_at), '[]'::json)
+                from public.booking_slots b where b.class_id = c.id and b.kind = 'parents' and b.starts_at > now()
+                  and (b.booked_at is null or b.student_id = v_student))) order by c.name), '[]'::json)
+    from public.enrollments e join public.classes c on c.id = e.class_id
+    where e.student_id = v_student and e.kind = 'student' and c.archived_at is null
+      and public.feature_on(c.org_id, 'family') and public.feature_on(c.org_id, 'booking')
+      and exists (select 1 from public.booking_slots b where b.class_id = c.id and b.kind = 'parents' and b.starts_at > now()));
+end $$;
+
+-- a parent books (one upcoming meeting for each class) or cancels
+create or replace function public.family_book(p_token text, p_slot uuid, p_name text, p_note text) returns void
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_student uuid;
+  v_s public.booking_slots;
+begin
+  select f.student_id into v_student from public.family_links f where f.token = p_token;
+  select * into v_s from public.booking_slots b where b.id = p_slot for update;
+  if v_student is null or v_s.id is null or v_s.kind <> 'parents'
+     or not exists (select 1 from public.enrollments e join public.classes c on c.id = e.class_id
+                    where e.class_id = v_s.class_id and e.student_id = v_student and e.kind = 'student'
+                      and public.feature_on(c.org_id, 'family') and public.feature_on(c.org_id, 'booking')) then
+    raise exception 'Time not found';
+  end if;
+  if v_s.starts_at <= now() then raise exception 'That time has passed'; end if;
+  if v_s.booked_at is not null then raise exception 'Someone has just booked that time. Pick another one.'; end if;
+  if char_length(trim(coalesce(p_name, ''))) not between 1 and 80 then raise exception 'Please give your name'; end if;
+  if char_length(coalesce(p_note, '')) > 500 then raise exception 'The note can be up to 500 letters'; end if;
+  if exists (select 1 from public.booking_slots b where b.class_id = v_s.class_id and b.kind = 'parents' and b.student_id = v_student and b.starts_at > now()) then
+    raise exception 'You already have a meeting booked for this class. Cancel it first to pick another time.';
+  end if;
+  update public.booking_slots b set student_id = v_student, booked_name = trim(p_name), booked_note = coalesce(p_note, ''), booked_at = now() where b.id = p_slot;
+end $$;
+
+create or replace function public.family_cancel(p_token text, p_slot uuid) returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  update public.booking_slots b set student_id = null, booked_name = '', booked_note = '', booked_at = null
+   where b.id = p_slot and b.kind = 'parents' and b.starts_at > now()
+     and b.student_id = (select f.student_id from public.family_links f where f.token = p_token);
+  if not found then raise exception 'Booking not found'; end if;
+end $$;
+
 -- 📓 My errors: the student's own list, with how they fix each one
 create or replace function public.my_errors() returns json
 language sql stable security definer set search_path = '' as $$
@@ -5563,6 +5713,22 @@ revoke all on function public.board_card_save(uuid, jsonb) from public, anon;
 grant execute on function public.board_card_save(uuid, jsonb) to authenticated;
 revoke all on function public.board_card_delete(uuid) from public, anon;
 grant execute on function public.board_card_delete(uuid) to authenticated;
+revoke all on function public.booking_add(uuid, text, timestamptz[], int, text, text) from public, anon;
+grant execute on function public.booking_add(uuid, text, timestamptz[], int, text, text) to authenticated;
+revoke all on function public.booking_delete(uuid[]) from public, anon;
+grant execute on function public.booking_delete(uuid[]) to authenticated;
+revoke all on function public.booking_list(uuid) from public, anon;
+grant execute on function public.booking_list(uuid) to authenticated;
+revoke all on function public.booking_book(uuid, text) from public, anon;
+grant execute on function public.booking_book(uuid, text) to authenticated;
+revoke all on function public.booking_cancel(uuid) from public, anon;
+grant execute on function public.booking_cancel(uuid) to authenticated;
+revoke all on function public.family_booking_list(text) from public;
+grant execute on function public.family_booking_list(text) to anon, authenticated;
+revoke all on function public.family_book(text, uuid, text, text) from public;
+grant execute on function public.family_book(text, uuid, text, text) to anon, authenticated;
+revoke all on function public.family_cancel(text, uuid) from public;
+grant execute on function public.family_cancel(text, uuid) to anon, authenticated;
 revoke all on function public.my_snippet_list() from public, anon;
 grant execute on function public.my_snippet_list() to authenticated;
 revoke all on function public.save_my_snippet(text, text, text) from public, anon;
