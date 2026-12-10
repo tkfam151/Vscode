@@ -63,17 +63,20 @@ function boot() {
     py.setStderr(sink);
     py.FS.mkdirTree(ROOT);
     py.FS.mkdirTree('/ccsim');
-    // same ?v= version tag as this file, so an update isn't stuck in the browser cache
-    const { VEX_SIM } = await import(`./vex-sim.js${new URL(import.meta.url).search}`);
+    // same ?v= version tag as this file, so an update isn't stuck in the browser cache; loaded side by side
+    const v = new URL(import.meta.url).search;
+    const [{ VEX_SIM }, { TURTLE_SIM }, { SOUND_SIM, UI_SIM }, { GAME_SIM }, { MICROBIT_SIM, MUSIC_SIM, RADIO_SIM }] = await Promise.all([
+      import(`./vex-sim.js${v}`),
+      import(`./turtle-sim.js${v}`),
+      import(`./pyextras-sim.js${v}`),
+      import(`./game-sim.js${v}`),
+      import(`./microbit-sim.js${v}`),
+    ]);
     py.FS.writeFile('/ccsim/vex.py', VEX_SIM);
-    const { TURTLE_SIM } = await import(`./turtle-sim.js${new URL(import.meta.url).search}`);
     py.FS.writeFile('/ccsim/turtle.py', TURTLE_SIM);
-    const { SOUND_SIM, UI_SIM } = await import(`./pyextras-sim.js${new URL(import.meta.url).search}`);
     py.FS.writeFile('/ccsim/sound.py', SOUND_SIM);
     py.FS.writeFile('/ccsim/ui.py', UI_SIM);
-    const { GAME_SIM } = await import(`./game-sim.js${new URL(import.meta.url).search}`);
     py.FS.writeFile('/ccsim/game.py', GAME_SIM);
-    const { MICROBIT_SIM, MUSIC_SIM, RADIO_SIM } = await import(`./microbit-sim.js${new URL(import.meta.url).search}`);
     py.FS.writeFile('/ccsim/microbit.py', MICROBIT_SIM);
     py.FS.writeFile('/ccsim/music.py', MUSIC_SIM);
     py.FS.writeFile('/ccsim/radio.py', RADIO_SIM);
@@ -401,6 +404,11 @@ async function withProject(files, fn, dirs = [], requirements = []) {
 }
 
 self.onmessage = async ({ data }) => {
+  // ⚡ start Python early (when the workspace opens), so the first Run doesn't wait for it
+  if (data.type === 'warm') {
+    boot().catch(() => (ready = null));
+    return;
+  }
   if (data.type === 'keys') {
     simKeys = JSON.stringify(data.keys || []);
     return;

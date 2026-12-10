@@ -44,6 +44,8 @@ const norm = (s) => String(s ?? '').replace(/\r/g, '').split('\n').map((l) => l.
 
 let worker = null;
 const pyWorker = () => (worker ||= new Worker(new URL('./py-worker.js', import.meta.url), { type: 'module' }));
+/** ⚡ Starts Python early (for checks and contests), so the first check doesn't wait for it. */
+export const warmPython = () => pyWorker().postMessage({ type: 'warm' });
 
 /** Run `code` with `input` and return { output, status }; stops after `ms`. */
 export function runPython(code, input, ms = 20000) {

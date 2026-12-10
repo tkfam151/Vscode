@@ -3014,6 +3014,8 @@ async function main() {
 
     const session = new Session({ write, vfs, onPreview: showPreview, compileTs, ...shellIdentity });
     term.onData((d) => session.input(d));
+    // ⚡ a project with Python in it: start Python now, while the student reads the code
+    if (vfs.entries().some(([p]) => /\.py$/.test(p))) (window.requestIdleCallback || setTimeout)(() => session.warmPython(), { timeout: 2000 });
     // The snapshot already holds everything written so far, so drop output still waiting to be sent.
     const snapshot = () => {
       clearTimeout(flushTimer);

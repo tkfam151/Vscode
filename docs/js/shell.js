@@ -747,6 +747,16 @@ export class Session {
   killPython() {
     this.pyWorker?.terminate();
     this.pyWorker = null;
+    // ⚡ get the next Python ready straight away, so Run after Stop is quick
+    if (!this.disposed) setTimeout(() => !this.disposed && this.warmPython(), 300);
+  }
+
+  /** ⚡ Starts Python in the background, so the first Run doesn't wait for it. */
+  warmPython() {
+    if (this.disposed) return;
+    const fresh = !this.pyWorker;
+    this.ensurePyWorker().postMessage({ type: 'warm' });
+    if (fresh) this.pyFresh = false;
   }
 
   runPython(job, stdin) {
