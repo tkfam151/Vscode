@@ -173,6 +173,7 @@ export function schoolDashboardView({ backend, page, orgId = null, pickOrg = fal
   restoreBtn.onclick = () => setArchived(false);
   showArchived.onchange = draw;
 
+  const notices = h('div', { 'data-feature': 'staffnotices' });
   const picker = orgPicker({
     backend,
     orgId,
@@ -180,6 +181,9 @@ export function schoolDashboardView({ backend, page, orgId = null, pickOrg = fal
     onChange: (id) => {
       orgId = id;
       exportWrap.replaceChildren(exportButton({ backend, orgId, name: orgName || 'school' }));
+      // 📣 staff notices: post to every teacher in this school
+      if (orgId) import('./schooltools.js').then((m) => notices.replaceChildren(m.staffNoticesCard({ backend, orgId, isAdmin: true }))).catch(() => {});
+      else notices.replaceChildren();
       load();
     },
   });
@@ -197,9 +201,14 @@ export function schoolDashboardView({ backend, page, orgId = null, pickOrg = fal
       h('a', { class: 'btn', href: '#/activity' }, '📜 Activity log'),
       h('a', { class: 'btn', href: '#/stats' }, '📈 Usage'),
       h('a', { class: 'btn', href: '#/safety' }, '🚩 Safety'),
+      h('a', { class: 'btn', href: '#/new-year', 'data-feature': 'newyear', title: "Make next year's classes, bring the students across and archive this year's" }, '🔄 New school year'),
+      h('a', { class: 'btn', href: '#/departments', 'data-feature': 'departments' }, '🧑‍🤝‍🧑 Departments'),
+      h('a', { class: 'btn', href: '#/sign-in-activity', 'data-feature': 'signinactivity' }, '🔐 Sign-in activity'),
+      h('a', { class: 'btn', href: '#/storage', 'data-feature': 'storage' }, '📦 Storage use'),
       h('a', { class: 'btn', href: 'check.html', target: '_blank', rel: 'noopener', 'data-feature': 'computercheck', title: 'Open this on a lab computer to see if ClassCode will work well on it' }, '💻 Computer check'),
     ),
     h('div', { class: 'card' }, h('h3', {}, '📢 Message the whole school'), h('p', { class: 'muted small' }, 'It shows on every current class page, like a teacher\'s class message.'), msg, h('div', { class: 'row' }, h('button', { class: 'btn primary', type: 'button', onclick: sendMsg }, 'Send to every class'), msgStatus)),
+    notices,
     backlog,
     h('div', { class: 'row spread' }, h('h3', {}, 'Classes'), h('label', { class: 'inline small' }, showArchived, 'Show archived classes')),
     table,

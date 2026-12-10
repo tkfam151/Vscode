@@ -1867,3 +1867,20 @@ button.parsons-line:hover:not(:disabled) { border-color: #2563eb; }
 .log-body p { margin: 4px 0; }
 .log-note { white-space: pre-wrap; background: #f8fafc; padding: 6px 10px; border-radius: 6px; }
 .lesson-log-row { align-items: center; gap: 10px; }
+
+/* 🏫 Batch CC: school tools */
+.new-year-table input:not([type]) { width: 100%; min-width: 10rem; }
+.new-year-log { margin: 0.5rem 0 0; padding-left: 1.2rem; }
+.dept-editor table { margin: 0.5rem 0; }
+.dept-links { padding-left: 1.2rem; }
+.dept-links li { margin: 0.25rem 0; }
+.staff-notices .notice-list { list-style: none; padding: 0; margin: 0; }
+.staff-notices .notice-list li { border-left: 4px solid var(--border, #ddd); padding: 0.4rem 0.6rem; margin: 0.4rem 0; }
+.staff-notices .notice-list li.unread { border-left-color: var(--accent, #2563eb); background: #f5f8ff; }
+.staff-notices .notice-body { white-space: pre-wrap; margin: 0.3rem 0; }
+.notice-post { margin-top: 0.6rem; display: grid; gap: 0.4rem; }
+.notice-post[open] { display: grid; }
+.signin-table tr.flagged { background: #fff7e6; }
+.signin-table .warn { color: #a15c00; }
+.storage-total { font-size: 1.1rem; }
+.storage-bar { height: 6px; width: var(--w); min-width: 2px; background: var(--accent, #2563eb); border-radius: 3px; margin-bottom: 2px; }

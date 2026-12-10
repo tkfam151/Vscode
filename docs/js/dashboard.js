@@ -97,10 +97,19 @@ const puzzlesView = lazyView(() => import('./puzzles.js'), 'puzzlesView');
 const rubricBankView = lazyView(() => import('./teachkit.js'), 'rubricBankView');
 const secondMarkView = lazyView(() => import('./teachkit.js'), 'secondMarkView');
 const lessonLogsView = lazyView(() => import('./teachkit.js'), 'lessonLogsView');
+const newYearView = lazyView(() => import('./schooltools.js'), 'newYearView');
+const departmentsView = lazyView(() => import('./schooltools.js'), 'departmentsView');
+const signInActivityView = lazyView(() => import('./schooltools.js'), 'signInActivityView');
+const storageView = lazyView(() => import('./schooltools.js'), 'storageView');
 // a card from teachkit.js, loaded when the class page opens
 const kitSlot = (key, make) => {
   const d = h('div', { 'data-feature': key });
   import('./teachkit.js').then((m) => d.replaceChildren(make(m)));
+  return d;
+};
+const kitSlotFrom = (path, key, make) => {
+  const d = h('div', { 'data-feature': key });
+  import(path).then((m) => d.replaceChildren(make(m)));
   return d;
 };
 const streamView = lazyView(() => import('./stream.js'), 'streamView');
@@ -706,8 +715,9 @@ function teacherHome() {
 
   load().catch((e) => showError(err, e));
   return page(
-    h('div', { class: 'row spread' }, h('h2', {}, isAdmin ? 'All classes' : 'My classes'), h('div', { class: 'row' }, h('a', { class: 'btn small', href: '#/to-review', 'data-feature': 'toreview', title: 'Work waiting to be marked or returned, in all your classes' }, '📥 To review'), search)),
+    h('div', { class: 'row spread' }, h('h2', {}, isAdmin ? 'All classes' : 'My classes'), h('div', { class: 'row' }, h('a', { class: 'btn small', href: '#/to-review', 'data-feature': 'toreview', title: 'Work waiting to be marked or returned, in all your classes' }, '📥 To review'), me.orgId && h('a', { class: 'btn small', href: '#/departments', 'data-feature': 'departments', title: "Your department's classes and shared links" }, '🧑‍🤝‍🧑 Department'), search)),
     termLine,
+    (me.orgId || (isAdmin && school)) && kitSlotFrom('./schooltools.js', 'staffnotices', (m) => m.staffNoticesCard({ backend, orgId: me.orgId || school?.id || null, isAdmin })),
     guide,
     isAdmin && h('p', { class: 'muted' }, me.role === 'owner' ? (school ? `As the owner you can manage every class at ${school.name}.` : 'As the owner you can open and manage every class at every school and CCA.') : 'As an admin you can open and manage every class in your school or CCA.'),
     form,
@@ -1770,6 +1780,10 @@ function render() {
   else if (isAdminRole(me) && location.hash === '#/bulk') view = bulkSetupView({ backend, page });
   else if (isAdminRole(me) && location.hash === '#/activity')
     view = activityView({ backend, page, orgId: me.role === 'owner' ? school?.id || null : me.orgId || null, pickOrg: me.role === 'owner' && !school });
+  else if (isAdminRole(me) && ['#/new-year', '#/departments', '#/sign-in-activity', '#/storage'].includes(location.hash)) {
+    const args = { backend, page, me, isAdmin: true, orgId: me.role === 'owner' ? school?.id || null : me.orgId || null, pickOrg: me.role === 'owner' && !school };
+    view = { '#/new-year': newYearView, '#/departments': departmentsView, '#/sign-in-activity': signInActivityView, '#/storage': storageView }[location.hash](args);
+  }
   else if (isAdminRole(me) && location.hash === '#/safety')
     view = safetyReportsView({ backend, page, orgId: me.role === 'owner' ? school?.id || null : me.orgId || null, pickOrg: me.role === 'owner' && !school, heading: `🚩 Safety reports${(school || homeOrg)?.name ? ` · ${(school || homeOrg).name}` : ''}` });
   else if (isAdminRole(me) && location.hash === '#/stats') view = statsView({ backend, page });
@@ -1796,6 +1810,7 @@ function render() {
     else if (hash === '#/rubrics') view = rubricBankView({ backend, page });
     else if ((m = /^#\/second-mark\/([\w-]+)\/([\w-]+)$/.exec(hash))) view = secondMarkView({ backend, page, classId: m[1], assignmentId: m[2], me });
     else if ((m = /^#\/lesson-logs\/([\w-]+)$/.exec(hash))) view = lessonLogsView({ backend, page, classId: m[1] });
+    else if (hash === '#/departments') view = departmentsView({ backend, page, me, orgId: me.orgId || null });
     else if ((m = /^#\/replay\/([\w-]+)\/([\w-]+)$/.exec(hash))) view = replayView({ backend, page, classId: m[1], workspaceId: m[2] });
     else if ((m = /^#\/seating\/([\w-]+)$/.exec(hash))) view = seatingView({ backend, page, classId: m[1], workspaceUrl });
     else if ((m = /^#\/similar\/([\w-]+)(?:\/([\w-]+))?$/.exec(hash))) view = similarityView({ backend, page, classId: m[1], assignmentId: m[2] });

@@ -4453,6 +4453,321 @@ begin
   delete from public.lesson_logs where id = p_id;
 end $$;
 
+-- 🔄 New school year: put every student of one class into another (with its starter files),
+-- for the school's admins, or a teacher of both classes.
+create or replace function public.move_students(p_from uuid, p_to uuid) returns int
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_n int := 0;
+  r record;
+  v_ws uuid;
+begin
+  if p_from = p_to then raise exception 'Pick two different classes'; end if;
+  if not ((public.is_class_teacher(p_from) and public.is_class_teacher(p_to))
+          or (public.can_admin_org((select c.org_id from public.classes c where c.id = p_from))
+              and public.can_admin_org((select c.org_id from public.classes c where c.id = p_to)))) then
+    raise exception 'Class not found';
+  end if;
+  for r in select e.student_id from public.enrollments e where e.class_id = p_from and e.kind = 'student'
+           and not exists (select 1 from public.enrollments x where x.class_id = p_to and x.student_id = e.student_id) loop
+    insert into public.enrollments (class_id, student_id) values (p_to, r.student_id) returning id into v_ws;
+    insert into public.files (workspace_id, path, content) select v_ws, cf.path, cf.content from public.class_files cf where cf.class_id = p_to;
+    v_n := v_n + 1;
+  end loop;
+  return v_n;
+end $$;
+
+-- 🧑‍🤝‍🧑 Departments: groups of teachers in a school, with a shared page of links
+create table if not exists public.departments (
+  id uuid primary key default gen_random_uuid(),
+  org_id uuid not null references public.organizations (id) on delete cascade,
+  name text not null check (char_length(name) between 1 and 80),
+  created_at timestamptz not null default now()
+);
+create table if not exists public.department_members (
+  department_id uuid not null references public.departments (id) on delete cascade,
+  user_id uuid not null references public.profiles (id) on delete cascade,
+  is_head boolean not null default false,
+  primary key (department_id, user_id)
+);
+create table if not exists public.department_links (
+  id uuid primary key default gen_random_uuid(),
+  department_id uuid not null references public.departments (id) on delete cascade,
+  title text not null check (char_length(title) between 1 and 120),
+  url text not null check (url ~ '^https?://' and char_length(url) <= 1000),
+  added_by uuid references public.profiles (id) on delete set null,
+  created_at timestamptz not null default now()
+);
+alter table public.departments enable row level security;
+alter table public.department_members enable row level security;
+alter table public.department_links enable row level security;
+
+create or replace function public.cc_in_department(p_dept uuid) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select exists (select 1 from public.department_members m where m.department_id = p_dept and m.user_id = (select auth.uid()))
+      or public.can_admin_org((select d.org_id from public.departments d where d.id = p_dept));
+$$;
+
+-- the school's departments (admins: all; teachers: the ones they're in)
+create or replace function public.org_departments(p_org uuid) returns json
+language sql stable security definer set search_path = '' as $$
+  select coalesce(json_agg(json_build_object('id', d.id, 'name', d.name,
+      'members', (select coalesce(json_agg(json_build_object('id', p.id, 'name', p.display_name, 'head', m.is_head) order by m.is_head desc, lower(p.display_name)), '[]'::json)
+                  from public.department_members m join public.profiles p on p.id = m.user_id where m.department_id = d.id))
+      order by lower(d.name)), '[]'::json)
+  from public.departments d
+  where d.org_id = p_org and public.is_staff()
+    and (public.can_admin_org(p_org) or exists (select 1 from public.department_members m where m.department_id = d.id and m.user_id = (select auth.uid())));
+$$;
+
+create or replace function public.save_department(p_org uuid, p_id uuid, p_name text, p_members uuid[], p_heads uuid[] default '{}') returns uuid
+language plpgsql security definer set search_path = '' as $$
+declare v_id uuid := p_id;
+begin
+  if p_org is null or not public.can_admin_org(p_org) then raise exception 'Only the school''s admins can change departments'; end if;
+  if char_length(trim(coalesce(p_name, ''))) not between 1 and 80 then raise exception 'Give the department a name of up to 80 characters'; end if;
+  if v_id is null then
+    if (select count(*) from public.departments d where d.org_id = p_org) >= 50 then raise exception 'Up to 50 departments'; end if;
+    insert into public.departments (org_id, name) values (p_org, trim(p_name)) returning id into v_id;
+  else
+    update public.departments d set name = trim(p_name) where d.id = v_id and d.org_id = p_org;
+    if not found then raise exception 'Department not found'; end if;
+  end if;
+  delete from public.department_members m where m.department_id = v_id;
+  insert into public.department_members (department_id, user_id, is_head)
+  select v_id, p.id, p.id = any(coalesce(p_heads, '{}')) from public.profiles p
+  where p.id = any(coalesce(p_members, '{}')) and p.role in ('teacher', 'admin', 'owner') and p.org_id is not distinct from p_org;
+  return v_id;
+end $$;
+
+create or replace function public.delete_department(p_id uuid) returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  if not public.can_admin_org((select d.org_id from public.departments d where d.id = p_id)) then raise exception 'Department not found'; end if;
+  delete from public.departments where id = p_id;
+end $$;
+
+-- one department's page: members, their classes this term, and the shared links
+create or replace function public.department_page(p_id uuid) returns json
+language plpgsql stable security definer set search_path = '' as $$
+begin
+  if not public.cc_in_department(p_id) then raise exception 'Department not found'; end if;
+  return (select json_build_object('id', d.id, 'name', d.name,
+    'members', (select coalesce(json_agg(json_build_object('id', p.id, 'name', p.display_name, 'head', m.is_head) order by m.is_head desc, lower(p.display_name)), '[]'::json)
+                from public.department_members m join public.profiles p on p.id = m.user_id where m.department_id = d.id),
+    'classes', (select coalesce(json_agg(json_build_object('id', c.id, 'name', c.name, 'teacherName', t.display_name,
+                  'students', (select count(*) from public.enrollments e where e.class_id = c.id and e.kind = 'student'),
+                  'handIns7', (select count(*) from public.submissions s where s.class_id = c.id and s.turned_in_at >= now() - interval '7 days'),
+                  'toMark', (select count(*) from public.submissions s where s.class_id = c.id and s.status = 'turned_in')) order by lower(t.display_name), lower(c.name)), '[]'::json)
+                from public.classes c join public.profiles t on t.id = c.teacher_id
+                where c.archived_at is null and c.teacher_id in (select m.user_id from public.department_members m where m.department_id = d.id)),
+    'links', (select coalesce(json_agg(json_build_object('id', l.id, 'title', l.title, 'url', l.url, 'by', (select p.display_name from public.profiles p where p.id = l.added_by),
+                'mine', l.added_by = (select auth.uid()), 'at', l.created_at) order by l.created_at desc), '[]'::json)
+              from public.department_links l where l.department_id = d.id))
+    from public.departments d where d.id = p_id);
+end $$;
+
+create or replace function public.add_department_link(p_id uuid, p_title text, p_url text) returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  if not public.cc_in_department(p_id) then raise exception 'Department not found'; end if;
+  if char_length(trim(coalesce(p_title, ''))) not between 1 and 120 then raise exception 'Give the link a title'; end if;
+  if coalesce(p_url, '') !~ '^https?://' or char_length(p_url) > 1000 then raise exception 'Links start with https://'; end if;
+  if (select count(*) from public.department_links l where l.department_id = p_id) >= 200 then raise exception 'Up to 200 links'; end if;
+  insert into public.department_links (department_id, title, url, added_by) values (p_id, trim(p_title), trim(p_url), (select auth.uid()));
+end $$;
+
+create or replace function public.delete_department_link(p_link uuid) returns void
+language plpgsql security definer set search_path = '' as $$
+declare v_l public.department_links;
+begin
+  select * into v_l from public.department_links l where l.id = p_link;
+  if not found or not (v_l.added_by = (select auth.uid())
+       or exists (select 1 from public.department_members m where m.department_id = v_l.department_id and m.user_id = (select auth.uid()) and m.is_head)
+       or public.can_admin_org((select d.org_id from public.departments d where d.id = v_l.department_id))) then
+    raise exception 'Link not found';
+  end if;
+  delete from public.department_links where id = p_link;
+end $$;
+
+-- 📣 Staff notices: admins post to the school's teachers and see who has read them
+create table if not exists public.staff_notices (
+  id uuid primary key default gen_random_uuid(),
+  org_id uuid not null references public.organizations (id) on delete cascade,
+  author_id uuid references public.profiles (id) on delete set null,
+  title text not null check (char_length(title) between 1 and 120),
+  body text not null default '' check (char_length(body) <= 4000),
+  pinned boolean not null default false,
+  created_at timestamptz not null default now()
+);
+create index if not exists staff_notices_by_org on public.staff_notices (org_id, created_at desc);
+create table if not exists public.staff_notice_reads (
+  notice_id uuid not null references public.staff_notices (id) on delete cascade,
+  user_id uuid not null references public.profiles (id) on delete cascade,
+  read_at timestamptz not null default now(),
+  primary key (notice_id, user_id)
+);
+alter table public.staff_notices enable row level security;
+alter table public.staff_notice_reads enable row level security;
+
+create or replace function public.post_staff_notice(p_org uuid, p_title text, p_body text, p_pinned boolean default false) returns uuid
+language plpgsql security definer set search_path = '' as $$
+declare v_id uuid;
+begin
+  if p_org is null or not public.can_admin_org(p_org) then raise exception 'Only the school''s admins can post staff notices'; end if;
+  if char_length(trim(coalesce(p_title, ''))) not between 1 and 120 then raise exception 'Give the notice a title of up to 120 characters'; end if;
+  if char_length(coalesce(p_body, '')) > 4000 then raise exception 'A notice can be up to 4000 characters'; end if;
+  insert into public.staff_notices (org_id, author_id, title, body, pinned) values (p_org, (select auth.uid()), trim(p_title), coalesce(p_body, ''), coalesce(p_pinned, false))
+  returning id into v_id;
+  -- the author has read it
+  insert into public.staff_notice_reads (notice_id, user_id) values (v_id, (select auth.uid())) on conflict do nothing;
+  return v_id;
+end $$;
+
+create or replace function public.delete_staff_notice(p_id uuid) returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  if not public.can_admin_org((select n.org_id from public.staff_notices n where n.id = p_id)) then raise exception 'Notice not found'; end if;
+  delete from public.staff_notices where id = p_id;
+end $$;
+
+-- the notices for the caller's school (staff only), newest first, pinned on top
+create or replace function public.my_staff_notices(p_org uuid default null) returns json
+language sql stable security definer set search_path = '' as $$
+  select coalesce(json_agg(json_build_object('id', n.id, 'title', n.title, 'body', n.body, 'pinned', n.pinned, 'createdAt', n.created_at,
+      'author', (select p.display_name from public.profiles p where p.id = n.author_id),
+      'read', exists (select 1 from public.staff_notice_reads r where r.notice_id = n.id and r.user_id = (select auth.uid())),
+      'readCount', case when public.can_admin_org(n.org_id) then (select count(*) from public.staff_notice_reads r join public.profiles p on p.id = r.user_id where r.notice_id = n.id and p.org_id = n.org_id and p.role in ('teacher', 'admin')) end,
+      'staffCount', case when public.can_admin_org(n.org_id) then (select count(*) from public.profiles p where p.org_id = n.org_id and p.role in ('teacher', 'admin')) end)
+      order by n.pinned desc, n.created_at desc), '[]'::json)
+  from (select * from public.staff_notices n
+        where public.is_staff() and n.org_id = coalesce(p_org, (select me.org_id from public.profiles me where me.id = (select auth.uid())))
+          and (n.org_id = (select me.org_id from public.profiles me where me.id = (select auth.uid())) or public.can_admin_org(n.org_id))
+        order by n.pinned desc, n.created_at desc limit 40) n;
+$$;
+
+create or replace function public.mark_notice_read(p_id uuid) returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  if not exists (select 1 from public.staff_notices n where n.id = p_id and n.org_id = (select me.org_id from public.profiles me where me.id = (select auth.uid()))) then
+    raise exception 'Notice not found';
+  end if;
+  insert into public.staff_notice_reads (notice_id, user_id) values (p_id, (select auth.uid())) on conflict do nothing;
+end $$;
+
+create or replace function public.notice_readers(p_id uuid) returns json
+language plpgsql stable security definer set search_path = '' as $$
+declare v_org uuid := (select n.org_id from public.staff_notices n where n.id = p_id);
+begin
+  if v_org is null or not public.can_admin_org(v_org) then raise exception 'Notice not found'; end if;
+  return (select coalesce(json_agg(json_build_object('name', p.display_name, 'readAt', r.read_at) order by r.read_at nulls first, lower(p.display_name)), '[]'::json)
+          from public.profiles p left join public.staff_notice_reads r on r.notice_id = p_id and r.user_id = p.id
+          where p.org_id = v_org and p.role in ('teacher', 'admin'));
+end $$;
+
+-- 🔐 Sign-in activity: failed sign-ins are counted per account per day (the sign-in page
+-- reports them); admins see them with each person's last sign-in and recent sign-ins.
+create table if not exists public.failed_sign_ins (
+  user_id uuid not null references auth.users (id) on delete cascade,
+  day date not null default current_date,
+  count int not null default 0,
+  last_at timestamptz not null default now(),
+  primary key (user_id, day)
+);
+alter table public.failed_sign_ins enable row level security;
+
+create or replace function public.note_failed_sign_in(p_email text) returns void
+language plpgsql security definer set search_path = '' as $$
+declare v_user uuid := (select u.id from auth.users u where lower(u.email) = lower(trim(coalesce(p_email, ''))) limit 1);
+begin
+  if v_user is null then return; end if;
+  insert into public.failed_sign_ins as f (user_id, day, count) values (v_user, current_date, 1)
+  on conflict (user_id, day) do update set count = least(f.count + 1, 10000), last_at = now();
+  delete from public.failed_sign_ins f where f.day < current_date - 90;
+end $$;
+
+-- everyone in the school: staff with the school, and students in its classes
+create or replace function public.org_sign_in_activity(p_org uuid) returns json
+language plpgsql stable security definer set search_path = '' as $$
+declare v_audit boolean := to_regclass('auth.audit_log_entries') is not null;
+begin
+  if p_org is null or not public.can_admin_org(p_org) then raise exception 'Only the school''s admins can see this'; end if;
+  return (select coalesce(json_agg(x order by (x ->> 'flag') is null, lower(x ->> 'name')), '[]'::json) from (
+    select jsonb_strip_nulls(jsonb_build_object('id', p.id, 'name', p.display_name, 'role', p.role, 'email', u.email,
+      'lastSignIn', u.last_sign_in_at, 'mustChange', p.must_change_password,
+      'failed7', (select coalesce(sum(f.count), 0) from public.failed_sign_ins f where f.user_id = p.id and f.day >= current_date - 6),
+      'signIns30', case when v_audit then public.cc_sign_ins(p.id, 30) end,
+      'places7', case when v_audit then public.cc_sign_in_places(p.id, 7) end,
+      'flag', case when (select coalesce(sum(f.count), 0) from public.failed_sign_ins f where f.user_id = p.id and f.day >= current_date - 6) >= 5 then 'Many wrong passwords this week'
+                   when v_audit and public.cc_sign_in_places(p.id, 7) >= 4 then 'Signed in from many places this week'
+                   when u.last_sign_in_at is null then 'Never signed in' end)) as x
+    from public.profiles p join auth.users u on u.id = p.id
+    where p.org_id = p_org
+       or p.id in (select e.student_id from public.enrollments e join public.classes c on c.id = e.class_id where c.org_id = p_org and c.archived_at is null)
+    limit 3000) t);
+end $$;
+
+-- sign-ins (and distinct places) from the auth log, when the project keeps one
+create or replace function public.cc_sign_ins(p_user uuid, p_days int) returns int
+language plpgsql stable security definer set search_path = '' as $$
+declare v int;
+begin
+  execute 'select count(*) from auth.audit_log_entries a where a.payload ->> ''actor_id'' = $1 and a.payload ->> ''action'' = ''login'' and a.created_at > now() - make_interval(days => $2)'
+    into v using p_user::text, p_days;
+  return v;
+exception when others then return null;
+end $$;
+create or replace function public.cc_sign_in_places(p_user uuid, p_days int) returns int
+language plpgsql stable security definer set search_path = '' as $$
+declare v int;
+begin
+  execute 'select count(distinct a.ip_address) from auth.audit_log_entries a where a.payload ->> ''actor_id'' = $1 and a.payload ->> ''action'' = ''login'' and a.created_at > now() - make_interval(days => $2)'
+    into v using p_user::text, p_days;
+  return v;
+exception when others then return null;
+end $$;
+
+-- the person must choose a new password the next time they sign in
+create or replace function public.require_password_change(p_user uuid) returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  if not exists (select 1 from public.profiles p where p.id = p_user and p.role <> 'owner'
+                 and (public.can_admin_org(p.org_id)
+                      or exists (select 1 from public.enrollments e join public.classes c on c.id = e.class_id
+                                 where e.student_id = p.id and c.org_id is not null and public.can_admin_org(c.org_id)))) then
+    raise exception 'Person not found';
+  end if;
+  update public.profiles set must_change_password = true where id = p_user;
+end $$;
+
+-- 📦 Storage use: how much each class keeps, and the biggest files
+create or replace function public.org_storage(p_org uuid) returns json
+language plpgsql stable security definer set search_path = '' as $$
+begin
+  if p_org is null or not public.can_admin_org(p_org) then raise exception 'Only the school''s admins can see this'; end if;
+  return json_build_object(
+    'classes', (select coalesce(json_agg(json_build_object('id', c.id, 'name', c.name, 'teacherName', t.display_name, 'archivedAt', c.archived_at,
+        'files', (select coalesce(sum(octet_length(f.content)), 0) from public.files f join public.enrollments e on e.id = f.workspace_id where e.class_id = c.id),
+        'starter', (select coalesce(sum(octet_length(cf.content)), 0) from public.class_files cf where cf.class_id = c.id),
+        'handIns', (select coalesce(sum(octet_length(s.files::text)), 0) from public.submissions s where s.class_id = c.id),
+        'history', (select coalesce(sum(octet_length(v.content)), 0) from public.file_versions v join public.enrollments e on e.id = v.workspace_id where e.class_id = c.id))
+        order by lower(c.name)), '[]'::json)
+      from public.classes c join public.profiles t on t.id = c.teacher_id where c.org_id = p_org),
+    'biggest', (select coalesce(json_agg(b), '[]'::json) from (
+        select f.workspace_id as "workspaceId", f.path, octet_length(f.content) as size, f.updated_at as "updatedAt", c.name as "className", p.display_name as "owner"
+        from public.files f join public.enrollments e on e.id = f.workspace_id join public.classes c on c.id = e.class_id join public.profiles p on p.id = e.student_id
+        where c.org_id = p_org order by octet_length(f.content) desc limit 30) b));
+end $$;
+
+create or replace function public.admin_delete_file(p_workspace uuid, p_path text) returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  if not public.can_admin_org((select c.org_id from public.enrollments e join public.classes c on c.id = e.class_id where e.id = p_workspace)) then
+    raise exception 'File not found';
+  end if;
+  delete from public.files f where f.workspace_id = p_workspace and f.path = p_path;
+end $$;
+
 -- 📓 My errors: the student's own list, with how they fix each one
 create or replace function public.my_errors() returns json
 language sql stable security definer set search_path = '' as $$
@@ -4670,6 +4985,43 @@ revoke all on function public.class_lesson_logs(uuid) from public, anon;
 grant execute on function public.class_lesson_logs(uuid) to authenticated;
 revoke all on function public.delete_lesson_log(uuid) from public, anon;
 grant execute on function public.delete_lesson_log(uuid) to authenticated;
+revoke all on function public.move_students(uuid, uuid) from public, anon;
+grant execute on function public.move_students(uuid, uuid) to authenticated;
+revoke all on function public.org_departments(uuid) from public, anon;
+grant execute on function public.org_departments(uuid) to authenticated;
+revoke all on function public.save_department(uuid, uuid, text, uuid[], uuid[]) from public, anon;
+grant execute on function public.save_department(uuid, uuid, text, uuid[], uuid[]) to authenticated;
+revoke all on function public.delete_department(uuid) from public, anon;
+grant execute on function public.delete_department(uuid) to authenticated;
+revoke all on function public.department_page(uuid) from public, anon;
+grant execute on function public.department_page(uuid) to authenticated;
+revoke all on function public.add_department_link(uuid, text, text) from public, anon;
+grant execute on function public.add_department_link(uuid, text, text) to authenticated;
+revoke all on function public.delete_department_link(uuid) from public, anon;
+grant execute on function public.delete_department_link(uuid) to authenticated;
+revoke all on function public.post_staff_notice(uuid, text, text, boolean) from public, anon;
+grant execute on function public.post_staff_notice(uuid, text, text, boolean) to authenticated;
+revoke all on function public.delete_staff_notice(uuid) from public, anon;
+grant execute on function public.delete_staff_notice(uuid) to authenticated;
+revoke all on function public.my_staff_notices(uuid) from public, anon;
+grant execute on function public.my_staff_notices(uuid) to authenticated;
+revoke all on function public.mark_notice_read(uuid) from public, anon;
+grant execute on function public.mark_notice_read(uuid) to authenticated;
+revoke all on function public.notice_readers(uuid) from public, anon;
+grant execute on function public.notice_readers(uuid) to authenticated;
+revoke all on function public.org_sign_in_activity(uuid) from public, anon;
+grant execute on function public.org_sign_in_activity(uuid) to authenticated;
+revoke all on function public.require_password_change(uuid) from public, anon;
+grant execute on function public.require_password_change(uuid) to authenticated;
+revoke all on function public.org_storage(uuid) from public, anon;
+grant execute on function public.org_storage(uuid) to authenticated;
+revoke all on function public.admin_delete_file(uuid, text) from public, anon;
+grant execute on function public.admin_delete_file(uuid, text) to authenticated;
+revoke all on function public.cc_in_department(uuid) from public, anon, authenticated;
+revoke all on function public.cc_sign_ins(uuid, int) from public, anon, authenticated;
+revoke all on function public.cc_sign_in_places(uuid, int) from public, anon, authenticated;
+revoke all on function public.note_failed_sign_in(text) from public;
+grant execute on function public.note_failed_sign_in(text) to anon, authenticated;
 revoke all on function public.my_snippet_list() from public, anon;
 grant execute on function public.my_snippet_list() to authenticated;
 revoke all on function public.save_my_snippet(text, text, text) from public, anon;

@@ -110,6 +110,8 @@ export function create(url, anonKey) {
       if (guest) await sb.rpc('purge_expired_guests').then(() => {}, () => {}); // a finished trial can't sign in
       const login = guest ? `${email.trim().toLowerCase()}@${GUEST_DOMAIN}` : email.trim();
       const { data, error } = await sb.auth.signInWithPassword({ email: login, password });
+      // 🔐 count a wrong password for the account (nothing is said about whether it exists)
+      if (error && !guest && /invalid login/i.test(error.message)) sb.rpc('note_failed_sign_in', { p_email: login }).then(() => {}, () => {});
       if (error && guest && /invalid login/i.test(error.message)) throw new Error('Wrong guest name or password. Guest trials stop working after 48 hours.');
       ok({ data, error });
       return profile(data.user);
@@ -703,6 +705,56 @@ export function create(url, anonKey) {
     async myTheme(orgId = null) {
       const res = await sb.rpc('my_theme', { p_org: orgId });
       return res.error ? 'off' : res.data || 'off'; // an older database has no themes yet
+    },
+    // 🏫 Batch CC: new school year, departments, staff notices, sign-in activity, storage
+    async moveStudents(from, to) {
+      return ok(await sb.rpc('move_students', { p_from: from, p_to: to }));
+    },
+    async orgDepartments(orgId) {
+      return ok(await sb.rpc('org_departments', { p_org: orgId })) || [];
+    },
+    async saveDepartment(orgId, id, name, members = [], heads = []) {
+      return ok(await sb.rpc('save_department', { p_org: orgId, p_id: id || null, p_name: name, p_members: members, p_heads: heads }));
+    },
+    async deleteDepartment(id) {
+      ok(await sb.rpc('delete_department', { p_id: id }));
+    },
+    async departmentPage(id) {
+      return ok(await sb.rpc('department_page', { p_id: id }));
+    },
+    async addDepartmentLink(id, title, url) {
+      ok(await sb.rpc('add_department_link', { p_id: id, p_title: title, p_url: url }));
+    },
+    async deleteDepartmentLink(linkId) {
+      ok(await sb.rpc('delete_department_link', { p_link: linkId }));
+    },
+    async postStaffNotice(orgId, title, body, pinned = false) {
+      return ok(await sb.rpc('post_staff_notice', { p_org: orgId, p_title: title, p_body: body, p_pinned: !!pinned }));
+    },
+    async deleteStaffNotice(id) {
+      ok(await sb.rpc('delete_staff_notice', { p_id: id }));
+    },
+    async myStaffNotices(orgId = null) {
+      const r = await sb.rpc('my_staff_notices', { p_org: orgId });
+      return r.error ? [] : r.data || [];
+    },
+    async markNoticeRead(id) {
+      ok(await sb.rpc('mark_notice_read', { p_id: id }));
+    },
+    async noticeReaders(id) {
+      return ok(await sb.rpc('notice_readers', { p_id: id })) || [];
+    },
+    async signInActivity(orgId) {
+      return ok(await sb.rpc('org_sign_in_activity', { p_org: orgId })) || [];
+    },
+    async requirePasswordChange(userId) {
+      ok(await sb.rpc('require_password_change', { p_user: userId }));
+    },
+    async orgStorage(orgId) {
+      return ok(await sb.rpc('org_storage', { p_org: orgId }));
+    },
+    async adminDeleteFile(workspaceId, path) {
+      ok(await sb.rpc('admin_delete_file', { p_workspace: workspaceId, p_path: path }));
     },
     // 🗂 rubric bank
     async rubricBank() {

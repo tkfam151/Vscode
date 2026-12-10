@@ -393,7 +393,25 @@ export function create({ tryDemo = false } = {}) {
       const u = load().users.find((x) => x.email === login);
       if (guest && (!u || u.password !== password)) throw new Error('Wrong guest name or password. Guest trials stop working after 48 hours.');
       if (u?.pending) throw new Error('Set your password first, using the link from your invite');
-      if (!u || u.password !== password) throw new Error('Wrong email or password');
+      if (!u || u.password !== password) {
+        // 🔐 count wrong passwords for the account, like the sign-in page does with the database
+        if (u) {
+          const db = load();
+          const day = localDay(new Date());
+          const f = (db.failedSignIns ||= []).find((x) => x.userId === u.id && x.day === day);
+          f ? f.count++ : db.failedSignIns.push({ userId: u.id, day, count: 1 });
+          save(db);
+        }
+        throw new Error('Wrong email or password');
+      }
+      {
+        const db = load();
+        const x = db.users.find((y) => y.id === u.id);
+        x.lastSignIn = new Date().toISOString();
+        (x.signIns ||= []).push(x.lastSignIn);
+        x.signIns = x.signIns.slice(-200);
+        save(db);
+      }
       sessionStorage.setItem(SESSION_KEY, u.id);
       return (me = publicUser(u));
     },
@@ -1750,6 +1768,193 @@ export function create({ tryDemo = false } = {}) {
       o.theme = theme === 'site' ? '' : theme;
       save(db);
     },
+    // 🔄 new school year: students of one class into another
+    async moveStudents(from, to) {
+      if (from === to) throw new Error('Pick two different classes');
+      const db = load();
+      const a = db.classes.find((c) => c.id === from);
+      const b = db.classes.find((c) => c.id === to);
+      if (!a || !b || !((teaches(a, db) && teaches(b, db)) || (adminOf(a.orgId) && adminOf(b.orgId)))) throw new Error('Class not found');
+      let n = 0;
+      for (const e of db.enrollments.filter((x) => x.classId === from && (x.kind || 'student') === 'student')) {
+        if (db.enrollments.some((x) => x.classId === to && x.studentId === e.studentId)) continue;
+        const ws = { id: uid(), classId: to, studentId: e.studentId };
+        db.enrollments.push(ws);
+        db.files[ws.id] = { ...(db.classFiles?.[to] || {}) };
+        n++;
+      }
+      save(db);
+      return n;
+    },
+
+    // 🧑‍🤝‍🧑 departments
+    async orgDepartments(orgId) {
+      need('teacher');
+      const db = load();
+      const name = (id) => db.users.find((u) => u.id === id)?.displayName || '';
+      return (db.departments || [])
+        .filter((d) => d.orgId === orgId && (adminOf(orgId) || d.members.some((m) => m.id === me.id)))
+        .map((d) => ({ id: d.id, name: d.name, members: d.members.map((m) => ({ id: m.id, name: name(m.id), head: !!m.head })) }))
+        .sort((a, b) => a.name.localeCompare(b.name));
+    },
+    async saveDepartment(orgId, id, name, members = [], heads = []) {
+      if (!adminOf(orgId)) throw new Error("Only the school's admins can change departments");
+      name = String(name || '').trim();
+      if (!name || name.length > 80) throw new Error('Give the department a name of up to 80 characters');
+      const db = load();
+      db.departments ||= [];
+      let d = id && db.departments.find((x) => x.id === id && x.orgId === orgId);
+      if (id && !d) throw new Error('Department not found');
+      if (!d) db.departments.push((d = { id: uid(), orgId, links: [] }));
+      d.name = name;
+      d.members = members.filter((m) => db.users.some((u) => u.id === m && isStaff(u) && (u.orgId || null) === orgId)).map((m) => ({ id: m, head: heads.includes(m) }));
+      save(db);
+      return d.id;
+    },
+    async deleteDepartment(id) {
+      const db = load();
+      const d = (db.departments || []).find((x) => x.id === id);
+      if (!d || !adminOf(d.orgId)) throw new Error('Department not found');
+      db.departments = db.departments.filter((x) => x.id !== id);
+      save(db);
+    },
+    async departmentPage(id) {
+      need('teacher');
+      const db = load();
+      const d = (db.departments || []).find((x) => x.id === id);
+      if (!d || !(adminOf(d.orgId) || d.members.some((m) => m.id === me.id))) throw new Error('Department not found');
+      const name = (uid2) => db.users.find((u) => u.id === uid2)?.displayName || '';
+      const ids = new Set(d.members.map((m) => m.id));
+      const week = new Date(Date.now() - 7 * 86400000).toISOString();
+      return {
+        id: d.id, name: d.name,
+        members: d.members.map((m) => ({ id: m.id, name: name(m.id), head: !!m.head })),
+        classes: db.classes.filter((c) => ids.has(c.teacherId) && !c.archivedAt).map((c) => {
+          const subs = (db.submissions || []).filter((x) => x.classId === c.id);
+          return { id: c.id, name: c.name, teacherName: name(c.teacherId), students: db.enrollments.filter((e) => e.classId === c.id && (e.kind || 'student') === 'student').length, handIns7: subs.filter((x) => x.turnedInAt > week).length, toMark: subs.filter((x) => x.status === 'turned_in').length };
+        }),
+        links: (d.links || []).map((l) => ({ ...l, by: name(l.addedBy), mine: l.addedBy === me.id })),
+      };
+    },
+    async addDepartmentLink(id, title, url) {
+      const db = load();
+      const d = (db.departments || []).find((x) => x.id === id);
+      if (!d || !(adminOf(d.orgId) || d.members.some((m) => m.id === me?.id))) throw new Error('Department not found');
+      title = String(title || '').trim();
+      if (!title || title.length > 120) throw new Error('Give the link a title');
+      if (!/^https?:\/\//.test(url || '') || url.length > 1000) throw new Error('Links start with https://');
+      (d.links ||= []).unshift({ id: uid(), title, url: url.trim(), addedBy: me.id, at: new Date().toISOString() });
+      save(db);
+    },
+    async deleteDepartmentLink(linkId) {
+      const db = load();
+      const d = (db.departments || []).find((x) => (x.links || []).some((l) => l.id === linkId));
+      const l = d?.links.find((x) => x.id === linkId);
+      if (!l || !(l.addedBy === me?.id || adminOf(d.orgId) || d.members.some((m) => m.id === me?.id && m.head))) throw new Error('Link not found');
+      d.links = d.links.filter((x) => x.id !== linkId);
+      save(db);
+    },
+
+    // 📣 staff notices
+    async postStaffNotice(orgId, title, body, pinned = false) {
+      if (!adminOf(orgId)) throw new Error("Only the school's admins can post staff notices");
+      title = String(title || '').trim();
+      if (!title || title.length > 120) throw new Error('Give the notice a title of up to 120 characters');
+      if (String(body || '').length > 4000) throw new Error('A notice can be up to 4000 characters');
+      const db = load();
+      const id = uid();
+      (db.staffNotices ||= []).push({ id, orgId, authorId: me.id, title, body: String(body || ''), pinned: !!pinned, createdAt: new Date().toISOString(), reads: { [me.id]: new Date().toISOString() } });
+      save(db);
+      return id;
+    },
+    async deleteStaffNotice(id) {
+      const db = load();
+      const n = (db.staffNotices || []).find((x) => x.id === id);
+      if (!n || !adminOf(n.orgId)) throw new Error('Notice not found');
+      db.staffNotices = db.staffNotices.filter((x) => x.id !== id);
+      save(db);
+    },
+    async myStaffNotices(orgId = null) {
+      if (!me || !isStaff(me)) return [];
+      const db = load();
+      const org = orgId || me.orgId;
+      if (!org || !(org === me.orgId || adminOf(org))) return [];
+      const staff = db.users.filter((u) => u.orgId === org && ['teacher', 'admin'].includes(u.role)).length;
+      return (db.staffNotices || [])
+        .filter((n) => n.orgId === org)
+        .sort((a, b) => b.pinned - a.pinned || (b.createdAt > a.createdAt ? 1 : -1))
+        .slice(0, 40)
+        .map((n) => ({ id: n.id, title: n.title, body: n.body, pinned: n.pinned, createdAt: n.createdAt, author: db.users.find((u) => u.id === n.authorId)?.displayName || '', read: !!n.reads[me.id], readCount: adminOf(org) ? db.users.filter((u) => u.orgId === org && ['teacher', 'admin'].includes(u.role) && n.reads[u.id]).length : null, staffCount: adminOf(org) ? staff : null }));
+    },
+    async markNoticeRead(id) {
+      const db = load();
+      const n = (db.staffNotices || []).find((x) => x.id === id && x.orgId === me?.orgId);
+      if (!n) throw new Error('Notice not found');
+      n.reads[me.id] ||= new Date().toISOString();
+      save(db);
+    },
+    async noticeReaders(id) {
+      const db = load();
+      const n = (db.staffNotices || []).find((x) => x.id === id);
+      if (!n || !adminOf(n.orgId)) throw new Error('Notice not found');
+      return db.users.filter((u) => u.orgId === n.orgId && ['teacher', 'admin'].includes(u.role)).map((u) => ({ name: u.displayName, readAt: n.reads[u.id] || null })).sort((a, b) => !!a.readAt - !!b.readAt || a.name.localeCompare(b.name));
+    },
+
+    // 🔐 sign-in activity
+    async noteFailedSignIn() {},
+    async signInActivity(orgId) {
+      if (!adminOf(orgId)) throw new Error("Only the school's admins can see this");
+      const db = load();
+      const week = localDay(new Date(Date.now() - 6 * 86400000));
+      const month = new Date(Date.now() - 30 * 86400000).toISOString();
+      const inOrg = new Set(db.enrollments.filter((e) => db.classes.find((c) => c.id === e.classId && c.orgId === orgId && !c.archivedAt)).map((e) => e.studentId));
+      return db.users
+        .filter((u) => u.orgId === orgId || inOrg.has(u.id))
+        .map((u) => {
+          const failed7 = (db.failedSignIns || []).filter((f) => f.userId === u.id && f.day >= week).reduce((n, f) => n + f.count, 0);
+          const flag = failed7 >= 5 ? 'Many wrong passwords this week' : !u.lastSignIn ? 'Never signed in' : null;
+          return { id: u.id, name: u.displayName, role: u.role, email: u.email, lastSignIn: u.lastSignIn || null, mustChange: !!u.mustChangePassword, failed7, signIns30: (u.signIns || []).filter((t) => t > month).length, ...(flag ? { flag } : {}) };
+        })
+        .sort((a, b) => !a.flag - !b.flag || a.name.localeCompare(b.name));
+    },
+    async requirePasswordChange(userId) {
+      const db = load();
+      const u = db.users.find((x) => x.id === userId);
+      const orgs = new Set([u?.orgId, ...db.enrollments.filter((e) => e.studentId === userId).map((e) => db.classes.find((c) => c.id === e.classId)?.orgId)].filter(Boolean));
+      if (!u || u.role === 'owner' || ![...orgs].some((o) => adminOf(o))) throw new Error('Person not found');
+      u.mustChangePassword = true;
+      save(db);
+    },
+
+    // 📦 storage use
+    async orgStorage(orgId) {
+      if (!adminOf(orgId)) throw new Error("Only the school's admins can see this");
+      const db = load();
+      const size = (x) => new Blob([typeof x === 'string' ? x : JSON.stringify(x || '')]).size;
+      const classes = db.classes.filter((c) => c.orgId === orgId);
+      const biggest = [];
+      const out = classes.map((c) => {
+        const ws = db.enrollments.filter((e) => e.classId === c.id);
+        let files = 0;
+        for (const e of ws)
+          for (const [path, content] of Object.entries(db.files?.[e.id] || {})) {
+            const n = size(content);
+            files += n;
+            if ((e.kind || 'student') === 'student') biggest.push({ workspaceId: e.id, path, size: n, className: c.name, owner: db.users.find((u) => u.id === e.studentId)?.displayName || '', updatedAt: null });
+          }
+        return { id: c.id, name: c.name, teacherName: db.users.find((u) => u.id === c.teacherId)?.displayName || '', archivedAt: c.archivedAt || null, files, starter: size(db.classFiles?.[c.id] || ''), handIns: (db.submissions || []).filter((x) => x.classId === c.id).reduce((n, x) => n + size(x.files || []), 0), history: 0 };
+      });
+      return { classes: out, biggest: biggest.sort((a, b) => b.size - a.size).slice(0, 30) };
+    },
+    async adminDeleteFile(workspaceId, path) {
+      const db = load();
+      const e = db.enrollments.find((x) => x.id === workspaceId);
+      const c = e && db.classes.find((x) => x.id === e.classId);
+      if (!c || !adminOf(c.orgId)) throw new Error('File not found');
+      if (db.files?.[workspaceId]) delete db.files[workspaceId][path];
+      save(db);
+    },
+
     // 🗂 rubric bank
     async rubricBank() {
       need('teacher');
