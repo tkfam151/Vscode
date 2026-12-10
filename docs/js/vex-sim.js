@@ -113,6 +113,7 @@ _FIELDS = {
     'empty': {'walls': [], 'zones': []},
     'obstacles': {'walls': [[500, 600, 300, 300], [1500, 400, 400, 200], [1100, 1300, 250, 500], [300, 1500, 450, 200]], 'zones': []},
     'zones': {'walls': [], 'zones': [[200, 200, 500, 500, 'RED'], [1740, 200, 500, 500, 'BLUE'], [200, 1740, 500, 500, 'GREEN'], [1740, 1740, 500, 500, 'YELLOW']]},
+    'line': {'walls': [], 'zones': [[400, 400, 1640, 50, 'LINE'], [400, 1990, 1640, 50, 'LINE'], [400, 400, 50, 1640, 'LINE'], [1990, 400, 50, 1640, 'LINE']]},
     'maze': {'walls': [[600, 0, 60, 1500], [1220, 940, 60, 1500], [1840, 0, 60, 1500]], 'zones': [[2000, 200, 380, 380, 'GREEN']]},
 }
 _field = _FIELDS.get(_cfg.get('field'), _FIELDS['empty'])
@@ -128,6 +129,8 @@ _bot = _Bot()
 def _start_pose():
     if _map and isinstance(_map.get('start'), list) and len(_map['start']) == 3:
         return float(_map['start'][0]), float(_map['start'][1]), float(_map['start'][2])
+    if _cfg.get('field') == 'line':
+        return 425.0, 1800.0, 0.0
     if _cfg.get('field') == 'maze':
         return 300.0, 2100.0, 0.0
     return _FIELD / 2, _FIELD - 400.0, 0.0
@@ -208,7 +211,7 @@ def _advance(force=False):
         _bot.last = now
     if force or now - _last_emit[0] >= 0.03:
         _last_emit[0] = now
-        _emit('pose', x=round(_bot.x, 1), y=round(_bot.y, 1), h=round(_bot.h, 1), bump=_bot.bump)
+        _emit('pose', x=round(_bot.x, 1), y=round(_bot.y, 1), h=round(_bot.h, 1), bump=_bot.bump, d=round(max(0.0, _ray(_bot.x, _bot.y, _bot.h) - _RADIUS)) if 'distance' in _PARTS else None)
     # let the page update (and the keyboard reach the controller) during busy loops
     if _real and now - _last_yield[0] > 0.02:
         _last_yield[0] = now
@@ -634,17 +637,40 @@ class Optical:
         return None
     def color(self):
         z = self._zone()
-        return getattr(Color, z) if z else Color.NONE
+        return getattr(Color, 'BLACK' if z == 'LINE' else z) if z else Color.NONE
     def is_near_object(self):
-        return self._zone() is not None
+        return self._zone() not in (None, 'LINE')
     def brightness(self, *a):
-        return 70 if self._zone() else 20
+        z = self._zone()
+        return 5 if z == 'LINE' else 70 if z else 20
     def hue(self):
         return {'RED': 0, 'YELLOW': 60, 'GREEN': 120, 'BLUE': 240}.get(self._zone(), 0)
     def set_light(self, *a): pass
     def set_light_power(self, *a): pass
     def installed(self): return True
 ColorSensor = Optical
+
+# 〰 line trackers under the front of the robot. Which 3-wire port it is on says
+# where: e = left, f = middle, g = right (any other port: the middle).
+_LINE_SIDE = {'e': -1, 'f': 0, 'g': 1}
+def _on_line(x, y):
+    for zx, zy, zw, zh, name in _field['zones']:
+        if name == 'LINE' and zx <= x <= zx + zw and zy <= y <= zy + zh:
+            return True
+    return False
+class Line:
+    def __init__(self, port=None, *a):
+        self._side = _LINE_SIDE.get(str(port), 0)
+    def reflectivity(self, units=PERCENT):
+        _advance()
+        r = _math.radians(_bot.h)
+        fx, fy = _math.sin(r) * _RADIUS * 0.8, -_math.cos(r) * _RADIUS * 0.8
+        sx, sy = _math.cos(r) * 45 * self._side, _math.sin(r) * 45 * self._side
+        return 5 if _on_line(_bot.x + fx + sx, _bot.y + fy + sy) else 70
+    def value(self, *a):
+        return round(self.reflectivity() * 40.95)
+    def installed(self): return True
+LineTracker = Line
 
 # --------------------------------------------------------------- controller --
 _KEY_AXES = {

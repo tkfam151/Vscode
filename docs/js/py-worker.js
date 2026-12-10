@@ -73,6 +73,10 @@ function boot() {
     py.FS.writeFile('/ccsim/ui.py', UI_SIM);
     const { GAME_SIM } = await import(`./game-sim.js${new URL(import.meta.url).search}`);
     py.FS.writeFile('/ccsim/game.py', GAME_SIM);
+    const { MICROBIT_SIM, MUSIC_SIM, RADIO_SIM } = await import(`./microbit-sim.js${new URL(import.meta.url).search}`);
+    py.FS.writeFile('/ccsim/microbit.py', MICROBIT_SIM);
+    py.FS.writeFile('/ccsim/music.py', MUSIC_SIM);
+    py.FS.writeFile('/ccsim/radio.py', RADIO_SIM);
     await py.runPythonAsync(`
 import sys as _sys
 _sys.path.insert(0, '/ccsim')  # before the standard library: its turtle needs Tk, which a browser doesn't have
@@ -99,6 +103,8 @@ def _cc_forget_project_modules():
         t.Screen().update()
     sys.modules.pop('sound', None)
     sys.modules.pop('game', None)
+    for m in ('microbit', 'music', 'radio'):
+        sys.modules.pop(m, None)
     u = sys.modules.pop('ui', None)
     if u is not None and hasattr(u, '_flush'):
         u._flush()

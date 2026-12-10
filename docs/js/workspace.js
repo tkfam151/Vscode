@@ -60,6 +60,7 @@ import { lessonPlayer } from './lessons.js';
 import { githubZip, GITHUB_STEPS } from './together.js';
 import { robotPanel, defineVexBlocks, vexBlocksToCode, VEX_CATEGORIES, robotBlocksStarter, isVexCode, carExtra } from './robot.js';
 import { picoPanel } from './pico.js';
+import { microbitPanel } from './microbitpanel.js';
 import { turtlePanel } from './turtle.js';
 import { uiPanel, playSound } from './apppanel.js';
 import { offlineStore, isNetworkError, saveSnapshot, loadSnapshot } from './offline.js';
@@ -196,6 +197,13 @@ async function main() {
         if (on('sound')) playSound(ev);
         return;
       }
+      if (ev.t === 'microbit') {
+        if (on('microbitsim')) {
+          mbSession = session;
+          showMicrobit().handle(ev);
+        }
+        return;
+      }
       if (ev.t === 'game') {
         if (on('games')) {
           gameSession = session;
@@ -240,6 +248,11 @@ async function main() {
         remove: (p) => vfs.delete(p, 'shell'),
       },
       onBoard: () => showPico(),
+      graph: on('sensorgraph'),
+      challenges: on('mapchallenges'),
+      // 🏁 a student's run that reached the goal goes on the class's race board
+      onRun: (run) => (on('mapchallenges') && info.role === 'student' && info.classId && backend.submitRobotRun ? backend.submitRobotRun(info.classId, run) : null),
+      raceBoard: on('mapchallenges') && info.classId && backend.robotBoard ? (key) => backend.robotBoard(info.classId, key) : null,
     }));
   const showSidePanel = (el) => {
     $('preview').hidden = false;
@@ -281,6 +294,13 @@ async function main() {
     return appUi;
   };
   let turtleUi = null;
+  let mbSession = null;
+  let mbUi = null;
+  const showMicrobit = () => {
+    mbUi ||= microbitPanel({ onEvent: (ev) => mbSession?.uiEvent(ev), onClose: () => (($('preview').hidden = true), fit()) });
+    showSidePanel(mbUi.el);
+    return mbUi;
+  };
   const showTurtle = () => {
     turtleUi ||= turtlePanel({ onClose: () => (($('preview').hidden = true), fit()) });
     if ($('preview').hidden || $('robotHost').hidden || $('robotHost').firstChild !== turtleUi.el) {

@@ -3836,6 +3836,57 @@ begin
   on conflict (student_id, kind) do update set n = j.n + 1, last_at = now();
 end $$;
 
+-- 🏁 robot map challenges: each student's best run on a class map (the race board)
+create table if not exists public.robot_runs (
+  class_id uuid not null references public.classes (id) on delete cascade,
+  student_id uuid not null references public.profiles (id) on delete cascade,
+  map_key text not null check (map_key ~ '^[a-z0-9]{4,16}$'),
+  map_name text not null default '' check (char_length(map_name) <= 40),
+  seconds numeric(8, 2) not null check (seconds >= 0 and seconds <= 3600),
+  hits int not null default 0 check (hits between 0 and 9999),
+  passed boolean not null default false,
+  code text not null default '' check (char_length(code) <= 20000),
+  trail jsonb not null default '[]'::jsonb check (pg_column_size(trail) <= 60000),
+  at timestamptz not null default now(),
+  primary key (class_id, map_key, student_id)
+);
+alter table public.robot_runs enable row level security;
+
+-- keeps a run if it is the student's best: passed beats not passed, then the faster, then fewer hits
+create or replace function public.submit_robot_run(p_class uuid, p_map text, p_name text, p_seconds numeric, p_hits int, p_passed boolean, p_code text, p_trail jsonb)
+returns boolean language plpgsql security definer set search_path = '' as $$
+declare old public.robot_runs;
+begin
+  if not exists (select 1 from public.enrollments e where e.class_id = p_class and e.student_id = (select auth.uid()) and e.kind = 'student') then
+    raise exception 'Only students in this class can post a run';
+  end if;
+  if p_map is null or p_map !~ '^[a-z0-9]{4,16}$' then raise exception 'Unknown map'; end if;
+  select * into old from public.robot_runs r where r.class_id = p_class and r.map_key = p_map and r.student_id = (select auth.uid());
+  if found and (old.passed and not coalesce(p_passed, false)
+               or old.passed = coalesce(p_passed, false) and (old.seconds < p_seconds or old.seconds = p_seconds and old.hits <= p_hits)) then
+    return false;
+  end if;
+  insert into public.robot_runs as r (class_id, student_id, map_key, map_name, seconds, hits, passed, code, trail)
+  values (p_class, (select auth.uid()), p_map, left(coalesce(p_name, ''), 40), round(p_seconds, 2), greatest(0, coalesce(p_hits, 0)), coalesce(p_passed, false), left(coalesce(p_code, ''), 20000),
+          case when jsonb_typeof(p_trail) = 'array' then p_trail else '[]'::jsonb end)
+  on conflict (class_id, map_key, student_id) do update set map_name = excluded.map_name, seconds = excluded.seconds, hits = excluded.hits, passed = excluded.passed,
+    code = excluded.code, trail = excluded.trail, at = now();
+  return true;
+end $$;
+
+-- the class's board for one map; only teachers see the code
+create or replace function public.robot_board(p_class uuid, p_map text)
+returns table (student_id uuid, display_name text, seconds numeric, hits int, passed boolean, at timestamptz, trail jsonb, code text)
+language plpgsql stable security definer set search_path = '' as $$
+begin
+  if not public.is_class_member(p_class) then raise exception 'Not your class'; end if;
+  return query select r.student_id, p.display_name, r.seconds, r.hits, r.passed, r.at, r.trail,
+                      case when public.is_class_teacher(p_class) or r.student_id = (select auth.uid()) then r.code else '' end
+    from public.robot_runs r join public.profiles p on p.id = r.student_id
+    where r.class_id = p_class and r.map_key = p_map
+    order by r.passed desc, r.seconds, r.hits;
+end $$;
+
 -- ⚙ Settings: staff change their own name; students' names are set by their teacher or school
 create or replace function public.set_my_name(p_name text) returns text
 language plpgsql security definer set search_path = '' as $$
@@ -4020,6 +4071,10 @@ revoke all on function public.log_focus(uuid, timestamptz, int) from public, ano
 grant execute on function public.log_focus(uuid, timestamptz, int) to authenticated;
 revoke all on function public.log_error(uuid, text) from public, anon;
 grant execute on function public.log_error(uuid, text) to authenticated;
+revoke all on function public.submit_robot_run(uuid, text, text, numeric, int, boolean, text, jsonb) from public, anon;
+grant execute on function public.submit_robot_run(uuid, text, text, numeric, int, boolean, text, jsonb) to authenticated;
+revoke all on function public.robot_board(uuid, text) from public, anon;
+grant execute on function public.robot_board(uuid, text) to authenticated;
 revoke all on function public.set_my_name(text) from public, anon;
 grant execute on function public.set_my_name(text) to authenticated;
 revoke all on function public.my_errors() from public, anon;

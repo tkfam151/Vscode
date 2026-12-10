@@ -1820,6 +1820,30 @@ export function create({ tryDemo = false } = {}) {
       save(db);
     },
     // 📓 my error journal (private to the student)
+    async submitRobotRun(classId, run) {
+      need();
+      const db = load();
+      if (!db.enrollments.some((e) => e.classId === classId && e.studentId === me.id && (e.kind || 'student') === 'student')) throw new Error('Only students in this class can post a run');
+      const runs = (db.robotRuns ||= []);
+      const old = runs.find((r) => r.classId === classId && r.mapKey === run.mapKey && r.studentId === me.id);
+      if (old && ((old.passed && !run.passed) || (old.passed === !!run.passed && (old.seconds < run.seconds || (old.seconds === run.seconds && old.hits <= run.hits))))) return false;
+      const row = { classId, studentId: me.id, mapKey: run.mapKey, mapName: run.mapName, seconds: Math.round(run.seconds * 100) / 100, hits: run.hits | 0, passed: !!run.passed, code: String(run.code || '').slice(0, 20000), trail: run.trail || [], at: new Date().toISOString() };
+      if (old) Object.assign(old, row);
+      else runs.push(row);
+      save(db);
+      return true;
+    },
+    async robotBoard(classId, mapKey) {
+      need();
+      const db = load();
+      const c = db.classes.find((x) => x.id === classId);
+      const teacher = c && teaches(c, db);
+      if (!teacher && !db.enrollments.some((e) => e.classId === classId && e.studentId === me.id)) throw new Error('Not your class');
+      return (db.robotRuns || [])
+        .filter((r) => r.classId === classId && r.mapKey === mapKey)
+        .map((r) => ({ studentId: r.studentId, name: db.users.find((u) => u.id === r.studentId)?.displayName || '?', seconds: r.seconds, hits: r.hits, passed: r.passed, at: r.at, trail: r.trail, code: teacher || r.studentId === me.id ? r.code : '' }))
+        .sort((a, b) => b.passed - a.passed || a.seconds - b.seconds || a.hits - b.hits);
+    },
     async myErrors() {
       need();
       const mine = load().errorJournal?.[me.id] || {};

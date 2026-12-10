@@ -14,12 +14,13 @@ export const FIELDS = [
   ['obstacles', 'Obstacles'],
   ['zones', 'Colour zones'],
   ['maze', 'Maze'],
+  ['line', 'Line to follow'],
 ];
 export const KITS = [
   ['V5', 'VEX V5'],
   ['IQ', 'VEX IQ (2nd gen)'],
 ];
-const ZONE_COLOURS = { RED: '#ef4444', BLUE: '#3b82f6', GREEN: '#22c55e', YELLOW: '#eab308' };
+const ZONE_COLOURS = { RED: '#ef4444', BLUE: '#3b82f6', GREEN: '#22c55e', YELLOW: '#eab308', LINE: '#111827', GOAL: '#f59e0b' };
 const pref = (k, d) => {
   try {
     return localStorage.getItem(`classcode_robot_${k}`) || d;
@@ -65,7 +66,20 @@ const saveFile = (name, text, type = 'text/plain') => {
  * The practice field panel. `handle(event)` takes what the `vex` module reports;
  * `config()` is what the next run should use; `onKeys(keys)` gets the keys held down.
  */
-export function robotPanel({ onKeys, getCode, onClose, maps, onBoard }) {
+// a short id for a map, the same for everyone who has the same map (the race board's key)
+export function mapKey(m) {
+  const text = JSON.stringify([m.grid, m.start, m.rules]);
+  let a = 5381;
+  let b = 52711;
+  for (let i = 0; i < text.length; i++) {
+    const c = text.charCodeAt(i);
+    a = (a * 33) ^ c;
+    b = (b * 31) ^ c;
+  }
+  return ((a >>> 0).toString(36) + (b >>> 0).toString(36)).slice(0, 12);
+}
+
+export function robotPanel({ onKeys, getCode, onClose, maps, onBoard, onRun, raceBoard, graph: showGraph = true }) {
   const field = h('select', { 'aria-label': 'Field', title: 'The field the robot runs on' });
   // the built-in fields, the student's own maps (maps/*.map.json), and "make a map"
   const fillFields = (want) => {
@@ -76,7 +90,7 @@ export function robotPanel({ onKeys, getCode, onClose, maps, onBoard }) {
       maps ? h('option', { value: 'new-map' }, '✏️ Make a map…') : '',
     );
     field.value = [...field.options].some((o) => o.value === want) ? want : 'empty';
-    editMap.hidden = !field.value.startsWith('map:');
+    showMapButtons();
   };
   const readMap = (v) => {
     try {
@@ -97,6 +111,11 @@ export function robotPanel({ onKeys, getCode, onClose, maps, onBoard }) {
       },
       onDelete: path ? () => (maps.remove(path), setPref('field', 'empty'), fillFields('empty'), reset('Map deleted.')) : null,
     });
+  const showMapButtons = () => {
+    editMap.hidden = !field.value.startsWith('map:');
+    boardBtn.hidden = !(raceBoard && field.value.startsWith('map:') && mapToField(readMap(field.value) || {}).goals.length);
+    replay = null;
+  };
   const editMap = h('button', { class: 'btn small', type: 'button', hidden: true, title: 'Change this map', onclick: () => makeMap(field.value.slice(4)) }, '✏️ Edit map');
   const kit = h('select', { 'aria-label': 'Robot', title: 'Which VEX robot to practise with' }, KITS.map(([v, l]) => h('option', { value: v }, l)));
   kit.value = pref('kit', 'V5');
@@ -122,6 +141,11 @@ export function robotPanel({ onKeys, getCode, onClose, maps, onBoard }) {
     h('p', {}, 'Click the field first. Arrow keys = joysticks. A B X Y = buttons A B X Y (IQ: E▲ E▼ F▲ F▼). Q E = L1 L2 (IQ: L▲ L▼), O P = R1 R2 (IQ: R▲ R▼).'),
   );
   let state = null; // { fieldSize, walls, zones, size, x, y, h, bump, trail: [] }
+  let runMap = null; // the map a run started on (goals and rules), from config()
+  let challenge = null; // { goals, rules, hits, done, t }
+  let samples = []; // 📈 [seconds, speed mm/s, heading, distance mm]
+  let replay = null; // 🏆 a run from the race board being shown
+  const goalBox = h('div', { class: 'robot-goal small', role: 'status', hidden: true });
   let queue = [];
   let base = 0;
   const lines = [];
@@ -155,12 +179,35 @@ export function robotPanel({ onKeys, getCode, onClose, maps, onBoard }) {
     const zones = state?.zones ?? preview?.zones ?? [];
     for (const [x, y, zw, zh, c] of zones) {
       ctx.fillStyle = ZONE_COLOURS[c] || '#999';
-      ctx.globalAlpha = 0.35;
+      ctx.globalAlpha = c === 'LINE' ? 1 : 0.35;
       ctx.fillRect(x * k, y * k, zw * k, zh * k);
       ctx.globalAlpha = 1;
     }
+    const goals = (state ? runMap?.goals : preview?.goals) || [];
+    for (const [x, y, gw, gh] of goals) {
+      ctx.fillStyle = '#fde68a';
+      ctx.fillRect(x * k, y * k, gw * k, gh * k);
+      ctx.font = `${Math.max(10, gh * k * 0.55)}px sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('🏁', (x + gw / 2) * k, (y + gh / 2) * k);
+    }
     ctx.fillStyle = '#334155';
     for (const [x, y, ww, wh] of walls) ctx.fillRect(x * k, y * k, ww * k, wh * k);
+    if (replay) {
+      ctx.strokeStyle = 'rgba(234, 88, 12, .8)';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      replay.trail.slice(0, replay.i).forEach(([x, y], i) => (i ? ctx.lineTo(x * k, y * k) : ctx.moveTo(x * k, y * k)));
+      ctx.stroke();
+      const p = replay.trail[Math.max(0, replay.i - 1)];
+      if (p) {
+        ctx.fillStyle = '#ea580c';
+        ctx.beginPath();
+        ctx.arc(p[0] * k, p[1] * k, 8, 0, 7);
+        ctx.fill();
+      }
+    }
     ctx.strokeStyle = '#334155';
     ctx.lineWidth = 4;
     ctx.strokeRect(2, 2, w - 4, w - 4);
@@ -183,17 +230,34 @@ export function robotPanel({ onKeys, getCode, onClose, maps, onBoard }) {
   const apply = (ev) => {
     if (ev.t === 'start') {
       state = { ...ev, trail: [[ev.x, ev.y]], bump: false };
+      replay = null;
+      samples = [];
+      challenge = runMap?.goals?.length ? { goals: runMap.goals, rules: runMap.rules || {}, hits: 0, done: false, t: 0 } : null;
+      goalBox.hidden = !challenge;
+      if (challenge) goalBox.replaceChildren(`🏁 Reach the goal${challenge.rules.time ? ` within ${challenge.rules.time} s` : ''}${challenge.rules.hits ? `, with at most ${challenge.rules.hits} wall hit${challenge.rules.hits === 1 ? '' : 's'}` : ''}.`);
+      goalBox.className = 'robot-goal small';
       lines.length = 0;
       screen.textContent = '';
       motorPos.clear();
       motors.textContent = '';
       status.textContent = `${ev.kit === 'IQ' ? 'VEX IQ' : 'VEX V5'} practice robot · ${FIELDS.find(([v]) => v === ev.field)?.[1] || (String(ev.field).startsWith('map:') ? '🗺 ' + mapName(ev.field.slice(4)) : '')}`;
     } else if (ev.t === 'pose' && state) {
+      const prev = samples[samples.length - 1];
+      const t = (ev.ts || 0) / 1000;
+      const speed = prev && t > prev[0] ? Math.hypot(ev.x - state.x, ev.y - state.y) / (t - prev[0]) : 0;
+      if (!prev || t - prev[0] >= 0.05) samples.push([t, Math.min(3000, speed), ev.h, ev.d ?? null]);
+      if (samples.length > 3000) samples.splice(0, 500);
+      if (challenge && !challenge.done) {
+        if (ev.bump && !state.bump) challenge.hits++;
+        challenge.t = t;
+        if (challenge.goals.some(([gx, gy, gw, gh]) => ev.x >= gx && ev.x <= gx + gw && ev.y >= gy && ev.y <= gy + gh)) finish();
+      }
       Object.assign(state, { x: ev.x, y: ev.y, h: ev.h, bump: ev.bump });
       const last = state.trail[state.trail.length - 1];
       if (!last || Math.hypot(last[0] - ev.x, last[1] - ev.y) > 8) state.trail.push([ev.x, ev.y]);
       if (state.trail.length > 4000) state.trail.splice(0, 1000);
-      status.textContent = `x ${Math.round(ev.x)} mm · y ${Math.round(ev.y)} mm · heading ${Math.round(ev.h)}°${ev.bump ? ' · 💥 touching a wall' : ''}`;
+      status.textContent = `x ${Math.round(ev.x)} mm · y ${Math.round(ev.y)} mm · heading ${Math.round(ev.h)}°${ev.d != null ? ` · 📏 ${ev.d} mm` : ''}${ev.bump ? ' · 💥 touching a wall' : ''}${challenge && !challenge.done ? ` · ⏱ ${challenge.t.toFixed(1)} s · 💥 ${challenge.hits}` : ''}`;
+      if (graphBox.open) drawGraph();
     } else if (ev.t === 'screen') {
       screen.textContent = ev.lines.join('\n');
     } else if (ev.t === 'motor') {
@@ -239,6 +303,127 @@ export function robotPanel({ onKeys, getCode, onClose, maps, onBoard }) {
     } catch {}
   };
 
+  // 🏁 the robot reached a goal square
+  const finish = () => {
+    challenge.done = true;
+    const { time, hits } = challenge.rules;
+    const slow = time && challenge.t > time;
+    const crashed = hits && challenge.hits > hits;
+    const passed = !slow && !crashed;
+    goalBox.className = 'robot-goal small ' + (passed ? 'pass' : 'fail');
+    goalBox.replaceChildren(
+      `🏁 Goal reached in ${challenge.t.toFixed(1)} s with ${challenge.hits} wall hit${challenge.hits === 1 ? '' : 's'}. `,
+      passed ? '✓ Challenge passed!' : `✗ ${slow ? `Too slow (the limit is ${time} s)` : `Too many wall hits (the limit is ${hits})`}. Try again.`,
+    );
+    onRun?.({
+      mapKey: runMap.key,
+      mapName: runMap.name,
+      seconds: Math.round(challenge.t * 100) / 100,
+      hits: challenge.hits,
+      passed,
+      code: getCode().code,
+      trail: state.trail.filter((_, i, a) => a.length < 400 || i % Math.ceil(a.length / 400) === 0).map(([x, y]) => [Math.round(x), Math.round(y)]),
+    })?.then?.((best) => best && goalBox.append(' 🏆 Your best on the race board.'), () => {});
+  };
+
+  // 📈 sensor graph: speed, heading and distance over the run
+  const graph = h('canvas', { class: 'robot-graph', 'aria-label': 'Graph of speed, heading and distance during the run' });
+  const graphBox = h('details', { class: 'robot-graph-box small', hidden: !showGraph }, h('summary', {}, '📈 Sensor graph'), graph, h('div', { class: 'graph-key' }, h('span', { style: 'color:#2563eb' }, '━ speed (mm/s)'), h('span', { style: 'color:#16a34a' }, '━ heading (°)'), h('span', { style: 'color:#ea580c' }, '━ distance (mm)')));
+  graphBox.addEventListener('toggle', () => graphBox.open && drawGraph());
+  const drawGraph = () => {
+    const w = Math.max(200, graph.clientWidth || 320);
+    const hh = 140;
+    const dpr = window.devicePixelRatio || 1;
+    graph.width = w * dpr;
+    graph.height = hh * dpr;
+    const ctx = graph.getContext('2d');
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.fillStyle = '#f8fafc';
+    ctx.fillRect(0, 0, w, hh);
+    if (samples.length < 2) {
+      ctx.fillStyle = '#64748b';
+      ctx.font = '12px sans-serif';
+      ctx.fillText('Run a program to see the graph.', 10, 20);
+      return;
+    }
+    const t0 = samples[0][0];
+    const t1 = Math.max(t0 + 1, samples[samples.length - 1][0]);
+    const x = (t) => 4 + ((t - t0) / (t1 - t0)) * (w - 8);
+    const line = (i, max, colour) => {
+      ctx.strokeStyle = colour;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      let started = false;
+      for (const s of samples) {
+        if (s[i] == null) continue;
+        const y = hh - 6 - (Math.min(max, s[i]) / max) * (hh - 12);
+        started ? ctx.lineTo(x(s[0]), y) : ctx.moveTo(x(s[0]), y);
+        started = true;
+      }
+      ctx.stroke();
+    };
+    line(1, Math.max(200, ...samples.map((s) => s[1])), '#2563eb');
+    line(2, 360, '#16a34a');
+    line(3, 2000, '#ea580c');
+    ctx.fillStyle = '#64748b';
+    ctx.font = '11px sans-serif';
+    ctx.fillText(`${(t1 - t0).toFixed(1)} s`, w - 40, hh - 4);
+  };
+  const exportGraph = () => saveFile('sensor-graph.csv', 'seconds,speed_mm_s,heading_deg,distance_mm\n' + samples.map((s) => s.map((v) => (v == null ? '' : Math.round(v * 100) / 100)).join(',')).join('\n'), 'text/csv');
+  graphBox.append(h('button', { class: 'btn small', type: 'button', onclick: exportGraph }, '⬇ CSV'));
+
+  // 🏆 race board: the class's best runs on this map
+  const boardBtn = h('button', { class: 'btn small', type: 'button', hidden: true, title: "The class's best runs on this map", onclick: () => openBoard() }, '🏆 Race board');
+  const openBoard = async () => {
+    const m = readMap(field.value);
+    if (!m || !raceBoard) return;
+    const key = mapKey(m);
+    const box = h('div', { class: 'builder-back', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Race board' });
+    const close = () => box.remove();
+    const body = h('div', {}, h('p', { class: 'muted' }, 'Loading…'));
+    box.append(h('div', { class: 'builder card race-board' }, h('div', { class: 'row spread' }, h('h3', {}, `🏆 Race board · ${m.name}`), h('button', { class: 'icon', type: 'button', 'aria-label': 'Close', onclick: close }, '✕')), body));
+    box.addEventListener('click', (e) => e.target === box && close());
+    document.body.append(box);
+    try {
+      const rows = await raceBoard(key);
+      if (!rows.length) return body.replaceChildren(h('p', { class: 'muted' }, 'No runs yet. Reach the 🏁 goal to get on the board. Everyone in the class needs the same map: the teacher can send it with 📤 Send a file to everyone.'));
+      const csv = () => saveFile(`race-${m.name}.csv`, 'name,passed,seconds,wall hits\n' + rows.map((r) => [JSON.stringify(r.name), r.passed ? 'yes' : 'no', r.seconds, r.hits].join(',')).join('\n'), 'text/csv');
+      body.replaceChildren(
+        h('table', { class: 'race-table' },
+          h('tr', {}, h('th', {}, '#'), h('th', {}, 'Name'), h('th', {}, 'Time'), h('th', {}, 'Hits'), h('th', {}, ''), h('th', {}, '')),
+          rows.map((r, i) =>
+            h('tr', { class: r.passed ? '' : 'muted' },
+              h('td', {}, r.passed ? String(i + 1) : '–'),
+              h('td', {}, r.name),
+              h('td', {}, `${r.seconds.toFixed(2)} s`),
+              h('td', {}, String(r.hits)),
+              h('td', {}, r.passed ? '✓' : '✗'),
+              h('td', {},
+                h('button', { class: 'btn small', type: 'button', title: 'Watch the path this run took', onclick: () => (close(), playReplay(r)) }, '▶ Replay'),
+                r.code ? h('button', { class: 'btn small ghost', type: 'button', title: 'The program that made this run', onclick: () => alert(r.code) }, '📄 Code') : '',
+              ),
+            ),
+          ),
+        ),
+        h('div', { class: 'row' }, h('button', { class: 'btn small', type: 'button', onclick: csv }, '⬇ CSV for marks')),
+      );
+    } catch (e) {
+      body.replaceChildren(h('p', { class: 'error' }, e.message));
+    }
+  };
+  const playReplay = (r) => {
+    state = null;
+    replay = { trail: r.trail || [], i: 0 };
+    status.textContent = `▶ ${r.name}: ${r.seconds.toFixed(2)} s, ${r.hits} wall hit${r.hits === 1 ? '' : 's'}`;
+    const step = () => {
+      if (!replay) return;
+      replay.i += Math.max(1, Math.ceil(replay.trail.length / 180));
+      draw();
+      if (replay.i < replay.trail.length) requestAnimationFrame(step);
+    };
+    step();
+  };
+
   const held = new Set();
   const KEYS = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'a', 'b', 'x', 'y', 'q', 'e', 'o', 'p', 'i', 'j', 'k', 'l', 'z', 'm']);
   const keyName = (e) => (e.key.length === 1 ? e.key.toLowerCase() : e.key);
@@ -274,7 +459,7 @@ export function robotPanel({ onKeys, getCode, onClose, maps, onBoard }) {
     }
     lastField = field.value;
     setPref('field', field.value);
-    editMap.hidden = !field.value.startsWith('map:');
+    showMapButtons();
     reset('Field changed. Run your program again.');
   };
   kit.onchange = () => (setPref('kit', kit.value), showName());
@@ -348,21 +533,28 @@ export function robotPanel({ onKeys, getCode, onClose, maps, onBoard }) {
       field,
       kit,
       editMap,
+      boardBtn,
       buildBtn,
       buildName,
       h('button', { class: 'icon', type: 'button', title: 'Clear the path and put the robot back', onclick: () => ((state = null), (screen.textContent = ''), (motors.textContent = ''), draw()) }, '↺'),
       onClose ? h('button', { class: 'icon', type: 'button', title: 'Close', onclick: onClose }, '✕') : '',
     ),
     canvas,
+    goalBox,
     status,
     motors,
+    graphBox,
     h('div', { class: 'robot-brain-head small muted' }, '🧠 Brain screen'),
     screen,
     keysHelp,
     send,
   );
   draw();
-  return { el, handle, config: () => ({ field: field.value, kit: kit.value, build: buildStats(builds[kit.value], kit.value), map: field.value.startsWith('map:') ? mapToField(readMap(field.value) || {}) : undefined }),
+  return { el, handle, config: () => {
+      const m = field.value.startsWith('map:') ? readMap(field.value) : null;
+      runMap = m ? { ...mapToField(m), key: mapKey(m), name: m.name } : null;
+      return { field: field.value, kit: kit.value, build: buildStats(builds[kit.value], kit.value), map: runMap || undefined };
+    },
     refreshMaps: () => fillFields(field.value), setKit: (k) => ((kit.value = k), setPref('kit', k), showName()), focus: () => canvas.focus(), draw };
 }
 

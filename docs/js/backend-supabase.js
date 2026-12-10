@@ -742,6 +742,13 @@ export function create(url, anonKey) {
     },
 
     // ---- 🔥 common errors right now ----
+    // 🏁 robot map challenges: a student's best run, and the class's race board
+    async submitRobotRun(classId, run) {
+      return ok(await sb.rpc('submit_robot_run', { p_class: classId, p_map: run.mapKey, p_name: run.mapName, p_seconds: run.seconds, p_hits: run.hits, p_passed: run.passed, p_code: run.code, p_trail: run.trail }));
+    },
+    async robotBoard(classId, mapKey) {
+      return (ok(await sb.rpc('robot_board', { p_class: classId, p_map: mapKey })) || []).map((r) => ({ studentId: r.student_id, name: r.display_name, seconds: Number(r.seconds), hits: r.hits, passed: r.passed, at: r.at, trail: r.trail, code: r.code }));
+    },
     async myErrors() {
       return ok(await sb.rpc('my_errors')) || [];
     },

@@ -1762,3 +1762,25 @@ button.parsons-line:hover:not(:disabled) { border-color: #2563eb; }
 .map-dot { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 5px; vertical-align: -1px; }
 .robot-send .row select { font-size: 13px; padding: 3px 6px; }
 .car-settings { margin: 4px 0 8px; } .car-settings summary { cursor: pointer; } .car-settings label { margin: 6px 0; }
+
+/* 🏁 robot challenges, 📈 sensor graph, 🏆 race board */
+.robot-goal { padding: 6px 10px; border-radius: 8px; background: #fef3c7; color: #78350f; }
+.robot-goal.pass { background: #dcfce7; color: #14532d; }
+.robot-goal.fail { background: #fee2e2; color: #7f1d1d; }
+.robot-graph-box summary { cursor: pointer; }
+.robot-graph { width: 100%; height: 140px; display: block; margin: 6px 0 4px; border-radius: 6px; box-shadow: inset 0 0 0 1px var(--line); }
+.graph-key { display: flex; gap: 12px; flex-wrap: wrap; margin-bottom: 6px; }
+.race-board { width: min(620px, 100%); }
+.race-table { width: 100%; border-collapse: collapse; margin: 8px 0; font-size: 14px; }
+.race-table th, .race-table td { text-align: left; padding: 5px 6px; border-bottom: 1px solid var(--line); }
+.race-table td:last-child { white-space: nowrap; }
+.map-rules summary { cursor: pointer; }
+
+/* 🟥 micro:bit on screen */
+.mb-board { display: flex; align-items: center; justify-content: center; gap: 10px; outline: none; }
+.mb-canvas { width: 300px; max-width: 70%; height: auto; aspect-ratio: 300 / 240; }
+.mb-btn { width: 48px; height: 48px; border-radius: 50%; border: 3px solid #475569; background: #0f172a; color: #fff; font: 700 18px/1 system-ui, sans-serif; cursor: pointer; touch-action: none; user-select: none; }
+.mb-btn:active { background: #334155; transform: scale(.95); }
+.mb-extra { flex-wrap: wrap; gap: 6px; justify-content: center; }
+.mb-extra .mb-btn { width: auto; height: auto; border-radius: 8px; padding: 6px 10px; font-size: 13px; border-width: 1px; background: var(--card); color: var(--text); }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
