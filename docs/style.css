@@ -1956,3 +1956,9 @@ button.parsons-line:hover:not(:disabled) { border-color: #2563eb; }
 .qb-item { padding: 10px 14px; }
 .qb-choices { list-style: none; padding: 0; margin: 6px 0; display: grid; gap: 2px; }
 .qb-choices li.right { color: #15803d; font-weight: 600; }
+/* 🔁 spaced review */
+.review-stats { gap: 6px; margin: 4px 0 10px; }
+.review-card .q-text { font-size: 1.05rem; margin: 10px 0; white-space: pre-wrap; }
+.review-boxes { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 6px; margin-top: 10px; }
+.review-box { border: 1px solid var(--line, #dde3ea); border-radius: 10px; padding: 8px; text-align: center; background: #fff; }
+.review-box b { display: block; font-size: 1.4rem; }

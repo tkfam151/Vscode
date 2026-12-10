@@ -123,6 +123,36 @@ export function mySkillsView({ backend, page, classId }) {
 }
 
 /** 🔁 On a returned quiz: answer the questions you got wrong again, and check them (nothing changes your mark). */
+/** An answer box for one quiz question, writing into answers[q.id]. */
+export function practiceInput(q, answers, tag = 'practice') {
+  return isNewType(q.type)
+    ? answerInput(q, undefined, (v) => (answers[q.id] = v), false, `${tag}:${q.id}`)
+    : q.type === 'short'
+      ? h('input', { placeholder: 'Your answer', oninput: (e) => (answers[q.id] = e.target.value) })
+      : h(
+          'div',
+          {},
+          (q.options || []).map((o, j) =>
+            h(
+              'label',
+              { class: 'opt' },
+              h('input', {
+                type: q.type === 'multi' ? 'checkbox' : 'radio',
+                name: `${tag}-${q.id}`,
+                onchange: (e) => {
+                  if (q.type === 'multi') {
+                    const cur = new Set(answers[q.id] || []);
+                    e.target.checked ? cur.add(j) : cur.delete(j);
+                    answers[q.id] = [...cur].sort();
+                  } else answers[q.id] = j;
+                },
+              }),
+              ` ${o}`,
+            ),
+          ),
+        );
+}
+
 export function practiceCard({ backend, a, s }) {
   const card = h('details', { class: 'card practice' }, h('summary', {}, '🔁 Practise the ones I got wrong'));
   const inner = h('div', {}, h('p', { class: 'muted small' }, 'Checking…'));
@@ -139,32 +169,7 @@ export function practiceCard({ backend, a, s }) {
       const marks = {};
       const qs = wrong.map((q) => {
         marks[q.id] = h('span', { class: 'pill' }, 'Not checked');
-        const input = isNewType(q.type)
-          ? answerInput(q, undefined, (v) => (answers[q.id] = v), false, `practice:${q.id}`)
-          : q.type === 'short'
-            ? h('input', { placeholder: 'Your answer', oninput: (e) => (answers[q.id] = e.target.value) })
-            : h(
-                'div',
-                {},
-                (q.options || []).map((o, j) =>
-                  h(
-                    'label',
-                    { class: 'opt' },
-                    h('input', {
-                      type: q.type === 'multi' ? 'checkbox' : 'radio',
-                      name: `p-${q.id}`,
-                      onchange: (e) => {
-                        if (q.type === 'multi') {
-                          const cur = new Set(answers[q.id] || []);
-                          e.target.checked ? cur.add(j) : cur.delete(j);
-                          answers[q.id] = [...cur].sort();
-                        } else answers[q.id] = j;
-                      },
-                    }),
-                    ` ${o}`,
-                  ),
-                ),
-              );
+        const input = practiceInput(q, answers);
         return h('div', { class: 'practice-q' }, h('div', { class: 'row spread' }, h('div', { class: 'q-text' }, q.text), marks[q.id]), input);
       });
       const msg = h('p', { class: 'small', role: 'status' });

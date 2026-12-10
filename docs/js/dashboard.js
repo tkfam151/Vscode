@@ -104,6 +104,7 @@ const rubricBankView = lazyView(() => import('./teachkit.js'), 'rubricBankView')
 const secondMarkView = lazyView(() => import('./teachkit.js'), 'secondMarkView');
 const lessonLogsView = lazyView(() => import('./teachkit.js'), 'lessonLogsView');
 const questionBankView = lazyView(() => import('./questionbank.js'), 'questionBankView');
+const reviewView = lazyView(() => import('./review.js'), 'reviewView');
 const classroomView = lazyView(() => import('./classroom.js'), 'classroomView');
 const newYearView = lazyView(() => import('./schooltools.js'), 'newYearView');
 const departmentsView = lazyView(() => import('./schooltools.js'), 'departmentsView');
@@ -462,6 +463,7 @@ function studentHome() {
   const typingBtn = h('a', { class: 'btn small', href: '#/typing', hidden: true, title: 'Practise typing real code' }, '⌨ Typing');
   const calBtn = h('a', { class: 'btn small', href: '#/calendar', hidden: true, title: 'Everything due, month by month' }, '🗓 Calendar');
   const todoBtn = h('a', { class: 'btn small', href: '#/todo', hidden: true, title: 'Work to do, missing and done, in every class' }, '📋 To-do');
+  const reviewBtn = h('a', { class: 'btn small', href: '#/review', hidden: true, title: 'Practise the quiz questions you got wrong, a little each day' }, '🔁 Review');
   const errorsBtn = h('a', { class: 'btn small', href: '#/my-errors', hidden: true, title: 'The errors you met and how you fix them' }, '📓 My errors');
   const portfolioBtn = h('a', { class: 'btn small', href: '#/portfolio', hidden: true, title: 'Everything you have made and earned, ready to print' }, '🗂 My portfolio');
   const load = async () => {
@@ -473,6 +475,7 @@ function studentHome() {
     familyBtn.hidden = !classes.some((c) => featureOn(c.features, 'family'));
     portfolioBtn.hidden = !everything.some((c) => featureOn(c.features, 'portfolio'));
     errorsBtn.hidden = !classes.some((c) => featureOn(c.features, 'errorjournal'));
+    reviewBtn.hidden = !classes.some((c) => featureOn(c.features, 'spacedreview') && featureOn(c.features, 'assignments'));
     typingBtn.hidden = !classes.some((c) => featureOn(c.features, 'typing'));
     calBtn.hidden = !classes.some((c) => featureOn(c.features, 'duecalendar') && featureOn(c.features, 'assignments'));
     todoBtn.hidden = !classes.some((c) => featureOn(c.features, 'todo') && featureOn(c.features, 'assignments'));
@@ -585,7 +588,7 @@ function studentHome() {
 
   load().catch((e) => showError(err, e));
   return page(
-    h('div', { class: 'row spread' }, h('h2', {}, 'My classes'), h('div', { class: 'row' }, todoBtn, calBtn, errorsBtn, typingBtn, portfolioBtn, familyBtn)),
+    h('div', { class: 'row spread' }, h('h2', {}, 'My classes'), h('div', { class: 'row' }, todoBtn, calBtn, reviewBtn, errorsBtn, typingBtn, portfolioBtn, familyBtn)),
     h('p', { class: 'muted' }, `Your workspace closes after ${IDLE_MINUTES} minutes without activity. Your files are kept — just open it again.`),
     form,
     err,
@@ -1765,6 +1768,7 @@ function render() {
     else if ((m = /^#\/questions\/([\w-]+)$/.exec(hash))) view = questionBankView({ backend, page, classId: m[1], me });
     else if (hash === '#/todo') view = todoView({ backend, page, me });
     else if (hash === '#/my-errors') view = errorJournalView({ backend, page });
+    else if (hash === '#/review') view = reviewView({ backend, page });
     else if ((m = /^#\/my-skills\/([\w-]+)$/.exec(hash))) view = mySkillsView({ backend, page, classId: m[1] });
     else if ((m = /^#\/stream\/([\w-]+)$/.exec(hash))) view = streamView({ backend, page, classId: m[1], me });
     else if ((m = /^#\/journal\/([\w-]+)$/.exec(hash))) view = journalView({ backend, page, classId: m[1] });

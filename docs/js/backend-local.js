@@ -1179,6 +1179,23 @@ export function create({ tryDemo = false } = {}) {
       if (!teacher && !(who === me?.id && (db.submissions || []).some((x) => x.assignmentId === aid && x.studentId === who && x.status === 'returned'))) return null;
       return db.voiceFeedback?.[`${aid}:${who}`] || null;
     },
+    // 🔁 spaced review
+    async reviewCards() {
+      need();
+      const db = load();
+      return (db.reviewCards || []).filter((r) => r.studentId === me.id).map(({ studentId, ...r }) => r);
+    },
+    async saveReviewCard(aid, qid, box, due) {
+      need();
+      const db = load();
+      if (!(db.submissions || []).some((x) => x.assignmentId === aid && x.studentId === me.id && x.status === 'returned')) throw new Error('Assignment not found');
+      if (!qid || String(qid).length > 80 || !(box >= 0 && box <= 5) || !/^\d{4}-\d{2}-\d{2}$/.test(due)) throw new Error('That review card is not right');
+      db.reviewCards ||= [];
+      const old = db.reviewCards.find((r) => r.studentId === me.id && r.assignmentId === aid && r.questionId === qid);
+      if (old) Object.assign(old, { box, due });
+      else db.reviewCards.push({ studentId: me.id, assignmentId: aid, questionId: qid, box, due });
+      save(db);
+    },
     async setMyAvatar(avatar) {
       need();
       if (avatar && !((/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(avatar) && avatar.length <= 60000) || (/^emoji:/.test(avatar) && avatar.length <= 20))) throw new Error('That picture is too big or not a picture');

@@ -4932,6 +4932,39 @@ begin
   return v_ok;
 end $$;
 
+-- 🔁 Spaced review: questions a student got wrong come back after 1, 3, 7, 14 and 30 days
+create table if not exists public.review_cards (
+  student_id uuid not null references public.profiles (id) on delete cascade,
+  assignment_id uuid not null references public.assignments (id) on delete cascade,
+  question_id text not null check (char_length(question_id) between 1 and 80),
+  box smallint not null default 0 check (box between 0 and 5),
+  due_on date not null default current_date,
+  reviewed_at timestamptz not null default now(),
+  primary key (student_id, assignment_id, question_id)
+);
+alter table public.review_cards enable row level security;
+
+create or replace function public.my_review_cards() returns json
+language sql stable security definer set search_path = '' as $$
+  select coalesce(json_agg(json_build_object('assignmentId', r.assignment_id, 'questionId', r.question_id, 'box', r.box, 'due', r.due_on) order by r.due_on), '[]'::json)
+  from public.review_cards r where r.student_id = (select auth.uid());
+$$;
+
+create or replace function public.save_review_card(p_assignment uuid, p_question text, p_box int, p_due date) returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  if not exists (select 1 from public.submissions s where s.assignment_id = p_assignment and s.student_id = (select auth.uid()) and s.status = 'returned') then
+    raise exception 'Assignment not found';
+  end if;
+  if p_question is null or char_length(p_question) not between 1 and 80 or p_box is null or p_box not between 0 and 5
+     or p_due is null or p_due < current_date - 1 or p_due > current_date + 400 then
+    raise exception 'That review card is not right';
+  end if;
+  insert into public.review_cards (student_id, assignment_id, question_id, box, due_on)
+  values ((select auth.uid()), p_assignment, p_question, p_box, p_due)
+  on conflict (student_id, assignment_id, question_id) do update set box = excluded.box, due_on = excluded.due_on, reviewed_at = now();
+end $$;
+
 -- 📓 My errors: the student's own list, with how they fix each one
 create or replace function public.my_errors() returns json
 language sql stable security definer set search_path = '' as $$
@@ -5204,6 +5237,10 @@ revoke all on function public.delete_student_question(uuid) from public, anon;
 grant execute on function public.delete_student_question(uuid) to authenticated;
 revoke all on function public.try_student_question(uuid, text) from public, anon;
 grant execute on function public.try_student_question(uuid, text) to authenticated;
+revoke all on function public.my_review_cards() from public, anon;
+grant execute on function public.my_review_cards() to authenticated;
+revoke all on function public.save_review_card(uuid, text, int, date) from public, anon;
+grant execute on function public.save_review_card(uuid, text, int, date) to authenticated;
 revoke all on function public.my_snippet_list() from public, anon;
 grant execute on function public.my_snippet_list() to authenticated;
 revoke all on function public.save_my_snippet(text, text, text) from public, anon;

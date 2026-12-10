@@ -218,6 +218,12 @@ export function create(url, anonKey) {
     async voiceFeedback(aid, sid = null) {
       return ok(await sb.rpc('get_voice_feedback', { p_assignment: aid, p_student: sid }));
     },
+    async reviewCards() {
+      return ok(await sb.rpc('my_review_cards')) || [];
+    },
+    async saveReviewCard(aid, qid, box, due) {
+      ok(await sb.rpc('save_review_card', { p_assignment: aid, p_question: qid, p_box: box, p_due: due }));
+    },
     async setMyAvatar(avatar) {
       ok(await sb.rpc('set_my_avatar', { p_avatar: avatar || null }));
     },
