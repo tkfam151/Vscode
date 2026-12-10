@@ -2243,3 +2243,21 @@ html[data-tint]:not([data-tint=""]) .card { background: var(--card); }
 .book-mine { padding: 6px 0; border-bottom: 1px solid var(--line); }
 .book-class { margin-top: 10px; }
 .nowrap { white-space: nowrap; }
+
+/* 👾 Sprite maker */
+.spr-tools { gap: 6px; margin: 6px 0; }
+.spr-tools [aria-pressed="true"] { background: var(--primary); color: #fff; border-color: var(--primary); }
+.spr-palette { display: flex; flex-wrap: wrap; gap: 4px; margin: 6px 0; align-items: center; }
+.spr-swatch { width: 26px; height: 26px; border-radius: 6px; border: 2px solid var(--line); cursor: pointer; padding: 0; }
+.spr-swatch.on { outline: 3px solid var(--primary); outline-offset: 1px; }
+.spr-custom { display: inline-flex; align-items: center; gap: 2px; cursor: pointer; }
+.spr-custom input { width: 30px; height: 26px; padding: 0; border: 0; }
+.spr-main { display: flex; flex-wrap: wrap; gap: 14px; align-items: flex-start; }
+.spr-canvas { border: 1px solid var(--line); border-radius: 6px; cursor: crosshair; image-rendering: pixelated; max-width: 100%; }
+.spr-side { display: grid; gap: 6px; justify-items: start; }
+.spr-preview { width: 96px; height: 96px; border: 1px solid var(--line); border-radius: 8px; background: repeating-conic-gradient(#f3f4f6 0 25%, #e5e7eb 0 50%) 0 0 / 12px 12px; image-rendering: pixelated; }
+.spr-frames, .spr-saved { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 4px; }
+.spr-frame { display: grid; justify-items: center; gap: 2px; padding: 4px; border: 2px solid var(--line); border-radius: 8px; background: #fff; cursor: pointer; }
+.spr-frame[aria-pressed="true"] { border-color: var(--primary); }
+.spr-frame canvas { image-rendering: pixelated; background: repeating-conic-gradient(#f3f4f6 0 25%, #e5e7eb 0 50%) 0 0 / 8px 8px; }
+.spr-saved-item { display: flex; align-items: flex-start; }

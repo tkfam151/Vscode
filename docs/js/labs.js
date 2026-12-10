@@ -18,6 +18,7 @@ export const LABS = [
   ['recursion', '🌀', 'Recursion view', 'Run a Python function and watch the calls stack up and unwind, with a call tree.', 'labrecursion', () => import('./lab-recursion.js'), 'exam'],
   ['sql', '🗃', 'SQL playground', 'Sample tables to query with SELECT, WHERE, ORDER BY, GROUP BY and JOIN, plus challenges.', 'labsql', () => import('./lab-sql.js'), 'exam'],
   ['datalab', '📊', 'Data lab', 'Open a CSV or a sample, sort and filter it, see averages, draw charts and explore it with Python.', 'labdatasci', () => import('./lab-datalab.js'), 'make'],
+  ['sprites', '👾', 'Sprite maker', 'Draw pixel-art sprites with animation frames, then save a PNG or sprite sheet, or code for the Python game kit.', 'spritemaker', () => import('./sprites.js'), 'make'],
   ['layout', '🎨', 'CSS layout playground', 'Flexbox and grid: change a property and see the boxes move, then match the target layouts.', 'labcss', () => import('./lab-layout.js'), 'make'],
 ];
 
@@ -38,7 +39,7 @@ export function labsView({ backend, page, lab }) {
         ...[
           ['', '🔬 Theory'],
           ['exam', '📝 Exam-style computing'],
-          ['make', '🛠 Data and the web'],
+          ['make', '🛠 Making things'],
         ].flatMap(([g, title]) => {
           const list = on.filter((l) => (l[6] || '') === g);
           return list.length ? [h('h3', { class: 'lab-group' }, title), h('div', { class: 'lab-grid' }, list.map(([k, icon, name, text]) => h('a', { class: 'card link lab-tile', href: `#/labs/${k}` }, h('div', { class: 'lab-icon' }, icon), h('h3', {}, name), h('p', { class: 'muted small' }, text))))] : [];

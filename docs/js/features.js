@@ -183,6 +183,7 @@ export const FEATURES = [
   ['labrecursion', '🌀 Lab: recursion view', 'The call stack and call tree of a recursive Python function.'],
   ['labsql', '🗃 Lab: SQL playground', 'Query sample tables, with challenges.'],
   ['labdatasci', '📊 Lab: data lab', 'CSV data as a table, summaries and charts, and Python to explore it.'],
+  ['spritemaker', '👾 Sprite maker', 'Pixel-art sprites with animation frames, saved as PNG, sprite sheet or Python game-kit code (in the CS labs).'],
   ['labcss', '🎨 Lab: CSS layout playground', 'Flexbox and grid with live boxes and layout challenges.'],
   ['printing', '🖨 Printing', 'Official paperwork on the school letterhead: mark sheets, attendance registers, letters to parents, completion records, paper quizzes, join slips and sign-in cards.'],
 ];
