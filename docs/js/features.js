@@ -166,6 +166,14 @@ export const FEATURES = [
   ['spacedreview', '🔁 Spaced review', 'Quiz questions a student got wrong come back on their Review page after 1, 3, 7, 14 and 30 days until they know them. Marks do not change and answers are not shown.'],
   ['codingwords', '📖 Coding words', 'A word list for each class (word, meaning, example code), with a starter list of Python words and a practice quiz.'],
   ['milestones', '🚩 Project milestones', 'Split a long project into dated stages; students hand in each stage with a note, and the teacher sees everyone\'s progress and replies to each stage.'],
+  ['cslabs', '🧪 CS labs', 'Hands-on computer science theory pages (switch each lab below on or off).'],
+  ['labbases', '🔢 Lab: number bases', 'Binary, hex and denary, flipping bits, binary addition and shifts, negative numbers and overflow, and a 60-second drill.'],
+  ['labdata', '🖼 Lab: pictures, sound and text as data', 'Pixels and colour depth, file sizes, sound sampling, and characters as codes.'],
+  ['labsort', '📶 Lab: sorting and searching', 'Step through sorting and searching methods and guess each step.'],
+  ['labcipher', '🔐 Lab: ciphers and security', 'Caesar and Vigenère ciphers, cracking by letter counts, password strength and hashing.'],
+  ['labnetwork', '🌐 Lab: network simulator', 'Packets, routes, broken links and the protocol layers.'],
+  ['labcompress', '🗜 Lab: compression', 'Run-length encoding and Huffman trees.'],
+  ['lablogic', '⚡ Lab: logic gates', 'Build circuits, truth tables, expressions and challenges.'],
   ['printing', '🖨 Printing', 'Official paperwork on the school letterhead: mark sheets, attendance registers, letters to parents, completion records, paper quizzes, join slips and sign-in cards.'],
 ];
 

@@ -1,0 +1,80 @@
+// 🧪 CS labs: hands-on pages for computer science theory (number bases, data, sorting and
+// searching, ciphers, networks, compression, logic gates). Everything runs in the browser;
+// nothing is saved except a few personal bests on this device. Each lab is its own switch.
+import { h } from './assignments.js';
+import { featureOn } from './features.js';
+
+export const LABS = [
+  ['bases', '🔢', 'Number bases', 'Binary, hex and denary: flip bits, add in binary, negative numbers, overflow and a timed drill.', 'labbases', () => import('./lab-bases.js')],
+  ['data', '🖼', 'Pictures, sound and text as data', 'Draw pixels and see the binary, colour depth and file size, sound sampling, and characters as codes.', 'labdata', () => import('./lab-data.js')],
+  ['sort', '📶', 'Sorting and searching', 'Step through bubble, insertion and merge sort, linear and binary search. Guess each step.', 'labsort', () => import('./lab-sort.js')],
+  ['cipher', '🔐', 'Ciphers and security', 'Caesar and Vigenère ciphers, crack a message by letter counts, password strength and hashing.', 'labcipher', () => import('./lab-cipher.js')],
+  ['network', '🌐', 'Network simulator', 'Send packets across a network, break links and watch them reroute, and see the protocol layers.', 'labnetwork', () => import('./lab-network.js')],
+  ['compress', '🗜', 'Compression', 'Run-length encoding and building a Huffman tree, with the bits saved.', 'labcompress', () => import('./lab-compress.js')],
+  ['logic', '⚡', 'Logic gates', 'Build circuits from AND, OR, NOT, XOR, NAND and NOR, see the truth table and expression, and solve challenges.', 'lablogic', () => import('./lab-logic.js')],
+];
+
+/** Labs switched on in at least one of the user's classes (all of them with no classes). */
+async function labsOn(backend) {
+  const classes = (await backend.listClasses().catch(() => [])).filter((c) => !c.archivedAt);
+  return LABS.filter(([, , , , key]) => !classes.length || classes.some((c) => featureOn(c.features, 'cslabs') && featureOn(c.features, key)));
+}
+
+export function labsView({ backend, page, lab }) {
+  const body = h('div', {}, h('p', { class: 'muted' }, 'Loading…'));
+  labsOn(backend).then(async (on) => {
+    const one = lab && on.find(([k]) => k === lab);
+    if (lab && !one) return body.replaceChildren(h('p', { class: 'muted' }, 'This lab is switched off for your classes. '), h('a', { href: '#/labs' }, '← All labs'));
+    if (!one)
+      return body.replaceChildren(
+        h('p', { class: 'muted' }, 'Hands-on pages for the theory side of computer science. Use them in lessons, on the board, or to revise.'),
+        h(
+          'div',
+          { class: 'lab-grid' },
+          on.map(([k, icon, name, text]) => h('a', { class: 'card link lab-tile', href: `#/labs/${k}` }, h('div', { class: 'lab-icon' }, icon), h('h3', {}, name), h('p', { class: 'muted small' }, text))),
+        ),
+      );
+    const [k, icon, name, , , load] = one;
+    try {
+      const m = await load();
+      body.replaceChildren(h('p', {}, h('a', { href: '#/labs' }, '← All labs')), h('h2', {}, `${icon} ${name}`), m.lab({ backend }));
+    } catch (e) {
+      body.replaceChildren(h('p', { class: 'error' }, `Couldn't open the lab: ${e.message}`));
+    }
+  });
+  return page(lab ? '' : h('h2', {}, '🧪 CS labs'), body);
+}
+
+// ---- small helpers the labs share ----
+/** A titled panel. */
+export const panel = (title, ...kids) => h('section', { class: 'card lab-panel' }, h('h3', {}, title), ...kids);
+/** Tabs inside a lab: [[label, () => node], …]. */
+export function labTabs(tabs) {
+  const bar = h('div', { class: 'lab-tabs', role: 'tablist' });
+  const out = h('div', {});
+  const pick = (i) => {
+    [...bar.children].forEach((b, j) => b.setAttribute('aria-selected', String(i === j)));
+    out.replaceChildren(tabs[i][1]());
+  };
+  tabs.forEach(([label], i) => bar.append(h('button', { type: 'button', role: 'tab', class: 'lab-tab', onclick: () => pick(i) }, label)));
+  pick(0);
+  return h('div', {}, bar, out);
+}
+/** A personal best kept on this device. */
+export const best = (key, score) => {
+  try {
+    const k = `classcode_lab_${key}`;
+    const old = Number(localStorage.getItem(k)) || 0;
+    if (score != null && score > old) localStorage.setItem(k, String(score));
+    return Math.max(old, score || 0);
+  } catch {
+    return score || 0;
+  }
+};
+export const rand = (lo, hi) => lo + Math.floor(Math.random() * (hi - lo + 1));
+export const svg = (tag, attrs = {}, ...kids) => {
+  const el = document.createElementNS('http://www.w3.org/2000/svg', tag);
+  for (const [k, v] of Object.entries(attrs)) if (v != null && v !== false) k.startsWith('on') ? (el[k] = v) : el.setAttribute(k, v);
+  for (const c of kids.flat()) if (c != null && c !== false) el.append(c instanceof Node ? c : document.createTextNode(String(c)));
+  return el;
+};
