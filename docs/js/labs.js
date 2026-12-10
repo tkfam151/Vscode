@@ -1,5 +1,5 @@
 // 🧪 CS labs: hands-on pages for computer science theory (number bases, data, sorting and
-// searching, ciphers, networks, compression, logic gates). Everything runs in the browser;
+// searching, ciphers, networks, compression, logic gates), exam-style computing, data and CSS. Everything runs in the browser;
 // nothing is saved except a few personal bests on this device. Each lab is its own switch.
 import { h } from './assignments.js';
 import { featureOn } from './features.js';
@@ -17,6 +17,8 @@ export const LABS = [
   ['structures', '🧱', 'Data structures', 'Stacks, circular queues, linked lists and binary search trees, drawn as you change them.', 'labstructures', () => import('./lab-structures.js'), 'exam'],
   ['recursion', '🌀', 'Recursion view', 'Run a Python function and watch the calls stack up and unwind, with a call tree.', 'labrecursion', () => import('./lab-recursion.js'), 'exam'],
   ['sql', '🗃', 'SQL playground', 'Sample tables to query with SELECT, WHERE, ORDER BY, GROUP BY and JOIN, plus challenges.', 'labsql', () => import('./lab-sql.js'), 'exam'],
+  ['datalab', '📊', 'Data lab', 'Open a CSV or a sample, sort and filter it, see averages, draw charts and explore it with Python.', 'labdatasci', () => import('./lab-datalab.js'), 'make'],
+  ['layout', '🎨', 'CSS layout playground', 'Flexbox and grid: change a property and see the boxes move, then match the target layouts.', 'labcss', () => import('./lab-layout.js'), 'make'],
 ];
 
 /** Labs switched on in at least one of the user's classes (all of them with no classes). */
@@ -36,6 +38,7 @@ export function labsView({ backend, page, lab }) {
         ...[
           ['', '🔬 Theory'],
           ['exam', '📝 Exam-style computing'],
+          ['make', '🛠 Data and the web'],
         ].flatMap(([g, title]) => {
           const list = on.filter((l) => (l[6] || '') === g);
           return list.length ? [h('h3', { class: 'lab-group' }, title), h('div', { class: 'lab-grid' }, list.map(([k, icon, name, text]) => h('a', { class: 'card link lab-tile', href: `#/labs/${k}` }, h('div', { class: 'lab-icon' }, icon), h('h3', {}, name), h('p', { class: 'muted small' }, text))))] : [];
