@@ -50,15 +50,23 @@ export function applyTheme(id, { strip = true } = {}) {
   // in a <style>, so a school's own colour (set on the page itself) still wins
   const css = document.createElement('style');
   css.id = 'cc-theme';
-  css.textContent = `:root{--primary:${t.primary};--bg:${t.bg}}`;
+  css.textContent = `:root{--primary:${t.primary};--bg:${t.bg};--theme-strip:${t.strip}}`;
   document.head.append(css);
   if (strip) {
+    // a slim banner: the theme's name in a pill, with a few decorations spaced out on each side
     const s = document.createElement('div');
     s.className = 'theme-strip';
     s.setAttribute('aria-hidden', 'true');
-    s.style.background = t.strip;
-    s.textContent = Array(24).fill(t.deco).join('   ');
-    if (t.id === 'event' && t.name) s.prepend(Object.assign(document.createElement('strong'), { className: 'theme-event', textContent: `${t.name}  ` }));
+    const icons = [...t.deco.split(/\s+/).filter(Boolean)];
+    const side = (flip) => {
+      const d = document.createElement('span');
+      d.className = 'theme-deco';
+      for (const [i, e] of [...icons, ...icons].entries()) d.append(Object.assign(document.createElement('span'), { textContent: e, style: `--i:${flip ? 7 - i : i}` }));
+      return d;
+    };
+    const pill = Object.assign(document.createElement('span'), { className: 'theme-name', textContent: `${t.emoji} ${t.name}` });
+    if (t.id === 'event') pill.classList.add('theme-event');
+    s.append(side(false), pill, side(true));
     const top = document.querySelector('.top');
     if (top) top.after(s);
     else document.body.prepend(s);
