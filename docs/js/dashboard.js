@@ -1356,6 +1356,7 @@ function teacherClass(classId) {
       h('div', { class: 'row spread roster-head' }, h('h3', {}, 'Students'), h('div', { class: 'row' }, h('a', { class: 'btn', href: `#/gallery/${classId}`, 'data-feature': 'publish' }, '🌐 Gallery'), h('a', { class: 'btn', href: `#/certificates/${classId}`, 'data-feature': 'certificates' }, '🎓 Certificates'), h('a', { class: 'btn', href: `#/reports/${classId}`, 'data-feature': 'reports' }, '📄 Reports'), h('a', { class: 'btn', href: `#/printing/${classId}`, 'data-feature': 'printing' }, '🖨 Printing'), h('a', { class: 'btn', href: `#/loans/${classId}`, 'data-feature': 'loans' }, '🎒 Loans'), h('a', { class: 'btn', href: `#/attendance/${classId}`, 'data-feature': 'attendance' }, '🗓 Attendance'), h('a', { class: 'btn', href: `#/journals/${classId}`, 'data-feature': 'journal' }, '📓 Journals'), h('button', { class: 'btn', 'data-feature': 'email', title: 'Email every student, or some, with their own marks filled in', onclick: () => openEmailDialog({ backend, classId, me }) }, '✉ Email students'), familyBtn(), zipBtn)),
       h('table', {}, h('thead', {}, h('tr', {}, h('th', {}, 'Student'), h('th', {}, 'Workspace'), h('th', {}, ''))), body),
       empty,
+      kitSlotFrom('./booking.js', 'booking', (m) => m.classPtmCard({ backend, classId, className: () => title.textContent.split(' · ')[0] })),
       pairsCard({ backend, classId }),
       kudosCard({ backend, classId }),
     ),
