@@ -1,3 +1,5 @@
+import { sceneSvg } from './theme-scenes.js';
+
 // 🎨 Themes for the main events of each month. Light colours only: a theme
 // tints the page, colours the buttons and hangs a thin strip of decorations
 // under the top bar. The owner picks one for everyone (and the schools they
@@ -32,7 +34,7 @@ export function resolveTheme(id, date = new Date()) {
     }
     const base = THEMES.find((t) => t.id === ev?.colour) || THEMES[0];
     const deco = String(ev.deco || '').slice(0, 40).trim() || base.deco;
-    return { ...base, tag: 'Today’s event', id: 'event', name: String(ev.name || '').slice(0, 40), emoji: [...deco][0] || base.emoji, deco };
+    return { ...base, scene: base.id, tag: 'Today’s event', id: 'event', name: String(ev.name || '').slice(0, 40), emoji: [...deco][0] || base.emoji, deco };
   }
   if (id === 'monthly') return THEMES[date.getMonth()];
   return THEMES.find((t) => t.id === id) || null;
@@ -51,26 +53,16 @@ export function applyTheme(id, { strip = true } = {}) {
   // in a <style>, so a school's own colour (set on the page itself) still wins
   const css = document.createElement('style');
   css.id = 'cc-theme';
-  css.textContent = `:root{--primary:${t.primary};--bg:${t.bg};--theme-strip:${t.strip};--t1:${t.g[0]};--t2:${t.g[1]};--t3:${t.g[2]}}`;
+  css.textContent = `:root{--primary:${t.primary};--bg:${t.bg};--theme-strip:${t.strip}}`;
   document.head.append(css);
   if (strip) {
-    // a bold banner: the theme's colours, decorations floating across it and the name in the middle
+    // a banner with a small flat picture for the theme, and a label with its name
     const s = document.createElement('div');
     s.className = 'theme-strip';
     s.setAttribute('aria-hidden', 'true');
-    const icons = t.deco.split(/\s+/).filter(Boolean);
-    const float = document.createElement('div');
-    float.className = 'theme-float';
-    for (let i = 0; i < 14; i++) {
-      const e = document.createElement('span');
-      e.textContent = icons[i % icons.length];
-      // spread out, skipping the middle where the name sits
-      const x = i < 7 ? 2 + i * 5.2 : 62 + (i - 7) * 5.4;
-      e.style.cssText = `left:${x}%;--s:${[1, 0.75, 1.15, 0.85, 1.3, 0.7, 1][i % 7]};--d:${(i * 0.37) % 2.6}s;--r:${i % 2 ? 12 : -12}deg;--y:${[30, 62, 40, 70, 25, 55, 45][i % 7]}%`;
-      float.append(e);
-    }
-    const name = h('div', { class: 'theme-title' + (t.id === 'event' ? ' theme-event' : '') }, h('span', { class: 'theme-emoji' }, t.emoji), h('span', {}, h('b', {}, t.name), t.tag ? h('small', {}, t.tag) : null));
-    s.append(float, name);
+    s.innerHTML = sceneSvg(t.scene || t.id); // built from fixed shapes, never from user text
+    const month = t.id === 'event' ? 'Event' : new Date(2000, t.month - 1, 1).toLocaleString('en', { month: 'long' });
+    s.append(h('div', { class: 'theme-label' }, h('small', {}, month), h('b', {}, t.name), t.tag ? h('span', {}, t.tag) : null));
     const top = document.querySelector('.top');
     if (top) top.after(s);
     else document.body.prepend(s);
