@@ -62,6 +62,9 @@ function cleanSettings(x) {
   if (x?.board) out.board = true;
   if (x?.autoMark) out.autoMark = true;
   if (typeof x?.after === 'string' && /^[\w-]{1,60}$/.test(x.after)) out.after = x.after;
+  // 🎓 Google Classroom: which Classroom post goes with this work (class id → post id)
+  const gcl = Object.entries(x?.gclassroom || {}).filter(([k, v]) => /^\d{1,30}$/.test(k) && /^\d{1,30}$/.test(String(v))).slice(0, 10);
+  if (gcl.length) out.gclassroom = Object.fromEntries(gcl.map(([k, v]) => [k, String(v)]));
   return out;
 }
 // Students see an assignment once it is published and its scheduled time has come.

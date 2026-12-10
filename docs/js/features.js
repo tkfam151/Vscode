@@ -115,6 +115,7 @@ export const FEATURES = [
   ['voicefeedback', '🎙 Spoken feedback', 'Teachers record a short voice note (up to 2 minutes) on a student\'s work; the student hears it when the work is returned.'],
   ['skillsmarking', '🎯 Skills-based marking', 'On the skills map: a level for each skill (Beginning, Developing, Secure, Mastered), from all work or only the latest pieces, and a CSV for reports.'],
   ['questionbank', '🙋 Class question bank', 'Students write multiple-choice or short-answer questions for classmates; the teacher approves each one before the class can answer it.'],
+  ['gclassroom', '🎓 Google Classroom', 'Teachers bring in a Google Classroom class list, post ClassCode work to Classroom with a link back, and send marks to the Classroom gradebook.'],
   ['eventthemes', '🎉 Event themes', 'Admins add their own themes (a name, emoji decorations and colours) on dates they choose, such as sports day.'],
   ['variants', '🎲 Question variants', 'A maths quiz question with {letters} that become different numbers for each student, marked automatically.'],
   ['tracetable', '🧮 Trace tables', 'A quiz question where students fill in a table of variable values as code runs; the teacher can fill in the answer by running it. Marks per filled-in cell.'],

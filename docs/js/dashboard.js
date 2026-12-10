@@ -104,6 +104,7 @@ const rubricBankView = lazyView(() => import('./teachkit.js'), 'rubricBankView')
 const secondMarkView = lazyView(() => import('./teachkit.js'), 'secondMarkView');
 const lessonLogsView = lazyView(() => import('./teachkit.js'), 'lessonLogsView');
 const questionBankView = lazyView(() => import('./questionbank.js'), 'questionBankView');
+const classroomView = lazyView(() => import('./classroom.js'), 'classroomView');
 const newYearView = lazyView(() => import('./schooltools.js'), 'newYearView');
 const departmentsView = lazyView(() => import('./schooltools.js'), 'departmentsView');
 const signInActivityView = lazyView(() => import('./schooltools.js'), 'signInActivityView');
@@ -1334,7 +1335,7 @@ function teacherClass(classId) {
       kudosCard({ backend, classId }),
     ),
     tabPanel('work',
-      h('div', { class: 'row' }, h('a', { class: 'btn small', href: `#/library/${classId}`, 'data-feature': 'library' }, '🏫 School library'), h('a', { class: 'btn small', href: `#/skills/${classId}`, 'data-feature': 'skills' }, '🧭 Skills map'), h('a', { class: 'btn small', href: `#/questions/${classId}`, 'data-feature': 'questionbank', title: 'Questions students wrote for each other, to check' }, '🙋 Question bank')),
+      h('div', { class: 'row' }, h('a', { class: 'btn small', href: `#/library/${classId}`, 'data-feature': 'library' }, '🏫 School library'), h('a', { class: 'btn small', href: `#/skills/${classId}`, 'data-feature': 'skills' }, '🧭 Skills map'), h('a', { class: 'btn small', href: `#/questions/${classId}`, 'data-feature': 'questionbank', title: 'Questions students wrote for each other, to check' }, '🙋 Question bank'), h('a', { class: 'btn small', href: `#/gclassroom/${classId}`, 'data-feature': 'gclassroom', title: 'Bring in a Google Classroom class list, post work there and send marks back' }, '🎓 Google Classroom')),
       feat('assignments', assignments.el),
       kitSlot('extensions', (m) => m.extensionsCard({ backend, classId })),
       lessonsCard({ backend, classId }),
@@ -1817,6 +1818,7 @@ function render() {
     else if ((m = /^#\/battle\/([\w-]+)$/.exec(hash))) view = battleView({ backend, page, classId: m[1] });
     else if ((m = /^#\/(escape|bugs)\/([\w-]+)$/.exec(hash))) view = puzzlesView({ backend, page, classId: m[2], kind: m[1], me });
     else if (hash === '#/rubrics') view = rubricBankView({ backend, page });
+    else if ((m = /^#\/gclassroom\/([\w-]+)$/.exec(hash))) view = classroomView({ backend, page, classId: m[1], me });
     else if ((m = /^#\/questions\/([\w-]+)$/.exec(hash))) view = questionBankView({ backend, page, classId: m[1], me });
     else if ((m = /^#\/second-mark\/([\w-]+)\/([\w-]+)$/.exec(hash))) view = secondMarkView({ backend, page, classId: m[1], assignmentId: m[2], me });
     else if ((m = /^#\/lesson-logs\/([\w-]+)$/.exec(hash))) view = lessonLogsView({ backend, page, classId: m[1] });
