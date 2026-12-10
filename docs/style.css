@@ -2417,3 +2417,12 @@ body.rw-big .rw-card { padding: 18px 22px; }
 .rw-confetti i { position: absolute; top: -10px; width: 8px; height: 12px; border-radius: 2px; animation: rw-fall linear forwards; }
 @keyframes rw-fall { to { transform: translateY(420px) rotate(540deg); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .rw-confetti { display: none; } .rw-fill { transition: none; } }
+.book-slot.clash { opacity: .45; text-decoration: line-through; }
+/* 👪 parent-teacher meetings (compact) */
+.ptm-form { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 6px 0; }
+.ptm-form > input:first-child { flex: 1; min-width: 180px; }
+.ptm-form input[type=time] { width: 135px; }
+.ptm-form input[aria-label=Place] { flex: 1; min-width: 180px; }
+.ptm-classes { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 2px 10px; max-height: 220px; overflow: auto; margin: 4px 0; }
+.ptm-list { display: grid; gap: 4px; margin-top: 8px; }
+.ptm-ev { display: flex; align-items: center; gap: 6px; padding: 4px 8px; background: #fff; border: 1px solid var(--line); border-radius: 8px; }

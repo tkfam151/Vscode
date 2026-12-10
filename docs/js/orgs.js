@@ -437,6 +437,7 @@ export function schoolSettingsView({ backend, page, orgId, me, onTheme }) {
         letterheadCard({ backend, org }),
         schoolRegisterCard({ backend, orgId: org.id }),
         termReportCard({ backend, org }),
+        themeSlot(() => import('./ptm.js').then((m) => m.ptmCard({ backend, org }))),
         rolloverCard({ backend, org }),
         lookCard({ backend, org }),
         themeSlot(() => import('./themes.js').then((t) => t.orgThemeCard({ backend, orgId: org.id, onApplied: onTheme }))),

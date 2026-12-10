@@ -157,6 +157,13 @@ export function familyBookingCard({ backend, token }) {
     const list = await backend.familyBookings(token).catch(() => null);
     if (!list?.length) return card.replaceChildren();
     if (!keepError) err.hidden = true;
+    // a parents' evening: times that overlap a meeting already booked with another teacher can't be picked
+    const booked = list.flatMap((c) => c.slots.filter((s) => s.mine)).map((s) => [new Date(s.startsAt).getTime(), new Date(s.startsAt).getTime() + s.minutes * 60000]);
+    const clash = (s) => {
+      const a = new Date(s.startsAt).getTime();
+      const b = a + s.minutes * 60000;
+      return booked.some(([x, y]) => a < y && x < b);
+    };
     card.replaceChildren(
       h(
         'div',
@@ -173,7 +180,7 @@ export function familyBookingCard({ backend, token }) {
             mine
               ? h('div', { class: 'row spread book-mine' }, h('div', {}, '✅ Booked: ', h('b', {}, `${day(mine.startsAt)}, ${span(mine)}`), mine.place ? [' · ', link(mine.place)] : '', mine.bookedName ? h('span', { class: 'muted' }, ` (${mine.bookedName})`) : ''), h('div', { class: 'row' }, h('button', { class: 'btn small', type: 'button', onclick: () => ics(c.className, [{ ...mine, kind: 'parents' }]) }, '📆 Calendar'), h('button', { class: 'btn small', type: 'button', onclick: () => backend.familyCancel(token, mine.id).then(() => draw(), fail) }, 'Cancel')))
               : byDay(c.slots).map((d) =>
-                  h('div', {}, h('div', { class: 'small' }, h('b', {}, day(d[0].startsAt)), d[0].place ? h('span', { class: 'muted' }, ` · ${d[0].place}`) : '', d[0].note ? h('span', { class: 'muted' }, ` · ${d[0].note}`) : ''), h('div', { class: 'book-slots' }, d.map((s) => h('button', { class: 'btn small book-slot', type: 'button', onclick: () => (name.value.trim() ? backend.familyBook(token, s.id, name.value, note.value).then(() => draw(), (e) => (fail(e), draw(true))) : (fail(new Error('Please write your name first.')), name.focus())) }, span(s))))),
+                  h('div', {}, h('div', { class: 'small' }, h('b', {}, day(d[0].startsAt)), d[0].place ? h('span', { class: 'muted' }, ` · ${d[0].place}`) : '', d[0].note ? h('span', { class: 'muted' }, ` · ${d[0].note}`) : ''), h('div', { class: 'book-slots' }, d.map((s) => h('button', { class: `btn small book-slot${clash(s) ? ' clash' : ''}`, type: 'button', disabled: clash(s), title: clash(s) ? 'You have another meeting at this time' : false, onclick: () => (name.value.trim() ? backend.familyBook(token, s.id, name.value, note.value).then(() => draw(), (e) => (fail(e), draw(true))) : (fail(new Error('Please write your name first.')), name.focus())) }, span(s))))),
                 ),
           );
         }),

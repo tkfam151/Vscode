@@ -197,6 +197,7 @@ export const FEATURES = [
   ['exampaper', '📝 Exam paper builder', 'A printable test in sections from quiz questions, the question bank and written questions, with marks, answer lines and a mark scheme on the letterhead.'],
   ['targets', '🎯 Targets and predicted grades', 'A grade scale for the class, a target grade and note for each student, and the predicted grade from marked work; students see their own.'],
   ['rewards', '🏅 Class reward chart', 'Class goals the teacher adds points to with a reason; a progress bar, a big projector view and a celebration at the goal.'],
+  ['ptm', '👪 Parent-teacher meetings', 'School admins set up one evening of parents’ meeting times for many classes; families book on the family page without clashes, and each teacher gets a printed timetable. Needs Family view and Bookings.'],
   ['printing', '🖨 Printing', 'Official paperwork on the school letterhead: mark sheets, attendance registers, letters to parents, completion records, paper quizzes, join slips and sign-in cards.'],
 ];
 

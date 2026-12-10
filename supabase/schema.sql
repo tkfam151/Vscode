@@ -5368,7 +5368,11 @@ begin
                   'taken', b.booked_at is not null, 'mine', coalesce(b.student_id = v_student, false),
                   'bookedName', case when b.student_id = v_student then b.booked_name end) order by b.starts_at), '[]'::json)
                 from public.booking_slots b where b.class_id = c.id and b.kind = 'parents' and b.starts_at > now()
-                  and (b.booked_at is null or b.student_id = v_student))) order by c.name), '[]'::json)
+                  and (b.booked_at is null or b.student_id = v_student)
+                  -- hide free times when the same teacher is already meeting another family then (another class)
+                  and (b.booked_at is not null or not exists (select 1 from public.booking_slots b2 join public.classes c2 on c2.id = b2.class_id
+                        where c2.teacher_id = c.teacher_id and b2.id <> b.id and b2.kind = 'parents' and b2.booked_at is not null and b2.student_id is distinct from v_student
+                          and b2.starts_at < b.starts_at + make_interval(mins => b.minutes) and b.starts_at < b2.starts_at + make_interval(mins => b2.minutes))))) order by c.name), '[]'::json)
     from public.enrollments e join public.classes c on c.id = e.class_id
     where e.student_id = v_student and e.kind = 'student' and c.archived_at is null
       and public.feature_on(c.org_id, 'family') and public.feature_on(c.org_id, 'booking')
@@ -5396,6 +5400,17 @@ begin
   if char_length(coalesce(p_note, '')) > 500 then raise exception 'The note can be up to 500 letters'; end if;
   if exists (select 1 from public.booking_slots b where b.class_id = v_s.class_id and b.kind = 'parents' and b.student_id = v_student and b.starts_at > now()) then
     raise exception 'You already have a meeting booked for this class. Cancel it first to pick another time.';
+  end if;
+  -- a parents' evening: no two meetings at once for the family, and none for the teacher
+  if exists (select 1 from public.booking_slots b where b.kind = 'parents' and b.student_id = v_student and b.id <> v_s.id
+               and b.starts_at < v_s.starts_at + make_interval(mins => v_s.minutes) and v_s.starts_at < b.starts_at + make_interval(mins => b.minutes)) then
+    raise exception 'You already have a meeting booked at that time. Pick a different time.';
+  end if;
+  if exists (select 1 from public.booking_slots b join public.classes c on c.id = b.class_id
+              where c.teacher_id = (select c2.teacher_id from public.classes c2 where c2.id = v_s.class_id) and b.id <> v_s.id
+                and b.kind = 'parents' and b.booked_at is not null
+                and b.starts_at < v_s.starts_at + make_interval(mins => v_s.minutes) and v_s.starts_at < b.starts_at + make_interval(mins => b.minutes)) then
+    raise exception 'The teacher is meeting another family at that time. Pick another time.';
   end if;
   update public.booking_slots b set student_id = v_student, booked_name = trim(p_name), booked_note = coalesce(p_note, ''), booked_at = now() where b.id = p_slot;
 end $$;
@@ -5726,6 +5741,84 @@ language plpgsql security definer set search_path = '' as $$
 begin
   if not public.is_class_teacher((select r.class_id from public.class_rewards r where r.id = p_id)) then raise exception 'Goal not found'; end if;
   delete from public.class_rewards r where r.id = p_id;
+end $$;
+
+-- 👪 Parent-teacher meetings (PTM): a school admin sets up one evening for many classes at once.
+-- Each chosen class gets parents' meeting times (booking_slots, kind 'parents') linked to the
+-- event; families book on the family page, one per class, never two at the same time.
+create table if not exists public.ptm_events (
+  id uuid primary key default gen_random_uuid(),
+  org_id uuid not null references public.organizations (id) on delete cascade,
+  title text not null check (char_length(title) between 1 and 80),
+  starts_at timestamptz not null,
+  ends_at timestamptz not null,
+  minutes smallint not null check (minutes between 5 and 60),
+  place text not null default '' check (char_length(place) <= 300),
+  created_by uuid references public.profiles (id) on delete set null,
+  created_at timestamptz not null default now()
+);
+create index if not exists ptm_events_org on public.ptm_events (org_id, starts_at);
+alter table public.ptm_events enable row level security;
+alter table public.booking_slots add column if not exists ptm_id uuid references public.ptm_events (id) on delete cascade;
+create index if not exists booking_slots_ptm on public.booking_slots (ptm_id) where ptm_id is not null;
+
+-- p_starts: every meeting start time (the page works them out from the date, times and length)
+create or replace function public.ptm_create(p_org uuid, p_title text, p_starts timestamptz[], p_minutes int, p_place text, p_classes uuid[]) returns uuid
+language plpgsql security definer set search_path = '' as $$
+declare v_id uuid; v_n int := coalesce(array_length(p_starts, 1), 0); v_bad text;
+begin
+  if p_org is null or not public.can_admin_org(p_org) then raise exception 'Only this school''s admins can do that'; end if;
+  if char_length(btrim(coalesce(p_title, ''))) not between 1 and 80 then raise exception 'Give the meetings a name (up to 80 letters)'; end if;
+  if p_minutes is null or p_minutes not between 5 and 60 then raise exception 'Each meeting can be 5 to 60 minutes'; end if;
+  if v_n not between 1 and 60 then raise exception 'Add 1 to 60 meeting times'; end if;
+  if exists (select 1 from unnest(p_starts) s where s < now()) then raise exception 'Times must be in the future'; end if;
+  if char_length(coalesce(p_place, '')) > 300 then raise exception 'The place can be up to 300 letters'; end if;
+  if coalesce(array_length(p_classes, 1), 0) not between 1 and 300 then raise exception 'Pick 1 to 300 classes'; end if;
+  if exists (select 1 from unnest(p_classes) x where not exists (select 1 from public.classes c where c.id = x and c.org_id = p_org and c.archived_at is null)) then
+    raise exception 'Every class must be a current class in this school';
+  end if;
+  select c.name into v_bad from public.classes c where c.id = any (p_classes)
+     and (select count(*) from public.booking_slots b where b.class_id = c.id and b.starts_at > now()) + v_n > 300 limit 1;
+  if v_bad is not null then raise exception 'The class % would have more than 300 future times', v_bad; end if;
+  insert into public.ptm_events (org_id, title, starts_at, ends_at, minutes, place, created_by)
+  select p_org, btrim(p_title), min(s), max(s) + make_interval(mins => p_minutes), p_minutes, btrim(coalesce(p_place, '')), (select auth.uid()) from unnest(p_starts) s
+  returning id into v_id;
+  insert into public.booking_slots (class_id, kind, starts_at, minutes, place, note, ptm_id)
+  select c, 'parents', s, p_minutes, btrim(coalesce(p_place, '')), btrim(p_title), v_id
+    from (select distinct unnest(p_classes) as c) cs cross join (select distinct unnest(p_starts) as s) ss;
+  return v_id;
+end $$;
+
+-- the school's meetings with how many times are booked
+create or replace function public.ptm_list(p_org uuid) returns json
+language plpgsql stable security definer set search_path = '' as $$
+begin
+  if p_org is null or not public.can_admin_org(p_org) then raise exception 'Only this school''s admins can do that'; end if;
+  return (select coalesce(json_agg(json_build_object('id', e.id, 'title', e.title, 'startsAt', e.starts_at, 'endsAt', e.ends_at, 'minutes', e.minutes, 'place', e.place,
+            'classes', (select count(distinct b.class_id) from public.booking_slots b where b.ptm_id = e.id),
+            'slots', (select count(*) from public.booking_slots b where b.ptm_id = e.id),
+            'booked', (select count(*) from public.booking_slots b where b.ptm_id = e.id and b.booked_at is not null)) order by e.starts_at desc), '[]'::json)
+          from public.ptm_events e where e.org_id = p_org and e.ends_at > now() - interval '60 days');
+end $$;
+
+-- every teacher's timetable for the evening: [{teacher, className, startsAt, minutes, place, student, bookedName, bookedNote}]
+create or replace function public.ptm_schedule(p_id uuid) returns json
+language plpgsql stable security definer set search_path = '' as $$
+declare v_org uuid := (select e.org_id from public.ptm_events e where e.id = p_id);
+begin
+  if v_org is null or not public.can_admin_org(v_org) then raise exception 'Meetings not found'; end if;
+  return (select coalesce(json_agg(json_build_object('teacher', t.display_name, 'className', c.name, 'startsAt', b.starts_at, 'minutes', b.minutes, 'place', b.place,
+            'student', p.display_name, 'bookedName', b.booked_name, 'bookedNote', b.booked_note) order by lower(t.display_name), b.starts_at, lower(c.name)), '[]'::json)
+          from public.booking_slots b join public.classes c on c.id = b.class_id join public.profiles t on t.id = c.teacher_id
+          left join public.profiles p on p.id = b.student_id
+          where b.ptm_id = p_id);
+end $$;
+
+create or replace function public.ptm_delete(p_id uuid) returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  if not public.can_admin_org((select e.org_id from public.ptm_events e where e.id = p_id)) then raise exception 'Meetings not found'; end if;
+  delete from public.ptm_events e where e.id = p_id;
 end $$;
 
 -- 📓 My errors: the student's own list, with how they fix each one
@@ -6082,6 +6175,14 @@ revoke all on function public.reward_add(uuid, int, text) from public, anon;
 grant execute on function public.reward_add(uuid, int, text) to authenticated;
 revoke all on function public.reward_delete(uuid) from public, anon;
 grant execute on function public.reward_delete(uuid) to authenticated;
+revoke all on function public.ptm_create(uuid, text, timestamptz[], int, text, uuid[]) from public, anon;
+grant execute on function public.ptm_create(uuid, text, timestamptz[], int, text, uuid[]) to authenticated;
+revoke all on function public.ptm_list(uuid) from public, anon;
+grant execute on function public.ptm_list(uuid) to authenticated;
+revoke all on function public.ptm_schedule(uuid) from public, anon;
+grant execute on function public.ptm_schedule(uuid) to authenticated;
+revoke all on function public.ptm_delete(uuid) from public, anon;
+grant execute on function public.ptm_delete(uuid) to authenticated;
 revoke all on function public.my_snippet_list() from public, anon;
 grant execute on function public.my_snippet_list() to authenticated;
 revoke all on function public.save_my_snippet(text, text, text) from public, anon;

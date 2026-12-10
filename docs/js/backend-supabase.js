@@ -293,6 +293,18 @@ export function create(url, anonKey) {
     async deleteBoardCard(id) {
       ok(await sb.rpc('board_card_delete', { p_card: id }));
     },
+    async ptmCreate(orgId, { title, starts, minutes, place = '', classIds }) {
+      return ok(await sb.rpc('ptm_create', { p_org: orgId, p_title: title, p_starts: starts, p_minutes: minutes, p_place: place, p_classes: classIds }));
+    },
+    async ptmList(orgId) {
+      return ok(await sb.rpc('ptm_list', { p_org: orgId })) || [];
+    },
+    async ptmSchedule(id) {
+      return ok(await sb.rpc('ptm_schedule', { p_id: id })) || [];
+    },
+    async ptmDelete(id) {
+      ok(await sb.rpc('ptm_delete', { p_id: id }));
+    },
     async targets(classId) {
       return ok(await sb.rpc('targets_get', { p_class: classId }));
     },

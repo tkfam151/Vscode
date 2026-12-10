@@ -1326,6 +1326,66 @@ export function create({ tryDemo = false } = {}) {
           return { id: b.id, kind: b.kind, startsAt: b.startsAt, minutes: b.minutes, place: b.place, note: b.note, taken: !!b.bookedAt, mine: b.studentId === me.id, studentName: see ? name(b.studentId) : null, bookedName: see ? b.bookedName : null, bookedNote: see ? b.bookedNote : null, bookedAt: teacher ? b.bookedAt : null };
         });
     },
+    // 👪 parent-teacher meetings for a whole school
+    async ptmCreate(orgId, { title, starts, minutes, place = '', classIds }) {
+      need();
+      const db = load();
+      if (!orgId || !adminOf(orgId)) throw new Error("Only this school's admins can do that");
+      title = String(title || '').trim();
+      if (!title || title.length > 80) throw new Error('Give the meetings a name (up to 80 letters)');
+      if (!(minutes >= 5 && minutes <= 60)) throw new Error('Each meeting can be 5 to 60 minutes');
+      starts = [...new Set(starts || [])].map((t) => new Date(t).toISOString()).sort();
+      if (!starts.length || starts.length > 60) throw new Error('Add 1 to 60 meeting times');
+      if (starts.some((t) => new Date(t) < Date.now())) throw new Error('Times must be in the future');
+      if (String(place).length > 300) throw new Error('The place can be up to 300 letters');
+      classIds = [...new Set(classIds || [])];
+      if (!classIds.length || classIds.length > 300) throw new Error('Pick 1 to 300 classes');
+      const cls = classIds.map((id) => db.classes.find((c) => c.id === id && c.orgId === orgId && !c.archivedAt));
+      if (cls.some((c) => !c)) throw new Error('Every class must be a current class in this school');
+      db.bookings ||= [];
+      const full = cls.find((c) => db.bookings.filter((b) => b.classId === c.id && new Date(b.startsAt) > Date.now()).length + starts.length > 300);
+      if (full) throw new Error(`The class ${full.name} would have more than 300 future times`);
+      const id = uid();
+      (db.ptm ||= []).push({ id, orgId, title, startsAt: starts[0], endsAt: new Date(new Date(starts.at(-1)).getTime() + minutes * 60000).toISOString(), minutes, place: String(place).trim(), createdAt: new Date().toISOString() });
+      for (const c of cls) for (const t of starts) db.bookings.push({ id: uid(), classId: c.id, kind: 'parents', startsAt: t, minutes, place: String(place).trim(), note: title, ptmId: id, studentId: null, bookedName: '', bookedNote: '', bookedAt: null });
+      save(db);
+      return id;
+    },
+    async ptmList(orgId) {
+      need();
+      const db = load();
+      if (!orgId || !adminOf(orgId)) throw new Error("Only this school's admins can do that");
+      return (db.ptm || [])
+        .filter((e) => e.orgId === orgId && new Date(e.endsAt) > Date.now() - 60 * 86400000)
+        .sort((a, b) => b.startsAt.localeCompare(a.startsAt))
+        .map((e) => {
+          const sl = (db.bookings || []).filter((b) => b.ptmId === e.id);
+          return { id: e.id, title: e.title, startsAt: e.startsAt, endsAt: e.endsAt, minutes: e.minutes, place: e.place, classes: new Set(sl.map((b) => b.classId)).size, slots: sl.length, booked: sl.filter((b) => b.bookedAt).length };
+        });
+    },
+    async ptmSchedule(id) {
+      need();
+      const db = load();
+      const e = (db.ptm || []).find((x) => x.id === id);
+      if (!e || !adminOf(e.orgId)) throw new Error('Meetings not found');
+      const name = (uid2) => db.users.find((u) => u.id === uid2)?.displayName || '';
+      return (db.bookings || [])
+        .filter((b) => b.ptmId === id)
+        .map((b) => {
+          const c = db.classes.find((k) => k.id === b.classId);
+          return { teacher: name(c?.teacherId), className: c?.name || '', startsAt: b.startsAt, minutes: b.minutes, place: b.place, student: b.studentId ? name(b.studentId) : null, bookedName: b.bookedName, bookedNote: b.bookedNote };
+        })
+        .sort((a, b) => a.teacher.toLowerCase().localeCompare(b.teacher.toLowerCase()) || a.startsAt.localeCompare(b.startsAt) || a.className.localeCompare(b.className));
+    },
+    async ptmDelete(id) {
+      need();
+      const db = load();
+      const e = (db.ptm || []).find((x) => x.id === id);
+      if (!e || !adminOf(e.orgId)) throw new Error('Meetings not found');
+      db.ptm = db.ptm.filter((x) => x.id !== id);
+      db.bookings = (db.bookings || []).filter((b) => b.ptmId !== id);
+      save(db);
+    },
     async addBookingSlots(classId, x) {
       const db = load();
       ownClass(db, classId);
@@ -1389,6 +1449,8 @@ export function create({ tryDemo = false } = {}) {
           teacher: db.users.find((u) => u.id === c.teacherId)?.displayName || '',
           slots: (db.bookings || [])
             .filter((b) => b.classId === c.id && b.kind === 'parents' && future(b) && (!b.bookedAt || b.studentId === sid))
+            // hide free times when the same teacher is already meeting another family then
+            .filter((b) => b.bookedAt || !(db.bookings || []).some((x) => x.id !== b.id && x.kind === 'parents' && x.bookedAt && x.studentId !== sid && db.classes.find((k) => k.id === x.classId)?.teacherId === c.teacherId && new Date(x.startsAt) < new Date(new Date(b.startsAt).getTime() + b.minutes * 60000) && new Date(b.startsAt) < new Date(new Date(x.startsAt).getTime() + x.minutes * 60000)))
             .sort((a, b) => a.startsAt.localeCompare(b.startsAt))
             .map((b) => ({ id: b.id, startsAt: b.startsAt, minutes: b.minutes, place: b.place, note: b.note, taken: !!b.bookedAt, mine: b.studentId === sid, bookedName: b.studentId === sid ? b.bookedName : null })),
         }));
@@ -1406,6 +1468,10 @@ export function create({ tryDemo = false } = {}) {
       if (!nm || nm.length > 80) throw new Error('Please give your name');
       if (String(note || '').length > 500) throw new Error('The note can be up to 500 letters');
       if (db.bookings.some((x) => x.classId === b.classId && x.kind === 'parents' && x.studentId === f.studentId && new Date(x.startsAt) > Date.now())) throw new Error('You already have a meeting booked for this class. Cancel it first to pick another time.');
+      const over = (x) => new Date(x.startsAt) < new Date(new Date(b.startsAt).getTime() + b.minutes * 60000) && new Date(b.startsAt) < new Date(new Date(x.startsAt).getTime() + x.minutes * 60000);
+      if (db.bookings.some((x) => x.id !== b.id && x.kind === 'parents' && x.studentId === f.studentId && over(x))) throw new Error('You already have a meeting booked at that time. Pick a different time.');
+      const teacherOf = (x) => db.classes.find((k) => k.id === x.classId)?.teacherId;
+      if (db.bookings.some((x) => x.id !== b.id && x.kind === 'parents' && x.bookedAt && teacherOf(x) === c.teacherId && over(x))) throw new Error('The teacher is meeting another family at that time. Pick another time.');
       Object.assign(b, { studentId: f.studentId, bookedName: nm, bookedNote: String(note || ''), bookedAt: new Date().toISOString() });
       save(db);
     },
