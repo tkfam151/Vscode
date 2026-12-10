@@ -193,6 +193,22 @@ export function create(url, anonKey) {
       return adminCall({ action: 'student_password', classId, id: studentId, password });
     },
     // ⚙ settings
+    // 🙋 class question bank
+    async writeStudentQuestion(classId, kind, text, options, answer) {
+      return ok(await sb.rpc('write_student_question', { p_class: classId, p_kind: kind, p_text: text, p_options: options || [], p_answer: answer }));
+    },
+    async studentQuestions(classId) {
+      return ok(await sb.rpc('class_student_questions', { p_class: classId })) || [];
+    },
+    async reviewStudentQuestion(id, approve, note = '') {
+      ok(await sb.rpc('review_student_question', { p_id: id, p_approve: !!approve, p_note: note }));
+    },
+    async deleteStudentQuestion(id) {
+      ok(await sb.rpc('delete_student_question', { p_id: id }));
+    },
+    async tryStudentQuestion(id, answer) {
+      return ok(await sb.rpc('try_student_question', { p_id: id, p_answer: answer }));
+    },
     async saveVoiceFeedback(aid, sid, audio, seconds) {
       ok(await sb.rpc('save_voice_feedback', { p_assignment: aid, p_student: sid, p_audio: audio, p_seconds: Math.round(seconds) }));
     },

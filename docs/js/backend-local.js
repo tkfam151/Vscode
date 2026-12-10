@@ -1087,6 +1087,68 @@ export function create({ tryDemo = false } = {}) {
       return {};
     },
     // ⚙ settings
+    // 🙋 class question bank
+    async writeStudentQuestion(classId, kind, text, options, answer) {
+      const db = load();
+      if (!db.enrollments.some((e) => e.classId === classId && e.studentId === me?.id && (e.kind || 'student') === 'student')) throw new Error('Class not found');
+      if (!['choice', 'short'].includes(kind)) throw new Error('Choose a kind of question');
+      text = String(text || '').trim();
+      answer = String(answer || '').trim();
+      if (!text || text.length > 500) throw new Error('Write a question of up to 500 characters');
+      if (!answer || answer.length > 200) throw new Error('Give the right answer');
+      db.studentQuestions ||= [];
+      if (db.studentQuestions.filter((q) => q.authorId === me.id && q.classId === classId && q.status === 'waiting').length >= 10) throw new Error('You have 10 questions waiting for your teacher: wait until they are checked');
+      let opts = (options || []).map((o) => String(o).trim().slice(0, 200)).filter(Boolean);
+      if (kind === 'choice') {
+        if (opts.length < 2 || opts.length > 4) throw new Error('Give 2 to 4 choices');
+        if (!opts.includes(answer)) throw new Error('The right answer must be one of the choices');
+      } else opts = [];
+      const id = uid();
+      db.studentQuestions.push({ id, classId, authorId: me.id, kind, text, options: opts, answer, status: 'waiting', note: '', createdAt: new Date().toISOString(), tries: {} });
+      save(db);
+      return id;
+    },
+    async studentQuestions(classId) {
+      const db = load();
+      const c = db.classes.find((x) => x.id === classId);
+      const teacher = c && teaches(c, db);
+      if (!c || !(teacher || db.enrollments.some((e) => e.classId === classId && e.studentId === me?.id))) throw new Error('Class not found');
+      return (db.studentQuestions || [])
+        .filter((q) => q.classId === classId && (teacher || q.authorId === me.id || q.status === 'approved'))
+        .sort((a, b) => (b.status === 'waiting') - (a.status === 'waiting') || (b.createdAt > a.createdAt ? 1 : -1))
+        .map((q) => {
+          const own = teacher || q.authorId === me.id;
+          const t = Object.values(q.tries || {});
+          return { id: q.id, kind: q.kind, text: q.text, options: q.options, status: q.status, note: q.note, createdAt: q.createdAt, author: db.users.find((u) => u.id === q.authorId)?.displayName || '', mine: q.authorId === me.id, answer: own ? q.answer : null, tried: q.tries?.[me.id] ?? null, tries: own ? t.length : null, right: own ? t.filter(Boolean).length : null };
+        });
+    },
+    async reviewStudentQuestion(id, approve, note = '') {
+      const db = load();
+      const q = (db.studentQuestions || []).find((x) => x.id === id);
+      const c = q && db.classes.find((x) => x.id === q.classId);
+      if (!c || !teaches(c, db)) throw new Error('Question not found');
+      q.status = approve ? 'approved' : 'rejected';
+      q.note = String(note || '').slice(0, 300);
+      save(db);
+    },
+    async deleteStudentQuestion(id) {
+      const db = load();
+      const q = (db.studentQuestions || []).find((x) => x.id === id);
+      const c = q && db.classes.find((x) => x.id === q.classId);
+      if (!c || !(teaches(c, db) || (q.authorId === me?.id && q.status !== 'approved'))) throw new Error('Question not found');
+      db.studentQuestions = db.studentQuestions.filter((x) => x.id !== id);
+      save(db);
+    },
+    async tryStudentQuestion(id, answer) {
+      const db = load();
+      const q = (db.studentQuestions || []).find((x) => x.id === id && x.status === 'approved');
+      if (!q || q.authorId === me?.id || !db.enrollments.some((e) => e.classId === q.classId && e.studentId === me?.id)) throw new Error('Question not found');
+      const n = (x) => String(x ?? '').trim().toLowerCase().replace(/\s+/g, ' ');
+      const ok = n(answer) === n(q.answer);
+      (q.tries ||= {})[me.id] = !!(q.tries[me.id] || ok);
+      save(db);
+      return ok;
+    },
     // 🎙 spoken feedback
     async saveVoiceFeedback(aid, sid, audio, seconds) {
       const db = load();

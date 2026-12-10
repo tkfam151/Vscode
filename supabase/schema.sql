@@ -4839,6 +4839,99 @@ begin
   return (select json_build_object('audio', v.audio, 'seconds', v.seconds, 'createdAt', v.created_at) from public.voice_feedback v where v.assignment_id = p_assignment and v.student_id = v_student);
 end $$;
 
+-- 🙋 Class question bank: students write questions for classmates; the teacher approves them first
+create table if not exists public.student_questions (
+  id uuid primary key default gen_random_uuid(),
+  class_id uuid not null references public.classes (id) on delete cascade,
+  author_id uuid not null references public.profiles (id) on delete cascade,
+  kind text not null check (kind in ('choice', 'short')),
+  text text not null check (char_length(text) between 1 and 500),
+  options jsonb not null default '[]' check (jsonb_typeof(options) = 'array' and jsonb_array_length(options) <= 4),
+  answer text not null check (char_length(answer) between 1 and 200),
+  status text not null default 'waiting' check (status in ('waiting', 'approved', 'rejected')),
+  note text not null default '' check (char_length(note) <= 300),
+  created_at timestamptz not null default now()
+);
+create index if not exists student_questions_by_class on public.student_questions (class_id, created_at desc);
+alter table public.student_questions enable row level security;
+create table if not exists public.student_question_tries (
+  question_id uuid not null references public.student_questions (id) on delete cascade,
+  student_id uuid not null references public.profiles (id) on delete cascade,
+  correct boolean not null,
+  at timestamptz not null default now(),
+  primary key (question_id, student_id)
+);
+alter table public.student_question_tries enable row level security;
+
+create or replace function public.write_student_question(p_class uuid, p_kind text, p_text text, p_options jsonb, p_answer text) returns uuid
+language plpgsql security definer set search_path = '' as $$
+declare v_id uuid; v_opts jsonb;
+begin
+  if not exists (select 1 from public.enrollments e where e.class_id = p_class and e.student_id = (select auth.uid()) and e.kind = 'student') then raise exception 'Class not found'; end if;
+  if p_kind not in ('choice', 'short') then raise exception 'Choose a kind of question'; end if;
+  if char_length(btrim(coalesce(p_text, ''))) not between 1 and 500 then raise exception 'Write a question of up to 500 characters'; end if;
+  if char_length(btrim(coalesce(p_answer, ''))) not between 1 and 200 then raise exception 'Give the right answer'; end if;
+  if (select count(*) from public.student_questions q where q.author_id = (select auth.uid()) and q.class_id = p_class and q.status = 'waiting') >= 10 then
+    raise exception 'You have 10 questions waiting for your teacher: wait until they are checked';
+  end if;
+  v_opts := coalesce((select jsonb_agg(left(btrim(o), 200)) from jsonb_array_elements_text(case when jsonb_typeof(p_options) = 'array' then p_options else '[]' end) o where btrim(o) <> ''), '[]');
+  if p_kind = 'choice' then
+    if jsonb_array_length(v_opts) not between 2 and 4 then raise exception 'Give 2 to 4 choices'; end if;
+    if not exists (select 1 from jsonb_array_elements_text(v_opts) o where o = btrim(p_answer)) then raise exception 'The right answer must be one of the choices'; end if;
+  else
+    v_opts := '[]';
+  end if;
+  insert into public.student_questions (class_id, author_id, kind, text, options, answer)
+  values (p_class, (select auth.uid()), p_kind, btrim(p_text), v_opts, btrim(p_answer)) returning id into v_id;
+  return v_id;
+end $$;
+
+-- teachers: every question with its answer; students: their own, and approved ones without the answer
+create or replace function public.class_student_questions(p_class uuid) returns json
+language plpgsql stable security definer set search_path = '' as $$
+declare v_teacher boolean := public.is_class_teacher(p_class);
+begin
+  if not public.is_class_member(p_class) then raise exception 'Class not found'; end if;
+  return (select coalesce(json_agg(json_build_object('id', q.id, 'kind', q.kind, 'text', q.text, 'options', q.options, 'status', q.status, 'note', q.note, 'createdAt', q.created_at,
+            'author', p.display_name, 'mine', q.author_id = (select auth.uid()),
+            'answer', case when v_teacher or q.author_id = (select auth.uid()) then q.answer end,
+            'tried', (select t.correct from public.student_question_tries t where t.question_id = q.id and t.student_id = (select auth.uid())),
+            'tries', case when v_teacher or q.author_id = (select auth.uid()) then (select count(*) from public.student_question_tries t where t.question_id = q.id) end,
+            'right', case when v_teacher or q.author_id = (select auth.uid()) then (select count(*) from public.student_question_tries t where t.question_id = q.id and t.correct) end)
+          order by (q.status = 'waiting') desc, q.created_at desc), '[]'::json)
+          from public.student_questions q join public.profiles p on p.id = q.author_id
+          where q.class_id = p_class and (v_teacher or q.author_id = (select auth.uid()) or q.status = 'approved'));
+end $$;
+
+create or replace function public.review_student_question(p_id uuid, p_approve boolean, p_note text default '') returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  if not exists (select 1 from public.student_questions q where q.id = p_id and public.is_class_teacher(q.class_id)) then raise exception 'Question not found'; end if;
+  update public.student_questions q set status = case when p_approve then 'approved' else 'rejected' end, note = left(coalesce(p_note, ''), 300) where q.id = p_id;
+end $$;
+
+create or replace function public.delete_student_question(p_id uuid) returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  if not exists (select 1 from public.student_questions q where q.id = p_id and (public.is_class_teacher(q.class_id) or (q.author_id = (select auth.uid()) and q.status <> 'approved'))) then
+    raise exception 'Question not found';
+  end if;
+  delete from public.student_questions where id = p_id;
+end $$;
+
+-- a classmate answers an approved question: right or not (the answer itself isn't shown)
+create or replace function public.try_student_question(p_id uuid, p_answer text) returns boolean
+language plpgsql security definer set search_path = '' as $$
+declare v public.student_questions; v_ok boolean;
+begin
+  select * into v from public.student_questions q where q.id = p_id and q.status = 'approved';
+  if v.id is null or not public.is_class_member(v.class_id) or v.author_id = (select auth.uid()) then raise exception 'Question not found'; end if;
+  v_ok := public.cc_norm(p_answer) = public.cc_norm(v.answer);
+  insert into public.student_question_tries (question_id, student_id, correct) values (p_id, (select auth.uid()), v_ok)
+  on conflict (question_id, student_id) do update set correct = public.student_question_tries.correct or excluded.correct, at = now();
+  return v_ok;
+end $$;
+
 -- 📓 My errors: the student's own list, with how they fix each one
 create or replace function public.my_errors() returns json
 language sql stable security definer set search_path = '' as $$
@@ -5101,6 +5194,16 @@ revoke all on function public.delete_voice_feedback(uuid, uuid) from public, ano
 grant execute on function public.delete_voice_feedback(uuid, uuid) to authenticated;
 revoke all on function public.get_voice_feedback(uuid, uuid) from public, anon;
 grant execute on function public.get_voice_feedback(uuid, uuid) to authenticated;
+revoke all on function public.write_student_question(uuid, text, text, jsonb, text) from public, anon;
+grant execute on function public.write_student_question(uuid, text, text, jsonb, text) to authenticated;
+revoke all on function public.class_student_questions(uuid) from public, anon;
+grant execute on function public.class_student_questions(uuid) to authenticated;
+revoke all on function public.review_student_question(uuid, boolean, text) from public, anon;
+grant execute on function public.review_student_question(uuid, boolean, text) to authenticated;
+revoke all on function public.delete_student_question(uuid) from public, anon;
+grant execute on function public.delete_student_question(uuid) to authenticated;
+revoke all on function public.try_student_question(uuid, text) from public, anon;
+grant execute on function public.try_student_question(uuid, text) to authenticated;
 revoke all on function public.my_snippet_list() from public, anon;
 grant execute on function public.my_snippet_list() to authenticated;
 revoke all on function public.save_my_snippet(text, text, text) from public, anon;

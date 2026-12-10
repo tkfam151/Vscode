@@ -1949,3 +1949,10 @@ button.parsons-line:hover:not(:disabled) { border-color: #2563eb; }
 .voice-box audio { height: 32px; max-width: 260px; }
 .voice-live { color: #d70015; font-weight: 600; animation: voice-blink 1s steps(2) infinite; }
 @keyframes voice-blink { 50% { opacity: 0.4; } }
+
+/* 🙋 class question bank */
+.qb-opts { display: grid; gap: 4px; margin: 6px 0; }
+.qb-opts input:not([type]) { flex: 1; }
+.qb-item { padding: 10px 14px; }
+.qb-choices { list-style: none; padding: 0; margin: 6px 0; display: grid; gap: 2px; }
+.qb-choices li.right { color: #15803d; font-weight: 600; }
