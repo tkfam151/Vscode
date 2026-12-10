@@ -293,6 +293,24 @@ export function create(url, anonKey) {
     async deleteBoardCard(id) {
       ok(await sb.rpc('board_card_delete', { p_card: id }));
     },
+    async targets(classId) {
+      return ok(await sb.rpc('targets_get', { p_class: classId }));
+    },
+    async saveTargets(classId, scale, rows) {
+      ok(await sb.rpc('targets_save', { p_class: classId, p_scale: scale ?? null, p_rows: rows ?? null }));
+    },
+    async rewards(classId) {
+      return ok(await sb.rpc('reward_list', { p_class: classId })) || [];
+    },
+    async saveReward(classId, { id = null, title, goal, reward = '' }) {
+      return ok(await sb.rpc('reward_save', { p_class: classId, p_id: id, p_title: title, p_goal: goal, p_reward: reward }));
+    },
+    async addRewardPoints(id, delta, why = '') {
+      return ok(await sb.rpc('reward_add', { p_id: id, p_delta: delta, p_why: why }));
+    },
+    async deleteReward(id) {
+      ok(await sb.rpc('reward_delete', { p_id: id }));
+    },
     async flashSets(classId) {
       return ok(await sb.rpc('flash_set_list', { p_class: classId })) || [];
     },

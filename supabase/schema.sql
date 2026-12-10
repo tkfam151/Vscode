@@ -5599,6 +5599,135 @@ begin
           where e.class_id = v_class and e.kind = 'student');
 end $$;
 
+-- 🎯 Targets and predicted grades: the class grade scale (grade → lowest %), and each student's
+-- target grade with a short note. Predicted grades are worked out in the page from the marks.
+create table if not exists public.class_grade_scales (
+  class_id uuid primary key references public.classes (id) on delete cascade,
+  scale jsonb not null default '[]'::jsonb check (jsonb_typeof(scale) = 'array' and jsonb_array_length(scale) <= 20),
+  updated_at timestamptz not null default now()
+);
+alter table public.class_grade_scales enable row level security;
+
+create table if not exists public.class_targets (
+  class_id uuid not null references public.classes (id) on delete cascade,
+  student_id uuid not null references public.profiles (id) on delete cascade,
+  target text not null default '' check (char_length(target) <= 10),
+  note text not null default '' check (char_length(note) <= 200),
+  updated_at timestamptz not null default now(),
+  primary key (class_id, student_id)
+);
+alter table public.class_targets enable row level security;
+
+-- teacher: the scale and every student's row; student: the scale and their own row
+create or replace function public.targets_get(p_class uuid) returns json
+language plpgsql stable security definer set search_path = '' as $$
+declare v_teacher boolean := public.is_class_teacher(p_class);
+begin
+  if not public.is_class_member(p_class) then raise exception 'Class not found'; end if;
+  return json_build_object(
+    'scale', coalesce((select g.scale from public.class_grade_scales g where g.class_id = p_class), '[]'::jsonb),
+    'rows', (select coalesce(json_agg(json_build_object('studentId', e.student_id, 'name', p.display_name, 'target', coalesce(t.target, ''), 'note', coalesce(t.note, '')) order by lower(p.display_name)), '[]'::json)
+             from public.enrollments e join public.profiles p on p.id = e.student_id
+             left join public.class_targets t on t.class_id = p_class and t.student_id = e.student_id
+             where e.class_id = p_class and e.kind = 'student' and (v_teacher or e.student_id = (select auth.uid()))));
+end $$;
+
+-- scale: [{grade, min}] best grade first; rows: [{studentId, target, note}]
+create or replace function public.targets_save(p_class uuid, p_scale jsonb, p_rows jsonb) returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  if not public.is_class_teacher(p_class) then raise exception 'Only the class teacher can do that'; end if;
+  if p_scale is not null then
+    if jsonb_typeof(p_scale) <> 'array' or jsonb_array_length(p_scale) > 20 then raise exception 'A scale can have up to 20 grades'; end if;
+    if exists (select 1 from jsonb_array_elements(p_scale) x
+               where char_length(coalesce(btrim(x ->> 'grade'), '')) not between 1 and 10 or jsonb_typeof(x -> 'min') <> 'number' or (x ->> 'min')::numeric not between 0 and 100) then
+      raise exception 'Each grade needs a name (up to 10 letters) and a lowest %% from 0 to 100';
+    end if;
+    insert into public.class_grade_scales (class_id, scale) values (p_class, p_scale)
+    on conflict (class_id) do update set scale = excluded.scale, updated_at = now();
+  end if;
+  if p_rows is not null then
+    if jsonb_typeof(p_rows) <> 'array' or jsonb_array_length(p_rows) > 500 then raise exception 'Too many rows'; end if;
+    if exists (select 1 from jsonb_array_elements(p_rows) x where char_length(coalesce(x ->> 'target', '')) > 10 or char_length(coalesce(x ->> 'note', '')) > 200) then
+      raise exception 'Targets can be up to 10 letters and notes up to 200';
+    end if;
+    insert into public.class_targets (class_id, student_id, target, note)
+    select p_class, (x ->> 'studentId')::uuid, btrim(coalesce(x ->> 'target', '')), btrim(coalesce(x ->> 'note', ''))
+      from jsonb_array_elements(p_rows) x
+     where exists (select 1 from public.enrollments e where e.class_id = p_class and e.student_id = (x ->> 'studentId')::uuid and e.kind = 'student')
+    on conflict (class_id, student_id) do update set target = excluded.target, note = excluded.note, updated_at = now();
+  end if;
+end $$;
+
+-- 🏅 Class reward chart: shared class goals; the teacher adds points (with a reason) and the
+-- class sees the bar fill up and celebrates when it is reached.
+create table if not exists public.class_rewards (
+  id uuid primary key default gen_random_uuid(),
+  class_id uuid not null references public.classes (id) on delete cascade,
+  title text not null check (char_length(title) between 1 and 80),
+  goal int not null check (goal between 1 and 1000),
+  points int not null default 0 check (points between 0 and 100000),
+  reward text not null default '' check (char_length(reward) <= 120),
+  log jsonb not null default '[]'::jsonb check (jsonb_typeof(log) = 'array'),
+  reached_at timestamptz,
+  created_at timestamptz not null default now()
+);
+create index if not exists class_rewards_class on public.class_rewards (class_id);
+alter table public.class_rewards enable row level security;
+
+create or replace function public.reward_list(p_class uuid) returns json
+language plpgsql stable security definer set search_path = '' as $$
+begin
+  if not public.is_class_member(p_class) then raise exception 'Class not found'; end if;
+  return (select coalesce(json_agg(json_build_object('id', r.id, 'title', r.title, 'goal', r.goal, 'points', r.points, 'reward', r.reward,
+            'log', r.log, 'reachedAt', r.reached_at, 'createdAt', r.created_at) order by (r.reached_at is not null), r.created_at desc), '[]'::json)
+          from public.class_rewards r where r.class_id = p_class);
+end $$;
+
+create or replace function public.reward_save(p_class uuid, p_id uuid, p_title text, p_goal int, p_reward text) returns uuid
+language plpgsql security definer set search_path = '' as $$
+declare v_id uuid;
+begin
+  if not public.is_class_teacher(p_class) then raise exception 'Only the class teacher can do that'; end if;
+  if char_length(btrim(coalesce(p_title, ''))) not between 1 and 80 then raise exception 'Give the goal a name (up to 80 letters)'; end if;
+  if p_goal is null or p_goal not between 1 and 1000 then raise exception 'The goal can be 1 to 1000 points'; end if;
+  if char_length(coalesce(p_reward, '')) > 120 then raise exception 'The reward can be up to 120 letters'; end if;
+  if p_id is null then
+    if (select count(*) from public.class_rewards r where r.class_id = p_class) >= 20 then raise exception 'A class can have up to 20 goals'; end if;
+    insert into public.class_rewards (class_id, title, goal, reward) values (p_class, btrim(p_title), p_goal, btrim(coalesce(p_reward, ''))) returning id into v_id;
+  else
+    update public.class_rewards r set title = btrim(p_title), goal = p_goal, reward = btrim(coalesce(p_reward, '')),
+           reached_at = case when r.points >= p_goal then coalesce(r.reached_at, now()) end
+     where r.id = p_id and r.class_id = p_class returning r.id into v_id;
+    if v_id is null then raise exception 'Goal not found'; end if;
+  end if;
+  return v_id;
+end $$;
+
+-- add (or take away) points with a reason; returns the new total
+create or replace function public.reward_add(p_id uuid, p_delta int, p_why text) returns int
+language plpgsql security definer set search_path = '' as $$
+declare v_r public.class_rewards;
+begin
+  select * into v_r from public.class_rewards r where r.id = p_id for update;
+  if v_r.id is null or not public.is_class_teacher(v_r.class_id) then raise exception 'Goal not found'; end if;
+  if p_delta is null or p_delta = 0 or p_delta not between -50 and 50 then raise exception 'Add between -50 and 50 points at a time'; end if;
+  if char_length(coalesce(p_why, '')) > 120 then raise exception 'The reason can be up to 120 letters'; end if;
+  update public.class_rewards r
+     set points = greatest(0, r.points + p_delta),
+         reached_at = case when greatest(0, r.points + p_delta) >= r.goal then coalesce(r.reached_at, now()) end,
+         log = (select coalesce(jsonb_agg(x), '[]'::jsonb) from (select x from jsonb_array_elements(jsonb_build_array(jsonb_build_object('d', p_delta, 'why', btrim(coalesce(p_why, '')), 'at', now())) || r.log) x limit 20) y)
+   where r.id = p_id returning r.points into v_r.points;
+  return v_r.points;
+end $$;
+
+create or replace function public.reward_delete(p_id uuid) returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  if not public.is_class_teacher((select r.class_id from public.class_rewards r where r.id = p_id)) then raise exception 'Goal not found'; end if;
+  delete from public.class_rewards r where r.id = p_id;
+end $$;
+
 -- 📓 My errors: the student's own list, with how they fix each one
 create or replace function public.my_errors() returns json
 language sql stable security definer set search_path = '' as $$
@@ -5941,6 +6070,18 @@ revoke all on function public.flash_progress_save(uuid, jsonb) from public, anon
 grant execute on function public.flash_progress_save(uuid, jsonb) to authenticated;
 revoke all on function public.flash_set_progress(uuid) from public, anon;
 grant execute on function public.flash_set_progress(uuid) to authenticated;
+revoke all on function public.targets_get(uuid) from public, anon;
+grant execute on function public.targets_get(uuid) to authenticated;
+revoke all on function public.targets_save(uuid, jsonb, jsonb) from public, anon;
+grant execute on function public.targets_save(uuid, jsonb, jsonb) to authenticated;
+revoke all on function public.reward_list(uuid) from public, anon;
+grant execute on function public.reward_list(uuid) to authenticated;
+revoke all on function public.reward_save(uuid, uuid, text, int, text) from public, anon;
+grant execute on function public.reward_save(uuid, uuid, text, int, text) to authenticated;
+revoke all on function public.reward_add(uuid, int, text) from public, anon;
+grant execute on function public.reward_add(uuid, int, text) to authenticated;
+revoke all on function public.reward_delete(uuid) from public, anon;
+grant execute on function public.reward_delete(uuid) to authenticated;
 revoke all on function public.my_snippet_list() from public, anon;
 grant execute on function public.my_snippet_list() to authenticated;
 revoke all on function public.save_my_snippet(text, text, text) from public, anon;

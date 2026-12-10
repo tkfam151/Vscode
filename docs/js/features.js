@@ -195,6 +195,8 @@ export const FEATURES = [
   ['revisionplanner', '🗓 Revision planner', 'Students add their exam dates and topics and get a day-by-day plan with links to labs, flashcards and review; kept on their device.'],
   ['chatbot', '🤖 Lab: chatbot builder', 'Build a rule-based chatbot from keywords and replies, test it, and turn it into Python (no AI).'],
   ['exampaper', '📝 Exam paper builder', 'A printable test in sections from quiz questions, the question bank and written questions, with marks, answer lines and a mark scheme on the letterhead.'],
+  ['targets', '🎯 Targets and predicted grades', 'A grade scale for the class, a target grade and note for each student, and the predicted grade from marked work; students see their own.'],
+  ['rewards', '🏅 Class reward chart', 'Class goals the teacher adds points to with a reason; a progress bar, a big projector view and a celebration at the goal.'],
   ['printing', '🖨 Printing', 'Official paperwork on the school letterhead: mark sheets, attendance registers, letters to parents, completion records, paper quizzes, join slips and sign-in cards.'],
 ];
 

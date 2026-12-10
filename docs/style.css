@@ -2379,3 +2379,41 @@ html[data-tint]:not([data-tint=""]) .card { background: var(--card); }
 .ep-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ep-marks { width: 52px; padding: 2px 4px; }
 .ep-tools { display: flex; }
+/* 🎯 targets (compact) */
+.tg-scale { margin-bottom: 8px; }
+.tg-scale input { flex: 1; min-width: 200px; font-size: 13px; }
+.tg-table td { padding: 3px 6px; vertical-align: middle; }
+.tg-table input { font-size: 13px; padding: 2px 6px; }
+.tg-target { width: 64px; }
+.tg-st { font-size: 12px; font-weight: 600; white-space: nowrap; }
+.tg-st.below { color: #b45309; }
+.tg-st.on { color: #15803d; }
+.tg-st.above { color: #1d4ed8; }
+.tg-me { max-width: 520px; }
+.tg-big { display: flex; gap: 18px; margin-bottom: 8px; }
+.tg-big small { display: block; color: var(--muted); font-size: 12px; }
+.tg-big b { font-size: 28px; }
+/* 🏅 class rewards (compact) */
+.rw-list { display: grid; gap: 8px; position: relative; }
+.rw-form { background: #fff; border: 1px dashed var(--line); border-radius: 8px; padding: 6px 8px; }
+.rw-form input:first-child { flex: 1; min-width: 160px; }
+.rw-form input[type=number] { width: 70px; }
+.rw-card { background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; display: grid; gap: 6px; }
+.rw-card.done { border-color: #f59e0b; background: #fffbeb; }
+.rw-count { font-weight: 700; font-variant-numeric: tabular-nums; }
+.rw-bar { position: relative; height: 16px; background: #e5e7eb; border-radius: 99px; overflow: hidden; }
+.rw-fill { height: 100%; background: linear-gradient(90deg, #22c55e, #16a34a); border-radius: 99px; transition: width .6s ease; }
+.rw-card.done .rw-fill { background: linear-gradient(90deg, #f59e0b, #eab308); }
+.rw-tick { position: absolute; top: 0; bottom: 0; width: 1px; background: rgba(255, 255, 255, .7); }
+.rw-btns { gap: 4px; }
+.rw-why { flex: 1; min-width: 120px; font-size: 13px; padding: 3px 6px; }
+.rw-log { margin: 4px 0; padding-left: 18px; }
+body.rw-big .rw-back, body.rw-big header, body.rw-big footer, body.rw-big .demo-banner { display: none; }
+body.rw-big .rw-title { font-size: 28px; }
+body.rw-big .rw-count { font-size: 26px; }
+body.rw-big .rw-bar { height: 40px; }
+body.rw-big .rw-card { padding: 18px 22px; }
+.rw-confetti { position: absolute; inset: 0; pointer-events: none; overflow: hidden; z-index: 5; }
+.rw-confetti i { position: absolute; top: -10px; width: 8px; height: 12px; border-radius: 2px; animation: rw-fall linear forwards; }
+@keyframes rw-fall { to { transform: translateY(420px) rotate(540deg); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .rw-confetti { display: none; } .rw-fill { transition: none; } }

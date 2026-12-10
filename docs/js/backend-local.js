@@ -1530,6 +1530,84 @@ export function create({ tryDemo = false } = {}) {
       db.boardCards = db.boardCards.filter((y) => y !== x);
       save(db);
     },
+    // 🎯 targets and predicted grades
+    async targets(classId) {
+      need();
+      const db = load();
+      const c = db.classes.find((x) => x.id === classId);
+      const teacher = c && teaches(c, db);
+      if (!c || !(teacher || db.enrollments.some((e) => e.classId === classId && e.studentId === me.id))) throw new Error('Class not found');
+      const t = (db.targets ||= {})[classId] || { scale: [], rows: {} };
+      const rows = db.enrollments
+        .filter((e) => e.classId === classId && (e.kind || 'student') === 'student' && (teacher || e.studentId === me.id))
+        .map((e) => ({ studentId: e.studentId, name: db.users.find((u) => u.id === e.studentId)?.displayName || '', target: t.rows[e.studentId]?.target || '', note: t.rows[e.studentId]?.note || '' }))
+        .sort((a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase()));
+      return { scale: structuredClone(t.scale), rows };
+    },
+    async saveTargets(classId, scale, rows) {
+      const db = load();
+      ownClass(db, classId);
+      const t = ((db.targets ||= {})[classId] ||= { scale: [], rows: {} });
+      if (scale != null) {
+        if (!Array.isArray(scale) || scale.length > 20) throw new Error('A scale can have up to 20 grades');
+        if (scale.some((g) => !String(g.grade || '').trim() || String(g.grade).trim().length > 10 || typeof g.min !== 'number' || g.min < 0 || g.min > 100)) throw new Error('Each grade needs a name (up to 10 letters) and a lowest % from 0 to 100');
+        t.scale = scale.map((g) => ({ grade: String(g.grade).trim(), min: g.min }));
+      }
+      if (rows != null) {
+        if (rows.some((r) => String(r.target || '').length > 10 || String(r.note || '').length > 200)) throw new Error('Targets can be up to 10 letters and notes up to 200');
+        for (const r of rows) if (db.enrollments.some((e) => e.classId === classId && e.studentId === r.studentId)) t.rows[r.studentId] = { target: String(r.target || '').trim(), note: String(r.note || '').trim() };
+      }
+      save(db);
+    },
+    // 🏅 class reward chart
+    async rewards(classId) {
+      need();
+      const db = load();
+      const c = db.classes.find((x) => x.id === classId);
+      if (!c || !(teaches(c, db) || db.enrollments.some((e) => e.classId === classId && e.studentId === me.id))) throw new Error('Class not found');
+      return (db.rewards || []).filter((r) => r.classId === classId).sort((a, b) => !!a.reachedAt - !!b.reachedAt || b.createdAt.localeCompare(a.createdAt)).map(({ classId: _c, ...r }) => structuredClone(r));
+    },
+    async saveReward(classId, { id = null, title, goal, reward = '' }) {
+      const db = load();
+      ownClass(db, classId);
+      title = String(title || '').trim();
+      reward = String(reward || '').trim();
+      if (!title || title.length > 80) throw new Error('Give the goal a name (up to 80 letters)');
+      if (!Number.isInteger(goal) || goal < 1 || goal > 1000) throw new Error('The goal can be 1 to 1000 points');
+      if (reward.length > 120) throw new Error('The reward can be up to 120 letters');
+      db.rewards ||= [];
+      let r = id && db.rewards.find((x) => x.id === id && x.classId === classId);
+      if (id && !r) throw new Error('Goal not found');
+      if (!r) {
+        if (db.rewards.filter((x) => x.classId === classId).length >= 20) throw new Error('A class can have up to 20 goals');
+        r = { id: uid(), classId, points: 0, log: [], reachedAt: null, createdAt: new Date().toISOString() };
+        db.rewards.push(r);
+      }
+      Object.assign(r, { title, goal, reward, reachedAt: r.points >= goal ? r.reachedAt || new Date().toISOString() : null });
+      save(db);
+      return r.id;
+    },
+    async addRewardPoints(id, delta, why = '') {
+      const db = load();
+      const r = (db.rewards || []).find((x) => x.id === id);
+      if (!r) throw new Error('Goal not found');
+      ownClass(db, r.classId);
+      if (!Number.isInteger(delta) || !delta || delta < -50 || delta > 50) throw new Error('Add between -50 and 50 points at a time');
+      if (String(why).length > 120) throw new Error('The reason can be up to 120 letters');
+      r.points = Math.max(0, r.points + delta);
+      r.reachedAt = r.points >= r.goal ? r.reachedAt || new Date().toISOString() : null;
+      r.log = [{ d: delta, why: String(why).trim(), at: new Date().toISOString() }, ...r.log].slice(0, 20);
+      save(db);
+      return r.points;
+    },
+    async deleteReward(id) {
+      const db = load();
+      const r = (db.rewards || []).find((x) => x.id === id);
+      if (!r) throw new Error('Goal not found');
+      ownClass(db, r.classId);
+      db.rewards = db.rewards.filter((x) => x.id !== id);
+      save(db);
+    },
     // 🃏 revision flashcards
     async flashSets(classId) {
       need();
