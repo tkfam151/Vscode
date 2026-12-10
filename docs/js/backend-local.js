@@ -1749,6 +1749,31 @@ export function create({ tryDemo = false } = {}) {
       o.theme = theme === 'site' ? '' : theme;
       save(db);
     },
+    // 🧷 my snippets
+    async mySnippets() {
+      need();
+      return (load().mySnippets || []).filter((x) => x.userId === me.id).map(({ id, name, lang, code }) => ({ id, name, lang, code }));
+    },
+    async saveMySnippet(name, lang, code) {
+      need();
+      name = String(name || '').trim();
+      if (!name || name.length > 60) throw new Error('Give the snippet a name of up to 60 characters');
+      if (!['python', 'javascript', 'html', 'css'].includes(lang)) throw new Error('Snippets work in Python, JavaScript, HTML and CSS');
+      if (!code || code.length > 4000) throw new Error('A snippet can be up to 4000 characters');
+      const db = load();
+      db.mySnippets ||= [];
+      if (db.mySnippets.filter((x) => x.userId === me.id).length >= 60) throw new Error('You have 60 snippets: delete one to save another');
+      const id = crypto.randomUUID();
+      db.mySnippets.push({ id, userId: me.id, name, lang, code });
+      save(db);
+      return id;
+    },
+    async deleteMySnippet(id) {
+      need();
+      const db = load();
+      db.mySnippets = (db.mySnippets || []).filter((x) => !(x.id === id && x.userId === me.id));
+      save(db);
+    },
     async siteEvents() {
       need('owner');
       return load().siteEvents || [];

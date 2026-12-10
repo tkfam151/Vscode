@@ -1840,3 +1840,11 @@ button.parsons-line:hover:not(:disabled) { border-color: #2563eb; }
 .check-summary.ok { background: #ecfdf5; }
 .check-summary.warn { background: #fffbeb; }
 .check-summary.bad { background: #fef2f2; }
+/* 🧷 my snippets */
+.snip-menu .snip-head { margin: 6px 10px 2px; font-size: 12px; font-weight: 700; color: var(--muted, #64748b); }
+.snip-menu .snip-mine { display: flex; align-items: center; }
+.snip-menu .snip-mine button:first-child { flex: 1; }
+.snip-menu .snip-mine .icon { padding: 4px 8px; color: var(--muted, #64748b); }
+.snip-menu .snip-save { color: var(--primary); font-weight: 600; }
+.snip-menu .snip-note:empty { display: none; }
+.snip-menu .snip-note, .snip-menu > p.muted { margin: 2px 10px; max-width: 240px; }

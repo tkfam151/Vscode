@@ -94,6 +94,7 @@ export const FEATURES = [
   ['bugbounty', '🐛 Bug bounty', 'The teacher shares code with planted bugs; students click a line and explain the bug to score, with a leaderboard.'],
   ['stylecheck', '🧹 Style tips', 'Friendly tips to make Python or JavaScript easier to read: names, long lines, repeated code, a comment at the top. Simple rules, no AI.'],
   ['selfmark', '🪞 Mark yourself first', 'Before handing in work with a rubric, students give themselves a mark for each part; the teacher sees it next to their own.'],
+  ['mysnippets', '🧷 My snippets', "In the workspace's snippet menu, students save lines of their own code and insert them again later, on any computer they sign in on."],
   ['timetable', '⏰ Timetable', "Teachers enter their lesson times; students' workspaces open by themselves for each lesson and lock again afterwards."],
   ['backlog', '✍ Marking backlog', 'On the school dashboard: work waiting for a mark per teacher, and how long the oldest piece has waited. In name order, not a ranking.'],
   ['meetingsheet', '🧾 Parent meeting sheet', 'A printable page per student for parents\' meetings: marks, attendance, skills, recent work, things to talk about and space for notes.'],

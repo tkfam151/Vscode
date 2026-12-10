@@ -704,6 +704,16 @@ export function create(url, anonKey) {
       const res = await sb.rpc('my_theme', { p_org: orgId });
       return res.error ? 'off' : res.data || 'off'; // an older database has no themes yet
     },
+    // 🧷 my snippets
+    async mySnippets() {
+      return ok(await sb.rpc('my_snippet_list')) || [];
+    },
+    async saveMySnippet(name, lang, code) {
+      return ok(await sb.rpc('save_my_snippet', { p_name: name, p_lang: lang, p_code: code }));
+    },
+    async deleteMySnippet(id) {
+      ok(await sb.rpc('delete_my_snippet', { p_id: id }));
+    },
     async siteEvents() {
       return ok(await sb.rpc('site_events')) || [];
     },

@@ -219,6 +219,40 @@ const LINES = {
     'const user = { name: "Mali", age: 12 };',
   ],
   html: ['<h1>My first page</h1>', '<p>Hello, I like coding.</p>', '<a href="about.html">About me</a>', '<img src="cat.png" alt="A cat">', '<ul><li>Apples</li><li>Mangoes</li></ul>', '<button id="go">Go!</button>'],
+  // ⌨ symbols: short lines full of the keys that are hard to find
+  symbols: [
+    '( ) [ ] { }',
+    '" " \' \' : ;',
+    '+ - * / % =',
+    '< > <= >= == !=',
+    'x[0] = (a + b) * 2',
+    'nums = [1, 2, 3]',
+    'ages = {"Ana": 12}',
+    'print(f"{x}%")',
+    'a // b, a % b, a ** 2',
+    'total += price * (1 - off / 100)',
+    'if a != b and c <= d:',
+    'if (a !== b && c <= d) {',
+    'return {"ok": True, "items": []}',
+    'arr.map((n) => n * 2);',
+    'name = input("Name? ")',
+    '# score: 10 / 10 ~ great!',
+    'path = "C:\\work\\main.py"',
+    '<div class="box"></div>',
+    'nums[-1] == nums[len(nums) - 1]',
+    'email = user + "@" + site',
+    'x = y if y > 0 else -y',
+    'a | b & c ^ d',
+    '`Hi ${name}!`',
+    'h1 { color: #0f766e; }',
+  ],
+};
+// the name of each symbol, shown under the line in symbols mode
+const SYMBOL_NAMES = {
+  '(': 'opening round bracket', ')': 'closing round bracket', '[': 'opening square bracket', ']': 'closing square bracket', '{': 'opening curly bracket', '}': 'closing curly bracket',
+  '"': 'double quote (Shift + \')', "'": 'single quote', ':': 'colon (Shift + ;)', ';': 'semicolon', '+': 'plus (Shift + =)', '-': 'minus', '*': 'star (Shift + 8)', '/': 'slash',
+  '%': 'percent (Shift + 5)', '=': 'equals', '<': 'less than (Shift + ,)', '>': 'greater than (Shift + .)', '!': 'exclamation mark (Shift + 1)', '#': 'hash (Shift + 3)', '~': 'tilde (Shift + `)',
+  '\\': 'backslash', '@': 'at (Shift + 2)', '&': 'ampersand (Shift + 7)', '|': 'bar (Shift + \\)', '^': 'caret (Shift + 6)', '`': 'backtick (left of 1)', '$': 'dollar (Shift + 4)', ',': 'comma', '.': 'full stop', '?': 'question mark (Shift + /)', '_': 'underscore (Shift + -)',
 };
 
 export function typingView({ page }) {
@@ -233,6 +267,7 @@ export function typingView({ page }) {
   const target = h('pre', { class: 'type-target', 'aria-live': 'polite' });
   const input = h('input', { class: 'type-input', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', 'aria-label': 'Type the line above' });
   const stats = h('div', { class: 'type-stats' });
+  const keyHint = h('p', { class: 'type-key muted small', 'aria-live': 'polite' });
   const best = h('p', { class: 'muted small' });
   const showBest = () => {
     const b = get(BEST, {})[lang];
@@ -254,6 +289,8 @@ export function typingView({ page }) {
   const draw = () => {
     const v = input.value;
     target.replaceChildren(...[...line].map((ch, i) => h('span', { class: i < v.length ? (v[i] === ch ? 'ok' : 'bad') : i === v.length ? 'cur' : '' }, ch)));
+    const ch = [...line.slice(v.length)].find((c) => SYMBOL_NAMES[c]);
+    keyHint.textContent = lang === 'symbols' && ch ? `Next symbol: ${ch}  ${SYMBOL_NAMES[ch]}` : '';
   };
   input.addEventListener('keydown', (e) => {
     if (e.key === 'Tab') {
@@ -282,7 +319,7 @@ export function typingView({ page }) {
       next();
     }
   });
-  const langs = h('div', { class: 'row' }, Object.keys(LINES).map((k) => h('button', { class: 'btn small', onclick: (e) => ((lang = k), [...langs.children].forEach((b) => b.classList.toggle('primary', b === e.target)), reset(), input.focus()) }, k === 'javascript' ? 'JavaScript' : k === 'html' ? 'HTML' : 'Python')));
+  const langs = h('div', { class: 'row' }, Object.keys(LINES).map((k) => h('button', { class: 'btn small', onclick: (e) => ((lang = k), [...langs.children].forEach((b) => b.classList.toggle('primary', b === e.target)), reset(), input.focus()) }, k === 'javascript' ? 'JavaScript' : k === 'html' ? 'HTML' : k === 'symbols' ? '⌨ Symbols' : 'Python')));
   langs.firstChild.classList.add('primary');
   reset();
   setTimeout(() => input.focus(), 50);
@@ -291,7 +328,7 @@ export function typingView({ page }) {
     h('h2', {}, '⌨ Typing practice'),
     h('p', { class: 'muted' }, 'Type each line of real code exactly, brackets and all. Speed counts 5 letters as a word. Press Tab for 4 spaces.'),
     langs,
-    h('div', { class: 'card type-card' }, target, input, stats),
+    h('div', { class: 'card type-card' }, target, input, keyHint, stats),
     best,
   );
 }

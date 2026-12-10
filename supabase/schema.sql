@@ -4167,6 +4167,45 @@ begin
   return v;
 end $$;
 
+-- 🧷 My snippets: pieces of code a person keeps for themselves (up to 60), shown in the
+-- workspace's snippet menu on any computer they sign in on.
+create table if not exists public.my_snippets (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references public.profiles (id) on delete cascade,
+  name text not null check (char_length(name) between 1 and 60),
+  lang text not null check (lang in ('python', 'javascript', 'html', 'css')),
+  code text not null check (char_length(code) between 1 and 4000),
+  created_at timestamptz not null default now()
+);
+create index if not exists my_snippets_by_user on public.my_snippets (user_id, created_at);
+alter table public.my_snippets enable row level security;
+drop policy if exists my_snippets_own on public.my_snippets;
+create policy my_snippets_own on public.my_snippets for select using (user_id = (select auth.uid()));
+
+create or replace function public.my_snippet_list() returns json
+language sql stable security definer set search_path = '' as $$
+  select coalesce(json_agg(json_build_object('id', s.id, 'name', s.name, 'lang', s.lang, 'code', s.code) order by s.created_at), '[]'::json)
+  from public.my_snippets s where s.user_id = (select auth.uid());
+$$;
+
+create or replace function public.save_my_snippet(p_name text, p_lang text, p_code text) returns uuid
+language plpgsql security definer set search_path = '' as $$
+declare v_id uuid;
+begin
+  if (select auth.uid()) is null then raise exception 'Sign in first'; end if;
+  if char_length(trim(coalesce(p_name, ''))) not between 1 and 60 then raise exception 'Give the snippet a name of up to 60 characters'; end if;
+  if coalesce(p_lang, '') not in ('python', 'javascript', 'html', 'css') then raise exception 'Snippets work in Python, JavaScript, HTML and CSS'; end if;
+  if char_length(coalesce(p_code, '')) not between 1 and 4000 then raise exception 'A snippet can be up to 4000 characters'; end if;
+  if (select count(*) from public.my_snippets s where s.user_id = (select auth.uid())) >= 60 then raise exception 'You have 60 snippets: delete one to save another'; end if;
+  insert into public.my_snippets (user_id, name, lang, code) values ((select auth.uid()), trim(p_name), p_lang, p_code) returning id into v_id;
+  return v_id;
+end $$;
+
+create or replace function public.delete_my_snippet(p_id uuid) returns void
+language sql security definer set search_path = '' as $$
+  delete from public.my_snippets s where s.id = p_id and s.user_id = (select auth.uid());
+$$;
+
 -- 📓 My errors: the student's own list, with how they fix each one
 create or replace function public.my_errors() returns json
 language sql stable security definer set search_path = '' as $$
@@ -4356,6 +4395,12 @@ revoke all on function public.puzzle_board(uuid) from public, anon;
 grant execute on function public.puzzle_board(uuid) to authenticated;
 revoke all on function public.set_my_name(text) from public, anon;
 grant execute on function public.set_my_name(text) to authenticated;
+revoke all on function public.my_snippet_list() from public, anon;
+grant execute on function public.my_snippet_list() to authenticated;
+revoke all on function public.save_my_snippet(text, text, text) from public, anon;
+grant execute on function public.save_my_snippet(text, text, text) to authenticated;
+revoke all on function public.delete_my_snippet(uuid) from public, anon;
+grant execute on function public.delete_my_snippet(uuid) to authenticated;
 revoke all on function public.my_errors() from public, anon;
 grant execute on function public.my_errors() to authenticated;
 revoke all on function public.set_error_note(text, text) from public, anon;

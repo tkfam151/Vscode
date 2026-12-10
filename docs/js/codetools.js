@@ -393,16 +393,81 @@ export function insertSnippet(editor, text) {
   editor.focus();
 }
 
-/** A menu of snippets for the open file's language. */
-export function snippetMenu({ editor, getPath }) {
+/** A menu of snippets for the open file's language, with 🧷 My snippets (saved to the account) when `mine` is given. */
+export function snippetMenu({ editor, getPath, mine = null }) {
   const menu = el('div', { class: 'snip-menu', hidden: true, role: 'menu' });
-  const open = () => {
+  let saved = null; // my snippets, loaded the first time the menu opens
+  const say = (t) => {
+    const p = menu.querySelector('.snip-note');
+    if (p) p.textContent = t;
+  };
+  const builtIn = (lang) => SNIPPETS[lang].map(([name, code]) => el('button', { type: 'button', role: 'menuitem', title: code, onclick: () => ((menu.hidden = true), insertSnippet(editor, code)) }, name));
+  const mineSection = (lang) => {
+    if (!mine) return [];
+    const list = (saved || []).filter((x) => x.lang === lang);
+    const saveSel = async () => {
+      const sel = editor.getSelection();
+      const text = sel && !sel.isEmpty() ? editor.getModel().getValueInRange(sel) : '';
+      if (!text.trim()) return say('Select some lines first, then press this again.');
+      // keep the indent the lines have relative to each other
+      const lines = text.replace(/\s+$/, '').split('\n');
+      const cut = Math.min(...lines.filter((l) => l.trim()).map((l) => l.match(/^\s*/)[0].length));
+      const code = lines.map((l) => l.slice(Math.min(cut, l.match(/^\s*/)[0].length))).join('\n') + '\n';
+      const name = prompt('A name for this snippet:', lines.find((l) => l.trim())?.trim().slice(0, 40) || '');
+      if (!name?.trim()) return;
+      try {
+        await mine.save(name.trim(), lang, code);
+        saved = await mine.list();
+        draw();
+        say(`✓ Saved "${name.trim()}"`);
+      } catch (e) {
+        say('⚠ ' + e.message);
+      }
+    };
+    return [
+      el('p', { class: 'snip-head' }, '🧷 My snippets'),
+      ...(saved == null
+        ? [el('p', { class: 'muted small' }, 'Loading…')]
+        : list.length
+          ? list.map((x) =>
+              el(
+                'div',
+                { class: 'snip-mine' },
+                el('button', { type: 'button', role: 'menuitem', title: x.code, onclick: () => ((menu.hidden = true), insertSnippet(editor, x.code)) }, x.name),
+                el(
+                  'button',
+                  {
+                    type: 'button',
+                    class: 'icon',
+                    title: `Delete "${x.name}"`,
+                    onclick: async () => {
+                      if (!confirm(`Delete your snippet "${x.name}"?`)) return;
+                      await mine.remove(x.id).catch((e) => say('⚠ ' + e.message));
+                      saved = await mine.list().catch(() => saved);
+                      draw();
+                    },
+                  },
+                  '✕',
+                ),
+              ),
+            )
+          : [el('p', { class: 'muted small' }, 'None yet. Select some lines of your code, then save them here to use again.')]),
+      el('button', { type: 'button', class: 'snip-save', onclick: saveSel }, '＋ Save the selected lines'),
+      el('p', { class: 'snip-note small muted', role: 'status' }),
+      el('p', { class: 'snip-head' }, 'Ready-made'),
+    ];
+  };
+  const draw = () => {
     const lang = langOf(getPath());
-    menu.replaceChildren(
-      ...(lang
-        ? SNIPPETS[lang].map(([name, code]) => el('button', { type: 'button', role: 'menuitem', title: code, onclick: () => ((menu.hidden = true), insertSnippet(editor, code)) }, name))
-        : [el('p', { class: 'muted small' }, 'Snippets work in Python, JavaScript, HTML and CSS files.')]),
-    );
+    menu.replaceChildren(...(lang ? [...mineSection(lang), ...builtIn(lang)] : [el('p', { class: 'muted small' }, 'Snippets work in Python, JavaScript, HTML and CSS files.')]));
+  };
+  const open = () => {
+    draw();
+    if (mine && saved == null)
+      mine
+        .list()
+        .then((x) => ((saved = x), draw()))
+        .catch(() => ((saved = []), draw()));
     // on the page body, under the button (the toolbar clips anything that hangs out of it)
     const btn = document.getElementById('snipBtn');
     if (menu.parentNode !== document.body) document.body.append(menu);
@@ -413,7 +478,8 @@ export function snippetMenu({ editor, getPath }) {
       menu.style.left = `${Math.max(8, Math.min(r.left, innerWidth - menu.offsetWidth - 8))}px`;
     }
   };
-  document.addEventListener('click', (e) => !menu.contains(e.target) && !e.target.closest?.('#snipBtn') && (menu.hidden = true));
+  // closes on a click anywhere else (the path still holds the menu after it redraws itself)
+  document.addEventListener('click', (e) => !e.composedPath().includes(menu) && !e.target.closest?.('#snipBtn') && (menu.hidden = true));
   document.addEventListener('keydown', (e) => e.key === 'Escape' && (menu.hidden = true));
   return { menu, toggle: () => (menu.hidden ? open() : (menu.hidden = true)) };
 }

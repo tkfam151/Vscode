@@ -2901,7 +2901,12 @@ async function main() {
     showSidePanel(mt.el);
     mt.run();
   };
-  const snips = snippetMenu({ editor, getPath: () => active || '' });
+  const snips = snippetMenu({
+    editor,
+    getPath: () => active || '',
+    // 🧷 my snippets, kept with the account
+    mine: on('mysnippets') && backend.mySnippets ? { list: () => backend.mySnippets(), save: (n, l, c) => backend.saveMySnippet(n, l, c), remove: (id) => backend.deleteMySnippet(id) } : null,
+  });
   $('snipBtn').after(snips.menu);
   $('snipBtn').onclick = () => snips.toggle();
   // 📸 a picture of the chosen lines, with a grey ClassCode watermark
