@@ -2356,3 +2356,26 @@ html[data-tint]:not([data-tint=""]) .card { background: var(--card); }
 .cb-msg.bot { align-self: flex-start; background: #fff; border: 1px solid var(--line); }
 .cb-why { display: block; font-size: 11px; color: #16a34a; }
 .cb-code { max-height: 260px; overflow: auto; }
+/* 📝 exam paper builder (compact) */
+.ep-head { display: grid; grid-template-columns: 1fr 90px 2fr; gap: 8px; margin-bottom: 8px; }
+@media (max-width: 760px) { .ep-head { grid-template-columns: 1fr 90px; } .ep-instr { grid-column: 1 / -1; } }
+.ep-head textarea { min-height: 38px; }
+.ep-wrap { display: grid; grid-template-columns: minmax(240px, 1fr) minmax(0, 1.6fr); gap: 12px; align-items: start; }
+@media (max-width: 760px) { .ep-wrap { grid-template-columns: 1fr; } }
+.small-h { font-size: 14px; margin: 0 0 6px; }
+.ep-sources { display: grid; gap: 6px; max-height: 70vh; overflow: auto; }
+.ep-box { background: #fff; border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; display: grid; gap: 4px; }
+.ep-box summary { font-weight: 600; font-size: 13px; cursor: pointer; }
+.ep-box textarea, .ep-box input[type=number] { font-size: 13px; }
+.ep-box input[type=number] { width: 60px; }
+.ep-src { display: flex; gap: 6px; align-items: flex-start; }
+.ep-src.used span { color: var(--muted); }
+.ep-src .btn { padding: 0 8px; min-width: 30px; }
+.ep-paper { display: grid; gap: 8px; margin-bottom: 8px; }
+.ep-sec { background: #fff; border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; }
+.ep-sec-head input { flex: 1; font-weight: 600; }
+.ep-q { display: flex; gap: 6px; align-items: center; padding: 3px 0; border-top: 1px solid #f1f5f9; font-size: 13px; }
+.ep-n { font-weight: 700; color: var(--muted); min-width: 22px; }
+.ep-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ep-marks { width: 52px; padding: 2px 4px; }
+.ep-tools { display: flex; }

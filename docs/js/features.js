@@ -194,6 +194,7 @@ export const FEATURES = [
   ['flashcards', '🃏 Flashcards', 'Revision card sets the teacher makes (typed, or from the coding words and quiz answers); students study them with spaced review and a match game.'],
   ['revisionplanner', '🗓 Revision planner', 'Students add their exam dates and topics and get a day-by-day plan with links to labs, flashcards and review; kept on their device.'],
   ['chatbot', '🤖 Lab: chatbot builder', 'Build a rule-based chatbot from keywords and replies, test it, and turn it into Python (no AI).'],
+  ['exampaper', '📝 Exam paper builder', 'A printable test in sections from quiz questions, the question bank and written questions, with marks, answer lines and a mark scheme on the letterhead.'],
   ['printing', '🖨 Printing', 'Official paperwork on the school letterhead: mark sheets, attendance registers, letters to parents, completion records, paper quizzes, join slips and sign-in cards.'],
 ];
 

@@ -1,6 +1,6 @@
 // The class's 🖨 Printing page: official paperwork from the class's own data.
 // Mark sheet, monthly attendance register, join-code slips, sign-in cards,
-// letters to parents, course completion records, paper copies of quizzes (with
+// letters to parents, course completion records, cover lesson packs, paper copies of quizzes (with
 // an answer key) and the register of issued documents. Everything prints on the
 // school's letterhead (print.js); documents about one student get a reference
 // number and a QR code that verify.html checks.
@@ -442,6 +442,38 @@ export function printingView({ backend, page, classId, me }) {
           .catch(() => regBox.replaceChildren(h('p', { class: 'muted small' }, 'The register needs the latest database update (run supabase/schema.sql again).')));
       loadRegister();
 
+      // ---- cover lesson pack: what a cover teacher needs (the work, the register, seats, sign-in help) ----
+      const coverWhen = h('input', { value: `${new Date().toLocaleDateString()} · Period `, 'aria-label': 'Date and period', placeholder: 'Date and period' });
+      const coverWork = h('textarea', { rows: 3, 'aria-label': 'The work', placeholder: 'What the class should do, e.g. Carry on with the "Loops" assignment in ClassCode. Finished? Try the Typing practice.' });
+      const coverNotes = h('textarea', { rows: 2, 'aria-label': 'Notes for the cover teacher', placeholder: 'Notes for the cover teacher (optional), e.g. Sam may leave at 10:30 for music.' });
+      const cover = async () => {
+        const plan = await backend.getSeating(classId).catch(() => null);
+        const now = new Date().toISOString();
+        const open = published.filter((a) => !a.dueAt || a.dueAt >= now).slice(0, 8);
+        const url = siteUrl();
+        const seatsHtml = (() => {
+          const placed = plan && Object.keys(plan.layout || {}).length ? plan : null;
+          if (!placed) return '';
+          const who = new Map(students.map((st) => [st.studentId, st.displayName]));
+          const cells = [];
+          for (let y = 0; y < placed.rows; y++)
+            for (let x = 0; x < placed.cols; x++) {
+              const id = Object.keys(placed.layout).find((k) => placed.layout[k].x === x && placed.layout[k].y === y);
+              cells.push(`<div class="desk${id && who.has(id) ? '' : ' empty'}">${id && who.has(id) ? esc(who.get(id)) : ''}</div>`);
+            }
+          return `<h2>Seating plan</h2><div class="front">FRONT · board</div><div class="grid" style="grid-template-columns:repeat(${placed.cols},1fr)">${cells.join('')}</div>`;
+        })();
+        const html = `${titleBlock({ title: 'Cover lesson', subtitle: `${cls.name} · ${coverWhen.value} · class teacher ${teacher}`, be })}
+          <h2>The work</h2><div class="box">${esc(coverWork.value.trim() || 'Students carry on with their open work in ClassCode (below).')}</div>
+          ${open.length ? `<h2>Open in ClassCode now</h2><ul>${open.map((a) => `<li><b>${esc(a.title)}</b>${a.dueAt ? ` · due ${esc(longDate(new Date(a.dueAt), be, { weekday: false }))}` : ''}</li>`).join('')}</ul>` : ''}
+          <h2>Signing in</h2><ol class="help"><li>Open <b>${esc(url.replace(/^https?:\/\//, ''))}</b> and sign in with their school account.</li><li>New to the class? Join with the code <b class="code">${esc(cls.joinCode || '')}</b>.</li><li>Forgotten password: write their name below; the class teacher will reset it. Students can work on paper meanwhile.</li><li>Site not loading: try another browser or computer, or work on paper and type it up next lesson.</li></ol>
+          ${coverNotes.value.trim() ? `<h2>Notes</h2><div class="box">${esc(coverNotes.value.trim())}</div>` : ''}
+          <h2>Register</h2><table><thead><tr><th>#</th><th>Student</th><th class="c">Here</th><th>Notes (behaviour, work done, sign-in problems)</th></tr></thead><tbody>${students.map((st, i) => `<tr><td class="num">${i + 1}</td><td>${esc(st.displayName)}</td><td class="c">☐</td><td></td></tr>`).join('')}</tbody></table>
+          ${seatsHtml}
+          ${signatures([{ role: 'Cover teacher' }])}`;
+        printDocs({ title: `${cls.name} – cover lesson`, org, pages: [{ html }], flow: true, note: 'Cover plan, register and seating', css: 'h2{font-size:11pt;margin:4mm 0 1.5mm}.box{white-space:pre-wrap;border:1px solid var(--line);border-radius:2mm;padding:2.5mm}.help{margin:0;padding-left:5mm}.help li{margin:1mm 0}.code{letter-spacing:.15em}td.c,th.c{text-align:center;width:12mm}tbody td{height:7mm}.front{text-align:center;border:1px solid var(--ink);padding:1mm;font-weight:700;font-size:8pt;margin-bottom:2mm}.grid{display:grid;gap:1.5mm}.desk{border:1px solid var(--line);border-radius:1.5mm;min-height:10mm;padding:1mm;font-size:8pt;text-align:center}.desk.empty{background:#f3f4f6}' });
+      };
+
       const item = (icon, name, text, controls, fn) =>
         h('div', { class: 'print-item' }, h('div', {}, h('strong', {}, `${icon} ${name}`), h('p', { class: 'muted small' }, text)), h('div', { class: 'print-controls' }, ...(controls ? [].concat(controls) : [])), h('button', { class: 'btn small primary', onclick: () => run(fn).then(() => setTimeout(loadRegister, 800)) }, 'Print'));
 
@@ -470,6 +502,7 @@ export function printingView({ backend, page, classId, me }) {
           item('🤝', 'Parent meeting sheet', 'One page per student with marks, attendance and missing work, and space for notes.', null, meeting),
           item('🗂', 'Scheme of work', 'Your lessons and assignments in date order, with a column for objectives.', null, scheme),
           item('⚠', 'Incident record', 'A confidential form for the school file. Printed only: ClassCode keeps no copy.', [incWho, incWhat, incDone], incident),
+          item('🧑‍🏫', 'Cover lesson pack', 'For a cover teacher: the work, what is open in ClassCode, sign-in help, a register to tick and your seating plan.', [coverWhen, coverWork, coverNotes], cover),
           item('🪑', 'Exam seating', 'Desks in rows with names, for a test.', h('div', { class: 'row' }, h('label', { class: 'inline small' }, 'Rows ', seatRows), h('label', { class: 'inline small' }, 'Desks per row ', seatCols), seatOrder), seating),
         ),
         h('h3', {}, '📒 Issued documents'),
