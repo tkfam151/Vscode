@@ -14,8 +14,39 @@ export function toNumber(text) {
   return null;
 }
 
+// ---------------------------------------------------------------- 🎲 variants --
+// A "number with variants" question has {letters} that become numbers, different
+// for each student but always the same for that student (the same as cc_calc() in schema.sql).
+let quizUser = '';
+/** Who is answering: their numbers come from their account id. */
+export const setQuizUser = (id) => (quizUser = String(id || ''));
+const fnv = (text) => {
+  let x = 2166136261;
+  for (const c of text) x = Math.imul(x ^ c.charCodeAt(0), 16777619) >>> 0;
+  return x;
+};
+/** The numbers one student gets: { a: 7, b: 3 }. */
+export function variantValues(q, who = quizUser) {
+  const out = {};
+  for (const [name, [lo, hi]] of Object.entries(q.vars || {})) out[name] = lo + (fnv(`${who}:${q.id}:${name}`) % (hi - lo + 1));
+  return out;
+}
+/** The question with the student's numbers in it. */
+export const variantText = (text, values) => String(text || '').replace(/\{([a-z])\}/g, (m, n) => (n in values ? String(values[n]) : m));
+/** Works out a formula like "{a} + {b} * 2" with these numbers; null if it can't. */
+export function calcAnswer(formula, values) {
+  const expr = variantText(formula, values).replace(/\s+/g, ' ').trim();
+  if (!expr || !/^[0-9+\-*/(). %]+$/.test(expr) || expr.includes('//') || /(^|[^0-9.])0\d/.test(expr)) return null;
+  try {
+    const v = Function(`"use strict"; return (${expr});`)();
+    return Number.isFinite(v) ? v : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Points a student gets for one question. */
-export function scoreQuestion(q, ans, right) {
+export function scoreQuestion(q, ans, right, who = quizUser) {
   const pts = Number(q.points ?? 1);
   if (ans == null || right == null) return 0;
   switch (q.type) {
@@ -35,6 +66,11 @@ export function scoreQuestion(q, ans, right) {
     case 'number': {
       const v = toNumber(ans);
       return v != null && Math.abs(v - Number(right.value)) <= (Number(right.tol) || 0) + 1e-9 ? pts : 0;
+    }
+    case 'calc': {
+      const v = toNumber(ans);
+      const r = calcAnswer(right.formula, variantValues(q, who));
+      return v != null && r != null && Math.abs(v - r) <= Math.max(Number(right.tol) || 0, 0.005) + 1e-9 ? pts : 0;
     }
     case 'predict': {
       const o = (x) => String(x ?? '').replace(/\r/g, '').replace(/[ \t]+(\n|$)/g, '$1').replace(/^[ \n\t]+|[ \n\t]+$/g, '');

@@ -1784,3 +1784,30 @@ button.parsons-line:hover:not(:disabled) { border-color: #2563eb; }
 .mb-extra { flex-wrap: wrap; gap: 6px; justify-content: center; }
 .mb-extra .mb-btn { width: auto; height: auto; border-radius: 8px; padding: 6px 10px; font-size: 13px; border-width: 1px; background: var(--card); color: var(--text); }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* 🔐 escape rooms, 🐛 bug bounty, 🧹 style tips, 🪞 self-mark, 🎲 variants */
+.puzzle-card .locks { font-size: 18px; letter-spacing: 2px; }
+.puzzle-card .clue { font-size: 16px; }
+.puzzle-card .solved { margin: 2px 0; }
+.puzzle-card .escaped { font-size: 20px; font-weight: 700; color: #15803d; }
+.puzzle-step { margin: 8px 0; }
+.bug-code { margin: 8px 0; padding: 6px 0; background: #0f172a; color: #e2e8f0; border-radius: 8px; font: 13px/1.5 'JetBrains Mono', ui-monospace, monospace; overflow: auto; max-height: 460px; }
+.bug-line { padding: 0 10px; white-space: pre; cursor: pointer; }
+.bug-line:hover { background: #1e293b; }
+.bug-line .ln { display: inline-block; width: 30px; color: #64748b; user-select: none; }
+.bug-line.found { background: rgba(34, 197, 94, .25); }
+.bug-line.miss { background: rgba(239, 68, 68, .18); text-decoration: line-through; text-decoration-color: rgba(239, 68, 68, .6); }
+.bug-line.planted { background: rgba(234, 179, 8, .25); }
+.bug-report { margin: 6px 0; }
+.style-list { display: grid; gap: 6px; }
+.style-tip { display: grid; grid-template-columns: 62px 1fr; gap: 8px; text-align: left; font: inherit; font-size: 13px; padding: 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--text); cursor: pointer; }
+.style-tip:hover { border-color: var(--primary); }
+.style-line { color: var(--muted); font-variant-numeric: tabular-nums; }
+.style-fix { display: block; margin-top: 4px; font-size: 12px; color: #0f766e; }
+.style-ok { font-size: 15px; }
+.selfmark { width: min(520px, 100%); display: grid; gap: 8px; }
+.selfmark-summary { margin: 6px 0; padding: 6px 8px; border-radius: 6px; background: #f1f5f9; }
+.selfmark-summary .gap.big { color: #b45309; font-weight: 600; }
+.self-pill { color: #6d28d9; font-size: 12px; font-weight: 600; }
+.calc-q { font-size: 16px; margin: 4px 0 8px; }
+.calc-edit { display: grid; gap: 6px; }

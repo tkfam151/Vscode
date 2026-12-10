@@ -742,6 +742,25 @@ export function create(url, anonKey) {
     },
 
     // ---- 🔥 common errors right now ----
+    // 🔐 escape rooms and 🐛 bug bounties
+    async classPuzzles(classId) {
+      return ok(await sb.rpc('class_puzzle_list', { p_class: classId })) || [];
+    },
+    async savePuzzle(classId, p) {
+      return ok(await sb.rpc('save_puzzle', { p_class: classId, p_id: p.id || null, p_kind: p.kind, p_title: p.title, p_body: p.body, p_key: p.key, p_published: !!p.published }));
+    },
+    async deletePuzzle(id) {
+      ok(await sb.rpc('delete_puzzle', { p_id: id }));
+    },
+    async puzzleTry(id, answer) {
+      return ok(await sb.rpc('puzzle_try', { p_id: id, p_answer: answer }));
+    },
+    async reportBug(id, line, why) {
+      return ok(await sb.rpc('report_bug', { p_id: id, p_line: line, p_why: why }));
+    },
+    async puzzleBoard(id) {
+      return ok(await sb.rpc('puzzle_board', { p_id: id })) || [];
+    },
     // 🏁 robot map challenges: a student's best run, and the class's race board
     async submitRobotRun(classId, run) {
       return ok(await sb.rpc('submit_robot_run', { p_class: classId, p_map: run.mapKey, p_name: run.mapName, p_seconds: run.seconds, p_hits: run.hits, p_passed: run.passed, p_code: run.code, p_trail: run.trail }));

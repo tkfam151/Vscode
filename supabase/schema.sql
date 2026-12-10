@@ -826,6 +826,37 @@ begin
 exception when others then return null;
 end $$;
 
+-- 🎲 question variants: each student's own numbers (the same as variantValues() in quizscore.js)
+create or replace function public.cc_fnv(p text) returns bigint
+language plpgsql immutable set search_path = '' as $$
+declare x bigint := 2166136261; i int;
+begin
+  for i in 1 .. coalesce(char_length(p), 0) loop
+    x := ((x # ascii(substr(p, i, 1))) * 16777619) % 4294967296;
+  end loop;
+  return x;
+end $$;
+
+-- a formula like "{a} + {b} * 2" worked out with one student's numbers; null if it can't be
+create or replace function public.cc_calc(p_formula text, q jsonb, p_who uuid) returns numeric
+language plpgsql stable set search_path = '' as $$
+declare e text := coalesce(p_formula, ''); k text; lo bigint; hi bigint; v numeric;
+begin
+  for k in select jsonb_object_keys(coalesce(q -> 'vars', '{}')) loop
+    if k !~ '^[a-z]$' then return null; end if;
+    lo := (q -> 'vars' -> k ->> 0)::bigint;
+    hi := (q -> 'vars' -> k ->> 1)::bigint;
+    if hi < lo then return null; end if;
+    e := replace(e, '{' || k || '}', (lo + public.cc_fnv(p_who::text || ':' || (q ->> 'id') || ':' || k) % (hi - lo + 1))::text);
+  end loop;
+  e := btrim(regexp_replace(e, '\s+', ' ', 'g'));
+  if e = '' or e !~ '^[0-9+*/(). %-]+$' or position('//' in e) > 0 or e ~ '(^|[^0-9.])0[0-9]' then return null; end if;
+  execute 'select (' || regexp_replace(e, '([0-9]+(\.[0-9]+)?)', '\1::numeric', 'g') || ')::numeric' into v;
+  return v;
+exception when others then
+  return null;
+end $$;
+
 create or replace function public.quiz_score(p_assignment uuid, p_answers jsonb) returns numeric
 language plpgsql stable security definer set search_path = '' as $$
 declare
@@ -871,6 +902,13 @@ begin
       v_num := public.cc_number(v_ans #>> '{}');
       if v_num is not null and jsonb_typeof(v_right) = 'object'
          and abs(v_num - (v_right ->> 'value')::numeric) <= coalesce((v_right ->> 'tol')::numeric, 0) + 0.000000001 then
+        v_total := v_total + coalesce((q ->> 'points')::numeric, 1);
+      end if;
+    elsif (q ->> 'type') = 'calc' then
+      -- 🎲 a number with variants: the student's own numbers (the caller is the student)
+      v_num := public.cc_number(v_ans #>> '{}');
+      if v_num is not null and jsonb_typeof(v_right) = 'object'
+         and abs(v_num - public.cc_calc(v_right ->> 'formula', q, (select auth.uid()))) <= greatest(coalesce((v_right ->> 'tol')::numeric, 0), 0.005) + 0.000000001 then
         v_total := v_total + coalesce((q ->> 'points')::numeric, 1);
       end if;
     elsif (q ->> 'type') = 'predict' then
@@ -3032,6 +3070,7 @@ grant select, insert, update, delete on public.submissions to authenticated;
 revoke all on function public.submission_defaults() from public, anon, authenticated;
 revoke all on function public.limit_assignments() from public, anon, authenticated;
 revoke all on function public.quiz_score(uuid, jsonb) from public, anon, authenticated;
+revoke all on function public.cc_calc(text, jsonb, uuid) from public, anon, authenticated;
 revoke all on function public.cc_norm(text) from public, anon;
 revoke all on function public.cc_number(text) from public, anon;
 grant execute on function public.cc_norm(text) to authenticated;
@@ -3887,6 +3926,132 @@ begin
     order by r.passed desc, r.seconds, r.hits;
 end $$;
 
+-- 🔐 escape rooms and 🐛 bug bounties: a class's puzzles. The answers (key) never reach students.
+create table if not exists public.class_puzzles (
+  id uuid primary key default gen_random_uuid(),
+  class_id uuid not null references public.classes (id) on delete cascade,
+  kind text not null check (kind in ('escape', 'bugs')),
+  title text not null check (char_length(title) between 1 and 120),
+  body jsonb not null default '{}'::jsonb check (pg_column_size(body) <= 100000),
+  key jsonb not null default '[]'::jsonb check (pg_column_size(key) <= 50000),
+  published boolean not null default false,
+  created_at timestamptz not null default now()
+);
+create index if not exists class_puzzles_class on public.class_puzzles (class_id);
+alter table public.class_puzzles enable row level security;
+create table if not exists public.puzzle_progress (
+  puzzle_id uuid not null references public.class_puzzles (id) on delete cascade,
+  student_id uuid not null references public.profiles (id) on delete cascade,
+  solved int not null default 0,
+  tries int not null default 0,
+  finds jsonb not null default '[]'::jsonb,
+  finished_at timestamptz,
+  updated_at timestamptz not null default now(),
+  primary key (puzzle_id, student_id)
+);
+alter table public.puzzle_progress enable row level security;
+
+create or replace function public.save_puzzle(p_class uuid, p_id uuid, p_kind text, p_title text, p_body jsonb, p_key jsonb, p_published boolean)
+returns uuid language plpgsql security definer set search_path = '' as $$
+declare v_id uuid;
+begin
+  if not public.is_class_teacher(p_class) then raise exception 'Only the class''s teachers can do that'; end if;
+  if p_kind not in ('escape', 'bugs') then raise exception 'Unknown kind'; end if;
+  if jsonb_typeof(p_key) <> 'array' or jsonb_array_length(p_key) < 1 or jsonb_array_length(p_key) > 30 then raise exception 'Add 1 to 30 puzzles or bugs'; end if;
+  if p_id is null then
+    if (select count(*) from public.class_puzzles x where x.class_id = p_class) >= 100 then raise exception 'A class can have up to 100 of these'; end if;
+    insert into public.class_puzzles (class_id, kind, title, body, key, published) values (p_class, p_kind, btrim(p_title), coalesce(p_body, '{}'), p_key, coalesce(p_published, false)) returning id into v_id;
+  else
+    update public.class_puzzles x set title = btrim(p_title), body = coalesce(p_body, '{}'), key = p_key, published = coalesce(p_published, false)
+     where x.id = p_id and x.class_id = p_class returning x.id into v_id;
+    if v_id is null then raise exception 'Not found'; end if;
+  end if;
+  return v_id;
+end $$;
+
+create or replace function public.delete_puzzle(p_id uuid) returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  if not public.is_class_teacher((select x.class_id from public.class_puzzles x where x.id = p_id)) then raise exception 'Only the class''s teachers can do that'; end if;
+  delete from public.class_puzzles x where x.id = p_id;
+end $$;
+
+-- the class's puzzles: teachers get everything; students get the published ones, an escape room only up to
+-- the clue they are on, and never the key
+create or replace function public.class_puzzle_list(p_class uuid) returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+declare teacher boolean := public.is_class_teacher(p_class);
+begin
+  if not public.is_class_member(p_class) then raise exception 'Not your class'; end if;
+  return coalesce((select jsonb_agg(jsonb_build_object(
+      'id', x.id, 'kind', x.kind, 'title', x.title, 'published', x.published, 'createdAt', x.created_at,
+      'total', jsonb_array_length(x.key),
+      'body', case when teacher or x.kind = 'bugs' then x.body
+                   else jsonb_set(x.body, '{clues}', coalesce((select jsonb_agg(c order by i) from jsonb_array_elements(x.body -> 'clues') with ordinality t(c, i)
+                                                               where i <= coalesce(pp.solved, 0) + 1), '[]')) end,
+      'key', case when teacher then x.key else null end,
+      'mine', case when pp.student_id is null then null else jsonb_build_object('solved', pp.solved, 'finishedAt', pp.finished_at,
+               'finds', (select coalesce(jsonb_agg(f - 'why'), '[]') from jsonb_array_elements(pp.finds) f)) end
+    ) order by x.created_at desc)
+    from public.class_puzzles x
+    left join public.puzzle_progress pp on pp.puzzle_id = x.id and pp.student_id = (select auth.uid())
+    where x.class_id = p_class and (teacher or x.published)), '[]');
+end $$;
+
+-- 🔐 an answer to the clue the student is on
+create or replace function public.puzzle_try(p_id uuid, p_answer text) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare x public.class_puzzles; pp public.puzzle_progress; v_ok boolean; v_right jsonb;
+begin
+  select * into x from public.class_puzzles c where c.id = p_id and c.published and c.kind = 'escape';
+  if not found or not exists (select 1 from public.enrollments e where e.class_id = x.class_id and e.student_id = (select auth.uid()) and e.kind = 'student') then raise exception 'Not found'; end if;
+  insert into public.puzzle_progress (puzzle_id, student_id) values (p_id, (select auth.uid())) on conflict do nothing;
+  select * into pp from public.puzzle_progress q where q.puzzle_id = p_id and q.student_id = (select auth.uid()) for update;
+  if pp.solved >= jsonb_array_length(x.key) then return jsonb_build_object('ok', true, 'solved', pp.solved, 'done', true); end if;
+  if pp.tries >= 300 then raise exception 'That''s a lot of guesses. Ask your teacher for a hint.'; end if;
+  v_right := x.key -> pp.solved;
+  v_ok := exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_right) = 'array' then v_right else jsonb_build_array(v_right) end) a
+                  where public.cc_norm(a) = public.cc_norm(p_answer));
+  update public.puzzle_progress q set tries = q.tries + 1, updated_at = now(),
+         solved = q.solved + case when v_ok then 1 else 0 end,
+         finished_at = case when v_ok and q.solved + 1 >= jsonb_array_length(x.key) then now() else q.finished_at end
+   where q.puzzle_id = p_id and q.student_id = (select auth.uid());
+  return jsonb_build_object('ok', v_ok, 'solved', pp.solved + case when v_ok then 1 else 0 end, 'done', v_ok and pp.solved + 1 >= jsonb_array_length(x.key));
+end $$;
+
+-- 🐛 a student says line N has a bug, and why
+create or replace function public.report_bug(p_id uuid, p_line int, p_why text) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare x public.class_puzzles; pp public.puzzle_progress; v_ok boolean; v_n int;
+begin
+  select * into x from public.class_puzzles c where c.id = p_id and c.published and c.kind = 'bugs';
+  if not found or not exists (select 1 from public.enrollments e where e.class_id = x.class_id and e.student_id = (select auth.uid()) and e.kind = 'student') then raise exception 'Not found'; end if;
+  if char_length(btrim(coalesce(p_why, ''))) < 3 then raise exception 'Say what is wrong with the line'; end if;
+  insert into public.puzzle_progress (puzzle_id, student_id) values (p_id, (select auth.uid())) on conflict do nothing;
+  select * into pp from public.puzzle_progress q where q.puzzle_id = p_id and q.student_id = (select auth.uid()) for update;
+  if exists (select 1 from jsonb_array_elements(pp.finds) f where (f ->> 'line')::int = p_line) then raise exception 'You already reported line %', p_line; end if;
+  if (select count(*) from jsonb_array_elements(pp.finds) f where not (f ->> 'ok')::boolean) >= 10 then raise exception 'You''ve used your 10 wrong guesses. Read the code carefully, then ask your teacher.'; end if;
+  v_ok := exists (select 1 from jsonb_array_elements(x.key) b where (b ->> 'line')::int = p_line);
+  update public.puzzle_progress q set finds = q.finds || jsonb_build_array(jsonb_build_object('line', p_line, 'why', left(btrim(p_why), 300), 'ok', v_ok, 'at', now())),
+         solved = q.solved + case when v_ok then 1 else 0 end, updated_at = now(),
+         finished_at = case when v_ok and q.solved + 1 >= jsonb_array_length(x.key) then now() else q.finished_at end
+   where q.puzzle_id = p_id and q.student_id = (select auth.uid())
+   returning q.solved into v_n;
+  return jsonb_build_object('ok', v_ok, 'found', v_n, 'total', jsonb_array_length(x.key));
+end $$;
+
+-- the leaderboard: everyone in the class sees names and scores; teachers also see each find and why
+create or replace function public.puzzle_board(p_id uuid) returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+declare v_class uuid := (select x.class_id from public.class_puzzles x where x.id = p_id); teacher boolean;
+begin
+  if v_class is null or not public.is_class_member(v_class) then raise exception 'Not found'; end if;
+  teacher := public.is_class_teacher(v_class);
+  return coalesce((select jsonb_agg(jsonb_build_object('studentId', pp.student_id, 'name', p.display_name, 'solved', pp.solved, 'tries', pp.tries, 'finishedAt', pp.finished_at,
+            'finds', case when teacher then pp.finds else null end) order by pp.solved desc, pp.finished_at nulls last, pp.updated_at)
+    from public.puzzle_progress pp join public.profiles p on p.id = pp.student_id where pp.puzzle_id = p_id), '[]');
+end $$;
+
 -- ⚙ Settings: staff change their own name; students' names are set by their teacher or school
 create or replace function public.set_my_name(p_name text) returns text
 language plpgsql security definer set search_path = '' as $$
@@ -4075,6 +4240,18 @@ revoke all on function public.submit_robot_run(uuid, text, text, numeric, int, b
 grant execute on function public.submit_robot_run(uuid, text, text, numeric, int, boolean, text, jsonb) to authenticated;
 revoke all on function public.robot_board(uuid, text) from public, anon;
 grant execute on function public.robot_board(uuid, text) to authenticated;
+revoke all on function public.save_puzzle(uuid, uuid, text, text, jsonb, jsonb, boolean) from public, anon;
+grant execute on function public.save_puzzle(uuid, uuid, text, text, jsonb, jsonb, boolean) to authenticated;
+revoke all on function public.delete_puzzle(uuid) from public, anon;
+grant execute on function public.delete_puzzle(uuid) to authenticated;
+revoke all on function public.class_puzzle_list(uuid) from public, anon;
+grant execute on function public.class_puzzle_list(uuid) to authenticated;
+revoke all on function public.puzzle_try(uuid, text) from public, anon;
+grant execute on function public.puzzle_try(uuid, text) to authenticated;
+revoke all on function public.report_bug(uuid, int, text) from public, anon;
+grant execute on function public.report_bug(uuid, int, text) to authenticated;
+revoke all on function public.puzzle_board(uuid) from public, anon;
+grant execute on function public.puzzle_board(uuid) to authenticated;
 revoke all on function public.set_my_name(text) from public, anon;
 grant execute on function public.set_my_name(text) to authenticated;
 revoke all on function public.my_errors() from public, anon;

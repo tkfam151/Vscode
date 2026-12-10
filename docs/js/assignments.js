@@ -11,6 +11,7 @@ import { groupByTopic, editorExtras, attachmentsView } from './classwork.js';
 import { WORK_KINDS, SUBJECTS } from './subjects.js';
 import { boardTable } from './challenge.js';
 import { plantBugsDialog } from './mutate-ui.js';
+import { selfOf, selfMarkSummary } from './selfmark.js';
 import { NEW_TYPES, isNewType, initQuestion, finishQuestion, editQuestion, answerInput, reviewAnswer, scoreQuestion } from './quiztypes.js';
 import { overallGrade, gradeText, periodSelect, gradingDialog, returnMany, inPeriod } from './grading.js';
 import { noteFrame } from './materials.js';
@@ -1043,6 +1044,8 @@ export function gradeView({ backend, page, classId, assignmentId, studentId, wor
     // ---- marking panel ----
     const rubric = a.rubric || [];
     const rs = { ...(s.rubricScores || {}) };
+    const self = selfOf(s); // 🪞 the marks they gave themselves
+    const selfBox = h('div', {}, selfMarkSummary(rubric, self, rs) || '');
     const score = h('input', { type: 'number', min: 0, step: 'any', value: fmtNum(s.score ?? s.autoScore), class: 'score-input' });
     const fromRubric = () => {
       if (!rubric.length) return;
@@ -1054,12 +1057,13 @@ export function gradeView({ backend, page, classId, assignmentId, studentId, wor
         'div',
         { class: 'rubric' },
         h('strong', {}, 'Rubric'),
+        selfBox,
         ...rubric.map((r) =>
           h(
             'label',
             { class: 'rubric-line' },
-            h('span', {}, r.text),
-            h('span', { class: 'row' }, h('input', { type: 'number', min: 0, max: r.points, step: 'any', value: fmtNum(rs[r.id]), class: 'pts', oninput: (e) => ((rs[r.id] = e.target.value === '' ? null : Number(e.target.value)), fromRubric()) }), h('span', { class: 'muted small' }, `/ ${fmtNum(r.points)}`), h('button', { type: 'button', class: 'btn small', title: 'Full marks', onclick: (e) => ((rs[r.id] = r.points), (e.target.closest('label').querySelector('input').value = fmtNum(r.points)), fromRubric()) }, 'Full')),
+            h('span', {}, r.text, self && self.scores?.[r.id] != null ? h('span', { class: 'self-pill', title: 'The mark they gave themselves' }, ` 🪞 ${fmtNum(self.scores[r.id])}`) : ''),
+            h('span', { class: 'row' }, h('input', { type: 'number', min: 0, max: r.points, step: 'any', value: fmtNum(rs[r.id]), class: 'pts', oninput: (e) => ((rs[r.id] = e.target.value === '' ? null : Number(e.target.value)), fromRubric(), selfBox.replaceChildren(selfMarkSummary(rubric, self, rs) || '')) }), h('span', { class: 'muted small' }, `/ ${fmtNum(r.points)}`), h('button', { type: 'button', class: 'btn small', title: 'Full marks', onclick: (e) => ((rs[r.id] = r.points), (e.target.closest('label').querySelector('input').value = fmtNum(r.points)), fromRubric()) }, 'Full')),
           ),
         ),
       );
@@ -1201,7 +1205,7 @@ function quizReview(a, s) {
       const right = key[q.id];
       let ok = false;
       let shown;
-      if (isNewType(q.type)) shown = reviewAnswer(q, ans, right);
+      if (isNewType(q.type)) shown = reviewAnswer(q, ans, right, s.studentId);
       else if (q.type === 'short') {
         ok = ans != null && (right || []).some((r) => r.trim().toLowerCase() === String(ans).trim().toLowerCase());
         shown = h('div', {}, h('div', {}, 'Answer: ', h('strong', {}, ans == null || ans === '' ? '(blank)' : String(ans))), h('div', { class: 'muted small' }, `Accepted: ${(right || []).join(' / ')}`));
@@ -1212,7 +1216,7 @@ function quizReview(a, s) {
         shown = h('ul', { class: 'opts-review' }, q.options.map((o, j) => h('li', { class: correct.includes(j) ? 'right' : picked.includes(j) ? 'wrong' : '' }, `${picked.includes(j) ? '◉' : '○'} ${o}`, correct.includes(j) ? ' ✓' : '')));
       }
       // part marks for blanks, labels and matching
-      const got = scoreQuestion(q, ans, right);
+      const got = scoreQuestion(q, ans, right, s.studentId);
       const max = Number(q.points ?? 1);
       ok = got >= max;
       return h('div', { class: 'card q-review' }, h('div', { class: 'row' }, h('strong', {}, `Q${i + 1}`), h('span', { class: `pill ${ok ? 'on' : got > 0 ? 'wait' : 'bad'}` }, ok ? `✓ ${fmtNum(max)}` : `${got > 0 ? '◐' : '✗'} ${fmtNum(got)} / ${fmtNum(max)}`)), noteFrame(q.text), shown);
@@ -1587,7 +1591,7 @@ function resultCard(a, s) {
     { class: 'card result' },
     h('div', { class: 'row' }, h('span', { class: 'big-score' }, s.score == null ? 'No mark' : `${fmtNum(s.score)} / ${fmtNum(a.points)}`), pct != null && h('span', { class: 'pill on' }, `${pct}% · ${letter(pct)}`)),
     (a.rubric || []).length > 0 &&
-      h('ul', { class: 'rubric-result' }, a.rubric.map((r) => h('li', {}, `${r.text}: `, h('strong', {}, `${fmtNum(s.rubricScores?.[r.id] ?? 0)} / ${fmtNum(r.points)}`)))),
+      h('ul', { class: 'rubric-result' }, a.rubric.map((r) => h('li', {}, `${r.text}: `, h('strong', {}, `${fmtNum(s.rubricScores?.[r.id] ?? 0)} / ${fmtNum(r.points)}`), selfOf(s)?.scores?.[r.id] != null ? h('span', { class: 'muted small' }, ` (you said ${fmtNum(selfOf(s).scores[r.id])})`) : ''))),
     s.feedback && h('div', { class: 'feedback' }, h('strong', {}, 'Feedback'), h('div', { class: 'msg-body' }, s.feedback)),
     (s.comments || []).length > 0 && h('p', { class: 'muted small' }, `💬 ${s.comments.length} comment${s.comments.length === 1 ? '' : 's'} on your code: see below, or in your workspace editor.`),
   );

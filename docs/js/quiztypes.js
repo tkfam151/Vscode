@@ -3,7 +3,7 @@
 // what the student answers with, and the review the teacher marks from.
 
 import { h } from './assignments.js';
-import { scoreQuestion, toNumber } from './quizscore.js';
+import { scoreQuestion, toNumber, variantValues, variantText, calcAnswer } from './quizscore.js';
 
 export const NEW_TYPES = [
   ['blanks', 'Fill in the blanks'],
@@ -11,6 +11,7 @@ export const NEW_TYPES = [
   ['order', 'Put in order'],
   ['label', 'Label a picture'],
   ['number', 'Number answer (maths)'],
+  ['calc', '🎲 Number with variants (each student gets their own numbers)', 'variants'],
   ['parsons', '🧩 Code puzzle (put the lines in order)', 'parsons'],
   ['predict', '🔮 Predict the output', 'predict'],
 ];
@@ -49,8 +50,28 @@ export function initQuestion(q, key) {
   } else if (q.type === 'predict') {
     q.code = '';
     q.input = '';
+  } else if (q.type === 'calc') {
+    if (!String(q.text || '').trim()) q.text = 'Work it out.';
+    q.template = 'A shop sells pens for {a} baht each. How much do {b} pens cost?';
+    q.varText = 'a=5..20, b=2..9';
+    key[q.id] = { formula: '{a}*{b}', tol: 0 };
   }
 }
+
+// 🎲 "a=1..9, b=2..20" -> { a: [1, 9], b: [2, 20] }
+export function parseVars(text) {
+  const out = {};
+  for (const part of String(text || '').split(/[,;\n]+/).map((x) => x.trim()).filter(Boolean)) {
+    const m = /^([a-z])\s*=\s*(-?\d+)\s*(?:\.\.|to|-)\s*(-?\d+)$/i.exec(part);
+    if (!m) throw new Error(`"${part}": write each like a=1..9 (one letter, the smallest and biggest number)`);
+    const lo = Number(m[2]);
+    const hi = Number(m[3]);
+    if (hi < lo || hi - lo > 100000) throw new Error(`"${part}": the second number must be bigger than the first`);
+    out[m[1].toLowerCase()] = [lo, hi];
+  }
+  return out;
+}
+const varsText = (vars) => Object.entries(vars || {}).map(([k, [lo, hi]]) => `${k}=${lo}..${hi}`).join(', ');
 
 // ------------------------------------------------- code puzzles and predict --
 
@@ -103,6 +124,21 @@ export function finishQuestion(q, key, n) {
     q.options = [...lines.map((l) => l.trim()), ...extra].sort((x, y) => x.localeCompare(y));
     q.extra = extra.join('\n');
     delete q.code;
+  } else if (q.type === 'calc') {
+    const vars = parseVars(q.varText ?? varsText(q.vars));
+    const k = key[q.id] || {};
+    const template = String(q.template || '').trim();
+    if (!template) throw new Error(`${where}: type the question, with {letters} for the numbers`);
+    const used = [...new Set([...`${template} ${k.formula || ''}`.matchAll(/\{([a-z])\}/g)].map((m) => m[1]))];
+    const missing = used.filter((n) => !(n in vars));
+    if (missing.length) throw new Error(`${where}: say which numbers {${missing.join('}, {')}} can be, e.g. ${missing[0]}=1..9`);
+    if (!Object.keys(vars).length) throw new Error(`${where}: add at least one letter, e.g. a=1..9`);
+    const lows = Object.fromEntries(Object.entries(vars).map(([n, [lo]]) => [n, lo]));
+    if (calcAnswer(k.formula, lows) == null) throw new Error(`${where}: the answer formula can use {letters}, numbers, + - * / % and brackets, e.g. {a} * {b}`);
+    q.template = template;
+    q.vars = vars;
+    delete q.varText;
+    key[q.id] = { formula: String(k.formula).trim(), tol: Math.abs(Number(k.tol) || 0) };
   } else if (q.type === 'predict') {
     if (!String(q.code || '').trim()) throw new Error(`${where}: type the code students read`);
     if (!outNorm(key[q.id])) throw new Error(`${where}: type what it prints, or press "Run it to fill in"`);
@@ -292,6 +328,35 @@ export function editQuestion(q, key) {
       h('p', { class: 'muted small' }, 'Spaces at line ends and blank lines at the start or end don’t count.'),
     );
   }
+  if (q.type === 'calc') {
+    key[q.id] ||= { formula: '', tol: 0 };
+    const k = key[q.id];
+    q.varText ??= varsText(q.vars);
+    const example = h('p', { class: 'muted small' });
+    const tryIt = () => {
+      try {
+        const vars = parseVars(q.varText);
+        const vals = Object.fromEntries(Object.entries(vars).map(([n, [lo, hi]]) => [n, lo + Math.floor(Math.random() * (hi - lo + 1))]));
+        const r = calcAnswer(k.formula, vals);
+        example.textContent = r == null ? '⚠ The formula doesn\'t work out. Use {letters}, numbers, + - * / % and brackets.' : `Example: "${variantText(q.template, vals)}" → ${Math.round(r * 1000) / 1000}`;
+      } catch (e) {
+        example.textContent = '⚠ ' + e.message;
+      }
+    };
+    return h(
+      'div',
+      { class: 'calc-edit' },
+      h('label', {}, 'Question (use {a}, {b}… for the numbers)', h('textarea', { rows: 2, value: q.template || '', oninput: (e) => (q.template = e.target.value) })),
+      h('div', { class: 'row' },
+        h('label', { class: 'inline' }, 'Numbers ', h('input', { value: q.varText, placeholder: 'a=1..9, b=2..20', style: 'width:180px', 'aria-label': 'The numbers each letter can be', oninput: (e) => (q.varText = e.target.value) })),
+        h('label', { class: 'inline' }, 'Answer = ', h('input', { value: k.formula || '', placeholder: '{a} * {b}', style: 'width:160px', 'aria-label': 'Answer formula', oninput: (e) => (k.formula = e.target.value) })),
+        h('label', { class: 'inline' }, ' ± ', h('input', { type: 'number', step: 'any', min: 0, value: k.tol || '', class: 'pts', placeholder: '0', 'aria-label': 'Allowed difference', oninput: (e) => (k.tol = e.target.value) })),
+        h('button', { type: 'button', class: 'btn small', onclick: tryIt }, '🎲 Try an example'),
+      ),
+      example,
+      h('p', { class: 'muted small' }, 'Every student gets their own numbers (always the same for them), so answers can\'t be copied. Answers within 0.005 count, so 2 decimal places is enough.'),
+    );
+  }
   if (q.type === 'number') {
     key[q.id] ||= { value: '', tol: 0 };
     const k = key[q.id];
@@ -378,6 +443,13 @@ export function answerInput(q, value, onChange, locked, seed) {
       h('label', {}, 'What will it print?', h('textarea', { class: 'code-input', rows: Math.min(8, Math.max(3, String(value || '').split('\n').length + 1)), value: value ?? '', disabled: locked, spellcheck: 'false', placeholder: 'Type exactly what you think appears, one line per printed line', oninput: (e) => onChange(e.target.value) })),
     );
   if (q.type === 'number') return h('input', { value: value ?? '', disabled: locked, inputmode: 'decimal', placeholder: 'Your answer, e.g. 12.5 or 3/4', 'aria-label': 'Your answer', oninput: (e) => onChange(e.target.value) });
+  if (q.type === 'calc')
+    return h(
+      'div',
+      {},
+      h('p', { class: 'calc-q' }, '🎲 ', variantText(q.template, variantValues(q))),
+      h('input', { value: value ?? '', disabled: locked, inputmode: 'decimal', placeholder: 'Your answer, e.g. 12.5', 'aria-label': 'Your answer', oninput: (e) => onChange(e.target.value) }),
+    );
   return '';
 }
 
@@ -445,7 +517,7 @@ function parsonsInput(q, value, onChange, locked, seed) {
 // ------------------------------------------------------------------ review --
 
 /** What the student answered next to the right answer, for marking. */
-export function reviewAnswer(q, ans, right) {
+export function reviewAnswer(q, ans, right, who) {
   const show = (x) => (x == null || x === '' ? '(blank)' : String(x));
   const rows = (labels, theirs, rights, good) =>
     h('ul', { class: 'opts-review' }, labels.map((l, i) => h('li', { class: good(i) ? 'right' : 'wrong' }, `${l}${l ? ': ' : ''}${show(theirs?.[i])}`, good(i) ? ' ✓' : ` ✗ (${rights[i]})`)));
@@ -462,6 +534,11 @@ export function reviewAnswer(q, ans, right) {
   if (q.type === 'predict') {
     const good = outNorm(ans) === outNorm(right);
     return h('div', {}, codeBlock(q.code), h('div', { class: 'two' }, h('div', {}, h('p', { class: 'small' }, good ? 'They predicted ✓' : 'They predicted ✗'), codeBlock(outNorm(ans) || '(blank)', good ? 'right' : 'wrong')), h('div', {}, h('p', { class: 'muted small' }, 'It really prints'), codeBlock(outNorm(right)))));
+  }
+  if (q.type === 'calc') {
+    const vals = variantValues(q, who);
+    const r = right ? calcAnswer(right.formula, vals) : null;
+    return h('div', {}, h('p', { class: 'calc-q' }, '🎲 ', variantText(q.template, vals)), h('div', {}, 'Answer: ', h('strong', {}, show(ans))), r != null ? h('div', { class: 'muted small' }, `Right: ${Math.round(r * 1000) / 1000}${right.tol ? ` ± ${right.tol}` : ''} (${right.formula})`) : '');
   }
   if (q.type === 'number') return h('div', {}, h('div', {}, 'Answer: ', h('strong', {}, show(ans)), toNumber(ans) == null && ans ? h('span', { class: 'muted small' }, ' (not a number)') : ''), h('div', { class: 'muted small' }, `Right: ${right?.value}${right?.tol ? ` ± ${right.tol}` : ''}`));
   return '';

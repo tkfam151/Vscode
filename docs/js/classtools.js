@@ -63,6 +63,8 @@ export function classToolsCard({ backend, classId, channel = null }) {
       h('button', { class: 'btn', type: 'button', 'data-feature': 'pushfile', title: "Put a file into every student's workspace now", onclick: () => pushFileDialog({ backend, classId, channel }) }, '📤 Send a file'),
       moreMenu([
         h('a', { href: `#/battle/${classId}`, 'data-feature': 'battle', title: 'See the code battles in this class, live' }, '⚔️ Battles'),
+        h('a', { href: `#/escape/${classId}`, 'data-feature': 'escape', title: 'A chain of puzzles: each answer unlocks the next' }, '🔐 Escape rooms'),
+        h('a', { href: `#/bugs/${classId}`, 'data-feature': 'bugbounty', title: 'Code with planted bugs: students find them and explain' }, '🐛 Bug bounty'),
         h('a', { href: `#/seating/${classId}`, 'data-feature': 'seating', title: 'Where everyone sits, with who is online and who needs help' }, '🪑 Seating plan'),
         h('a', { href: `#/codesearch/${classId}`, 'data-feature': 'codesearch', title: "Search every student's code for some text" }, '🔎 Search code'),
         h('a', { href: `#/similar/${classId}`, 'data-feature': 'similarity', title: 'Find handed-in work that looks very alike' }, '🔍 Check for copied work'),

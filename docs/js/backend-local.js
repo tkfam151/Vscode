@@ -131,9 +131,9 @@ function checkAssignment(a) {
   return out;
 }
 
-function quizScore(a, key, answers) {
+function quizScore(a, key, answers, who) {
   let total = 0;
-  for (const q of a.quiz) total += scoreQuestion(q, answers?.[q.id], key[q.id]);
+  for (const q of a.quiz) total += scoreQuestion(q, answers?.[q.id], key[q.id], who);
   return Math.round(total * 100) / 100;
 }
 
@@ -895,7 +895,7 @@ export function create({ tryDemo = false } = {}) {
       if (a.dueAt && new Date().toISOString() > a.dueAt && a.settings?.late?.closed) throw new Error('This assignment closed at the due date. Ask your teacher if you need more time.');
       const before = a.settings?.after && (db.assignments || []).find((x) => x.id === a.settings.after && x.classId === a.classId);
       if (before && !(db.submissions || []).some((s) => s.assignmentId === before.id && s.studentId === me.id && ['turned_in', 'returned'].includes(s.status))) throw new Error(`Hand in ${before.title} first: this one unlocks after it.`);
-      let auto = a.kind === 'quiz' ? quizScore(a, db.keys?.[id] || {}, answers) : null;
+      let auto = a.kind === 'quiz' ? quizScore(a, db.keys?.[id] || {}, answers, me.id) : null;
       if (a.kind === 'code' && a.settings?.autoMark) auto = checkMark(a, checks, db.challenges?.[id]?.[me.id], (db.keys?.[id]?.__hidden || []).length);
       db.submissions ||= [];
       let s = db.submissions.find((x) => x.assignmentId === id && x.studentId === me.id);
@@ -1820,6 +1820,96 @@ export function create({ tryDemo = false } = {}) {
       save(db);
     },
     // 📓 my error journal (private to the student)
+    // 🔐 escape rooms and 🐛 bug bounties (the same rules as schema.sql)
+    async classPuzzles(classId) {
+      need();
+      const db = load();
+      const c = db.classes.find((x) => x.id === classId);
+      const teacher = c && teaches(c, db);
+      if (!teacher && !db.enrollments.some((e) => e.classId === classId && e.studentId === me.id)) throw new Error('Not your class');
+      return (db.puzzles || [])
+        .filter((x) => x.classId === classId && (teacher || x.published))
+        .map((x) => {
+          const pp = (db.puzzleProgress || []).find((q) => q.puzzleId === x.id && q.studentId === me.id);
+          const body = teacher || x.kind === 'bugs' ? x.body : { ...x.body, clues: (x.body.clues || []).slice(0, (pp?.solved || 0) + 1) };
+          return { id: x.id, kind: x.kind, title: x.title, published: x.published, createdAt: x.createdAt, total: x.key.length, body, key: teacher ? x.key : null, mine: pp ? { solved: pp.solved, finishedAt: pp.finishedAt, finds: pp.finds.map(({ why, ...f }) => f) } : null };
+        })
+        .reverse();
+    },
+    async savePuzzle(classId, p) {
+      need();
+      const db = load();
+      const c = db.classes.find((x) => x.id === classId);
+      if (!c || !teaches(c, db)) throw new Error("Only the class's teachers can do that");
+      if (!Array.isArray(p.key) || p.key.length < 1 || p.key.length > 30) throw new Error('Add 1 to 30 puzzles or bugs');
+      const list = (db.puzzles ||= []);
+      let x = p.id && list.find((y) => y.id === p.id && y.classId === classId);
+      if (p.id && !x) throw new Error('Not found');
+      if (!x) list.push((x = { id: crypto.randomUUID(), classId, createdAt: new Date().toISOString() }));
+      Object.assign(x, { kind: p.kind, title: String(p.title).trim(), body: p.body || {}, key: p.key, published: !!p.published });
+      save(db);
+      return x.id;
+    },
+    async deletePuzzle(id) {
+      need();
+      const db = load();
+      const x = (db.puzzles || []).find((y) => y.id === id);
+      if (!x || !teaches(db.classes.find((c) => c.id === x.classId), db)) throw new Error("Only the class's teachers can do that");
+      db.puzzles = db.puzzles.filter((y) => y.id !== id);
+      db.puzzleProgress = (db.puzzleProgress || []).filter((q) => q.puzzleId !== id);
+      save(db);
+    },
+    async puzzleTry(id, answer) {
+      need();
+      const db = load();
+      const x = (db.puzzles || []).find((y) => y.id === id && y.published && y.kind === 'escape');
+      if (!x || !db.enrollments.some((e) => e.classId === x.classId && e.studentId === me.id && (e.kind || 'student') === 'student')) throw new Error('Not found');
+      const list = (db.puzzleProgress ||= []);
+      let pp = list.find((q) => q.puzzleId === id && q.studentId === me.id);
+      if (!pp) list.push((pp = { puzzleId: id, studentId: me.id, solved: 0, tries: 0, finds: [], finishedAt: null }));
+      if (pp.solved >= x.key.length) return { ok: true, solved: pp.solved, done: true };
+      if (pp.tries >= 300) throw new Error("That's a lot of guesses. Ask your teacher for a hint.");
+      const norm = (t) => String(t ?? '').trim().toLowerCase().replace(/\s+/g, ' ');
+      const right = x.key[pp.solved];
+      const ok = (Array.isArray(right) ? right : [right]).some((a) => norm(a) === norm(answer));
+      pp.tries++;
+      if (ok) pp.solved++;
+      if (ok && pp.solved >= x.key.length) pp.finishedAt = new Date().toISOString();
+      pp.updatedAt = new Date().toISOString();
+      save(db);
+      return { ok, solved: pp.solved, done: ok && pp.solved >= x.key.length };
+    },
+    async reportBug(id, line, why) {
+      need();
+      const db = load();
+      const x = (db.puzzles || []).find((y) => y.id === id && y.published && y.kind === 'bugs');
+      if (!x || !db.enrollments.some((e) => e.classId === x.classId && e.studentId === me.id && (e.kind || 'student') === 'student')) throw new Error('Not found');
+      if (String(why || '').trim().length < 3) throw new Error('Say what is wrong with the line');
+      const list = (db.puzzleProgress ||= []);
+      let pp = list.find((q) => q.puzzleId === id && q.studentId === me.id);
+      if (!pp) list.push((pp = { puzzleId: id, studentId: me.id, solved: 0, tries: 0, finds: [], finishedAt: null }));
+      if (pp.finds.some((f) => f.line === line)) throw new Error(`You already reported line ${line}`);
+      if (pp.finds.filter((f) => !f.ok).length >= 10) throw new Error("You've used your 10 wrong guesses. Read the code carefully, then ask your teacher.");
+      const ok = x.key.some((b) => Number(b.line) === line);
+      pp.finds.push({ line, why: String(why).trim().slice(0, 300), ok, at: new Date().toISOString() });
+      if (ok) pp.solved++;
+      if (ok && pp.solved >= x.key.length) pp.finishedAt = new Date().toISOString();
+      pp.updatedAt = new Date().toISOString();
+      save(db);
+      return { ok, found: pp.solved, total: x.key.length };
+    },
+    async puzzleBoard(id) {
+      need();
+      const db = load();
+      const x = (db.puzzles || []).find((y) => y.id === id);
+      const c = x && db.classes.find((k) => k.id === x.classId);
+      const teacher = c && teaches(c, db);
+      if (!x || (!teacher && !db.enrollments.some((e) => e.classId === x.classId && e.studentId === me.id))) throw new Error('Not found');
+      return (db.puzzleProgress || [])
+        .filter((q) => q.puzzleId === id)
+        .sort((a, b) => b.solved - a.solved || String(a.finishedAt || '9').localeCompare(String(b.finishedAt || '9')))
+        .map((q) => ({ studentId: q.studentId, name: db.users.find((u) => u.id === q.studentId)?.displayName || '?', solved: q.solved, tries: q.tries, finishedAt: q.finishedAt, finds: teacher ? q.finds : null }));
+    },
     async submitRobotRun(classId, run) {
       need();
       const db = load();
@@ -1867,7 +1957,7 @@ export function create({ tryDemo = false } = {}) {
       if (!a || !(db.submissions || []).some((s) => s.assignmentId === id && s.studentId === me.id && s.status === 'returned')) throw new Error('You can practise once your teacher has returned this quiz');
       const key = db.keys?.[id] || {};
       const out = {};
-      for (const q of a.quiz || []) if (answers && q.id in answers) out[q.id] = { got: scoreQuestion(q, answers[q.id], key[q.id]), max: Number(q.points ?? 1) };
+      for (const q of a.quiz || []) if (answers && q.id in answers) out[q.id] = { got: scoreQuestion(q, answers[q.id], key[q.id], me.id), max: Number(q.points ?? 1) };
       return out;
     },
     async classErrors(classId, minutes = 20) {

@@ -582,6 +582,7 @@ async function main() {
     $('flowBtn').hidden = !(on('flowchart') && /\.py$/i.test(path || ''));
     if (fc && !$('preview').hidden && $('robotHost').firstChild === fc.el) fc.run();
     $('checksBtn').hidden = !(on('mychecks') && /\.py$/i.test(path || ''));
+    $('styleBtn').hidden = !(on('stylecheck') && /\.(py|m?js|ts)$/i.test(path || ''));
     $('picBtn').hidden = !(on('codepicture') && path && !picture);
     if (mc && !$('preview').hidden && $('robotHost').firstChild === mc.el && /\.py$/i.test(path || '')) mc.run();
     $('mutBtn').hidden = !(on('mutants') && /\.py$/i.test(path || '') && (/(^|\/)test_[^/]*\.py$|_test\.py$/i.test(path) || testFileFor(path, (p) => vfs.has(p))));
@@ -1710,16 +1711,24 @@ async function main() {
                   const files = filesOf(a);
                   if (!files.length) throw new Error(folderOf(a) ? `Your ${folderOf(a)}/ folder is empty. Press Start first.` : 'There are no files to hand in.');
                   const x = await get(a.id);
+                  // 🪞 mark yourself first (work with a rubric): the dialog's own Hand in button confirms
+                  const selfMark = on('selfmark') && x.rubric?.length;
                   if (x.settings?.checklist?.length) {
                     if (!(await askChecklist(x.settings.checklist))) return;
-                  } else if (!confirm(`Hand in "${a.title}"? ${files.length} file${files.length === 1 ? '' : 's'}${folderOf(a) ? ` from ${folderOf(a)}/` : ''} will be sent to your teacher.`)) return;
+                  } else if (!selfMark && !confirm(`Hand in "${a.title}"? ${files.length} file${files.length === 1 ? '' : 's'}${folderOf(a) ? ` from ${folderOf(a)}/` : ''} will be sent to your teacher.`)) return;
                   await flushAll();
                   let checks = null;
                   if (x.tests?.length && x.testFile && vfs.has((folderOf(x) ? folderOf(x) + '/' : '') + x.testFile)) {
                     say('Running checks…');
                     checks = await runChecks(a, say).catch(() => null);
                   }
-                  const r = await backend.turnIn(a.id, { files, checks });
+                  let answers;
+                  if (selfMark) {
+                    const self = await import('./selfmark.js').then((m) => m.askSelfMark(x.rubric));
+                    if (!self) return;
+                    answers = { __self: self };
+                  }
+                  const r = await backend.turnIn(a.id, { files, checks, answers });
                   await reload();
                   say(r.late ? 'Handed in (late).' : 'Handed in ✓');
                 }),
@@ -2823,6 +2832,22 @@ async function main() {
     fc.run();
   };
   // ✅ my own checks: inputs and what the program should print
+  // 🧹 style tips for the open file
+  let sc = null;
+  $('styleBtn').onclick = async () => {
+    const { styleCheckPanel } = await import('./stylecheck.js');
+    sc ||= styleCheckPanel({
+      getFile: () => (active && /\.(py|m?js|ts)$/i.test(active) ? { path: active, content: vfs.get(active) || '' } : null),
+      goTo: (line) => {
+        editor.revealLineInCenter(line);
+        editor.setPosition({ lineNumber: line, column: 1 });
+        editor.focus();
+      },
+      onClose: () => (($('preview').hidden = true), fit()),
+    });
+    showSidePanel(sc.el);
+    sc.run();
+  };
   $('checksBtn').onclick = () => {
     mc ||= myChecksPanel({
       getProgram: () => {

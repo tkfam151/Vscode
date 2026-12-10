@@ -1,6 +1,7 @@
 // Sign-in, classes and rosters.
 
 import { backend, demoMode, tryDemo, exitTryDemo } from './backend.js';
+import { setQuizUser } from './quizscore.js';
 import { landingView, OSS, GITHUB } from './landing.js';
 import { orgsView, setupView, schoolSlug, limitToSchool, leaveSchool, schoolLink } from './orgs.js';
 import { studentProgress, badgesCard, reportsView } from './progress.js';
@@ -91,6 +92,7 @@ const galleryView = lazyView(() => import('./extras.js'), 'galleryView');
 const statsView = lazyView(() => import('./extras.js'), 'statsView');
 const certificatesView = lazyView(() => import('./extras.js'), 'certificatesView');
 const battleView = lazyView(() => import('./battle.js'), 'battleView');
+const puzzlesView = lazyView(() => import('./puzzles.js'), 'puzzlesView');
 const streamView = lazyView(() => import('./stream.js'), 'streamView');
 // Cards on the class page fold up to their heading: click the heading. Remembered per card in this browser.
 const FOLD_KEY = 'classcode_folded_cards';
@@ -489,6 +491,8 @@ function studentHome() {
                   featureOn(c.features, 'myskills') && featureOn(c.features, 'assignments') && h('a', { href: `#/my-skills/${c.id}` }, '🗺 My skills'),
                   featureOn(c.features, 'kudos') && h('a', { href: `#/kudos/${c.id}` }, '🙌 Kudos'),
                   c.battles && h('a', { href: `#/battle/${c.id}` }, '⚔️ Battle'),
+                  featureOn(c.features, 'escape') && h('a', { href: `#/escape/${c.id}` }, '🔐 Escape rooms'),
+                  featureOn(c.features, 'bugbounty') && h('a', { href: `#/bugs/${c.id}` }, '🐛 Bug bounty'),
                   featureOn(c.features, 'publish') && h('a', { href: `#/gallery/${c.id}` }, '🌐 Gallery'),
                   c.sessions.length > 0 && h('a', { href: `#/calendar/${c.id}` }, '🗓 Sessions'),
                   c.contest && !c.contest.running && h('a', { href: `#/contest/${c.id}` }, '🏆 Contest results'),
@@ -1622,6 +1626,7 @@ function loadTheme() {
 }
 
 function render() {
+  setQuizUser(me?.id); // 🎲 a student's own numbers in questions with variants
   document.querySelectorAll('.tour-shade, .tour-ring, .tour-card').forEach((e) => e.remove());
   if (me && (me.role !== 'student' || school)) applySchoolColor((school || homeOrg)?.color || null);
   cleanup();
@@ -1731,6 +1736,7 @@ function render() {
     else if ((m = /^#\/kudos\/([\w-]+)$/.exec(hash))) view = kudosView({ backend, page, classId: m[1] });
     else if ((m = /^#\/contest\/([\w-]+)$/.exec(hash))) view = contestView({ backend, page, classId: m[1] });
     else if ((m = /^#\/battle\/([\w-]+)$/.exec(hash))) view = battleView({ backend, page, classId: m[1] });
+    else if ((m = /^#\/(escape|bugs)\/([\w-]+)$/.exec(hash))) view = puzzlesView({ backend, page, classId: m[2], kind: m[1], me });
     else if ((m = /^#\/peer\/([\w-]+)$/.exec(hash))) view = studentPeerView({ backend, page, assignmentId: m[1] });
     else if ((m = /^#\/hackathon\/([\w-]+)$/.exec(hash))) view = hackathonView({ backend, page, classId: m[1], me });
     else if ((m = /^#\/docs\/([\w-]+)$/.exec(hash))) view = studentDocuments({ backend, page, classId: m[1] });
@@ -1771,6 +1777,7 @@ function render() {
     else if ((m = /^#\/codesearch\/([\w-]+)$/.exec(hash))) view = codeSearchView({ backend, page, classId: m[1], workspaceUrl });
     else if ((m = /^#\/plan\/([\w-]+)$/.exec(hash))) view = termPlanView({ backend, page, classId: m[1] });
     else if ((m = /^#\/battle\/([\w-]+)$/.exec(hash))) view = battleView({ backend, page, classId: m[1] });
+    else if ((m = /^#\/(escape|bugs)\/([\w-]+)$/.exec(hash))) view = puzzlesView({ backend, page, classId: m[2], kind: m[1], me });
     else if ((m = /^#\/replay\/([\w-]+)\/([\w-]+)$/.exec(hash))) view = replayView({ backend, page, classId: m[1], workspaceId: m[2] });
     else if ((m = /^#\/seating\/([\w-]+)$/.exec(hash))) view = seatingView({ backend, page, classId: m[1], workspaceUrl });
     else if ((m = /^#\/similar\/([\w-]+)(?:\/([\w-]+))?$/.exec(hash))) view = similarityView({ backend, page, classId: m[1], assignmentId: m[2] });
