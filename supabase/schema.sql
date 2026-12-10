@@ -5081,6 +5081,184 @@ begin
   if not found then raise exception 'That stage has not been handed in'; end if;
 end $$;
 
+-- 🗂 Team project boards: the teacher splits a class into teams; each team shares a board of
+-- cards (to do, doing, done) with who is doing each one. Students see only their own team.
+create table if not exists public.team_boards (
+  id uuid primary key default gen_random_uuid(),
+  class_id uuid not null references public.classes (id) on delete cascade,
+  title text not null check (char_length(title) between 1 and 120),
+  created_at timestamptz not null default now()
+);
+create index if not exists team_boards_class on public.team_boards (class_id);
+alter table public.team_boards enable row level security;
+
+create table if not exists public.board_teams (
+  id uuid primary key default gen_random_uuid(),
+  board_id uuid not null references public.team_boards (id) on delete cascade,
+  name text not null check (char_length(name) between 1 and 60),
+  pos smallint not null default 0
+);
+create index if not exists board_teams_board on public.board_teams (board_id);
+alter table public.board_teams enable row level security;
+
+create table if not exists public.board_members (
+  board_id uuid not null references public.team_boards (id) on delete cascade,
+  team_id uuid not null references public.board_teams (id) on delete cascade,
+  student_id uuid not null references public.profiles (id) on delete cascade,
+  primary key (board_id, student_id)
+);
+create index if not exists board_members_team on public.board_members (team_id);
+alter table public.board_members enable row level security;
+
+create table if not exists public.board_cards (
+  id uuid primary key default gen_random_uuid(),
+  team_id uuid not null references public.board_teams (id) on delete cascade,
+  title text not null check (char_length(title) between 1 and 200),
+  notes text not null default '' check (char_length(notes) <= 2000),
+  status text not null default 'todo' check (status in ('todo', 'doing', 'done')),
+  assignee uuid references public.profiles (id) on delete set null,
+  pos int not null default 0,
+  updated_at timestamptz not null default now(),
+  updated_by uuid references public.profiles (id) on delete set null
+);
+create index if not exists board_cards_team on public.board_cards (team_id);
+alter table public.board_cards enable row level security;
+
+-- may the signed-in user work on this team's cards? (a member, or a teacher of the class)
+create or replace function public.board_team_ok(p_team uuid) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select exists (select 1 from public.board_members m where m.team_id = p_team and m.student_id = (select auth.uid()))
+      or public.is_class_teacher((select b.class_id from public.board_teams t join public.team_boards b on b.id = t.board_id where t.id = p_team));
+$$;
+
+create or replace function public.board_list(p_class uuid) returns json
+language plpgsql stable security definer set search_path = '' as $$
+declare v_teacher boolean := public.is_class_teacher(p_class);
+begin
+  if not v_teacher and not public.is_class_member(p_class) then raise exception 'Class not found'; end if;
+  return (select coalesce(json_agg(json_build_object('id', b.id, 'title', b.title, 'createdAt', b.created_at, 'teams', (
+      select coalesce(json_agg(json_build_object(
+        'id', t.id, 'name', t.name,
+        'mine', exists (select 1 from public.board_members m where m.team_id = t.id and m.student_id = (select auth.uid())),
+        'members', (select coalesce(json_agg(json_build_object('id', p.id, 'name', p.display_name) order by p.display_name), '[]'::json)
+                    from public.board_members m join public.profiles p on p.id = m.student_id where m.team_id = t.id),
+        'counts', (select json_build_object('todo', count(*) filter (where c.status = 'todo'), 'doing', count(*) filter (where c.status = 'doing'), 'done', count(*) filter (where c.status = 'done'), 'lastAt', max(c.updated_at))
+                   from public.board_cards c where c.team_id = t.id)
+      ) order by t.pos, t.name), '[]'::json)
+      from public.board_teams t where t.board_id = b.id
+        and (v_teacher or exists (select 1 from public.board_members m where m.team_id = t.id and m.student_id = (select auth.uid()))))
+    ) order by b.created_at desc), '[]'::json)
+    from public.team_boards b where b.class_id = p_class
+      and (v_teacher or exists (select 1 from public.board_members m where m.board_id = b.id and m.student_id = (select auth.uid()))));
+end $$;
+
+-- the teacher creates or changes a board and its teams: [{id?, name, members: [student ids]}]
+create or replace function public.board_save(p_class uuid, p_id uuid, p_title text, p_teams jsonb) returns uuid
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_id uuid := p_id;
+  v_team uuid;
+  v_keep uuid[] := '{}';
+  t jsonb;
+  s text;
+  i int := 0;
+begin
+  if not public.is_class_teacher(p_class) then raise exception 'Class not found'; end if;
+  if char_length(trim(coalesce(p_title, ''))) not between 1 and 120 then raise exception 'Give the board a title (up to 120 letters)'; end if;
+  if jsonb_typeof(p_teams) <> 'array' or jsonb_array_length(p_teams) not between 1 and 30 then raise exception 'A board needs 1 to 30 teams'; end if;
+  if v_id is null then
+    insert into public.team_boards (class_id, title) values (p_class, trim(p_title)) returning id into v_id;
+  else
+    update public.team_boards b set title = trim(p_title) where b.id = v_id and b.class_id = p_class;
+    if not found then raise exception 'Board not found'; end if;
+  end if;
+  -- teams that keep their id
+  for t in select * from jsonb_array_elements(p_teams) loop
+    if t ? 'id' and exists (select 1 from public.board_teams x where x.id = (t ->> 'id')::uuid and x.board_id = v_id) then
+      v_keep := v_keep || (t ->> 'id')::uuid;
+    end if;
+  end loop;
+  delete from public.board_teams x where x.board_id = v_id and x.id <> all (v_keep);
+  delete from public.board_members m where m.board_id = v_id;
+  for t in select * from jsonb_array_elements(p_teams) loop
+    if char_length(trim(coalesce(t ->> 'name', ''))) not between 1 and 60 then raise exception 'Each team needs a name (up to 60 letters)'; end if;
+    v_team := case when (t ->> 'id')::uuid = any (v_keep) then (t ->> 'id')::uuid end;
+    if v_team is null then
+      insert into public.board_teams (board_id, name, pos) values (v_id, trim(t ->> 'name'), i) returning id into v_team;
+    else
+      update public.board_teams x set name = trim(t ->> 'name'), pos = i where x.id = v_team;
+    end if;
+    i := i + 1;
+    for s in select * from jsonb_array_elements_text(case when jsonb_typeof(t -> 'members') = 'array' then t -> 'members' else '[]' end) loop
+      if not exists (select 1 from public.enrollments e where e.class_id = p_class and e.student_id = s::uuid and e.kind = 'student') then
+        raise exception 'Only students in this class can be in a team';
+      end if;
+      insert into public.board_members (board_id, team_id, student_id) values (v_id, v_team, s::uuid)
+      on conflict (board_id, student_id) do nothing;
+      if not found then raise exception 'A student can only be in one team on a board'; end if;
+    end loop;
+  end loop;
+  -- cards keep their assignee only while that person is still in the team
+  update public.board_cards c set assignee = null
+   where c.team_id in (select x.id from public.board_teams x where x.board_id = v_id) and c.assignee is not null
+     and not exists (select 1 from public.board_members m where m.team_id = c.team_id and m.student_id = c.assignee);
+  return v_id;
+end $$;
+
+create or replace function public.board_delete(p_board uuid) returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  if not public.is_class_teacher((select b.class_id from public.team_boards b where b.id = p_board)) then raise exception 'Board not found'; end if;
+  delete from public.team_boards b where b.id = p_board;
+end $$;
+
+create or replace function public.board_card_list(p_team uuid) returns json
+language plpgsql stable security definer set search_path = '' as $$
+begin
+  if not public.board_team_ok(p_team) then raise exception 'Team not found'; end if;
+  return (select coalesce(json_agg(json_build_object('id', c.id, 'title', c.title, 'notes', c.notes, 'status', c.status, 'assignee', c.assignee, 'assigneeName', a.display_name,
+                                   'pos', c.pos, 'updatedAt', c.updated_at, 'updatedBy', u.display_name) order by c.pos, c.updated_at), '[]'::json)
+          from public.board_cards c left join public.profiles a on a.id = c.assignee left join public.profiles u on u.id = c.updated_by
+          where c.team_id = p_team);
+end $$;
+
+-- add or change a card: {id?, title, notes, status, assignee, pos}
+create or replace function public.board_card_save(p_team uuid, p_card jsonb) returns uuid
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_id uuid;
+  v_assignee uuid := nullif(p_card ->> 'assignee', '')::uuid;
+  v_status text := coalesce(p_card ->> 'status', 'todo');
+begin
+  if not public.board_team_ok(p_team) then raise exception 'Team not found'; end if;
+  if char_length(trim(coalesce(p_card ->> 'title', ''))) not between 1 and 200 then raise exception 'A card needs a title (up to 200 letters)'; end if;
+  if char_length(coalesce(p_card ->> 'notes', '')) > 2000 then raise exception 'Notes can be up to 2000 letters'; end if;
+  if v_status not in ('todo', 'doing', 'done') then raise exception 'Unknown column'; end if;
+  if v_assignee is not null and not exists (select 1 from public.board_members m where m.team_id = p_team and m.student_id = v_assignee) then
+    raise exception 'Only people in the team can take a card';
+  end if;
+  if p_card ? 'id' then
+    update public.board_cards c set title = trim(p_card ->> 'title'), notes = coalesce(p_card ->> 'notes', ''), status = v_status, assignee = v_assignee,
+           pos = coalesce((p_card ->> 'pos')::int, c.pos), updated_at = now(), updated_by = (select auth.uid())
+     where c.id = (p_card ->> 'id')::uuid and c.team_id = p_team returning c.id into v_id;
+    if v_id is null then raise exception 'Card not found'; end if;
+  else
+    if (select count(*) from public.board_cards c where c.team_id = p_team) >= 200 then raise exception 'A board can hold 200 cards'; end if;
+    insert into public.board_cards (team_id, title, notes, status, assignee, pos, updated_by)
+    values (p_team, trim(p_card ->> 'title'), coalesce(p_card ->> 'notes', ''), v_status, v_assignee,
+            coalesce((p_card ->> 'pos')::int, (select coalesce(max(c.pos), 0) + 1 from public.board_cards c where c.team_id = p_team)), (select auth.uid()))
+    returning id into v_id;
+  end if;
+  return v_id;
+end $$;
+
+create or replace function public.board_card_delete(p_card uuid) returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  if not public.board_team_ok((select c.team_id from public.board_cards c where c.id = p_card)) then raise exception 'Card not found'; end if;
+  delete from public.board_cards c where c.id = p_card;
+end $$;
+
 -- 📓 My errors: the student's own list, with how they fix each one
 create or replace function public.my_errors() returns json
 language sql stable security definer set search_path = '' as $$
@@ -5371,6 +5549,20 @@ revoke all on function public.project_stage_list(uuid) from public, anon;
 grant execute on function public.project_stage_list(uuid) to authenticated;
 revoke all on function public.stage_feedback(uuid, uuid, int, text, boolean) from public, anon;
 grant execute on function public.stage_feedback(uuid, uuid, int, text, boolean) to authenticated;
+revoke all on function public.board_team_ok(uuid) from public, anon;
+grant execute on function public.board_team_ok(uuid) to authenticated;
+revoke all on function public.board_list(uuid) from public, anon;
+grant execute on function public.board_list(uuid) to authenticated;
+revoke all on function public.board_save(uuid, uuid, text, jsonb) from public, anon;
+grant execute on function public.board_save(uuid, uuid, text, jsonb) to authenticated;
+revoke all on function public.board_delete(uuid) from public, anon;
+grant execute on function public.board_delete(uuid) to authenticated;
+revoke all on function public.board_card_list(uuid) from public, anon;
+grant execute on function public.board_card_list(uuid) to authenticated;
+revoke all on function public.board_card_save(uuid, jsonb) from public, anon;
+grant execute on function public.board_card_save(uuid, jsonb) to authenticated;
+revoke all on function public.board_card_delete(uuid) from public, anon;
+grant execute on function public.board_card_delete(uuid) to authenticated;
 revoke all on function public.my_snippet_list() from public, anon;
 grant execute on function public.my_snippet_list() to authenticated;
 revoke all on function public.save_my_snippet(text, text, text) from public, anon;

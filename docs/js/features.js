@@ -72,6 +72,7 @@ export const FEATURES = [
   ['cover', '🧑‍🏫 Cover teacher link', "A page for a cover teacher with the plan, the students' names and current work, for a few hours, without an account."],
   ['duesoon', '📅 Due this week', "A list on students' home page of work due in the next 7 days, and overdue work."],
   ['reading', 'Aa Reading support', 'An easy-read font, bigger text, high contrast, more line spacing, a reading ruler, coloured page tints and read aloud, for anyone who needs them.'],
+  ['teamboards', '🗂 Team project boards', 'Split a class into teams; each team plans a group project as cards in to do, doing and done, with who is doing each one.'],
   ['readalong', '🔊 Read along', 'A button above assignment instructions that reads them aloud and highlights each word, with a speed setting. Coding words from the class list are underlined with their meaning.'],
   ['extratime', '⏱ Extra time', 'Teachers give a student extra time on timed quizzes (+25%, +50% or +100%), for special educational needs.'],
   ['typing', '⌨ Typing practice', 'Students practise typing real lines of Python, JavaScript and HTML, with speed and accuracy.'],

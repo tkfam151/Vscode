@@ -230,6 +230,25 @@ export function create(url, anonKey) {
     async stageFeedback(aid, sid, idx, feedback, checked) {
       ok(await sb.rpc('stage_feedback', { p_assignment: aid, p_student: sid, p_idx: idx, p_feedback: feedback || '', p_checked: !!checked }));
     },
+    // 🗂 team project boards
+    async boardList(classId) {
+      return ok(await sb.rpc('board_list', { p_class: classId })) || [];
+    },
+    async saveBoard(classId, b) {
+      return ok(await sb.rpc('board_save', { p_class: classId, p_id: b.id || null, p_title: b.title || '', p_teams: (b.teams || []).map((t) => ({ ...(t.id ? { id: t.id } : {}), name: t.name, members: t.members || [] })) }));
+    },
+    async deleteBoard(id) {
+      ok(await sb.rpc('board_delete', { p_board: id }));
+    },
+    async boardCards(teamId) {
+      return ok(await sb.rpc('board_card_list', { p_team: teamId })) || [];
+    },
+    async saveBoardCard(teamId, card) {
+      return ok(await sb.rpc('board_card_save', { p_team: teamId, p_card: card }));
+    },
+    async deleteBoardCard(id) {
+      ok(await sb.rpc('board_card_delete', { p_card: id }));
+    },
     async classWords(classId) {
       return ok(await sb.rpc('class_word_list', { p_class: classId })) || [];
     },

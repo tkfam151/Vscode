@@ -288,6 +288,14 @@ export function create({ tryDemo = false } = {}) {
     if (!c) throw new Error('Class not found');
     return c;
   };
+  // a team on a project board that the signed-in user may work on (a member, or a teacher of the class)
+  const boardTeam = (db, teamId) => {
+    for (const b of db.boards || []) {
+      const t = b.teams.find((x) => x.id === teamId);
+      if (t && (t.members.includes(me.id) || teaches(db.classes.find((c) => c.id === b.classId), db))) return t;
+    }
+    throw new Error('Team not found');
+  };
   // the activity log, like the database's cc_audit()
   const logAct = (db, orgId, action, detail = '') => {
     (db.auditLog ||= []).unshift({ id: Date.now() + Math.random(), orgId: orgId || null, actor: me?.displayName || 'ClassCode', action, detail: String(detail).slice(0, 2000), at: new Date().toISOString() });
@@ -1221,6 +1229,119 @@ export function create({ tryDemo = false } = {}) {
       const s = (db.stages || []).find((x) => x.assignmentId === aid && x.studentId === sid && x.idx === idx);
       if (!s) throw new Error('That stage has not been handed in');
       Object.assign(s, { feedback: String(feedback || ''), checked: !!checked });
+      save(db);
+    },
+    // 🗂 team project boards (teams of students share a to do / doing / done board)
+    async boardList(classId) {
+      need();
+      const db = load();
+      const c = db.classes.find((x) => x.id === classId);
+      const teacher = c && teaches(c, db);
+      if (!c || (!teacher && !db.enrollments.some((e) => e.classId === classId && e.studentId === me.id && (e.kind || 'student') === 'student'))) throw new Error('Class not found');
+      const name = (id) => db.users.find((u) => u.id === id)?.displayName || '';
+      return (db.boards || [])
+        .filter((b) => b.classId === classId && (teacher || b.teams.some((t) => t.members.includes(me.id))))
+        .sort((x, y) => y.createdAt.localeCompare(x.createdAt))
+        .map((b) => ({
+          id: b.id,
+          title: b.title,
+          createdAt: b.createdAt,
+          teams: b.teams
+            .filter((t) => teacher || t.members.includes(me.id))
+            .map((t) => {
+              const cards = (db.boardCards || []).filter((x) => x.teamId === t.id);
+              const n = (st) => cards.filter((x) => x.status === st).length;
+              return { id: t.id, name: t.name, mine: t.members.includes(me.id), members: t.members.map((id) => ({ id, name: name(id) })).sort((a, b) => a.name.localeCompare(b.name)), counts: { todo: n('todo'), doing: n('doing'), done: n('done'), lastAt: cards.map((x) => x.updatedAt).sort().at(-1) || null } };
+            }),
+        }));
+    },
+    async saveBoard(classId, b) {
+      const db = load();
+      ownClass(db, classId);
+      const title = String(b.title || '').trim();
+      if (!title || title.length > 120) throw new Error('Give the board a title (up to 120 letters)');
+      const teams = b.teams || [];
+      if (!teams.length || teams.length > 30) throw new Error('A board needs 1 to 30 teams');
+      db.boards ||= [];
+      let board = b.id && db.boards.find((x) => x.id === b.id && x.classId === classId);
+      if (b.id && !board) throw new Error('Board not found');
+      const seen = new Set();
+      const next = teams.map((t) => {
+        const tname = String(t.name || '').trim();
+        if (!tname || tname.length > 60) throw new Error('Each team needs a name (up to 60 letters)');
+        for (const s of t.members || []) {
+          if (!db.enrollments.some((e) => e.classId === classId && e.studentId === s && (e.kind || 'student') === 'student')) throw new Error('Only students in this class can be in a team');
+          if (seen.has(s)) throw new Error('A student can only be in one team on a board');
+          seen.add(s);
+        }
+        const old = board?.teams.find((x) => x.id === t.id);
+        return { id: old ? old.id : uid(), name: tname, members: [...(t.members || [])] };
+      });
+      if (!board) db.boards.push((board = { id: uid(), classId, title, createdAt: new Date().toISOString(), teams: [] }));
+      const keep = new Set(next.map((t) => t.id));
+      db.boardCards = (db.boardCards || []).filter((x) => !board.teams.some((t) => t.id === x.teamId) || keep.has(x.teamId));
+      board.title = title;
+      board.teams = next;
+      for (const x of db.boardCards) {
+        const t = next.find((y) => y.id === x.teamId);
+        if (t && x.assignee && !t.members.includes(x.assignee)) x.assignee = null;
+      }
+      save(db);
+      return board.id;
+    },
+    async deleteBoard(id) {
+      const db = load();
+      const b = (db.boards || []).find((x) => x.id === id);
+      if (!b) throw new Error('Board not found');
+      ownClass(db, b.classId);
+      db.boardCards = (db.boardCards || []).filter((x) => !b.teams.some((t) => t.id === x.teamId));
+      db.boards = db.boards.filter((x) => x !== b);
+      save(db);
+    },
+    async boardCards(teamId) {
+      need();
+      const db = load();
+      boardTeam(db, teamId);
+      const name = (id) => (id && db.users.find((u) => u.id === id)?.displayName) || null;
+      return (db.boardCards || [])
+        .filter((x) => x.teamId === teamId)
+        .sort((a, b) => a.pos - b.pos || a.updatedAt.localeCompare(b.updatedAt))
+        .map(({ teamId: _t, ...x }) => ({ ...x, assigneeName: name(x.assignee), updatedBy: name(x.updatedBy) }));
+    },
+    async saveBoardCard(teamId, card) {
+      need();
+      const db = load();
+      const t = boardTeam(db, teamId);
+      const title = String(card.title || '').trim();
+      if (!title || title.length > 200) throw new Error('A card needs a title (up to 200 letters)');
+      if (String(card.notes || '').length > 2000) throw new Error('Notes can be up to 2000 letters');
+      const status = card.status || 'todo';
+      if (!['todo', 'doing', 'done'].includes(status)) throw new Error('Unknown column');
+      const assignee = card.assignee || null;
+      if (assignee && !t.members.includes(assignee)) throw new Error('Only people in the team can take a card');
+      db.boardCards ||= [];
+      const now = new Date().toISOString();
+      if (card.id) {
+        const x = db.boardCards.find((y) => y.id === card.id && y.teamId === teamId);
+        if (!x) throw new Error('Card not found');
+        Object.assign(x, { title, notes: String(card.notes || ''), status, assignee, pos: card.pos ?? x.pos, updatedAt: now, updatedBy: me.id });
+        save(db);
+        return x.id;
+      }
+      const mine = db.boardCards.filter((y) => y.teamId === teamId);
+      if (mine.length >= 200) throw new Error('A board can hold 200 cards');
+      const x = { id: uid(), teamId, title, notes: String(card.notes || ''), status, assignee, pos: card.pos ?? Math.max(0, ...mine.map((y) => y.pos)) + 1, updatedAt: now, updatedBy: me.id };
+      db.boardCards.push(x);
+      save(db);
+      return x.id;
+    },
+    async deleteBoardCard(id) {
+      need();
+      const db = load();
+      const x = (db.boardCards || []).find((y) => y.id === id);
+      if (!x) throw new Error('Card not found');
+      boardTeam(db, x.teamId);
+      db.boardCards = db.boardCards.filter((y) => y !== x);
       save(db);
     },
     // 📖 coding words
