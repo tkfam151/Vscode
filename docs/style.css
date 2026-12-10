@@ -1973,3 +1973,11 @@ button.parsons-line:hover:not(:disabled) { border-color: #2563eb; }
 .word-opt { text-align: left; white-space: normal; }
 .word-opt.right { background: var(--ok-bg); color: var(--ok-text); }
 .word-opt.wrong { background: #fde8e8; color: #9b1c1c; }
+/* 🪜 faded examples */
+.faded-step { margin: 10px 0; }
+.faded-head { font-weight: 600; margin-bottom: 4px; }
+.faded-code { line-height: 1.9; }
+.faded-code input.faded-gap { display: inline-block; max-width: 100%; min-width: 4ch; box-sizing: content-box; margin: 0 2px; padding: 0 4px; height: 1.6em; font: inherit; border: 1px dashed #7aa7d6; border-radius: 4px; background: #fff; vertical-align: baseline; }
+.faded-ans { border-radius: 4px; padding: 0 3px; }
+.faded-ans.right { background: var(--ok-bg); color: var(--ok-text); }
+.faded-ans.wrong { background: #fde8e8; color: #9b1c1c; }

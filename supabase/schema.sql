@@ -919,6 +919,16 @@ begin
           from jsonb_array_elements_text(v_right) with ordinality r(val, i) where public.cc_norm(r.val) <> '';
         if v_len > 0 then v_total := v_total + round(coalesce((q ->> 'points')::numeric, 1) * v_n / v_len, 2); end if;
       end if;
+    elsif (q ->> 'type') = 'faded' then
+      -- 🪜 faded examples: a share of the points for each gap (spaces don't matter, || separates other right answers)
+      if jsonb_typeof(v_ans) = 'array' and jsonb_typeof(v_right) = 'array' and jsonb_array_length(v_right) > 0 then
+        select count(*) filter (where exists (select 1 from unnest(string_to_array(r.val, '||')) alt
+                                              where btrim(alt) <> '' and regexp_replace(alt, '\s+', '', 'g') = regexp_replace(coalesce(v_ans ->> (r.i::int - 1), ''), '\s+', '', 'g'))),
+               count(*)
+          into v_n, v_len
+          from jsonb_array_elements_text(v_right) with ordinality r(val, i);
+        v_total := v_total + round(coalesce((q ->> 'points')::numeric, 1) * v_n / v_len, 2);
+      end if;
     elsif (q ->> 'type') = 'predict' then
       -- predict the output: compared as program output is (cc_out_norm)
       if jsonb_typeof(v_ans) = 'string' and public.cc_out_norm(v_ans #>> '{}') = public.cc_out_norm(v_right #>> '{}') then

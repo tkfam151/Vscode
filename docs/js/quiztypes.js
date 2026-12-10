@@ -15,6 +15,7 @@ export const NEW_TYPES = [
   ['parsons', '🧩 Code puzzle (put the lines in order)', 'parsons'],
   ['predict', '🔮 Predict the output', 'predict'],
   ['trace', '🧮 Trace table (fill in the values as the code runs)', 'tracetable'],
+  ['faded', '🪜 Faded examples (a worked example, then more and more blanks)', 'fadedexamples'],
 ];
 export const isNewType = (t) => NEW_TYPES.some(([k]) => k === t);
 
@@ -56,6 +57,9 @@ export function initQuestion(q, key) {
     q.cols = ['i', 'total'];
     q.rows = 7;
     key[q.id] = ['', '0', '1', '', '', '1', '2', '', '', '3', '3', '', '', '6'];
+  } else if (q.type === 'faded') {
+    if (!String(q.text || '').trim()) q.text = 'Study the first example, then fill in the gaps in the others.';
+    q.src = FADED_SAMPLE;
   } else if (q.type === 'calc') {
     if (!String(q.text || '').trim()) q.text = 'Work it out.';
     q.template = 'A shop sells pens for {a} baht each. How much do {b} pens cost?';
@@ -155,6 +159,16 @@ export function finishQuestion(q, key, n) {
     q.cols = cols;
     q.rows = rows;
     key[q.id] = cells;
+  } else if (q.type === 'faded') {
+    const src = q.src ?? fadedSource(q, key);
+    const parts = src.split(/\n-{3,}[ \t]*\n/).map((x) => x.replace(/^\n+|\s+$/g, '')).filter(Boolean);
+    if (parts.length < 2 || parts.length > 6) throw new Error(`${where}: write 2 to 6 examples, with a line of --- between them`);
+    const answers = [];
+    q.steps = parts.map((t) => t.split(/\[\[([\s\S]*?)\]\]/).map((seg, i) => (i % 2 ? (answers.push(seg.trim()), answers.length - 1) : seg)));
+    if (!answers.length || answers.some((a) => !a)) throw new Error(`${where}: put each gap's answer in [[double brackets]], e.g. for i in [[range(5)]]:`);
+    if (answers.length > 40) throw new Error(`${where}: at most 40 gaps`);
+    key[q.id] = answers;
+    delete q.src;
   } else if (q.type === 'predict') {
     if (!String(q.code || '').trim()) throw new Error(`${where}: type the code students read`);
     if (!outNorm(key[q.id])) throw new Error(`${where}: type what it prints, or press "Run it to fill in"`);
@@ -193,6 +207,66 @@ async function smallPicture(file, max = 900) {
   g.drawImage(img, 0, 0, c.width, c.height);
   return c.toDataURL('image/jpeg', 0.8);
 }
+
+// ----------------------------------------------------------- 🪜 faded --
+const FADED_SAMPLE = `# Example 1: add up 1 to 5
+total = 0
+for i in range(1, 6):
+    total = total + i
+print(total)
+---
+# Example 2: add up 1 to 10
+total = 0
+for i in range(1, [[11]]):
+    total = [[total + i]]
+print(total)
+---
+# Example 3: add up the even numbers 2 to 20
+total = [[0]]
+for i in [[range(2, 21, 2)]]:
+    [[total = total + i]]
+[[print(total)]]`;
+/** Steps (text and gap numbers) and the key back into the teacher's text. */
+function fadedSource(q, key) {
+  const k = key[q.id] || [];
+  return (q.steps || []).map((st) => st.map((x) => (typeof x === 'number' ? `[[${k[x] ?? ''}]]` : x)).join('')).join('\n---\n');
+}
+function fadedEditor(q, key) {
+  q.src ??= fadedSource(q, key);
+  return h(
+    'div',
+    {},
+    h('p', { class: 'muted small' }, 'Write 2 to 6 similar examples with a line of --- between them. Leave the first one complete (the worked example). In the others, put the parts students fill in inside [[double brackets]], more of them each time. Write other right answers with ||, e.g. [[i + 1 || 1 + i]]. Spaces do not matter when marking.'),
+    h('textarea', { class: 'code-input', rows: 14, value: q.src, spellcheck: 'false', 'aria-label': 'Examples', oninput: (e) => (q.src = e.target.value) }),
+  );
+}
+function fadedInput(q, value, onChange, locked) {
+  const n = (q.steps || []).flat().filter((x) => typeof x === 'number').length;
+  const vals = Array.from({ length: n }, (_, i) => (Array.isArray(value) ? value[i] ?? '' : ''));
+  if (!locked && !Array.isArray(value)) queueMicrotask(() => onChange([...vals]));
+  return h(
+    'div',
+    { class: 'faded-q' },
+    (q.steps || []).map((st, si) => {
+      const gaps = st.filter((x) => typeof x === 'number').length;
+      return h(
+        'div',
+        { class: 'faded-step' },
+        h('div', { class: 'faded-head' }, si === 0 && !gaps ? '📘 Worked example' : `✏️ Example ${si + 1}`, gaps ? h('span', { class: 'muted small' }, ` · ${gaps} gap${gaps === 1 ? '' : 's'}`) : ''),
+        h(
+          'pre',
+          { class: 'quiz-code faded-code' },
+          st.map((x) =>
+            typeof x === 'number'
+              ? h('input', { class: 'faded-gap', value: vals[x], disabled: locked, spellcheck: 'false', autocapitalize: 'off', 'aria-label': `Gap ${x + 1}`, style: `width:${Math.max(4, String(vals[x]).length + 2)}ch`, oninput: (e) => ((vals[x] = e.target.value), (e.target.style.width = `${Math.max(4, e.target.value.length + 2)}ch`), onChange([...vals])) })
+              : x,
+          ),
+        ),
+      );
+    }),
+  );
+}
+const codeSame = (a, b) => String(b ?? '').split('||').some((alt) => alt.replace(/\s+/g, '') === String(a ?? '').replace(/\s+/g, '') && alt.trim() !== '');
 
 // -------------------------------------------------------------- 🧮 trace --
 
@@ -420,6 +494,7 @@ export function editQuestion(q, key) {
     );
   }
   if (q.type === 'trace') return traceEditor(q, key);
+  if (q.type === 'faded') return fadedEditor(q, key);
   if (q.type === 'predict') {
     const out = h('textarea', { class: 'code-input', rows: 3, value: key[q.id] ?? '', spellcheck: 'false', 'aria-label': 'What it prints', oninput: (e) => (key[q.id] = e.target.value) });
     const note = h('span', { class: 'muted small' });
@@ -572,6 +647,7 @@ export function answerInput(q, value, onChange, locked, seed) {
       q.input ? h('p', { class: 'muted small' }, 'Typed in when it asks: ', h('code', {}, q.input.split('\n').join(' ⏎ '))) : '',
       h('label', {}, 'What will it print?', h('textarea', { class: 'code-input', rows: Math.min(8, Math.max(3, String(value || '').split('\n').length + 1)), value: value ?? '', disabled: locked, spellcheck: 'false', placeholder: 'Type exactly what you think appears, one line per printed line', oninput: (e) => onChange(e.target.value) })),
     );
+  if (q.type === 'faded') return fadedInput(q, value, onChange, locked);
   if (q.type === 'trace') {
     const cols = q.cols || [];
     const vals = Array.from({ length: (q.rows || 0) * cols.length }, (_, i) => (Array.isArray(value) ? value[i] ?? '' : ''));
@@ -683,6 +759,22 @@ export function reviewAnswer(q, ans, right, who) {
     const good = outNorm(ans) === outNorm(right);
     return h('div', {}, codeBlock(q.code), h('div', { class: 'two' }, h('div', {}, h('p', { class: 'small' }, good ? 'They predicted ✓' : 'They predicted ✗'), codeBlock(outNorm(ans) || '(blank)', good ? 'right' : 'wrong')), h('div', {}, h('p', { class: 'muted small' }, 'It really prints'), codeBlock(outNorm(right)))));
   }
+  if (q.type === 'faded')
+    return h(
+      'div',
+      { class: 'faded-q' },
+      (q.steps || []).map((st) =>
+        h(
+          'pre',
+          { class: 'quiz-code faded-code' },
+          st.map((x) => {
+            if (typeof x !== 'number') return x;
+            const good = codeSame(ans?.[x], right?.[x]);
+            return h('span', { class: `faded-ans ${good ? 'right' : 'wrong'}`, title: good ? 'Right' : `Right: ${right?.[x] ?? ''}` }, ans?.[x] || '(blank)', good ? ' ✓' : ` ✗ ${String(right?.[x] ?? '').split('||')[0].trim()}`);
+          }),
+        ),
+      ),
+    );
   if (q.type === 'trace') {
     const cols = q.cols || [];
     return h(

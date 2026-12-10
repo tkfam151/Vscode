@@ -79,6 +79,12 @@ export function scoreQuestion(q, ans, right, who = quizUser) {
       if (!filled.length) return 0;
       return round2((pts * filled.filter(([r, i]) => norm(r) === norm(ans[i])).length) / filled.length);
     }
+    case 'faded': {
+      // a share of the points for each gap; spaces don't matter, || separates other right answers
+      if (!Array.isArray(ans) || !Array.isArray(right) || !right.length) return 0;
+      const same = (a, b) => String(b ?? '').split('||').some((alt) => alt.trim() !== '' && alt.replace(/\s+/g, '') === String(a ?? '').replace(/\s+/g, ''));
+      return round2((pts * right.filter((r, i) => same(ans[i], r)).length) / right.length);
+    }
     case 'predict': {
       const o = (x) => String(x ?? '').replace(/\r/g, '').replace(/[ \t]+(\n|$)/g, '$1').replace(/^[ \n\t]+|[ \n\t]+$/g, '');
       return o(ans) === o(right) ? pts : 0;

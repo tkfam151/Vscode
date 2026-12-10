@@ -118,6 +118,7 @@ export const FEATURES = [
   ['gclassroom', '🎓 Google Classroom', 'Teachers bring in a Google Classroom class list, post ClassCode work to Classroom with a link back, and send marks to the Classroom gradebook.'],
   ['eventthemes', '🎉 Event themes', 'Admins add their own themes (a name, emoji decorations and colours) on dates they choose, such as sports day.'],
   ['variants', '🎲 Question variants', 'A maths quiz question with {letters} that become different numbers for each student, marked automatically.'],
+  ['fadedexamples', '🪜 Faded examples', 'A quiz question with a worked example, then similar examples with more and more gaps to fill in. Marks per gap.'],
   ['tracetable', '🧮 Trace tables', 'A quiz question where students fill in a table of variable values as code runs; the teacher can fill in the answer by running it. Marks per filled-in cell.'],
   ['predict', '🔮 Predict the output', 'A quiz question where students read code and type exactly what it will print; the teacher can fill in the answer by running it.'],
   ['fixbug', '🐞 Fix the bug', 'In a coding assignment, plant small bugs (< becomes <=, + becomes -…) in working starter code; students fix them until the checks pass.'],
