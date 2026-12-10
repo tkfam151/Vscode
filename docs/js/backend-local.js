@@ -62,6 +62,9 @@ function cleanSettings(x) {
   if (x?.board) out.board = true;
   if (x?.autoMark) out.autoMark = true;
   if (typeof x?.after === 'string' && /^[\w-]{1,60}$/.test(x.after)) out.after = x.after;
+  // 🚩 project milestones
+  const ms = Array.isArray(x?.milestones) ? x.milestones.map((m) => ({ title: String(m?.title || '').trim().slice(0, 80), ...(/^\d{4}-\d{2}-\d{2}$/.test(m?.due || '') ? { due: m.due } : {}) })).filter((m) => m.title).slice(0, 8) : [];
+  if (ms.length) out.milestones = ms;
   // 🎓 Google Classroom: which Classroom post goes with this work (class id → post id)
   const gcl = Object.entries(x?.gclassroom || {}).filter(([k, v]) => /^\d{1,30}$/.test(k) && /^\d{1,30}$/.test(String(v))).slice(0, 10);
   if (gcl.length) out.gclassroom = Object.fromEntries(gcl.map(([k, v]) => [k, String(v)]));
@@ -1178,6 +1181,47 @@ export function create({ tryDemo = false } = {}) {
       const teacher = c && teaches(c, db);
       if (!teacher && !(who === me?.id && (db.submissions || []).some((x) => x.assignmentId === aid && x.studentId === who && x.status === 'returned'))) return null;
       return db.voiceFeedback?.[`${aid}:${who}`] || null;
+    },
+    // 🚩 project milestones
+    async stageDone(aid, idx, note) {
+      need('student');
+      const db = load();
+      const a = (db.assignments || []).find((x) => x.id === aid && isOpen(x, me.id));
+      if (!a || !db.enrollments.some((e) => e.classId === a.classId && e.studentId === me.id && (e.kind || 'student') === 'student')) throw new Error('Assignment not found');
+      if (!(idx >= 0 && idx < (a.settings?.milestones || []).length)) throw new Error('Stage not found');
+      if (String(note || '').length > 500) throw new Error('The note can be up to 500 letters');
+      db.stages ||= [];
+      const old = db.stages.find((s) => s.assignmentId === aid && s.studentId === me.id && s.idx === idx);
+      if (old) Object.assign(old, { note: String(note || ''), doneAt: new Date().toISOString(), checked: false });
+      else db.stages.push({ assignmentId: aid, studentId: me.id, idx, note: String(note || ''), doneAt: new Date().toISOString(), feedback: '', checked: false });
+      save(db);
+    },
+    async stageUndo(aid, idx) {
+      need();
+      const db = load();
+      db.stages = (db.stages || []).filter((s) => !(s.assignmentId === aid && s.studentId === me.id && s.idx === idx && !s.checked));
+      save(db);
+    },
+    async projectStages(aid) {
+      need();
+      const db = load();
+      const a = (db.assignments || []).find((x) => x.id === aid);
+      const c = a && db.classes.find((x) => x.id === a.classId);
+      const teacher = c && teaches(c, db);
+      return (db.stages || [])
+        .filter((s) => s.assignmentId === aid && (teacher || s.studentId === me.id))
+        .map(({ assignmentId, ...s }) => ({ ...s, name: db.users.find((u) => u.id === s.studentId)?.displayName || '' }));
+    },
+    async stageFeedback(aid, sid, idx, feedback, checked) {
+      const db = load();
+      const a = (db.assignments || []).find((x) => x.id === aid);
+      if (!a) throw new Error('Assignment not found');
+      ownClass(db, a.classId);
+      if (String(feedback || '').length > 1000) throw new Error('Feedback can be up to 1000 letters');
+      const s = (db.stages || []).find((x) => x.assignmentId === aid && x.studentId === sid && x.idx === idx);
+      if (!s) throw new Error('That stage has not been handed in');
+      Object.assign(s, { feedback: String(feedback || ''), checked: !!checked });
+      save(db);
     },
     // 📖 coding words
     async classWords(classId) {

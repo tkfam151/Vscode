@@ -165,6 +165,7 @@ export const FEATURES = [
   ['joinlink', '🔗 Join by link or QR code', 'Students join with a link or by scanning a QR code. Teachers can make a new code or turn joining off.'],
   ['spacedreview', '🔁 Spaced review', 'Quiz questions a student got wrong come back on their Review page after 1, 3, 7, 14 and 30 days until they know them. Marks do not change and answers are not shown.'],
   ['codingwords', '📖 Coding words', 'A word list for each class (word, meaning, example code), with a starter list of Python words and a practice quiz.'],
+  ['milestones', '🚩 Project milestones', 'Split a long project into dated stages; students hand in each stage with a note, and the teacher sees everyone\'s progress and replies to each stage.'],
   ['printing', '🖨 Printing', 'Official paperwork on the school letterhead: mark sheets, attendance registers, letters to parents, completion records, paper quizzes, join slips and sign-in cards.'],
 ];
 

@@ -5026,6 +5026,61 @@ begin
   delete from public.class_words w where w.id = p_id;
 end $$;
 
+-- 🚩 Project milestones: students hand in each stage of a long project (settings.milestones); the teacher replies
+create table if not exists public.project_stages (
+  assignment_id uuid not null references public.assignments (id) on delete cascade,
+  student_id uuid not null references public.profiles (id) on delete cascade,
+  idx smallint not null check (idx between 0 and 7),
+  note text not null default '' check (char_length(note) <= 500),
+  done_at timestamptz not null default now(),
+  feedback text not null default '' check (char_length(feedback) <= 1000),
+  checked boolean not null default false,
+  primary key (assignment_id, student_id, idx)
+);
+alter table public.project_stages enable row level security;
+
+create or replace function public.stage_done(p_assignment uuid, p_idx int, p_note text) returns void
+language plpgsql security definer set search_path = '' as $$
+declare v_a public.assignments;
+begin
+  select * into v_a from public.assignments a where a.id = p_assignment and public.cc_open(a.published, a.settings) and public.cc_for(a.assignees, (select auth.uid()));
+  if v_a.id is null or not exists (select 1 from public.enrollments e where e.class_id = v_a.class_id and e.student_id = (select auth.uid()) and e.kind = 'student') then
+    raise exception 'Assignment not found';
+  end if;
+  if p_idx is null or p_idx < 0 or p_idx >= coalesce(jsonb_array_length(case when jsonb_typeof(v_a.settings -> 'milestones') = 'array' then v_a.settings -> 'milestones' end), 0) then
+    raise exception 'Stage not found';
+  end if;
+  if char_length(coalesce(p_note, '')) > 500 then raise exception 'The note can be up to 500 letters'; end if;
+  insert into public.project_stages (assignment_id, student_id, idx, note) values (p_assignment, (select auth.uid()), p_idx, coalesce(p_note, ''))
+  on conflict (assignment_id, student_id, idx) do update set note = excluded.note, done_at = now(), checked = false;
+end $$;
+
+create or replace function public.stage_undo(p_assignment uuid, p_idx int) returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  delete from public.project_stages s where s.assignment_id = p_assignment and s.student_id = (select auth.uid()) and s.idx = p_idx and not s.checked;
+end $$;
+
+-- the student's own stages, or every student's for the teacher
+create or replace function public.project_stage_list(p_assignment uuid) returns json
+language plpgsql stable security definer set search_path = '' as $$
+declare v_teacher boolean := public.is_class_teacher((select a.class_id from public.assignments a where a.id = p_assignment));
+begin
+  return (select coalesce(json_agg(json_build_object('studentId', s.student_id, 'name', p.display_name, 'idx', s.idx, 'note', s.note, 'doneAt', s.done_at, 'feedback', s.feedback, 'checked', s.checked) order by p.display_name, s.idx), '[]'::json)
+          from public.project_stages s join public.profiles p on p.id = s.student_id
+          where s.assignment_id = p_assignment and (v_teacher or s.student_id = (select auth.uid())));
+end $$;
+
+create or replace function public.stage_feedback(p_assignment uuid, p_student uuid, p_idx int, p_feedback text, p_checked boolean) returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  if not public.is_class_teacher((select a.class_id from public.assignments a where a.id = p_assignment)) then raise exception 'Assignment not found'; end if;
+  if char_length(coalesce(p_feedback, '')) > 1000 then raise exception 'Feedback can be up to 1000 letters'; end if;
+  update public.project_stages s set feedback = coalesce(p_feedback, ''), checked = coalesce(p_checked, false)
+   where s.assignment_id = p_assignment and s.student_id = p_student and s.idx = p_idx;
+  if not found then raise exception 'That stage has not been handed in'; end if;
+end $$;
+
 -- 📓 My errors: the student's own list, with how they fix each one
 create or replace function public.my_errors() returns json
 language sql stable security definer set search_path = '' as $$
@@ -5308,6 +5363,14 @@ revoke all on function public.save_class_words(uuid, jsonb) from public, anon;
 grant execute on function public.save_class_words(uuid, jsonb) to authenticated;
 revoke all on function public.delete_class_word(uuid) from public, anon;
 grant execute on function public.delete_class_word(uuid) to authenticated;
+revoke all on function public.stage_done(uuid, int, text) from public, anon;
+grant execute on function public.stage_done(uuid, int, text) to authenticated;
+revoke all on function public.stage_undo(uuid, int) from public, anon;
+grant execute on function public.stage_undo(uuid, int) to authenticated;
+revoke all on function public.project_stage_list(uuid) from public, anon;
+grant execute on function public.project_stage_list(uuid) to authenticated;
+revoke all on function public.stage_feedback(uuid, uuid, int, text, boolean) from public, anon;
+grant execute on function public.stage_feedback(uuid, uuid, int, text, boolean) to authenticated;
 revoke all on function public.my_snippet_list() from public, anon;
 grant execute on function public.my_snippet_list() to authenticated;
 revoke all on function public.save_my_snippet(text, text, text) from public, anon;

@@ -1981,3 +1981,15 @@ button.parsons-line:hover:not(:disabled) { border-color: #2563eb; }
 .faded-ans { border-radius: 4px; padding: 0 3px; }
 .faded-ans.right { background: var(--ok-bg); color: var(--ok-text); }
 .faded-ans.wrong { background: #fde8e8; color: #9b1c1c; }
+/* 🚩 milestones */
+.stage-list { padding-left: 0; list-style: none; display: grid; gap: 6px; }
+.stage { border: 1px solid var(--line, #dde3ea); border-radius: 10px; padding: 8px 10px; background: #fff; }
+.stage.now { border-color: var(--primary); }
+.stage.checked { background: var(--ok-bg); }
+.stage p { margin: 4px 0; }
+.stage textarea { width: 100%; margin: 4px 0; }
+.stage-feedback { background: #eef5ff; border-radius: 8px; padding: 4px 8px; }
+.stage-cell { text-align: center; }
+.stage-cell.done { background: #eef5ff; }
+.stage-cell.checked { background: var(--ok-bg); }
+.stage-cell.late { color: #9b1c1c; }

@@ -104,6 +104,7 @@ const rubricBankView = lazyView(() => import('./teachkit.js'), 'rubricBankView')
 const secondMarkView = lazyView(() => import('./teachkit.js'), 'secondMarkView');
 const lessonLogsView = lazyView(() => import('./teachkit.js'), 'lessonLogsView');
 const questionBankView = lazyView(() => import('./questionbank.js'), 'questionBankView');
+const stagesView = lazyView(() => import('./milestones.js'), 'stagesView');
 const wordsView = lazyView(() => import('./words.js'), 'wordsView');
 const reviewView = lazyView(() => import('./review.js'), 'reviewView');
 const classroomView = lazyView(() => import('./classroom.js'), 'classroomView');
@@ -1828,6 +1829,7 @@ function render() {
     else if ((m = /^#\/gclassroom\/([\w-]+)$/.exec(hash))) view = classroomView({ backend, page, classId: m[1], me });
     else if ((m = /^#\/questions\/([\w-]+)$/.exec(hash))) view = questionBankView({ backend, page, classId: m[1], me });
     else if ((m = /^#\/words\/([\w-]+)$/.exec(hash))) view = wordsView({ backend, page, classId: m[1], me });
+    else if ((m = /^#\/milestones\/([\w-]+)\/([\w-]+)$/.exec(hash))) view = stagesView({ backend, page, classId: m[1], assignmentId: m[2] });
     else if ((m = /^#\/second-mark\/([\w-]+)\/([\w-]+)$/.exec(hash))) view = secondMarkView({ backend, page, classId: m[1], assignmentId: m[2], me });
     else if ((m = /^#\/lesson-logs\/([\w-]+)$/.exec(hash))) view = lessonLogsView({ backend, page, classId: m[1] });
     else if (hash === '#/departments') view = departmentsView({ backend, page, me, orgId: me.orgId || null });

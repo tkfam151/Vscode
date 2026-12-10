@@ -20,6 +20,21 @@ import { fillTags, tagValues } from './email.js';
 import { featureOn, applyFeatures } from './features.js';
 import { shareButton, openQuestionBank, commentBank } from './library.js';
 
+/** "Title | 2026-01-15" lines into milestone stages (at most 8). */
+export function parseStages(text) {
+  return String(text || '')
+    .split('\n')
+    .map((l) => l.trim())
+    .filter(Boolean)
+    .slice(0, 8)
+    .map((l) => {
+      const [title, due = ''] = l.split('|').map((x) => x.trim());
+      if (due && !/^\d{4}-\d{2}-\d{2}$/.test(due)) throw new Error(`Milestone "${title}": write the date like 2026-01-15`);
+      return { title: title.slice(0, 80), ...(due ? { due } : {}) };
+    })
+    .filter((m) => m.title);
+}
+
 export function h(tag, attrs = {}, ...children) {
   const el = document.createElement(tag);
   for (const [k, v] of Object.entries(attrs || {})) {
@@ -483,6 +498,7 @@ export function assignmentEditor({ backend, page, classId, id }) {
       })
       .catch(() => {});
     const checklistIn = h('textarea', { rows: 3, maxlength: 800, value: (a.settings.checklist || []).join('\n'), placeholder: 'One per line, e.g.\nMy code runs without errors\nI added comments\nI tested it with 3 different inputs' });
+    const stagesIn = h('textarea', { rows: 3, maxlength: 1200, value: (a.settings.milestones || []).map((m) => `${m.title}${m.due ? ` | ${m.due}` : ''}`).join('\n'), placeholder: 'One stage per line, with a due date if you like, e.g.\nPlan and sketch | 2026-01-15\nWorking first version | 2026-01-29\nFinished and tested' });
     const otherClasses = h('div', { class: 'chip-row' });
     if (id === 'new')
       backend
@@ -497,6 +513,7 @@ export function assignmentEditor({ backend, page, classId, id }) {
       h('label', { class: 'inline', 'data-feature': 'laterules' }, closed, ' 🔒 Close it at the due date (no hand-ins after)'),
       h('label', { 'data-feature': 'path' }, '🧗 Learning path: students can start it', after),
       h('label', { 'data-feature': 'checklist' }, '✅ Checklist before handing in (students tick each one first)', checklistIn),
+      h('label', { 'data-feature': 'milestones' }, '🚩 Project milestones (stages students hand in along the way)', stagesIn),
       id === 'new' && h('div', { 'data-feature': 'multiclass' }, h('p', { class: 'small' }, '📋 Also add it to:'), otherClasses),
     );
     const quizBox = h(
@@ -641,10 +658,13 @@ export function assignmentEditor({ backend, page, classId, id }) {
                 board: isCode && hiddenTests.length && board.checked ? true : undefined,
                 autoMark: isCode && autoMark.checked ? true : undefined,
                 after: after.value || undefined,
+                milestones: parseStages(stagesIn.value),
+                gclassroom: a.settings.gclassroom || undefined,
                 ...kindSettings,
               },
             };
             if (!data.settings.checklist.length) delete data.settings.checklist;
+            if (!data.settings.milestones.length) delete data.settings.milestones;
             if (isCode && data.tests.length && !data.testFile) throw new Error('Say which file the checks should run, e.g. main.py');
             await backend.saveAssignment(classId, data);
             for (const box of otherClasses.querySelectorAll('input:checked')) await backend.saveAssignment(box.value, { ...structuredClone(data), id: undefined, assignees: null });
@@ -890,7 +910,7 @@ export function gradebookView({ backend, page, classId, focus, openEmail }) {
       }
     };
     out.append(
-      h('div', { class: 'row spread' }, h('h3', {}, a.title), h('div', { class: 'row' }, h('a', { class: 'btn small', href: `#/assignment-edit/${classId}/${a.id}` }, '✎ Edit assignment'), h('button', { class: 'icon', title: 'Close', onclick: () => detail.replaceChildren() }, '✕'))),
+      h('div', { class: 'row spread' }, h('h3', {}, a.title), h('div', { class: 'row' }, a.settings?.milestones?.length && featureOn(feats, 'milestones') && h('a', { class: 'btn small', href: `#/milestones/${classId}/${a.id}` }, '🚩 Milestones'), h('a', { class: 'btn small', href: `#/assignment-edit/${classId}/${a.id}` }, '✎ Edit assignment'), h('button', { class: 'icon', title: 'Close', onclick: () => detail.replaceChildren() }, '✕'))),
       h('p', { class: 'muted' }, Object.entries(counts).map(([k, n]) => `${n} ${{ returned: 'returned', turned_in: 'handed in', late: 'late', missing: 'missing', assigned: 'not handed in yet', graded: 'marked, not returned', notassigned: 'not given it' }[k]}`).join(' · ')),
       h(
         'div',
@@ -1395,6 +1415,11 @@ export function studentAssignment({ backend, page, id, workspaceUrl, preview = f
       parts.push(h('div', { class: 'card' }, h('p', { class: 'muted small' }, 'Pick the level that suits you. You can change it any time.'), btns, frame));
     } else if (a.instructions.trim()) parts.push(h('div', { class: 'card' }, noteFrame(a.instructions)));
     if (a.attachments?.length) parts.push(attachmentsView(a.attachments));
+    if (a.settings?.milestones?.length && !preview && featureOn(feats, 'milestones')) {
+      const slot = h('div', {});
+      import('./milestones.js').then((m) => slot.replaceChildren(m.stagesCard({ backend, a, locked: s?.status === 'returned' })));
+      parts.push(slot);
+    }
     if (hintState?.total && s?.status !== 'returned') parts.push(hintCard());
     if (a.kind === 'quiz') parts.push(quizForm());
     else if (WORK_KINDS[a.kind]) parts.push(WORK_KINDS[a.kind].student({ a, s, backend, reload: () => load(), unsubmit: unsubmitBtn, err, feats }));

@@ -218,6 +218,18 @@ export function create(url, anonKey) {
     async voiceFeedback(aid, sid = null) {
       return ok(await sb.rpc('get_voice_feedback', { p_assignment: aid, p_student: sid }));
     },
+    async stageDone(aid, idx, note) {
+      ok(await sb.rpc('stage_done', { p_assignment: aid, p_idx: idx, p_note: note || '' }));
+    },
+    async stageUndo(aid, idx) {
+      ok(await sb.rpc('stage_undo', { p_assignment: aid, p_idx: idx }));
+    },
+    async projectStages(aid) {
+      return ok(await sb.rpc('project_stage_list', { p_assignment: aid })) || [];
+    },
+    async stageFeedback(aid, sid, idx, feedback, checked) {
+      ok(await sb.rpc('stage_feedback', { p_assignment: aid, p_student: sid, p_idx: idx, p_feedback: feedback || '', p_checked: !!checked }));
+    },
     async classWords(classId) {
       return ok(await sb.rpc('class_word_list', { p_class: classId })) || [];
     },
