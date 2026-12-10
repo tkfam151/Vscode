@@ -5409,6 +5409,104 @@ begin
   if not found then raise exception 'Booking not found'; end if;
 end $$;
 
+-- 🏆 Robot tournaments: the teacher picks a map; students race it on the practice field (their best
+-- run goes on the race board); when entries close, the runs are copied into the tournament and a
+-- knockout bracket is played out from them, with both robots' paths raced side by side.
+create table if not exists public.robot_tournaments (
+  id uuid primary key default gen_random_uuid(),
+  class_id uuid not null references public.classes (id) on delete cascade,
+  title text not null check (char_length(title) between 1 and 80),
+  map_key text not null check (map_key ~ '^[a-z0-9]{4,16}$'),
+  map_name text not null default '' check (char_length(map_name) <= 40),
+  map jsonb check (map is null or pg_column_size(map) <= 4000),
+  closes_at timestamptz,
+  closed_at timestamptz,
+  entries jsonb not null default '[]'::jsonb check (pg_column_size(entries) <= 2000000),
+  created_at timestamptz not null default now()
+);
+create index if not exists robot_tournaments_class on public.robot_tournaments (class_id);
+alter table public.robot_tournaments enable row level security;
+
+-- the maps the class has raced on (for picking a tournament map)
+create or replace function public.robot_maps(p_class uuid) returns json
+language plpgsql stable security definer set search_path = '' as $$
+begin
+  if not public.is_class_teacher(p_class) then raise exception 'Class not found'; end if;
+  return (select coalesce(json_agg(json_build_object('key', x.map_key, 'name', x.name, 'runs', x.n, 'passed', x.ok) order by x.n desc), '[]'::json)
+          from (select r.map_key, max(r.map_name) as name, count(*) as n, count(*) filter (where r.passed) as ok
+                from public.robot_runs r where r.class_id = p_class group by r.map_key) x);
+end $$;
+
+create or replace function public.tournament_save(p_class uuid, p_id uuid, p_title text, p_map_key text, p_map_name text, p_map jsonb, p_closes_at timestamptz) returns uuid
+language plpgsql security definer set search_path = '' as $$
+declare v_id uuid := p_id;
+begin
+  if not public.is_class_teacher(p_class) then raise exception 'Class not found'; end if;
+  if char_length(trim(coalesce(p_title, ''))) not between 1 and 80 then raise exception 'Give the tournament a name (up to 80 letters)'; end if;
+  if p_map_key is null or p_map_key !~ '^[a-z0-9]{4,16}$' then raise exception 'Pick a map'; end if;
+  if p_map is not null and (jsonb_typeof(p_map) <> 'object' or pg_column_size(p_map) > 4000) then raise exception 'That map file is not right'; end if;
+  if v_id is null then
+    if (select count(*) from public.robot_tournaments t where t.class_id = p_class) >= 50 then raise exception 'A class can have up to 50 tournaments'; end if;
+    insert into public.robot_tournaments (class_id, title, map_key, map_name, map, closes_at)
+    values (p_class, trim(p_title), p_map_key, left(coalesce(p_map_name, ''), 40), p_map, p_closes_at) returning id into v_id;
+  else
+    update public.robot_tournaments t set title = trim(p_title), map_key = p_map_key, map_name = left(coalesce(p_map_name, ''), 40), map = p_map, closes_at = p_closes_at
+     where t.id = v_id and t.class_id = p_class and t.closed_at is null;
+    if not found then raise exception 'Tournament not found (or its entries have closed)'; end if;
+  end if;
+  return v_id;
+end $$;
+
+-- closing entries copies everyone's best run on the map into the tournament; reopening clears them
+create or replace function public.tournament_close(p_id uuid, p_close boolean) returns void
+language plpgsql security definer set search_path = '' as $$
+declare v_t public.robot_tournaments;
+begin
+  select * into v_t from public.robot_tournaments t where t.id = p_id;
+  if v_t.id is null or not public.is_class_teacher(v_t.class_id) then raise exception 'Tournament not found'; end if;
+  if p_close then
+    update public.robot_tournaments t set closed_at = now(), entries = (
+      select coalesce(jsonb_agg(jsonb_build_object('studentId', r.student_id, 'name', p.display_name, 'seconds', r.seconds, 'hits', r.hits, 'passed', r.passed, 'trail', r.trail)
+                                order by r.passed desc, r.seconds, r.hits, r.at), '[]'::jsonb)
+      from public.robot_runs r join public.profiles p on p.id = r.student_id
+      where r.class_id = v_t.class_id and r.map_key = v_t.map_key
+        and exists (select 1 from public.enrollments e where e.class_id = v_t.class_id and e.student_id = r.student_id and e.kind = 'student'))
+    where t.id = p_id;
+  else
+    update public.robot_tournaments t set closed_at = null, entries = '[]'::jsonb where t.id = p_id;
+  end if;
+end $$;
+
+create or replace function public.tournament_delete(p_id uuid) returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  if not public.is_class_teacher((select t.class_id from public.robot_tournaments t where t.id = p_id)) then raise exception 'Tournament not found'; end if;
+  delete from public.robot_tournaments t where t.id = p_id;
+end $$;
+
+-- the class's tournaments (no paths), with the student's own best run while entries are open
+create or replace function public.tournament_list(p_class uuid) returns json
+language plpgsql stable security definer set search_path = '' as $$
+begin
+  if not public.is_class_member(p_class) then raise exception 'Class not found'; end if;
+  return (select coalesce(json_agg(json_build_object('id', t.id, 'title', t.title, 'mapKey', t.map_key, 'mapName', t.map_name, 'hasMap', t.map is not null,
+      'closesAt', t.closes_at, 'closedAt', t.closed_at, 'entries', case when t.closed_at is null then (select count(*) from public.robot_runs r where r.class_id = t.class_id and r.map_key = t.map_key) else jsonb_array_length(t.entries) end,
+      'mine', (select json_build_object('seconds', r.seconds, 'hits', r.hits, 'passed', r.passed) from public.robot_runs r where r.class_id = t.class_id and r.map_key = t.map_key and r.student_id = (select auth.uid())))
+      order by t.created_at desc), '[]'::json)
+    from public.robot_tournaments t where t.class_id = p_class);
+end $$;
+
+-- one tournament with its map and, once closed, the entries and their paths
+create or replace function public.tournament_get(p_id uuid) returns json
+language plpgsql stable security definer set search_path = '' as $$
+declare v_t public.robot_tournaments;
+begin
+  select * into v_t from public.robot_tournaments t where t.id = p_id;
+  if v_t.id is null or not public.is_class_member(v_t.class_id) then raise exception 'Tournament not found'; end if;
+  return json_build_object('id', v_t.id, 'classId', v_t.class_id, 'title', v_t.title, 'mapKey', v_t.map_key, 'mapName', v_t.map_name, 'map', v_t.map,
+                           'closesAt', v_t.closes_at, 'closedAt', v_t.closed_at, 'entries', v_t.entries);
+end $$;
+
 -- 📓 My errors: the student's own list, with how they fix each one
 create or replace function public.my_errors() returns json
 language sql stable security definer set search_path = '' as $$
@@ -5729,6 +5827,18 @@ revoke all on function public.family_book(text, uuid, text, text) from public;
 grant execute on function public.family_book(text, uuid, text, text) to anon, authenticated;
 revoke all on function public.family_cancel(text, uuid) from public;
 grant execute on function public.family_cancel(text, uuid) to anon, authenticated;
+revoke all on function public.robot_maps(uuid) from public, anon;
+grant execute on function public.robot_maps(uuid) to authenticated;
+revoke all on function public.tournament_save(uuid, uuid, text, text, text, jsonb, timestamptz) from public, anon;
+grant execute on function public.tournament_save(uuid, uuid, text, text, text, jsonb, timestamptz) to authenticated;
+revoke all on function public.tournament_close(uuid, boolean) from public, anon;
+grant execute on function public.tournament_close(uuid, boolean) to authenticated;
+revoke all on function public.tournament_delete(uuid) from public, anon;
+grant execute on function public.tournament_delete(uuid) to authenticated;
+revoke all on function public.tournament_list(uuid) from public, anon;
+grant execute on function public.tournament_list(uuid) to authenticated;
+revoke all on function public.tournament_get(uuid) from public, anon;
+grant execute on function public.tournament_get(uuid) to authenticated;
 revoke all on function public.my_snippet_list() from public, anon;
 grant execute on function public.my_snippet_list() to authenticated;
 revoke all on function public.save_my_snippet(text, text, text) from public, anon;

@@ -56,6 +56,7 @@ export const FEATURES = [
   ['vex', '🤖 VEX robotics', 'VEX robot blocks and Python with a practice field, robot challenges, and downloads for VEXcode.'],
   ['pico', '🍓 Pico & micro:bit', 'Running MicroPython on a Raspberry Pi Pico or micro:bit plugged in by USB.'],
   ['mapchallenges', '🏁 Map challenges & race board', 'Goal squares and rules on robot maps, and a class race board of the best runs with replays.'],
+  ['robottournament', '🏆 Robot tournament', 'A knockout from everyone’s best run on one robot map, with both robots’ paths raced side by side. Needs 🏁 Map challenges.'],
   ['sensorgraph', '📈 Robot sensor graph', 'A graph of the robot\'s speed, heading and distance during a run, with a CSV download.'],
   ['microbitsim', '🟥 micro:bit on screen', 'Run micro:bit Python (from microbit import *) on a micro:bit drawn on the screen, with buttons A and B, shake and the logo.'],
   ['consent', '🔐 Privacy consent on sign-in', "Everyone agrees to the privacy notice the first time they sign in (students also confirm a parent's or guardian's agreement). Switch off if your school collects consent on its own forms."],

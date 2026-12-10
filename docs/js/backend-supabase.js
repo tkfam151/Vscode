@@ -230,6 +230,25 @@ export function create(url, anonKey) {
     async stageFeedback(aid, sid, idx, feedback, checked) {
       ok(await sb.rpc('stage_feedback', { p_assignment: aid, p_student: sid, p_idx: idx, p_feedback: feedback || '', p_checked: !!checked }));
     },
+    // 🏆 robot tournaments
+    async robotMaps(classId) {
+      return ok(await sb.rpc('robot_maps', { p_class: classId })) || [];
+    },
+    async saveTournament(classId, t) {
+      return ok(await sb.rpc('tournament_save', { p_class: classId, p_id: t.id || null, p_title: t.title || '', p_map_key: t.mapKey || '', p_map_name: t.mapName || '', p_map: t.map || null, p_closes_at: t.closesAt || null }));
+    },
+    async closeTournament(id, close) {
+      ok(await sb.rpc('tournament_close', { p_id: id, p_close: !!close }));
+    },
+    async deleteTournament(id) {
+      ok(await sb.rpc('tournament_delete', { p_id: id }));
+    },
+    async tournaments(classId) {
+      return ok(await sb.rpc('tournament_list', { p_class: classId })) || [];
+    },
+    async tournament(id) {
+      return ok(await sb.rpc('tournament_get', { p_id: id }));
+    },
     // 📅 booking: help times and parents' meetings
     async bookingList(classId) {
       return ok(await sb.rpc('booking_list', { p_class: classId })) || [];

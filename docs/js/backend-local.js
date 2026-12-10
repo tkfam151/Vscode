@@ -1231,6 +1231,84 @@ export function create({ tryDemo = false } = {}) {
       Object.assign(s, { feedback: String(feedback || ''), checked: !!checked });
       save(db);
     },
+    // 🏆 robot tournaments: a knockout from the class's best runs on one map
+    async robotMaps(classId) {
+      const db = load();
+      ownClass(db, classId);
+      const by = {};
+      for (const r of (db.robotRuns || []).filter((x) => x.classId === classId)) {
+        const m = (by[r.mapKey] ||= { key: r.mapKey, name: r.mapName || '', runs: 0, passed: 0 });
+        m.runs++;
+        if (r.passed) m.passed++;
+      }
+      return Object.values(by).sort((a, b) => b.runs - a.runs);
+    },
+    async saveTournament(classId, t) {
+      const db = load();
+      ownClass(db, classId);
+      const title = String(t.title || '').trim();
+      if (!title || title.length > 80) throw new Error('Give the tournament a name (up to 80 letters)');
+      if (!/^[a-z0-9]{4,16}$/.test(t.mapKey || '')) throw new Error('Pick a map');
+      if (t.map && (typeof t.map !== 'object' || JSON.stringify(t.map).length > 4000)) throw new Error('That map file is not right');
+      db.tournaments ||= [];
+      const row = { title, mapKey: t.mapKey, mapName: String(t.mapName || '').slice(0, 40), map: t.map || null, closesAt: t.closesAt || null };
+      if (t.id) {
+        const x = db.tournaments.find((y) => y.id === t.id && y.classId === classId && !y.closedAt);
+        if (!x) throw new Error('Tournament not found (or its entries have closed)');
+        Object.assign(x, row);
+        save(db);
+        return x.id;
+      }
+      if (db.tournaments.filter((y) => y.classId === classId).length >= 50) throw new Error('A class can have up to 50 tournaments');
+      const x = { id: uid(), classId, ...row, closedAt: null, entries: [], createdAt: new Date().toISOString() };
+      db.tournaments.push(x);
+      save(db);
+      return x.id;
+    },
+    async closeTournament(id, close) {
+      const db = load();
+      const t = (db.tournaments || []).find((x) => x.id === id);
+      if (!t) throw new Error('Tournament not found');
+      ownClass(db, t.classId);
+      if (close) {
+        t.closedAt = new Date().toISOString();
+        t.entries = (db.robotRuns || [])
+          .filter((r) => r.classId === t.classId && r.mapKey === t.mapKey && db.enrollments.some((e) => e.classId === t.classId && e.studentId === r.studentId && (e.kind || 'student') === 'student'))
+          .sort((a, b) => b.passed - a.passed || a.seconds - b.seconds || a.hits - b.hits || a.at.localeCompare(b.at))
+          .map((r) => ({ studentId: r.studentId, name: db.users.find((u) => u.id === r.studentId)?.displayName || '?', seconds: r.seconds, hits: r.hits, passed: r.passed, trail: r.trail || [] }));
+      } else Object.assign(t, { closedAt: null, entries: [] });
+      save(db);
+    },
+    async deleteTournament(id) {
+      const db = load();
+      const t = (db.tournaments || []).find((x) => x.id === id);
+      if (!t) throw new Error('Tournament not found');
+      ownClass(db, t.classId);
+      db.tournaments = db.tournaments.filter((x) => x !== t);
+      save(db);
+    },
+    async tournaments(classId) {
+      need();
+      const db = load();
+      const c = db.classes.find((x) => x.id === classId);
+      if (!c || (!teaches(c, db) && !db.enrollments.some((e) => e.classId === classId && e.studentId === me.id))) throw new Error('Class not found');
+      const runs = (db.robotRuns || []).filter((r) => r.classId === classId);
+      return (db.tournaments || [])
+        .filter((t) => t.classId === classId)
+        .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+        .map((t) => {
+          const mine = runs.find((r) => r.mapKey === t.mapKey && r.studentId === me.id);
+          return { id: t.id, title: t.title, mapKey: t.mapKey, mapName: t.mapName, hasMap: !!t.map, closesAt: t.closesAt, closedAt: t.closedAt, entries: t.closedAt ? t.entries.length : runs.filter((r) => r.mapKey === t.mapKey).length, mine: mine ? { seconds: mine.seconds, hits: mine.hits, passed: mine.passed } : null };
+        });
+    },
+    async tournament(id) {
+      need();
+      const db = load();
+      const t = (db.tournaments || []).find((x) => x.id === id);
+      const c = t && db.classes.find((x) => x.id === t.classId);
+      if (!c || (!teaches(c, db) && !db.enrollments.some((e) => e.classId === c.id && e.studentId === me.id))) throw new Error('Tournament not found');
+      return { id: t.id, classId: t.classId, title: t.title, mapKey: t.mapKey, mapName: t.mapName, map: t.map, closesAt: t.closesAt, closedAt: t.closedAt, entries: t.entries };
+    },
     // 📅 booking: the teacher offers times; students book help times, families book parents' meetings
     async bookingList(classId) {
       need();
