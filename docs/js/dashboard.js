@@ -462,6 +462,13 @@ function page(...content) {
 
 // --------------------------------------------------------------- student --
 
+// each class gets its own colour on the student's home page, in the order the classes are listed
+const CLASS_COLOURS = ['#2563eb', '#0f766e', '#c2410c', '#7c3aed', '#be185d', '#15803d', '#b45309', '#0369a1'];
+const monogram = (name = '') => {
+  const words = String(name).trim().split(/\s+/).filter(Boolean);
+  return (words.length > 1 ? words[0][0] + words[1][0] : (words[0] || '?').slice(0, 2)).toUpperCase();
+};
+
 function studentHome() {
   const list = h('div', { class: 'grid' });
   const pastWrap = h('div', {});
@@ -515,12 +522,11 @@ function studentHome() {
     );
     list.replaceChildren(
       ...(classes.length
-        ? classes.map((c) =>
+        ? classes.map((c, i) =>
             h(
               'div',
-              { class: 'card' },
-              h('h3', {}, c.name),
-              h('p', { class: 'muted' }, `Teacher: ${c.teacherName}`),
+              { class: 'card st-class', style: `--cls:${CLASS_COLOURS[i % CLASS_COLOURS.length]}` },
+              h('div', { class: 'st-class-head' }, h('span', { class: 'st-mono', 'aria-hidden': 'true' }, monogram(c.name)), h('div', {}, h('h3', {}, c.name), h('p', { class: 'muted small' }, c.teacherName))),
               holidayToday(c.holidays) ? h('p', { class: 'holiday-line small' }, `🏖 Today is a holiday: ${holidayToday(c.holidays).name || 'school holiday'}`) : '',
               nextSessionLine(c.sessions),
               spotlightLine(c.spot),
@@ -607,18 +613,26 @@ function studentHome() {
     input,
     h('button', { class: 'btn primary', type: 'submit' }, 'Join class'),
   );
+  form.classList.add('st-join');
 
   load().catch((e) => showError(err, e));
+  const hour = new Date().getHours();
+  const first = (me.displayName || '').trim().split(/\s+/)[0];
   return page(
-    h('div', { class: 'row spread' }, h('h2', {}, 'My classes'), h('div', { class: 'row' }, todoBtn, calBtn, reviewBtn, revisionBtn, labsBtn, errorsBtn, typingBtn, portfolioBtn, familyBtn)),
-    h('p', { class: 'muted' }, `Your workspace closes after ${IDLE_MINUTES} minutes without activity. Your files are kept — just open it again.`),
-    form,
+    h(
+      'div',
+      { class: 'st-head' },
+      h('div', {}, h('h2', {}, `${hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening'}${first ? `, ${first}` : ''}`), h('p', { class: 'muted small' }, new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' }))),
+      form,
+    ),
     err,
-    dueThisWeekCard({ backend, me }),
-    picWrap,
-    dailyWrap,
-    list,
-    pastWrap,
+    h('nav', { class: 'st-tools', 'aria-label': 'My tools' }, todoBtn, calBtn, reviewBtn, revisionBtn, labsBtn, errorsBtn, typingBtn, portfolioBtn, familyBtn),
+    h(
+      'div',
+      { class: 'st-layout' },
+      h('div', { class: 'st-main' }, picWrap, h('h3', { class: 'st-sec' }, 'My classes'), list, pastWrap, h('p', { class: 'muted small st-foot' }, `Your workspace closes after ${IDLE_MINUTES} minutes without activity. Your files are kept, so just open it again.`)),
+      h('aside', { class: 'st-side' }, dueThisWeekCard({ backend, me }), dailyWrap),
+    ),
   );
 }
 
