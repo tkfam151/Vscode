@@ -179,6 +179,11 @@ Anyone can use it, run their own copy for their school or club, and help improve
   - 🌐 **Network simulator** (`labnetwork`): send a message as packets across routers; break links and packets reroute, arrive out of order or get lost; TCP/IP layers; IPv4 checker and binary.
   - 🗜 **Compression** (`labcompress`): run-length encoding of text and a picture, and Huffman coding step by step with the tree, codes and bits saved.
   - ⚡ **Logic gates** (`lablogic`): drag AND, OR, NOT, XOR, NAND and NOR gates, wire them, switch the inputs and see the truth table and expression; 8 challenges (some with only certain gates) and a truth-table quiz.
+  - 🗺 **Graph algorithms** (`labgraph`): BFS, DFS, Dijkstra and A* on three maps, step by step or to the end, with the visited nodes, the frontier, distances and the path found.
+  - ⏱ **Algorithm speed** (`labspeed`): counts the steps of seven algorithms (O(1) to O(2ⁿ)) for growing inputs, draws the curves, and a quiz to guess each Big-O.
+  - 🔣 **Regex tester** (`labregex`): live matches in a test text, each part of the pattern explained in plain English, test strings that should or should not match, and 6 challenges.
+  - 🧮 **Boolean algebra** (`labkmap`): type an expression (AND, OR, NOT, XOR) or click cells; see the truth table, a Karnaugh map with the groups, the simplest sum of products, and a laws cheat sheet.
+  - 🎲 **Simulations** (`labsim`): dice totals against the expected odds, coin tosses settling to 50%, random walks and estimating π with darts, each with the matching Python to run.
 - 📝 **Exam-style computing** (in the same CS labs hub, each with its own switch):
   - 📜 **Pseudocode runner** (`labpseudo`): exam-board-style pseudocode (← assignment, IF/ELSE, WHILE, FOR, REPEAT…UNTIL, arrays, INPUT/OUTPUT). Run it, or Step line by line with the variables and a trace table; errors point at the line. Includes examples and a Python cheat sheet.
   - 🖥 **Tiny CPU** (`labcpu`): a simple assembly language (LOAD, STORE, ADD, SUB, SET, JUMP, JUMPZ, JUMPN, INPUT, OUTPUT, HALT) with labels and 32 memory cells. Shows fetch, decode and execute and the PC, MAR, MDR, CIR and ACC registers.
