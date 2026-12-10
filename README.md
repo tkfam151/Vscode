@@ -77,7 +77,8 @@ Anyone can use it, run their own copy for their school or club, and help improve
 - **🌱 Three levels of a task**: an easier and a challenge version of an assignment; students pick their level.
 - **🧑‍🏫 Cover teacher link**: a page for a cover teacher with your plan, the students' names (a register to tick) and current work, without an account, for 4 to 48 hours.
 - **📅 Due this week** on students' home page, and a **🔔 notification bell** in the header: new marks, teacher messages, work due within two days, and (for teachers) new hand-ins.
-- **Aa Reading support** (header): an easy-read font, larger text, more line spacing, high contrast and 🔊 read aloud (English and Thai voices). Kept on the device.
+- **Aa Reading support** (header): an easy-read font, larger text, more line spacing, high contrast, a 📏 reading ruler that follows the pointer, coloured page tints (cream, blue, green, rose, grey), a reading speed and 🔊 read aloud (English and Thai voices). Kept on the device.
+- 🔊 **Read along** (`readalong`): a bar above assignment instructions that reads them aloud and highlights each word as it is spoken. Click a word to read from there; pause, stop and change the speed. Words from the class's 📖 Coding words list are underlined, and tapping one shows what it means. Code blocks are left alone.
 - **⏱ Extra time** on timed quizzes per student (+25%, +50% or +100%), set on the Students tab, for special educational needs. The student sees their own longer limit.
 - **⌨ Typing practice**: real lines of Python, JavaScript and HTML, with words a minute, accuracy and a personal best.
 - **📊 Practice data** (workspace file toolbar): planets, ASEAN countries, class scores, a year of weather, shop sales (JSON) and a word list, to practise reading files and data. Made-up files say so.

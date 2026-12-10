@@ -1391,6 +1391,8 @@ export function studentAssignment({ backend, page, id, workspaceUrl, preview = f
       parts.push(slot);
     }
     if (preview) parts.unshift(previewBanner());
+    // 🔊 read along with the instructions (and tips for the class's coding words)
+    const readAlong = (card) => (featureOn(feats, 'readalong') && import('./readalong.js').then((m) => m.withReadAlong({ card, backend, classId: a.classId, feats })), card);
     if (a.lockedBy) parts.push(h('div', { class: 'card path-lock' }, h('p', {}, `🔒 This unlocks after `, h('a', { href: `#/assignment/${a.lockedBy.id}` }, a.lockedBy.title), '. Hand that in first, then come back.')));
     if (a.peerReview != null) parts.push(h('div', { class: 'card peer-cta' }, h('p', {}, a.peerReview ? "🤝 Peer review is open: read classmates' work and give them kind, useful feedback." : '🤝 Peer review has closed. You can still read what classmates said about your work.'), h('a', { class: 'btn primary', href: `#/peer/${a.id}` }, a.peerReview ? 'Review classmates’ work' : 'See the feedback')));
     const lv = a.settings.levels;
@@ -1412,8 +1414,8 @@ export function studentAssignment({ backend, page, id, workspaceUrl, preview = f
         start = localStorage.getItem(LKEY) || 'standard';
       } catch {}
       choose(texts[start]?.trim() ? start : 'standard');
-      parts.push(h('div', { class: 'card' }, h('p', { class: 'muted small' }, 'Pick the level that suits you. You can change it any time.'), btns, frame));
-    } else if (a.instructions.trim()) parts.push(h('div', { class: 'card' }, noteFrame(a.instructions)));
+      parts.push(readAlong(h('div', { class: 'card' }, h('p', { class: 'muted small' }, 'Pick the level that suits you. You can change it any time.'), btns, frame)));
+    } else if (a.instructions.trim()) parts.push(readAlong(h('div', { class: 'card' }, noteFrame(a.instructions))));
     if (a.attachments?.length) parts.push(attachmentsView(a.attachments));
     if (a.settings?.milestones?.length && !preview && featureOn(feats, 'milestones')) {
       const slot = h('div', {});

@@ -2,7 +2,7 @@
 // - 📅 Due this week (student home): work due in the next 7 days, and overdue work
 // - 🔔 the notification bell (header): new marks, messages and hand-ins since you last looked
 // - Aa reading support: an easy-read font, bigger text, high contrast, more
-//   spacing and read aloud (kept on this device)
+//   spacing, a reading ruler, page tints and read aloud (kept on this device)
 // - ⌨ typing practice (#/typing): type real lines of code, with speed and accuracy
 
 import { h, kindIcon } from './assignments.js';
@@ -138,6 +138,8 @@ export function applyReading() {
   el.classList.toggle('read-contrast', !!r.contrast);
   el.classList.toggle('read-spacing', !!r.spacing);
   el.dataset.textSize = r.size || '';
+  el.dataset.tint = r.tint || '';
+  ruler(!!r.ruler);
   if (r.font && !fontLoaded) {
     fontLoaded = true;
     const l = document.createElement('link');
@@ -147,13 +149,38 @@ export function applyReading() {
   }
 }
 
+/** 📏 A reading ruler: a clear band that follows the pointer (or the focused line) and dims the rest. */
+let rulerEl = null;
+const moveRuler = (e) => rulerEl && (rulerEl.style.top = `${e.clientY}px`);
+const focusRuler = (e) => {
+  if (!rulerEl || !e.target?.getBoundingClientRect) return;
+  const b = e.target.getBoundingClientRect();
+  rulerEl.style.top = `${b.top + b.height / 2}px`;
+};
+function ruler(on) {
+  if (on && !rulerEl) {
+    rulerEl = document.createElement('div');
+    rulerEl.className = 'read-ruler';
+    rulerEl.setAttribute('aria-hidden', 'true');
+    rulerEl.style.top = '40vh';
+    document.body.append(rulerEl);
+    addEventListener('pointermove', moveRuler, { passive: true });
+    addEventListener('focusin', focusRuler);
+  } else if (!on && rulerEl) {
+    rulerEl.remove();
+    rulerEl = null;
+    removeEventListener('pointermove', moveRuler);
+    removeEventListener('focusin', focusRuler);
+  }
+}
+
 /** Reads text aloud with the browser's own voice (English or Thai, from the text). */
 export function speak(text) {
   if (!('speechSynthesis' in window)) return alert('This browser cannot read aloud.');
   speechSynthesis.cancel();
   const u = new SpeechSynthesisUtterance(String(text).slice(0, 4000));
   u.lang = /[฀-๿]/.test(text) ? 'th-TH' : 'en-GB';
-  u.rate = 0.95;
+  u.rate = Number(get(READ_KEY, {}).rate) || 0.95;
   speechSynthesis.speak(u);
 }
 
@@ -175,6 +202,9 @@ export function readingMenu() {
       check('font', 'Easy-read font'),
       check('spacing', 'More space between lines'),
       check('contrast', 'High contrast'),
+      check('ruler', 'Reading ruler (follows the pointer)'),
+      h('label', { class: 'inline' }, 'Page tint ', h('select', { 'aria-label': 'Page tint', onchange: (e) => ((r.tint = e.target.value), save()) }, [['', 'None'], ['cream', 'Cream'], ['blue', 'Blue'], ['green', 'Green'], ['rose', 'Rose'], ['grey', 'Grey']].map(([v, t]) => h('option', { value: v, selected: (r.tint || '') === v }, t)))),
+      h('label', { class: 'inline' }, 'Reading speed ', h('select', { 'aria-label': 'Reading speed', onchange: (e) => ((r.rate = Number(e.target.value)), save()) }, [[0.7, 'Slow'], [0.95, 'Normal'], [1.2, 'Fast']].map(([v, t]) => h('option', { value: v, selected: Number(r.rate || 0.95) === v }, t)))),
       h('div', { class: 'row' }, h('button', { class: 'btn small', onclick: () => speak(String(getSelection()) || document.querySelector('main')?.innerText || '') }, '🔊 Read aloud'), h('button', { class: 'btn small', onclick: () => speechSynthesis?.cancel() }, '■ Stop')),
       h('p', { class: 'muted small' }, 'Select some text first to read just that. Settings stay on this device.'),
     ),
