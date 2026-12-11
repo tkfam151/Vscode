@@ -3672,6 +3672,42 @@ export function create({ tryDemo = false } = {}) {
       save(db);
     },
 
+    // 📊 the same numbers side by side for classes you teach (or run as an admin)
+    async compareClasses(ids) {
+      need();
+      const db = load();
+      const now = Date.now();
+      const d7 = localDay(new Date(now - 6 * 86400000));
+      const d30 = localDay(new Date(now - 29 * 86400000));
+      return db.classes
+        .filter((c) => ids.slice(0, 12).includes(c.id) && (teaches(c, db) || adminOf(c.orgId)))
+        .map((c) => {
+          const ws = db.enrollments.filter((e) => e.classId === c.id && (e.kind || 'student') === 'student');
+          const who = new Map(ws.map((e) => [e.id, e.studentId]));
+          const att = (db.attendance || []).filter((a) => who.has(a.workspaceId) && a.day >= d30);
+          const work = (db.assignments || []).filter((a) => a.classId === c.id && a.published !== false);
+          const byId = new Map(work.map((a) => [a.id, a]));
+          const studs = new Set(ws.map((e) => e.studentId));
+          const subs = (db.submissions || []).filter((x) => byId.has(x.assignmentId) && studs.has(x.studentId)).map((x) => ({ ...x, a: byId.get(x.assignmentId) }));
+          const past = (a) => a.dueAt && new Date(a.dueAt) < now;
+          const marks = subs.filter((x) => x.status === 'returned' && x.score != null && Number(x.a.points) > 0).map((x) => (x.score * 100) / x.a.points);
+          return {
+            id: c.id, name: c.name, teacherName: db.users.find((u) => u.id === c.teacherId)?.displayName || '',
+            students: ws.length,
+            active7: new Set(att.filter((a) => a.day >= d7).map((a) => who.get(a.workspaceId))).size,
+            active30: new Set(att.map((a) => who.get(a.workspaceId))).size,
+            minutes30: att.reduce((n, a) => n + (a.minutes || 0), 0),
+            work: work.length,
+            due: work.filter(past).length,
+            handedIn: subs.filter((x) => past(x.a) && (x.status === 'turned_in' || x.status === 'returned')).length,
+            late: subs.filter((x) => x.turnedInAt && x.a.dueAt && x.turnedInAt > x.a.dueAt).length,
+            toMark: subs.filter((x) => x.status === 'turned_in').length,
+            avgMark: marks.length ? Math.round(marks.reduce((n, m) => n + m, 0) / marks.length) : null,
+          };
+        })
+        .sort((a, b) => a.name.localeCompare(b.name));
+    },
+
     // 🔥 the days the student had a workspace open, and for how long
     async myActivityDays(days = 189) {
       need();

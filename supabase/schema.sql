@@ -5998,6 +5998,39 @@ begin
   if not found then raise exception 'Booking not found'; end if;
 end $$;
 
+-- 📊 Compare classes: the same numbers side by side for classes the caller teaches (or runs as a
+-- school admin), so a teacher can see which group needs more time. Up to 12 classes at once.
+create or replace function public.compare_classes(p_classes uuid[]) returns json
+language sql stable security definer set search_path = '' as $$
+  with cls as (
+    select c.* from public.classes c
+    where c.id = any (p_classes[1:12]) and (public.is_class_teacher(c.id) or public.can_admin_org(c.org_id))
+  ), st as (
+    select e.class_id, e.id as ws, e.student_id from public.enrollments e join cls on cls.id = e.class_id where e.kind = 'student'
+  ), att as (
+    select st.class_id, st.student_id, a.day, a.minutes from public.attendance a join st on st.ws = a.workspace_id where a.day >= current_date - 29
+  ), work as (
+    select a.id, a.class_id, a.due_at, a.points from public.assignments a join cls on cls.id = a.class_id where a.published
+  ), sub as (
+    select w.class_id, w.due_at, w.points, s.status, s.turned_in_at, s.score
+    from public.submissions s join work w on w.id = s.assignment_id join st on st.class_id = w.class_id and st.student_id = s.student_id
+  )
+  select coalesce(json_agg(json_build_object(
+      'id', c.id, 'name', c.name, 'teacherName', (select p.display_name from public.profiles p where p.id = c.teacher_id),
+      'students', (select count(*) from st where st.class_id = c.id),
+      'active7', (select count(distinct att.student_id) from att where att.class_id = c.id and att.day >= current_date - 6),
+      'active30', (select count(distinct att.student_id) from att where att.class_id = c.id),
+      'minutes30', (select coalesce(sum(att.minutes), 0) from att where att.class_id = c.id),
+      'work', (select count(*) from work where work.class_id = c.id),
+      'due', (select count(*) from work where work.class_id = c.id and work.due_at < now()),
+      'handedIn', (select count(*) from sub where sub.class_id = c.id and sub.due_at < now() and sub.status in ('turned_in', 'returned')),
+      'late', (select count(*) from sub where sub.class_id = c.id and sub.turned_in_at > sub.due_at),
+      'toMark', (select count(*) from sub where sub.class_id = c.id and sub.status = 'turned_in'),
+      'avgMark', (select round(avg(sub.score * 100 / sub.points)) from sub where sub.class_id = c.id and sub.status = 'returned' and sub.score is not null and sub.points > 0)
+    ) order by c.name), '[]'::json)
+  from cls c;
+$$;
+
 -- 📓 My errors: the student's own list, with how they fix each one
 create or replace function public.my_errors() returns json
 language sql stable security definer set search_path = '' as $$
@@ -6377,6 +6410,8 @@ revoke all on function public.ptm_public_book(text, uuid, text, text, text) from
 grant execute on function public.ptm_public_book(text, uuid, text, text, text) to anon, authenticated;
 revoke all on function public.ptm_public_cancel(text, uuid, text) from public;
 grant execute on function public.ptm_public_cancel(text, uuid, text) to anon, authenticated;
+revoke all on function public.compare_classes(uuid[]) from public, anon;
+grant execute on function public.compare_classes(uuid[]) to authenticated;
 revoke all on function public.my_snippet_list() from public, anon;
 grant execute on function public.my_snippet_list() to authenticated;
 revoke all on function public.save_my_snippet(text, text, text) from public, anon;

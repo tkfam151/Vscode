@@ -1247,6 +1247,9 @@ export function create(url, anonKey) {
       ok(await sb.from('class_seating').upsert({ class_id: classId, cols, rows, layout, updated_at: new Date().toISOString() }));
     },
 
+    async compareClasses(ids) {
+      return ok(await sb.rpc('compare_classes', { p_classes: ids })) || [];
+    },
     async myActivityDays(days = 189) {
       return ok(await sb.rpc('my_activity_days', { p_days: days })) || [];
     },

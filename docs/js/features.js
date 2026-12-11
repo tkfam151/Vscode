@@ -159,6 +159,8 @@ export const FEATURES = [
   ['topics', '📂 Topics', 'Group classwork under topics such as "Week 3: Loops", and drag work or topics to change the order.'],
   ['assignsome', '👥 Work for some students', 'Give an assignment to only some students in a class, e.g. extension work or a catch-up task.'],
   ['reuse', '♻ Reuse work', 'Copy work from any of your classes, past classes too, into another class as a draft.'],
+  ['copyclass', '⧉ Copy a class', 'Make a new class set up like an existing one: starter files, work as drafts, materials, lessons and coding words, with no students.'],
+  ['compareclasses', '📊 Compare classes', 'Teachers see the same numbers side by side for their classes: who is coding, hand-ins, late work, average mark and marking waiting.'],
   ['attachments', '📎 Attachments', 'Attach links, YouTube videos and small files to work, or give each student their own copy of a file.'],
   ['quiztypes', '🧩 More quiz types', 'Fill in the blanks, matching, put in order, label a picture and number answers (maths, with a tolerance and fractions), with part marks.'],
   ['todo', '📋 Student to-do', 'One list of work across every class: assigned, missing and done.'],

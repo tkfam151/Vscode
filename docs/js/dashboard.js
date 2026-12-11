@@ -114,6 +114,7 @@ const examPaperView = lazyView(() => import('./exampaper.js'), 'examPaperView');
 const targetsView = lazyView(() => import('./targets.js'), 'targetsView');
 const rewardsView = lazyView(() => import('./rewards.js'), 'rewardsView');
 const starterView = lazyView(() => import('./starter.js'), 'starterView');
+const compareView = lazyView(() => import('./compare.js'), 'compareView');
 const boardsView = lazyView(() => import('./board.js'), 'boardsView');
 const bookingView = lazyView(() => import('./booking.js'), 'bookingView');
 const tournamentView = lazyView(() => import('./tournament.js'), 'tournamentView');
@@ -769,7 +770,7 @@ function teacherHome() {
 
   load().catch((e) => showError(err, e));
   return page(
-    h('div', { class: 'row spread' }, h('h2', {}, isAdmin ? 'All classes' : 'My classes'), h('div', { class: 'row' }, h('a', { class: 'btn small', href: '#/labs', 'data-feature': 'cslabs', title: 'Hands-on computer science labs' }, '🧪 CS labs'), h('a', { class: 'btn small', href: '#/to-review', 'data-feature': 'toreview', title: 'Work waiting to be marked or returned, in all your classes' }, '📥 To review'), me.orgId && h('a', { class: 'btn small', href: '#/departments', 'data-feature': 'departments', title: "Your department's classes and shared links" }, '🧑‍🤝‍🧑 Department'), search)),
+    h('div', { class: 'row spread' }, h('h2', {}, isAdmin ? 'All classes' : 'My classes'), h('div', { class: 'row' }, h('a', { class: 'btn small', href: '#/labs', 'data-feature': 'cslabs', title: 'Hands-on computer science labs' }, '🧪 CS labs'), h('a', { class: 'btn small', href: '#/compare', 'data-feature': 'compareclasses', title: 'The same numbers side by side for your classes' }, '📊 Compare'), h('a', { class: 'btn small', href: '#/to-review', 'data-feature': 'toreview', title: 'Work waiting to be marked or returned, in all your classes' }, '📥 To review'), me.orgId && h('a', { class: 'btn small', href: '#/departments', 'data-feature': 'departments', title: "Your department's classes and shared links" }, '🧑‍🤝‍🧑 Department'), search)),
     termLine,
     (me.orgId || (isAdmin && school)) && kitSlotFrom('./schooltools.js', 'staffnotices', (m) => m.staffNoticesCard({ backend, orgId: me.orgId || school?.id || null, isAdmin })),
     guide,
@@ -1305,6 +1306,7 @@ function teacherClass(classId) {
           },
           '🧑‍🏫 My workspace',
         ),
+      h('button', { class: 'btn', type: 'button', 'data-feature': 'copyclass', title: 'A new class set up like this one (starter files, work, materials, lessons, words), with no students', onclick: () => import('./classcopy.js').then((m) => m.openCopyClass({ backend, classId, className: title.textContent })) }, '⧉ Copy'),
       archiveBtn,
       h(
         'button',
@@ -1818,6 +1820,7 @@ function render() {
     else if ((m = /^#\/targets\/([\w-]+)$/.exec(hash))) view = targetsView({ backend, page, classId: m[1], me });
     else if ((m = /^#\/rewards\/([\w-]+)$/.exec(hash))) view = rewardsView({ backend, page, classId: m[1], me });
     else if ((m = /^#\/starter\/([\w-]+)$/.exec(hash))) view = starterView({ backend, page, classId: m[1] });
+    else if (hash === '#/compare') view = compareView({ backend, page });
     else if ((m = /^#\/booking\/([\w-]+)$/.exec(hash))) view = bookingView({ backend, page, classId: m[1], me });
     else if ((m = /^#\/tournament\/([\w-]+)(?:\/([\w-]+))?$/.exec(hash))) view = tournamentView({ backend, page, classId: m[1], tid: m[2] || null, me });
     else if ((m = /^#\/boards\/([\w-]+)(?:\/([\w-]+))?$/.exec(hash))) view = boardsView({ backend, page, classId: m[1], teamId: m[2] || null, me });
@@ -1889,6 +1892,7 @@ function render() {
     else if ((m = /^#\/targets\/([\w-]+)$/.exec(hash))) view = targetsView({ backend, page, classId: m[1], me });
     else if ((m = /^#\/rewards\/([\w-]+)$/.exec(hash))) view = rewardsView({ backend, page, classId: m[1], me });
     else if ((m = /^#\/starter\/([\w-]+)$/.exec(hash))) view = starterView({ backend, page, classId: m[1] });
+    else if (hash === '#/compare') view = compareView({ backend, page });
     else if ((m = /^#\/booking\/([\w-]+)$/.exec(hash))) view = bookingView({ backend, page, classId: m[1], me });
     else if ((m = /^#\/tournament\/([\w-]+)(?:\/([\w-]+))?$/.exec(hash))) view = tournamentView({ backend, page, classId: m[1], tid: m[2] || null, me });
     else if ((m = /^#\/boards\/([\w-]+)(?:\/([\w-]+))?$/.exec(hash))) view = boardsView({ backend, page, classId: m[1], teamId: m[2] || null, me });

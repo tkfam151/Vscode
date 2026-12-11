@@ -2696,3 +2696,25 @@ tr.sel td { background: color-mix(in srgb, var(--primary) 8%, #fff); font-weight
 .ptmb-field input, .ptmb-field textarea { width: 100%; box-sizing: border-box; }
 .ptmb-done { border-left: 4px solid #16a34a; }
 .ptmb-when { font-size: 20px; font-weight: 700; margin: 4px 0; }
+/* ⧉ copy a class */
+.cc-dialog { border: 1px solid var(--line); border-radius: 12px; padding: 16px 18px; width: min(440px, calc(100vw - 32px)); box-shadow: 0 12px 40px rgba(0, 0, 0, .2); }
+.cc-dialog h3 { margin: 0 0 4px; }
+.cc-name { display: flex; gap: 8px; align-items: center; margin: 8px 0; font-weight: 600; }
+.cc-name input { flex: 1; min-width: 0; }
+.cc-ticks { display: grid; gap: 4px; margin: 6px 0 10px; }
+.cc-log { margin: 0 0 10px; padding-left: 18px; }
+.cc-log:empty { display: none; }
+/* 📊 compare classes */
+.cmp-pick { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 12px; }
+.cmp-chip { display: inline-flex; align-items: center; gap: 4px; border: 1px solid var(--line); background: #fff; border-radius: 999px; padding: 4px 10px; font-size: 13px; cursor: pointer; }
+.cmp-scroll { overflow-x: auto; background: #fff; border: 1px solid var(--line); border-radius: 10px; }
+.cmp-table { border-collapse: collapse; width: 100%; font-size: 13px; }
+.cmp-table th, .cmp-table td { padding: 7px 10px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+.cmp-table thead th { background: #f8fafc; font-size: 13px; white-space: nowrap; }
+.cmp-table tbody th { font-weight: 500; white-space: nowrap; color: #374151; }
+.cmp-table td { min-width: 110px; }
+.cmp-val { font-weight: 600; font-variant-numeric: tabular-nums; }
+.cmp-bar { display: block; height: 5px; background: #eef0f3; border-radius: 3px; margin-top: 4px; overflow: hidden; }
+.cmp-bar span { display: block; height: 100%; background: #94a3b8; border-radius: 3px; }
+.cmp-best .cmp-val { color: #15803d; } .cmp-best .cmp-bar span { background: #22c55e; }
+.cmp-worst .cmp-val { color: #c2410c; } .cmp-worst .cmp-bar span { background: #f97316; }
