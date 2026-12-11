@@ -179,6 +179,7 @@ export const FEATURES = [
   ['cslabs', '🧪 CS labs', 'Hands-on computer science theory pages (switch each lab below on or off).'],
   ['labbases', '🔢 Lab: number bases', 'Binary, hex and denary, flipping bits, binary addition and shifts, negative numbers and overflow, and a 60-second drill.'],
   ['labdata', '🖼 Lab: pictures, sound and text as data', 'Pixels and colour depth, file sizes, sound sampling, and characters as codes.'],
+  ['labfilters', '🎞 Lab: image filters', 'Filters and kernels on a picture, with the maths for one pixel; your own picture stays on the device.'],
   ['labsort', '📶 Lab: sorting and searching', 'Step through sorting and searching methods and guess each step.'],
   ['labcipher', '🔐 Lab: ciphers and security', 'Caesar and Vigenère ciphers, cracking by letter counts, password strength and hashing.'],
   ['labrsa', '🔑 Lab: public-key encryption', 'RSA with small primes: the two keys, encrypting and decrypting a message, and breaking a tiny key.'],
