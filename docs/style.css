@@ -2815,6 +2815,9 @@ tr.sel td { background: color-mix(in srgb, var(--primary) 8%, #fff); font-weight
 .rm-row { display: flex; gap: 8px; }
 .rm-row > * { flex: 1; }
 #rm-big { flex: 1; min-height: 160px; border: 0; border-radius: 28px; background: #2563eb; color: #fff; font: inherit; font-size: 2.6rem; font-weight: 800; letter-spacing: .05em; touch-action: none; box-shadow: 0 6px 0 #1d4ed8; transition: transform .04s, box-shadow .04s; }
+.rm-testboard canvas { display: block; width: 100%; height: auto; border-radius: 12px; border: 1px solid #e5e7eb; touch-action: none; }
+.rm-testboard canvas.rm-touchable { cursor: pointer; border-color: #2563eb; }
+#rm-ctl.rm-testing #rm-big { flex: 0 0 auto; min-height: 120px; }
 #rm-big.down { transform: translateY(5px); box-shadow: 0 1px 0 #1d4ed8; background: #1d4ed8; }
 .rm-note { margin: 0; font-size: .9rem; }
 .rm-staff { display: flex; flex-direction: column; gap: 8px; }

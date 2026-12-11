@@ -7,6 +7,7 @@
 // their sign-in, where they see the screen and can touch anywhere.
 // Nothing is saved on the server. The code stays on this phone.
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from '../config.js';
+import { startTestBoard, isTestCode } from './remote-test.js';
 
 /* global supabase */
 
@@ -37,6 +38,7 @@ let channel = null;
 let subscribed = false;
 let lookTimer = null;
 let isStaff = false;
+let testBoard = null; // the pretend board (test code), instead of a real one
 
 const dot = (state) => ($('rm-dot').className = 'rm-dot' + (state ? ' ' + state : ''));
 const buzz = () => {
@@ -54,8 +56,12 @@ function getClient() {
 }
 
 // ---------------------------------------------------------------- linking --
-function link() {
+async function link() {
   unlink();
+  if (await isTestCode(code)) {
+    startTest();
+    return;
+  }
   if (!SUPABASE_URL || !window.supabase) {
     showLogin('The remote needs the ClassCode server, which this copy of the site does not have.');
     return;
@@ -93,7 +99,31 @@ function link() {
   }, 8000);
 }
 
+// The test code links to a pretend board in this browser ("Simple OS"), so admins can try
+// the remote without a smartboard. Nothing goes over the internet.
+function startTest() {
+  board = { name: 'Test board' };
+  lan = null;
+  dot('ok');
+  $('rm-name').textContent = '🧪 Test board (Simple OS)';
+  document.title = 'Test board · ClassCode Remote';
+  $('rm-rtt').textContent = '⏱ 0 ms';
+  $('rm-fastbox').hidden = true;
+  $('rm-testhost').hidden = false;
+  $('rm-ctl').classList.add('rm-testing');
+  testBoard = startTestBoard($('rm-testhost'));
+  testBoard.setStaff(isStaff);
+  save('cc-remote-code', code);
+  showControls();
+}
+
 function unlink() {
+  if (testBoard) {
+    testBoard.stop();
+    testBoard = null;
+    $('rm-testhost').hidden = true;
+    $('rm-ctl').classList.remove('rm-testing');
+  }
   clearTimeout(lookTimer);
   if (channel) client.removeChannel(channel);
   channel = null;
@@ -105,6 +135,10 @@ function ping() {
 }
 
 function send(a) {
+  if (testBoard) {
+    testBoard.tap(a);
+    return;
+  }
   if (!subscribed || !board) return;
   channel.send({ type: 'broadcast', event: 't', payload: { a } });
 }
@@ -129,6 +163,7 @@ async function checkSignIn() {
     const { data: staff } = await sb.rpc('is_staff');
     isStaff = staff === true;
   }
+  testBoard?.setStaff(isStaff);
   $('rm-signin').hidden = !!user;
   $('rm-signout').hidden = !user;
   $('rm-who').textContent = !user
