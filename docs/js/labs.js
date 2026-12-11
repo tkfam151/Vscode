@@ -31,6 +31,7 @@ export const LABS = [
   ['datalab', '📊', 'Data lab', 'Open a CSV or a sample, sort and filter it, see averages, draw charts and explore it with Python.', 'labdatasci', () => import('./lab-datalab.js'), 'make'],
   ['sprites', '👾', 'Sprite maker', 'Draw pixel-art sprites with animation frames, then save a PNG or sprite sheet, or code for the Python game kit.', 'spritemaker', () => import('./sprites.js'), 'make'],
   ['chatbot', '🤖', 'Chatbot builder', 'Build a rule-based chatbot from keywords, patterns and replies, chat with it, and get it as Python. No AI.', 'chatbot', () => import('./lab-chatbot.js'), 'make'],
+  ['git', '🌿', 'Git playground', 'Type real Git commands and watch commits, branches, merges and conflicts appear as a drawing, with challenges.', 'labgit', () => import('./lab-git.js'), 'make'],
   ['layout', '🎨', 'CSS layout playground', 'Flexbox and grid: change a property and see the boxes move, then match the target layouts.', 'labcss', () => import('./lab-layout.js'), 'make'],
 ];
 

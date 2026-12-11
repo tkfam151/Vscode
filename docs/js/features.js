@@ -196,6 +196,7 @@ export const FEATURES = [
   ['labsql', '🗃 Lab: SQL playground', 'Query sample tables, with challenges.'],
   ['labdatasci', '📊 Lab: data lab', 'CSV data as a table, summaries and charts, and Python to explore it.'],
   ['spritemaker', '👾 Sprite maker', 'Pixel-art sprites with animation frames, saved as PNG, sprite sheet or Python game-kit code (in the CS labs).'],
+  ['labgit', '🌿 Lab: Git playground', 'A pretend terminal for real Git commands: commits, branches, merges and conflicts drawn as you go, with challenges.'],
   ['labcss', '🎨 Lab: CSS layout playground', 'Flexbox and grid with live boxes and layout challenges.'],
   ['laberrors', '🛡 Lab: error detection', 'Parity, checksums, check digits and a Hamming code that fixes a flipped bit.'],
   ['labhash', '#️⃣ Lab: hashing', 'Hash tables with collisions, probing and chaining, and salted password hashes.'],
