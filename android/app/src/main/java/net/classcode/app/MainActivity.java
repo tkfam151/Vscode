@@ -6,7 +6,9 @@ import android.content.Intent;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
+import android.media.projection.MediaProjectionManager;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
 import android.provider.Settings;
 import android.view.Gravity;
@@ -30,6 +32,7 @@ public class MainActivity extends Activity {
     private static final int INK = 0xFF111827, MUTED = 0xFF6B7280, BLUE = 0xFF2563EB, LINE = 0xFFE5E7EB,
             GREEN = 0xFF16A34A, RED = 0xFFDC2626;
 
+    private static final int SCREEN_REQUEST = 7;
     private LinearLayout page;
 
     @Override
@@ -99,6 +102,15 @@ public class MainActivity extends Activity {
                 show();
             }, false);
 
+            text("🖥 Screen view for teachers", 18, true, INK);
+            if (ScreenService.running()) {
+                text("On. Teachers, admins and owners who sign in on classcode.net/remote and tap ⚡ Faster (on this Wi-Fi) can see this screen and touch anywhere. " + BoardService.watchers() + " watching now.", 14, false, MUTED);
+                button("Turn off screen view", v -> startService(new Intent(this, ScreenService.class).setAction(ScreenService.ACTION_STOP)), false);
+            } else {
+                text("Off. Without it, signed-in teachers can still touch anywhere, but can't see the screen. Phones that aren't signed in as a teacher, admin or owner only get the TAP button.", 14, false, MUTED);
+                button("Turn on screen view", v -> askForScreen(), false);
+            }
+
             List<String> ips = BoardService.addresses();
             if (s.port() > 0 && !ips.isEmpty()) {
                 text("Faster on the same Wi-Fi", 18, true, INK);
@@ -110,6 +122,31 @@ public class MainActivity extends Activity {
         }
         text("Anyone with the code can tap this screen, so only share it with people you trust. Tap New code to unlink every phone. To stop completely, turn ClassCode Remote off in Accessibility settings.", 14, false, MUTED);
         button("Open Accessibility settings", v -> open(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)), false);
+    }
+
+    // ------------------------------------------------------------ screen view --
+    private void askForScreen() {
+        MediaProjectionManager m = (MediaProjectionManager) getSystemService(MEDIA_PROJECTION_SERVICE);
+        try {
+            startActivityForResult(m.createScreenCaptureIntent(), SCREEN_REQUEST);
+        } catch (ActivityNotFoundException e) {
+            toast("This board can't share its screen.");
+        }
+    }
+
+    @Override
+    protected void onActivityResult(int request, int result, Intent data) {
+        if (request != SCREEN_REQUEST) {
+            super.onActivityResult(request, result, data);
+            return;
+        }
+        if (result != RESULT_OK || data == null) {
+            toast("Screen view stays off.");
+            return;
+        }
+        Intent i = new Intent(this, ScreenService.class).putExtra(ScreenService.EXTRA_RESULT, result).putExtra(ScreenService.EXTRA_DATA, data);
+        if (Build.VERSION.SDK_INT >= 26) startForegroundService(i);
+        else startService(i);
     }
 
     // ------------------------------------------------------------------ helpers --

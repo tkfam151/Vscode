@@ -10,25 +10,27 @@
   * { box-sizing: border-box; }
   html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink); font: 16px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
   body { display: flex; flex-direction: column; overscroll-behavior: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
-  header { display: flex; align-items: center; gap: 10px; padding: 10px 14px; background: #fff; border-bottom: 1px solid var(--line); }
-  .rtt { color: var(--muted); font-size: .85rem; white-space: nowrap; }
-  header b { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  header { display: flex; align-items: center; gap: 8px; padding: 10px 14px; background: #fff; border-bottom: 1px solid var(--line); }
+  header b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .small { color: var(--muted); font-size: .85rem; white-space: nowrap; }
   .dot { width: 12px; height: 12px; border-radius: 50%; background: #d1d5db; flex: none; }
   .dot.ok { background: #16a34a; } .dot.bad { background: #dc2626; }
-  main { flex: 1; display: flex; flex-direction: column; gap: 12px; padding: 14px; min-height: 0; }
+  main { flex: 1; display: flex; flex-direction: column; gap: 10px; padding: 12px; min-height: 0; }
   button { font: inherit; color: inherit; }
   .btn { padding: 10px 14px; border: 1px solid var(--line); background: #fff; border-radius: 10px; }
   .btn.primary { background: var(--blue); border-color: var(--blue); color: #fff; font-weight: 600; }
   .row { display: flex; gap: 8px; }
   .row > * { flex: 1; }
   .tabs button[aria-pressed="true"] { background: var(--blue); border-color: var(--blue); color: #fff; }
-  #big { flex: 1; min-height: 160px; border: 0; border-radius: 28px; background: var(--blue); color: #fff; font-size: 2.6rem; font-weight: 800; letter-spacing: .05em; touch-action: none; box-shadow: 0 6px 0 var(--blue-dark); transition: transform .04s, box-shadow .04s; }
+  #big { flex: 1; min-height: 160px; border: 0; border-radius: 28px; background: var(--blue); color: #fff; font-size: 2.6rem; font-weight: 800; letter-spacing: .05em; touch-action: none; box-shadow: 0 6px 0 var(--blue-dark); }
   #big.down { transform: translateY(5px); box-shadow: 0 1px 0 var(--blue-dark); background: var(--blue-dark); }
-  #padwrap { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; }
-  #pad { position: relative; background: #fff; border: 2px solid var(--line); border-radius: 12px; touch-action: none; overflow: hidden; }
-  #pad.picking { border-color: var(--blue); border-style: dashed; }
-  #spot { position: absolute; width: 24px; height: 24px; margin: -12px 0 0 -12px; border-radius: 50%; border: 3px solid var(--blue); pointer-events: none; }
-  #finger { position: absolute; width: 30px; height: 30px; margin: -15px 0 0 -15px; border-radius: 50%; background: rgba(37, 99, 235, .35); pointer-events: none; display: none; }
+  #screenwrap { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; }
+  #screen { position: relative; background: #111827; border-radius: 8px; touch-action: none; overflow: hidden; }
+  #screen.picking { outline: 3px dashed var(--blue); outline-offset: 2px; }
+  #shot { position: absolute; inset: 0; width: 100%; height: 100%; display: block; pointer-events: none; }
+  #screenmsg { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; text-align: center; padding: 16px; color: #e5e7eb; font-size: .95rem; pointer-events: none; }
+  #spot { position: absolute; width: 24px; height: 24px; margin: -12px 0 0 -12px; border-radius: 50%; border: 3px solid #60a5fa; pointer-events: none; }
+  #finger { position: absolute; width: 34px; height: 34px; margin: -17px 0 0 -17px; border-radius: 50%; background: rgba(96, 165, 250, .55); border: 2px solid #fff; pointer-events: none; display: none; }
   .muted { color: var(--muted); font-size: .9rem; margin: 0; }
   #login { justify-content: center; max-width: 420px; width: 100%; margin: 0 auto; }
   #code { font: inherit; font-size: 2rem; letter-spacing: .2em; text-transform: uppercase; text-align: center; padding: 10px; border: 1px solid var(--line); border-radius: 12px; width: 100%; -webkit-user-select: text; user-select: text; }
@@ -41,8 +43,9 @@
 <header>
   <span class="dot" id="dot" aria-hidden="true"></span>
   <b id="name">ClassCode Remote</b>
-  <span class="rtt" id="rtt" title="How long a message takes to reach the board and come back"></span>
-  <button class="btn" id="forget" type="button" hidden>Change code</button>
+  <span class="small" id="who"></span>
+  <span class="small" id="rtt" title="How long a message takes to reach the board and come back"></span>
+  <button class="btn" id="forget" type="button" hidden>Code</button>
 </header>
 
 <main id="login" hidden>
@@ -54,22 +57,24 @@
 </main>
 
 <main id="ctl" hidden>
-  <div class="row tabs">
+  <div class="row tabs" id="tabs" hidden>
     <button class="btn" id="t-big" type="button" aria-pressed="true">Big button</button>
-    <button class="btn" id="t-pad" type="button" aria-pressed="false">Touchpad</button>
+    <button class="btn" id="t-screen" type="button" aria-pressed="false">🖥 Screen</button>
   </div>
   <button id="big" type="button">TAP</button>
-  <p class="muted" id="bignote"></p>
-  <div id="padwrap" hidden><div id="pad"><div id="spot"></div><div id="finger"></div></div></div>
-  <div id="padtools" hidden>
-    <label class="pick"><input type="checkbox" id="pick"> 📍 Next touch sets where the big button taps</label>
-    <p class="muted">Touch and drag here to touch the same place on the board.</p>
+  <p class="muted" id="bignote">Taps the middle of the board. Hold it down to hold.</p>
+  <div id="screenwrap" hidden>
+    <div id="screen"><img id="shot" alt=""><div id="screenmsg"></div><div id="spot"></div><div id="finger"></div></div>
   </div>
-  <div class="row">
+  <div id="stafftools" hidden>
+    <label class="pick"><input type="checkbox" id="pick"> 📍 Next touch sets where the big button taps</label>
+  </div>
+  <div class="row" id="keys" hidden>
     <button class="btn" type="button" data-key="back">◀ Back</button>
     <button class="btn" type="button" data-key="home">● Home</button>
     <button class="btn" type="button" data-key="recents">▢ Apps</button>
   </div>
+  <p class="muted" id="guestnote">Teachers, admins and owners: sign in at <b>classcode.net/remote</b> and tap <b>⚡ Faster</b> to see the board's screen and touch anywhere.</p>
 </main>
 
 <script>
@@ -77,21 +82,56 @@
   var $ = function (id) { return document.getElementById(id); };
   function load(k, d) { try { var v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } }
   function save(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
+  function clean(s) { return String(s || '').toUpperCase().replace(/[^0-9A-Z]/g, ''); }
 
-  var code = load('cc-code', '');
+  var code = clean(load('cc-code', ''));
+  var token = '';
+  try { token = sessionStorage.getItem('cc-token') || ''; } catch (e) {}
   var spot = load('cc-spot', { x: 0.5, y: 0.5 });
   var board = { w: 16, h: 9 };
-  var chain = Promise.resolve(), waiting = 0, lateMove = null;
+  var staff = false, screenOn = false;
 
   function dot(ok) { $('dot').className = 'dot ' + (ok ? 'ok' : 'bad'); }
+  function buzz() { if (navigator.vibrate) try { navigator.vibrate(12); } catch (e) {} }
 
-  function post(a, x, y) {
-    var body = 'code=' + encodeURIComponent(code) + '&a=' + a +
-      (x == null ? '' : '&x=' + x.toFixed(4) + '&y=' + y.toFixed(4));
-    return fetch('do', { method: 'POST', body: body, cache: 'no-store',
+  // ---------------------------------------------------------- connection --
+  // One open connection; each touch is sent the moment it happens.
+  var ws = null, wsOpen = false, retry = null, lastUrl = null;
+  function openSocket() {
+    if (ws || !code || $('ctl').hidden) return;
+    try { ws = new WebSocket('ws://' + location.host + '/ws?code=' + encodeURIComponent(code)); } catch (e) { ws = null; return; }
+    ws.binaryType = 'blob';
+    ws.onopen = function () {
+      wsOpen = true; dot(true); ping();
+      if (token) ws.send('auth,' + token);
+    };
+    ws.onmessage = function (e) {
+      if (typeof e.data !== 'string') { showFrame(e.data); return; }
+      var d = e.data;
+      if (d.indexOf('p,') === 0) $('rtt').textContent = '⏱ ' + Math.max(0, Date.now() - Number(d.slice(2))) + ' ms';
+      else if (d.indexOf('auth,ok') === 0) { staff = true; screenOn = d.slice(8) === 'on'; showStaff(); }
+      else if (d === 'auth,no') {
+        token = ''; try { sessionStorage.removeItem('cc-token'); } catch (err) {}
+        $('guestnote').textContent = 'That sign-in is not a teacher, admin or owner account, or it has run out. Sign in again at classcode.net/remote and tap ⚡ Faster. Until then you have the TAP button.';
+      } else if (d === 'screen,on') { screenOn = true; screenMsg(); }
+      else if (d === 'screen,off') { screenOn = false; $('shot').removeAttribute('src'); screenMsg(); }
+    };
+    ws.onclose = function (e) {
+      var was = wsOpen;
+      wsOpen = false; ws = null; $('rtt').textContent = '';
+      if (!was) { post('check'); } // the board may have turned down the code
+      clearTimeout(retry);
+      retry = setTimeout(openSocket, 1500);
+      dot(false);
+    };
+  }
+  function closeSocket() { clearTimeout(retry); if (ws) { ws.onclose = null; ws.close(); } ws = null; wsOpen = false; }
+  function ping() { if (wsOpen) ws.send('p,' + Date.now()); }
+
+  function post(a) {
+    return fetch('do', { method: 'POST', body: 'code=' + encodeURIComponent(code) + '&a=' + a, cache: 'no-store',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' } })
       .then(function (r) {
-        dot(r.ok);
         if (r.status === 403) showLogin('That code is wrong. Check the code on the board.');
         else if (r.status === 429) showLogin('Too many wrong codes. Wait a minute, then try again.');
         return r.ok;
@@ -99,42 +139,19 @@
       .catch(function () { dot(false); return false; });
   }
 
-  // Touches go one after another, so a press always arrives before its release.
-  function queue(a, x, y) {
-    waiting++;
-    chain = chain.then(function () { return post(a, x, y); }).then(function () {
-      waiting--;
-      if (waiting === 0 && lateMove) { var m = lateMove; lateMove = null; queue('move', m[0], m[1]); }
-    });
-  }
-  // The quick way: one open connection, each touch sent the moment it happens.
-  var ws = null, wsOpen = false, retry = null;
-  function openSocket() {
-    if (ws || !code || $('ctl').hidden) return;
-    try { ws = new WebSocket('ws://' + location.host + '/ws?code=' + encodeURIComponent(code)); } catch (e) { ws = null; return; }
-    ws.onopen = function () { wsOpen = true; dot(true); ping(); };
-    ws.onmessage = function (e) {
-      var d = String(e.data);
-      if (d.indexOf('p,') === 0) $('rtt').textContent = '⏱ ' + Math.max(0, Date.now() - Number(d.slice(2))) + ' ms';
-    };
-    ws.onclose = function () {
-      wsOpen = false; ws = null; $('rtt').textContent = '';
-      clearTimeout(retry);
-      retry = setTimeout(openSocket, 1500);
-    };
-  }
-  function closeSocket() { clearTimeout(retry); if (ws) { ws.onclose = null; ws.close(); } ws = null; wsOpen = false; }
-  function ping() { if (wsOpen) ws.send('p,' + Date.now()); }
-
   function send(a, x, y) {
-    if (wsOpen) { ws.send(a + (x == null ? '' : ',' + x.toFixed(4) + ',' + y.toFixed(4))); return; }
-    if (a === 'move' && waiting > 0) { lateMove = [x, y]; return; }
-    if (a !== 'move' && lateMove) { var m = lateMove; lateMove = null; queue('move', m[0], m[1]); }
-    queue(a, x, y);
+    if (wsOpen) ws.send(a + (x == null ? '' : ',' + x.toFixed(4) + ',' + y.toFixed(4)));
+    else if (a === 'down' || a === 'up') post(a); // before the connection opens: TAP still works
   }
-  function buzz() { if (navigator.vibrate) try { navigator.vibrate(12); } catch (e) {} }
 
-  // ------------------------------------------------------------ screens --
+  function showFrame(blob) {
+    var url = URL.createObjectURL(blob);
+    var img = $('shot');
+    img.onload = function () { if (lastUrl && lastUrl !== url) URL.revokeObjectURL(lastUrl); lastUrl = url; screenMsg(); };
+    img.src = url;
+  }
+
+  // -------------------------------------------------------------- screens --
   function showLogin(msg) {
     closeSocket();
     $('ctl').hidden = true; $('login').hidden = false; $('forget').hidden = true;
@@ -146,8 +163,19 @@
     fit();
     openSocket();
   }
+  function showStaff() {
+    $('who').textContent = '👩‍🏫 Teacher';
+    $('tabs').hidden = false; $('stafftools').hidden = $('screenwrap').hidden; $('keys').hidden = false; $('guestnote').hidden = true;
+    showSpot();
+    screenMsg();
+    if (load('cc-tab', 'screen') === 'screen') tab(true);
+  }
+  function screenMsg() {
+    var has = $('shot').getAttribute('src');
+    $('screenmsg').textContent = has ? '' : (screenOn ? 'Waiting for the screen…' : 'Screen view is off. Turn it on in the ClassCode app on the board. You can still touch here: it works like the board\'s screen.');
+  }
   function tryCode() {
-    var c = $('code').value.toUpperCase().replace(/[^0-9A-Z]/g, '');
+    var c = clean($('code').value);
     if (c.length !== 8) { $('msg').textContent = 'The code has 8 letters and numbers.'; return; }
     code = c;
     $('msg').textContent = 'Connecting…';
@@ -162,34 +190,36 @@
 
   function getInfo() {
     return fetch('info', { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (i) {
-      board = i; dot(true);
+      board = i;
       $('name').textContent = '📺 ' + i.name;
       document.title = i.name + ' · ClassCode Remote';
       fit();
     }).catch(function () { dot(false); });
   }
 
-  // ------------------------------------------------------------- tabs --
-  function tab(pad) {
-    $('t-big').setAttribute('aria-pressed', String(!pad));
-    $('t-pad').setAttribute('aria-pressed', String(pad));
-    $('big').hidden = pad; $('bignote').hidden = pad;
-    $('padwrap').hidden = !pad; $('padtools').hidden = !pad;
-    save('cc-tab', pad ? 'pad' : 'big');
+  // ----------------------------------------------------------------- tabs --
+  function tab(screen) {
+    $('t-big').setAttribute('aria-pressed', String(!screen));
+    $('t-screen').setAttribute('aria-pressed', String(screen));
+    $('big').hidden = screen; $('bignote').hidden = screen;
+    $('screenwrap').hidden = !screen; $('stafftools').hidden = !screen;
+    save('cc-tab', screen ? 'screen' : 'big');
     fit();
   }
   $('t-big').onclick = function () { tab(false); };
-  $('t-pad').onclick = function () { tab(true); };
+  $('t-screen').onclick = function () { tab(true); };
 
   function showSpot() {
     $('spot').style.left = (spot.x * 100) + '%';
     $('spot').style.top = (spot.y * 100) + '%';
     var middle = Math.abs(spot.x - 0.5) < 0.02 && Math.abs(spot.y - 0.5) < 0.02;
-    $('bignote').textContent = (middle ? 'Taps the middle of the board. ' : 'Taps the spot you picked (' + Math.round(spot.x * 100) + '% across, ' + Math.round(spot.y * 100) + '% down). ') +
-      'Hold it down to hold. Change the spot in Touchpad.';
+    $('bignote').textContent = staff && !middle
+      ? 'Taps the spot you picked (' + Math.round(spot.x * 100) + '% across, ' + Math.round(spot.y * 100) + '% down). Hold it down to hold.'
+      : 'Taps the middle of the board. Hold it down to hold.';
   }
+  function tapAt() { return staff ? spot : { x: 0.5, y: 0.5 }; }
 
-  // --------------------------------------------------------- big button --
+  // ----------------------------------------------------------- big button --
   var bigId = null;
   $('big').addEventListener('pointerdown', function (e) {
     e.preventDefault();
@@ -197,8 +227,9 @@
     bigId = e.pointerId;
     try { this.setPointerCapture(e.pointerId); } catch (err) {}
     this.classList.add('down');
+    var p = tapAt();
+    send('down', p.x, p.y);
     buzz();
-    send('down', spot.x, spot.y);
   });
   function bigUp(e) {
     if (e.pointerId !== bigId) return;
@@ -209,35 +240,36 @@
   $('big').addEventListener('pointerup', bigUp);
   $('big').addEventListener('pointercancel', bigUp);
 
-  // Space bar or Enter on a keyboard works like the big button.
+  // Space or Enter on a keyboard works like the big button.
   var keyDown = false;
+  function isKey(e) { return e.key === ' ' || e.key === 'Enter'; }
   document.addEventListener('keydown', function (e) {
-    if ($('ctl').hidden || (e.key !== ' ' && e.key !== 'Enter') || e.target.tagName === 'INPUT') return;
+    if ($('ctl').hidden || !isKey(e) || e.target.tagName === 'INPUT' || e.target.tagName === 'BUTTON') return;
     e.preventDefault();
     if (keyDown) return;
-    keyDown = true; $('big').classList.add('down'); send('down', spot.x, spot.y);
+    keyDown = true; $('big').classList.add('down');
+    var p = tapAt(); send('down', p.x, p.y);
   });
   document.addEventListener('keyup', function (e) {
-    if (!keyDown || (e.key !== ' ' && e.key !== 'Enter')) return;
+    if (!keyDown || !isKey(e)) return;
     keyDown = false; $('big').classList.remove('down'); send('up');
   });
 
-  // ----------------------------------------------------------- touchpad --
+  // ------------------------------------------------- screen (staff only) --
   function fit() {
-    var wrap = $('padwrap');
+    var wrap = $('screenwrap');
     if (wrap.hidden) return;
     var ratio = board.w / board.h || 16 / 9;
-    var W = wrap.clientWidth, H = wrap.clientHeight;
-    var w = W, h = w / ratio;
-    if (h > H) { h = H; w = h * ratio; }
-    $('pad').style.width = Math.floor(w) + 'px';
-    $('pad').style.height = Math.floor(h) + 'px';
+    var w = wrap.clientWidth, h = w / ratio;
+    if (h > wrap.clientHeight) { h = wrap.clientHeight; w = h * ratio; }
+    $('screen').style.width = Math.floor(w) + 'px';
+    $('screen').style.height = Math.floor(h) + 'px';
   }
   window.addEventListener('resize', fit);
 
-  var padId = null, lastMove = 0;
+  var touchId = null, lastMove = 0;
   function where(e) {
-    var r = $('pad').getBoundingClientRect();
+    var r = $('screen').getBoundingClientRect();
     return [Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)), Math.min(1, Math.max(0, (e.clientY - r.top) / r.height))];
   }
   function finger(p) {
@@ -245,60 +277,65 @@
     if (!p) { f.style.display = 'none'; return; }
     f.style.display = 'block'; f.style.left = (p[0] * 100) + '%'; f.style.top = (p[1] * 100) + '%';
   }
-  $('pad').addEventListener('pointerdown', function (e) {
+  $('screen').addEventListener('pointerdown', function (e) {
     e.preventDefault();
     var p = where(e);
     if ($('pick').checked) {
       spot = { x: p[0], y: p[1] }; save('cc-spot', spot); showSpot();
-      $('pick').checked = false; $('pad').classList.remove('picking'); buzz();
+      $('pick').checked = false; $('screen').classList.remove('picking'); buzz();
       return;
     }
-    if (padId !== null) return;
-    padId = e.pointerId;
+    if (touchId !== null) return;
+    touchId = e.pointerId;
     try { this.setPointerCapture(e.pointerId); } catch (err) {}
     finger(p); buzz();
     send('down', p[0], p[1]);
   });
-  $('pad').addEventListener('pointermove', function (e) {
-    if (e.pointerId !== padId) return;
+  $('screen').addEventListener('pointermove', function (e) {
+    if (e.pointerId !== touchId) return;
     var p = where(e); finger(p);
     var now = Date.now();
-    if (now - lastMove < 30) return;
+    if (now - lastMove < 25) return;
     lastMove = now;
     send('move', p[0], p[1]);
   });
-  function padUp(e) {
-    if (e.pointerId !== padId) return;
-    padId = null;
+  function screenUp(e) {
+    if (e.pointerId !== touchId) return;
+    touchId = null;
     var p = where(e); finger(null);
     send('move', p[0], p[1]);
     send('up');
   }
-  $('pad').addEventListener('pointerup', padUp);
-  $('pad').addEventListener('pointercancel', padUp);
-  $('pick').onchange = function () { $('pad').classList.toggle('picking', this.checked); };
+  $('screen').addEventListener('pointerup', screenUp);
+  $('screen').addEventListener('pointercancel', screenUp);
+  $('pick').onchange = function () { $('screen').classList.toggle('picking', this.checked); };
 
-  // --------------------------------------------------------- system keys --
   Array.prototype.forEach.call(document.querySelectorAll('[data-key]'), function (b) {
     b.onclick = function () { buzz(); send(b.getAttribute('data-key')); };
   });
 
   document.addEventListener('contextmenu', function (e) { e.preventDefault(); });
-  document.addEventListener('visibilitychange', function () { if (!document.hidden) getInfo(); });
-  setInterval(function () { if (!document.hidden) getInfo(); }, 5000);
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) { getInfo(); ping(); } });
   setInterval(function () { if (!document.hidden) ping(); }, 2000);
+  setInterval(function () { if (!document.hidden) getInfo(); }, 10000);
 
-  // --------------------------------------------------------------- start --
+  // ---------------------------------------------------------------- start --
+  // classcode.net/remote sends phones here as http://<board>/#<code> (or #<code>&t=<sign-in>)
+  var parts = decodeURIComponent(location.hash.slice(1)).split('&');
+  var fromLink = clean(parts[0]);
+  if (fromLink.length === 8) {
+    code = fromLink; save('cc-code', code);
+    parts.slice(1).forEach(function (kv) {
+      if (kv.indexOf('t=') === 0) { token = kv.slice(2); try { sessionStorage.setItem('cc-token', token); } catch (e) {} }
+    });
+  }
+  if (location.hash) history.replaceState(null, '', location.pathname);
   showSpot();
   getInfo();
-  // classcode.net/remote sends phones here as http://<board>/#<code>
-  var fromLink = decodeURIComponent(location.hash.slice(1)).toUpperCase().replace(/[^0-9A-Z]/g, '');
-  if (fromLink.length === 8) { code = fromLink; save('cc-code', code); history.replaceState(null, '', location.pathname); }
   if (code) {
     showControls();
     post('check');
   } else showLogin();
-  if (load('cc-tab', 'big') === 'pad') tab(true);
 })();
 </script>
 </body>

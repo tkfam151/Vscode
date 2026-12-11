@@ -20,7 +20,12 @@ import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
 import java.net.Inet4Address;
 import java.net.InetAddress;
 import java.net.NetworkInterface;
@@ -53,7 +58,7 @@ public class BoardService extends AccessibilityService implements RealtimeLink.L
     private float startX, startY, lastX, lastY;
     private long pressedAt;
 
-    private RemoteServer server;
+    private volatile RemoteServer server;
     private volatile int port;
     private volatile boolean failed;
     private RealtimeLink link;
@@ -123,7 +128,74 @@ public class BoardService extends AccessibilityService implements RealtimeLink.L
     // ------------------------------------------------- RealtimeLink.Listener --
     @Override
     public void onTouch(String action, float x, float y) {
+        // classcode.net/remote: anyone with the code, so only the TAP button works
+        performAs(false, action, x, y);
+    }
+
+    // ------------------------------------------------------- who may do what --
+    /**
+     * Without a teacher, admin or owner sign-in, a phone can only press and release in the
+     * middle of the screen (the TAP button). Signed-in staff can touch anywhere and use
+     * Back, Home and Apps.
+     */
+    void performAs(boolean staff, String action, float x, float y) {
+        if (!staff) {
+            if (!action.equals("down") && !action.equals("up") && !action.equals("tap")) return;
+            x = 0.5f;
+            y = 0.5f;
+        }
         perform(action, x, y);
+    }
+
+    /** Asks ClassCode whether this sign-in belongs to a teacher, admin or owner. */
+    boolean checkStaff(String token) {
+        if (token == null || token.length() > 8192 || !token.matches("[A-Za-z0-9._~+/=-]+")) return false;
+        HttpURLConnection c = null;
+        try {
+            c = (HttpURLConnection) new URL(RealtimeLink.SUPABASE_URL + "/rest/v1/rpc/is_staff").openConnection();
+            c.setRequestMethod("POST");
+            c.setConnectTimeout(10000);
+            c.setReadTimeout(10000);
+            c.setDoOutput(true);
+            c.setRequestProperty("apikey", RealtimeLink.SUPABASE_KEY);
+            c.setRequestProperty("Authorization", "Bearer " + token);
+            c.setRequestProperty("Content-Type", "application/json");
+            try (OutputStream o = c.getOutputStream()) {
+                o.write("{}".getBytes("UTF-8"));
+            }
+            if (c.getResponseCode() != 200) return false;
+            ByteArrayOutputStream b = new ByteArrayOutputStream();
+            try (InputStream in = c.getInputStream()) {
+                byte[] buf = new byte[256];
+                for (int n; (n = in.read(buf)) > 0 && b.size() < 1024; ) b.write(buf, 0, n);
+            }
+            return b.toString("UTF-8").trim().equals("true");
+        } catch (Exception e) {
+            return false;
+        } finally {
+            if (c != null) c.disconnect();
+        }
+    }
+
+    // ------------------------------------------------------------ screen view --
+    /** How many signed-in staff phones are connected (screen frames go to them). */
+    static int watchers() {
+        BoardService s = instance;
+        RemoteServer r = s == null ? null : s.server;
+        return r == null ? 0 : r.staffCount();
+    }
+
+    static void frame(byte[] jpeg) {
+        BoardService s = instance;
+        RemoteServer r = s == null ? null : s.server;
+        if (r != null) r.sendScreen(jpeg);
+    }
+
+    static void screenChanged(boolean on) {
+        BoardService s = instance;
+        RemoteServer r = s == null ? null : s.server;
+        if (r != null) r.screenState(on);
+        changed();
     }
 
     @Override
