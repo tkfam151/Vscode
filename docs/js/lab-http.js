@@ -1,0 +1,126 @@
+// 📡 HTTP and JSON lab: send GET, POST, PUT and DELETE requests to a pretend school API and see
+// the status code, headers and JSON that come back, the request as it travels, and the same
+// request as JavaScript and Python code. A JSON tab checks JSON with plain-English errors and
+// shows it as a tree; clicking a value gives the code to reach it. Nothing leaves the browser.
+import { h } from './assignments.js';
+import { panel, best, labTabs } from './labs.js';
+import { newApi, request, rawRequest, asCode, parseJSON, accessPath, splitUrl, STATUS, CHALLENGES } from './http-sim.js';
+
+const DONE = 'classcode_lab_http_done';
+const EXAMPLES = [
+  ['All students', 'GET', '/api/students'],
+  ['One student', 'GET', '/api/students/1'],
+  ['Class 7B', 'GET', '/api/students?class=7B'],
+  ['Add a student', 'POST', '/api/students', '', '{\n  "name": "Kai",\n  "class": "7A"\n}'],
+  ['Rename', 'PUT', '/api/students/2', '', '{\n  "name": "Sammy"\n}'],
+  ['Delete', 'DELETE', '/api/students/4'],
+  ['Private marks', 'GET', '/api/marks', 'Authorization: Bearer letmein'],
+];
+const SAMPLE_JSON = '{\n  "school": "ClassCode School",\n  "open": true,\n  "classes": [\n    { "id": "7A", "students": ["Ploy", "Sam", "Nina"] },\n    { "id": "7B", "students": ["Aiko", "Ben"] }\n  ],\n  "head": { "name": "Mrs Tan", "room": null }\n}';
+
+/** JSON drawn as a tree; clicking a value calls pick(keys). */
+export function jsonTree(value, pick, keys = [], label = null) {
+  const lab = label == null ? '' : h('span', { class: 'ht-key' }, typeof label === 'number' ? `[${label}]` : `"${label}"`, ': ');
+  if (value && typeof value === 'object') {
+    const arr = Array.isArray(value);
+    const entries = arr ? value.map((v, i) => [i, v]) : Object.entries(value);
+    return h('details', { class: 'ht-node', open: keys.length < 3 },
+      h('summary', {}, lab, h('span', { class: 'ht-type' }, arr ? `list of ${entries.length}` : `object with ${entries.length} ${entries.length === 1 ? 'key' : 'keys'}`)),
+      h('div', { class: 'ht-kids' }, entries.map(([k, v]) => jsonTree(v, pick, [...keys, k], k))));
+  }
+  const t = value === null ? 'null' : typeof value;
+  return h('div', { class: 'ht-leaf' }, lab, h('button', { type: 'button', class: `ht-val ht-${t}`, title: 'Show the code to get this value', onclick: () => pick(keys, value) }, JSON.stringify(value)));
+}
+
+function requestTab() {
+  let api = newApi();
+  const log = [];
+  const done = new Set(JSON.parse(localStorage.getItem(DONE) || '[]'));
+  const method = h('select', { 'aria-label': 'Method', class: 'mono' }, ['GET', 'POST', 'PUT', 'DELETE'].map((m) => h('option', {}, m)));
+  const url = h('input', { class: 'mono ht-url', value: '/api/students', 'aria-label': 'Address', spellcheck: 'false', autocapitalize: 'off' });
+  const headers = h('textarea', { class: 'mono', rows: 2, placeholder: 'Headers, one per line, like  Authorization: Bearer letmein', 'aria-label': 'Headers', spellcheck: 'false' });
+  const body = h('textarea', { class: 'mono', rows: 5, placeholder: 'JSON body, like {"name": "Kai", "class": "7A"}', 'aria-label': 'Body', spellcheck: 'false' });
+  const bodyBox = h('label', { class: 'ht-body' }, h('span', { class: 'small muted' }, 'Body (JSON)'), body);
+  const out = h('div', { class: 'ht-out', 'aria-live': 'polite' }, h('p', { class: 'muted small' }, 'Press Send to see the reply.'));
+  const clist = h('ol', { class: 'git-challenges' });
+  const showBody = () => (bodyBox.hidden = !['POST', 'PUT'].includes(method.value));
+  method.onchange = showBody;
+
+  const drawChallenges = () => {
+    CHALLENGES.forEach(([, , ok], i) => ok(log) && done.add(i));
+    try {
+      localStorage.setItem(DONE, JSON.stringify([...done]));
+    } catch {}
+    best('http', done.size);
+    clist.replaceChildren(...CHALLENGES.map(([title, hint], i) => h('li', { class: done.has(i) ? 'done' : '' }, done.has(i) ? '✅ ' : '⬜ ', title, h('details', { class: 'small' }, h('summary', {}, 'Hint'), h('code', {}, hint)))), h('p', { class: 'small muted' }, `${done.size} of ${CHALLENGES.length} done`));
+  };
+
+  const send = () => {
+    const req = { method: method.value, url: url.value, headers: headers.value, body: ['POST', 'PUT'].includes(method.value) ? body.value : '' };
+    const r = request(api, req);
+    api = r.api;
+    const { path, query } = splitUrl(req.url);
+    let error = '';
+    try {
+      error = JSON.parse(r.body || '{}').error || '';
+    } catch {}
+    log.push({ method: req.method, path, query: new URLSearchParams(query).toString(), status: r.status, error });
+    const kind = r.status < 300 ? 'ok' : r.status < 500 ? 'bad' : 'bad';
+    const parsed = r.body ? parseJSON(r.body) : null;
+    const where = h('p', { class: 'small mono ht-where', hidden: true });
+    const code = asCode(req);
+    out.replaceChildren(
+      h('div', { class: `ht-status ${kind}` }, h('b', { class: 'mono' }, `${r.status} ${r.statusText}`), ' ', h('span', { class: 'small' }, STATUS[r.status]?.[1] || '')),
+      h('div', { class: 'ht-heads mono small' }, Object.entries(r.headers).map(([k, v]) => h('div', {}, h('span', { class: 'ht-key' }, k), ': ', v))),
+      parsed?.ok ? h('div', { class: 'ht-tree' }, jsonTree(parsed.value, (keys) => ((where.hidden = false), (where.textContent = `JavaScript: ${accessPath(keys).js}    Python: ${accessPath(keys).py}`)))) : h('p', { class: 'muted small' }, '(no body)'),
+      where,
+      h('details', { class: 'small' }, h('summary', {}, 'What was sent over the network'), h('pre', { class: 'mono ht-pre' }, rawRequest(req))),
+      h('details', { class: 'small' }, h('summary', {}, 'The same request as code'), h('p', { class: 'muted' }, 'JavaScript'), h('pre', { class: 'mono ht-pre' }, code.js), h('p', { class: 'muted' }, 'Python'), h('pre', { class: 'mono ht-pre' }, code.py)),
+    );
+    drawChallenges();
+  };
+  url.onkeydown = (e) => e.key === 'Enter' && (e.preventDefault(), send());
+
+  showBody();
+  drawChallenges();
+  return h('div', {},
+    panel('📡 Send a request',
+      h('p', { class: 'small muted' }, 'A pretend school API at school.example. Nothing is sent anywhere.'),
+      h('div', { class: 'row ht-line' }, method, url, h('button', { type: 'button', class: 'btn primary', onclick: send }, 'Send')),
+      h('div', { class: 'row git-chips' }, EXAMPLES.map(([label, m, u, hd = '', b = '']) => h('button', { type: 'button', class: 'chip', onclick: () => ((method.value = m), (url.value = u), (headers.value = hd), (body.value = b), showBody(), send()) }, label))),
+      h('details', { class: 'small' }, h('summary', {}, 'Headers'), headers),
+      bodyBox,
+      out,
+      h('div', { class: 'row' }, h('button', { type: 'button', class: 'btn small', onclick: () => ((api = newApi()), out.replaceChildren(h('p', { class: 'muted small' }, 'The pretend data is back to how it started.'))) }, '🔄 Reset the data')),
+    ),
+    panel('🎯 Challenges', clist),
+    panel('📖 Status codes',
+      h('ul', { class: 'small ht-codes' }, Object.entries(STATUS).map(([c, [t, d]]) => h('li', {}, h('b', { class: 'mono' }, `${c} ${t}`), ': ', d))),
+      h('p', { class: 'small' }, h('b', {}, 'Methods: '), h('code', {}, 'GET'), ' reads, ', h('code', {}, 'POST'), ' makes something new, ', h('code', {}, 'PUT'), ' changes it, ', h('code', {}, 'DELETE'), ' removes it.')),
+  );
+}
+
+function jsonTab() {
+  const ta = h('textarea', { class: 'mono', rows: 12, spellcheck: 'false', 'aria-label': 'JSON' }, SAMPLE_JSON);
+  const out = h('div', { 'aria-live': 'polite' });
+  const draw = () => {
+    const p = parseJSON(ta.value);
+    if (!p.ok) return out.replaceChildren(h('p', { class: 'ht-status bad small' }, `❌ Line ${p.line}, column ${p.col}: ${p.message}`));
+    const where = h('p', { class: 'small mono ht-where' }, 'Click a value to see how to get it in code.');
+    out.replaceChildren(h('p', { class: 'ht-status ok small' }, '✅ This is valid JSON.'), h('div', { class: 'ht-tree' }, jsonTree(p.value, (keys, v) => (where.textContent = `JavaScript: ${accessPath(keys).js}    Python: ${accessPath(keys).py}    → ${JSON.stringify(v)}`))), where);
+  };
+  ta.oninput = draw;
+  draw();
+  const broken = (label, text) => h('button', { type: 'button', class: 'chip', onclick: () => ((ta.value = text), draw()) }, label);
+  return panel('🧾 Check JSON',
+    h('p', { class: 'small muted' }, 'Type or paste JSON. Mistakes are explained in plain English.'),
+    h('div', { class: 'row git-chips' }, broken('Sample', SAMPLE_JSON), broken('Single quotes', "{'name': 'Ploy'}"), broken('Extra comma', '{"a": 1, "b": 2,}'), broken('No quotes on a key', '{name: "Ploy"}'), broken('Missing comma', '{"a": 1 "b": 2}')),
+    ta, out);
+}
+
+export function lab() {
+  return labTabs([
+    ['📡 Requests', requestTab],
+    ['🧾 JSON', jsonTab],
+  ]);
+}

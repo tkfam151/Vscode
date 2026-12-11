@@ -40,8 +40,49 @@ export function noteHtml(md) {
   return '<!doctype html>' + doc.documentElement.outerHTML;
 }
 
-/** A note shown in a frame that runs no scripts; it grows to fit its text. */
-export function noteFrame(md) {
+/** ▶ Puts a Run button on each Python code block of a note (in a frame that runs no scripts): the code
+ * runs in the same Python as the workspace, here in the page, and its output appears under the block. */
+function addRunButtons(doc, fit) {
+  const blocks = [...doc.querySelectorAll('pre > code')].filter((c) => /language-(python|py)\b/.test(c.className));
+  for (const code of blocks) {
+    const pre = code.parentElement;
+    const out = doc.createElement('pre');
+    out.className = 'run-out';
+    out.hidden = true;
+    const btn = doc.createElement('button');
+    btn.type = 'button';
+    btn.className = 'run-btn';
+    btn.textContent = '▶ Run';
+    btn.addEventListener('click', async () => {
+      btn.disabled = true;
+      btn.textContent = '⏳ Running…';
+      out.hidden = false;
+      out.textContent = '';
+      fit();
+      try {
+        const { runPython } = await import('./contest.js');
+        const input = code.textContent.includes('input(') ? (window.prompt('This program asks for input. Type each answer on its own line, separated by ; ') || '').split(';').join('\n') : '';
+        const r = await runPython(code.textContent, input, 20000);
+        out.textContent = r.output.trimEnd() || '(no output)';
+      } catch (e) {
+        out.textContent = `Couldn't run it: ${e.message}`;
+      }
+      btn.disabled = false;
+      btn.textContent = '▶ Run again';
+      fit();
+    });
+    pre.after(btn, out);
+  }
+  if (blocks.length) {
+    const st = doc.createElement('style');
+    st.textContent = '.run-btn{font:600 13px system-ui,sans-serif;margin:-4px 0 10px;padding:4px 10px;border:1px solid #c7cede;border-radius:6px;background:#fff;color:#1c2333;cursor:pointer}.run-btn:disabled{opacity:.6}.run-out{background:#0f172a;color:#e2e8f0;margin-top:-4px;white-space:pre-wrap}';
+    doc.head.append(st);
+  }
+}
+
+/** A note shown in a frame that runs no scripts; it grows to fit its text. With { runCode: true },
+ * Python code blocks get a Run button. */
+export function noteFrame(md, { runCode = false } = {}) {
   const frame = h('iframe', { class: 'note-frame', sandbox: 'allow-same-origin allow-popups allow-popups-to-escape-sandbox', title: 'Note' });
   frame.srcdoc = noteHtml(md);
   const fit = () => {
@@ -50,6 +91,7 @@ export function noteFrame(md) {
     } catch {}
   };
   frame.addEventListener('load', () => {
+    if (runCode && frame.contentDocument) addRunButtons(frame.contentDocument, fit);
     fit();
     for (const img of frame.contentDocument?.images || []) img.addEventListener('load', fit);
   });
@@ -133,7 +175,7 @@ export function materialsPanel({ backend, classId, canEdit = false, staff = canE
       return h(
         'div',
         { class: 'mat-body' },
-        noteFrame(m.body),
+        noteFrame(m.body, { runCode: featureOn(features, 'noterun') }),
         mayPresent() && h('div', { class: 'row' }, h('button', { class: 'btn small', title: 'Full screen. A line with just --- starts a new slide.', onclick: () => present({ slides: noteSlides(m.body), title: m.title }) }, '📽 Present as slides')),
       );
     if (m.kind === 'link') return null;

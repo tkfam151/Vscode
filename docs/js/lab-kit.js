@@ -1,0 +1,293 @@
+// Small pure helpers for the web colours, public-key, Game of Life and web address labs.
+// No page code here, so they can be tested in Node.
+
+// ---- colours ----
+export const clamp = (n, lo, hi) => Math.min(hi, Math.max(lo, n));
+export function hexToRgb(hex) {
+  let x = String(hex).trim().replace(/^#/, '');
+  if (/^[0-9a-f]{3}$/i.test(x)) x = x.replace(/./g, (c) => c + c);
+  if (!/^[0-9a-f]{6}$/i.test(x)) return null;
+  return [0, 2, 4].map((i) => parseInt(x.slice(i, i + 2), 16));
+}
+export const rgbToHex = (rgb) => '#' + rgb.map((v) => clamp(Math.round(v), 0, 255).toString(16).padStart(2, '0')).join('');
+export function rgbToHsl([r, g, b]) {
+  [r, g, b] = [r / 255, g / 255, b / 255];
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  const l = (max + min) / 2;
+  if (max === min) return [0, 0, Math.round(l * 100)];
+  const d = max - min;
+  const s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+  let hue = max === r ? (g - b) / d + (g < b ? 6 : 0) : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  return [Math.round(hue * 60) % 360, Math.round(s * 100), Math.round(l * 100)];
+}
+export function hslToRgb([hh, ss, ll]) {
+  const s = ss / 100;
+  const l = ll / 100;
+  const k = (n) => (n + hh / 30) % 12;
+  const a = s * Math.min(l, 1 - l);
+  const f = (n) => l - a * Math.max(-1, Math.min(k(n) - 3, 9 - k(n), 1));
+  return [f(0), f(8), f(4)].map((v) => Math.round(v * 255));
+}
+const lum = (rgb) => {
+  const [r, g, b] = rgb.map((v) => {
+    v /= 255;
+    return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+};
+/** WCAG contrast ratio between two colours, from 1 to 21. */
+export function contrast(a, b) {
+  const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p);
+  return Math.round(((x + 0.05) / (y + 0.05)) * 100) / 100;
+}
+
+// ---- public-key (RSA with small numbers) ----
+export const gcd = (a, b) => (b ? gcd(b, a % b) : Math.abs(a));
+export function modpow(base, exp, mod) {
+  let r = 1n;
+  let b = BigInt(base) % BigInt(mod);
+  let e = BigInt(exp);
+  const m = BigInt(mod);
+  while (e > 0n) {
+    if (e & 1n) r = (r * b) % m;
+    b = (b * b) % m;
+    e >>= 1n;
+  }
+  return Number(r);
+}
+export function modInverse(a, m) {
+  let [r0, r1, s0, s1] = [a, m, 1, 0];
+  while (r1) {
+    const q = Math.floor(r0 / r1);
+    [r0, r1] = [r1, r0 - q * r1];
+    [s0, s1] = [s1, s0 - q * s1];
+  }
+  return r0 === 1 ? ((s0 % m) + m) % m : null;
+}
+export const isPrime = (n) => {
+  if (n < 2 || !Number.isInteger(n)) return false;
+  for (let i = 2; i * i <= n; i++) if (n % i === 0) return false;
+  return true;
+};
+/** Keys from two primes: { n, phi, e, d } or { error }. */
+export function rsaKeys(p, q, e = 0) {
+  if (!isPrime(p) || !isPrime(q)) return { error: 'Both numbers must be prime.' };
+  if (p === q) return { error: 'Pick two different primes.' };
+  const n = p * q;
+  if (n < 128) return { error: 'p × q must be at least 128 so every letter code fits. Try bigger primes.' };
+  const phi = (p - 1) * (q - 1);
+  if (!e) for (e = 3; gcd(e, phi) !== 1; e += 2);
+  if (gcd(e, phi) !== 1 || e <= 1 || e >= phi) return { error: `e must be between 1 and ${phi} and share no factor with ${phi}.` };
+  return { n, phi, e, d: modInverse(e, phi) };
+}
+export const encrypt = (text, e, n) => [...text].map((c) => modpow(c.codePointAt(0), e, n));
+export const decrypt = (nums, d, n) => nums.map((x) => String.fromCodePoint(modpow(x, d, n))).join('');
+
+// ---- Game of Life ----
+/** One generation on a wrapping grid of 0s and 1s. rule like "B3/S23". */
+export function lifeStep(grid, rule = 'B3/S23') {
+  const [, b = '3', s = '23'] = /B(\d*)\/S(\d*)/i.exec(rule) || [];
+  const R = grid.length;
+  const C = grid[0].length;
+  return grid.map((row, y) =>
+    row.map((v, x) => {
+      let n = 0;
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) if (dx || dy) n += grid[(y + dy + R) % R][(x + dx + C) % C];
+      return (v ? s : b).includes(String(n)) ? 1 : 0;
+    }),
+  );
+}
+export const PATTERNS = {
+  Glider: ['.#.', '..#', '###'],
+  Blinker: ['###'],
+  Toad: ['.###', '###.'],
+  Beacon: ['##..', '##..', '..##', '..##'],
+  'Lightweight spaceship': ['.#..#', '#....', '#...#', '####.'],
+  Pulsar: ['..###...###..', '.............', '#....#.#....#', '#....#.#....#', '#....#.#....#', '..###...###..', '.............', '..###...###..', '#....#.#....#', '#....#.#....#', '#....#.#....#', '.............', '..###...###..'],
+  'R-pentomino': ['.##', '##.', '.#.'],
+};
+export function place(grid, pattern) {
+  const g = grid.map((r) => r.map(() => 0));
+  const y0 = Math.floor((g.length - pattern.length) / 2);
+  const x0 = Math.floor((g[0].length - pattern[0].length) / 2);
+  pattern.forEach((row, y) => [...row].forEach((c, x) => c === '#' && (g[y0 + y][x0 + x] = 1)));
+  return g;
+}
+
+// ---- web addresses ----
+/** The parts of a web address, each with a short explanation. */
+export function addressParts(text) {
+  const t = String(text).trim();
+  const m = /^(?:([a-z][a-z0-9+.-]*):\/\/)?([^/?#:]*)(?::(\d+))?([^?#]*)(?:\?([^#]*))?(?:#(.*))?$/i.exec(t);
+  if (!m || !m[2]) return null;
+  const [, scheme = '', host, port = '', path = '', query = '', frag = ''] = m;
+  const labels = host.split('.').filter(Boolean);
+  const parts = [];
+  if (scheme) parts.push(['scheme', `${scheme}://`, scheme === 'https' ? 'How to talk to the server. https means the connection is encrypted.' : 'How to talk to the server. http is not encrypted.']);
+  if (labels.length > 2) parts.push(['subdomain', labels.slice(0, -2).join('.') + '.', 'A part of the site, chosen by whoever owns the domain.']);
+  parts.push(['domain', labels.slice(-2).join('.'), 'The name someone registered. DNS turns it into an IP address.']);
+  if (port) parts.push(['port', `:${port}`, 'Which "door" on the server. Normally hidden: 443 for https, 80 for http.']);
+  if (path) parts.push(['path', path, 'Which page or file on that server.']);
+  if (query) parts.push(['query', `?${query}`, 'Extra information for the page, as name=value pairs joined by &.']);
+  if (frag) parts.push(['fragment', `#${frag}`, 'A place inside the page. It never leaves the browser.']);
+  return { scheme, host: host.toLowerCase(), port, path, query, frag, labels, parts };
+}
+/** A pretend DNS lookup: the servers asked, in order, and a made-up but stable IP address. */
+export function dnsSteps(host) {
+  const labels = String(host).toLowerCase().split('.').filter(Boolean);
+  let hsh = 2166136261;
+  for (const c of labels.join('.')) hsh = Math.imul(hsh ^ c.charCodeAt(0), 16777619) >>> 0;
+  const ip = `${93 + (hsh % 100)}.${(hsh >>> 8) % 256}.${(hsh >>> 16) % 256}.${1 + ((hsh >>> 24) % 254)}`;
+  const tld = labels.at(-1) || '';
+  const domain = labels.slice(-2).join('.');
+  return {
+    ip,
+    steps: [
+      ['💻 Your computer', `Is ${host} in my cache? No. I'll ask my resolver.`],
+      ['🏠 Resolver (your internet provider)', `Not in my cache either. I'll ask a root server.`],
+      ['🌍 Root server', `I don't know ${host}, but the .${tld} servers do.`],
+      [`📚 .${tld} server`, `I don't know ${host}, but the name server for ${domain} does.`],
+      [`🏢 Name server for ${domain}`, `${host} is at ${ip}.`],
+      ['🏠 Resolver', `Here it is: ${ip}. I'll remember it for a while (the TTL).`],
+      ['💻 Your computer', `Now I can connect to ${ip} and ask for the page.`],
+    ],
+  };
+}
+
+// ---- HTML ----
+const VOID = new Set(['area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'source', 'track', 'wbr']);
+/** Tags that are never closed, closed without being opened, or closed in the wrong order, with line numbers. */
+export function tagProblems(html) {
+  const out = [];
+  const stack = [];
+  const src = String(html).replace(/<!--[\s\S]*?-->/g, (m) => m.replace(/[^\n]/g, ' '));
+  const re = /<(\/?)([a-zA-Z][a-zA-Z0-9-]*)\b[^>]*?(\/?)>/g;
+  let m;
+  const lineOf = (i) => src.slice(0, i).split('\n').length;
+  while ((m = re.exec(src))) {
+    const [, close, raw, self] = m;
+    const tag = raw.toLowerCase();
+    if (VOID.has(tag) || self) continue;
+    if (!close) stack.push([tag, lineOf(m.index)]);
+    else if (stack.length && stack.at(-1)[0] === tag) stack.pop();
+    else if (stack.some(([t]) => t === tag)) {
+      while (stack.at(-1)[0] !== tag) {
+        const [t, l] = stack.pop();
+        out.push(`Line ${l}: <${t}> is never closed (it should close before </${tag}> on line ${lineOf(m.index)}).`);
+      }
+      stack.pop();
+    } else out.push(`Line ${lineOf(m.index)}: </${tag}> closes a tag that was never opened.`);
+  }
+  for (const [t, l] of stack) if (!['html', 'head', 'body', 'p', 'li'].includes(t)) out.push(`Line ${l}: <${t}> is never closed.`);
+  return out;
+}
+
+// ---- image filters (data is RGBA bytes, like canvas ImageData.data) ----
+export const KERNELS = {
+  blur: [1, 1, 1, 1, 1, 1, 1, 1, 1].map((v) => v / 9),
+  sharpen: [0, -1, 0, -1, 5, -1, 0, -1, 0],
+  edges: [-1, -1, -1, -1, 8, -1, -1, -1, -1],
+};
+export function filterPixel([r, g, b], name, amount = 128) {
+  const grey = Math.round(0.299 * r + 0.587 * g + 0.114 * b);
+  if (name === 'greyscale') return [grey, grey, grey];
+  if (name === 'invert') return [255 - r, 255 - g, 255 - b];
+  if (name === 'threshold') return grey >= amount ? [255, 255, 255] : [0, 0, 0];
+  if (name === 'brightness') return [r, g, b].map((v) => Math.max(0, Math.min(255, v + amount - 128)));
+  if (name === 'sepia') return [0.393 * r + 0.769 * g + 0.189 * b, 0.349 * r + 0.686 * g + 0.168 * b, 0.272 * r + 0.534 * g + 0.131 * b].map((v) => Math.min(255, Math.round(v)));
+  return [r, g, b];
+}
+export function applyFilter(data, w, h, name, amount) {
+  const out = new Uint8ClampedArray(data.length);
+  const k = KERNELS[name];
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      const i = (y * w + x) * 4;
+      let px;
+      if (k) {
+        px = [0, 0, 0];
+        for (let dy = -1; dy <= 1; dy++)
+          for (let dx = -1; dx <= 1; dx++) {
+            const j = (Math.min(h - 1, Math.max(0, y + dy)) * w + Math.min(w - 1, Math.max(0, x + dx))) * 4;
+            const kv = k[(dy + 1) * 3 + dx + 1];
+            for (let c = 0; c < 3; c++) px[c] += data[j + c] * kv;
+          }
+      } else px = filterPixel([data[i], data[i + 1], data[i + 2]], name, amount);
+      out[i] = px[0];
+      out[i + 1] = px[1];
+      out[i + 2] = px[2];
+      out[i + 3] = data[i + 3];
+    }
+  return out;
+}
+
+// ---- memory diagrams ----
+/** Python that runs `code` and prints @@MEM@@ then JSON steps: [{ line, frames: [{ name, vars: {name: ref} }], heap: {id: obj}, out }]. */
+export function memWrap(code) {
+  return `import sys as _sys, json as _json, io as _io
+_steps = []
+_out = _io.StringIO()
+_real = _sys.stdout
+_sys.stdout = _out
+_PRIM = (int, float, bool, str, type(None))
+def _ref(v, heap, ids):
+    if isinstance(v, _PRIM):
+        r = repr(v)
+        return {'v': r if len(r) <= 30 else r[:27] + '...'}
+    k = id(v)
+    if k not in ids:
+        ids[k] = len(ids) + 1
+        n = ids[k]
+        if len(heap) > 40:
+            heap[n] = {'t': type(v).__name__, 'items': [{'v': '...'}]}
+        elif isinstance(v, (list, tuple, set)):
+            heap[n] = {'t': type(v).__name__, 'items': None}
+            heap[n]['items'] = [_ref(x, heap, ids) for x in list(v)[:12]]
+        elif isinstance(v, dict):
+            heap[n] = {'t': 'dict', 'pairs': None}
+            heap[n]['pairs'] = [[repr(a)[:20], _ref(b, heap, ids)] for a, b in list(v.items())[:12]]
+        elif hasattr(v, '__dict__') and not callable(v):
+            heap[n] = {'t': type(v).__name__, 'pairs': None}
+            heap[n]['pairs'] = [[a, _ref(b, heap, ids)] for a, b in list(vars(v).items())[:12]]
+        else:
+            heap[n] = {'t': type(v).__name__, 'items': [], 'fn': True}
+    return {'r': ids[k]}
+def _keep(name, v):
+    return not name.startswith('_') and not isinstance(v, type(_sys)) and not callable(v)
+def _snap(frame, line):
+    frames = []
+    f = frame
+    while f is not None and f.f_code.co_filename == '<mem>':
+        if f.f_code.co_name == '<module>' or f.f_code.co_flags & 1:
+            frames.append(f)
+        f = f.f_back
+    frames.reverse()
+    heap, ids = {}, {}
+    fr = []
+    for f in frames:
+        name = 'Global' if f.f_code.co_name == '<module>' else f.f_code.co_name + '()'
+        items = f.f_globals if f.f_code.co_name == '<module>' else f.f_locals
+        fr.append({'name': name, 'vars': {k: _ref(v, heap, ids) for k, v in list(items.items()) if _keep(k, v)}})
+    _steps.append({'line': line, 'frames': fr, 'heap': heap, 'out': _out.getvalue()[-400:]})
+def _t(frame, event, arg):
+    if frame.f_code.co_filename != '<mem>':
+        return None
+    if len(_steps) >= 300:
+        raise RuntimeError('too many steps to show (over 300)')
+    if event in ('line', 'return') and (frame.f_code.co_name == '<module>' or frame.f_code.co_flags & 1):
+        _snap(frame, frame.f_lineno)
+    return _t
+_err = ''
+try:
+    _c = compile(${JSON.stringify(code)}, '<mem>', 'exec')
+    _sys.settrace(_t)
+    exec(_c, {'__name__': '__main__'})
+except Exception as _e:
+    _err = type(_e).__name__ + ': ' + str(_e)
+finally:
+    _sys.settrace(None)
+    _sys.stdout = _real
+print('@@MEM@@' + _json.dumps({'steps': _steps, 'error': _err}))
+`;
+}

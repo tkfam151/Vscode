@@ -2023,6 +2023,26 @@ async function main() {
   }
   $('previewBtn').onclick = () => ($('preview').hidden ? showPreview() : (($('preview').hidden = true), fit()));
   $('previewClose').onclick = () => (($('preview').hidden = true), fit());
+  // 📱 Screen sizes: show the page as a phone, tablet or laptop would, scaled down to fit the panel.
+  let previewW = 0;
+  const sizePreview = () => {
+    const f = $('previewFrame');
+    const box = $('preview');
+    if (!previewW || box.hidden) return f.removeAttribute('style');
+    const room = box.clientWidth - 8;
+    const scale = Math.min(1, room / previewW);
+    const tall = (box.clientHeight - $('previewHead').offsetHeight - 8) / scale;
+    f.style.cssText = `flex:none;width:${previewW}px;height:${tall}px;transform:scale(${scale});transform-origin:top left;margin:4px ${Math.max(4, (room - previewW * scale) / 2)}px 0;box-shadow:0 0 0 1px var(--line);`;
+    $('previewName').title = `${previewW} px wide, shown at ${Math.round(scale * 100)}%`;
+  };
+  $('previewSizes').hidden = !on('previewsizes');
+  for (const b of $('previewSizes').children)
+    b.onclick = () => {
+      previewW = Number(b.dataset.w);
+      for (const x of $('previewSizes').children) x.setAttribute('aria-pressed', String(x === b));
+      sizePreview();
+    };
+  new ResizeObserver(sizePreview).observe($('preview'));
 
   // ------------------------------------------------------------- terminal --
   const term = new Terminal({
