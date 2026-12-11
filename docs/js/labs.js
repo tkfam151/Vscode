@@ -9,6 +9,7 @@ export const LABS = [
   ['data', '🖼', 'Pictures, sound and text as data', 'Draw pixels and see the binary, colour depth and file size, sound sampling, and characters as codes.', 'labdata', () => import('./lab-data.js')],
   ['sort', '📶', 'Sorting and searching', 'Step through bubble, insertion and merge sort, linear and binary search. Guess each step.', 'labsort', () => import('./lab-sort.js')],
   ['cipher', '🔐', 'Ciphers and security', 'Caesar and Vigenère ciphers, crack a message by letter counts, password strength and hashing.', 'labcipher', () => import('./lab-cipher.js')],
+  ['rsa', '🔑', 'Public-key encryption', 'RSA with small primes: make a public and a private key, lock and unlock a message, and see why big keys are safe.', 'labrsa', () => import('./lab-rsa.js')],
   ['network', '🌐', 'Network simulator', 'Send packets across a network, break links and watch them reroute, and see the protocol layers.', 'labnetwork', () => import('./lab-network.js')],
   ['compress', '🗜', 'Compression', 'Run-length encoding and building a Huffman tree, with the bits saved.', 'labcompress', () => import('./lab-compress.js')],
   ['logic', '⚡', 'Logic gates', 'Build circuits from AND, OR, NOT, XOR, NAND and NOR, see the truth table and expression, and solve challenges.', 'lablogic', () => import('./lab-logic.js')],

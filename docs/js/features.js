@@ -181,6 +181,7 @@ export const FEATURES = [
   ['labdata', '🖼 Lab: pictures, sound and text as data', 'Pixels and colour depth, file sizes, sound sampling, and characters as codes.'],
   ['labsort', '📶 Lab: sorting and searching', 'Step through sorting and searching methods and guess each step.'],
   ['labcipher', '🔐 Lab: ciphers and security', 'Caesar and Vigenère ciphers, cracking by letter counts, password strength and hashing.'],
+  ['labrsa', '🔑 Lab: public-key encryption', 'RSA with small primes: the two keys, encrypting and decrypting a message, and breaking a tiny key.'],
   ['labnetwork', '🌐 Lab: network simulator', 'Packets, routes, broken links and the protocol layers.'],
   ['labcompress', '🗜 Lab: compression', 'Run-length encoding and Huffman trees.'],
   ['lablogic', '⚡ Lab: logic gates', 'Build circuits, truth tables, expressions and challenges.'],

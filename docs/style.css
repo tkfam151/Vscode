@@ -2908,3 +2908,10 @@ tr.sel td { background: color-mix(in srgb, var(--primary) 8%, #fff); font-weight
 .cl-sample p { margin: 4px 0 0; }
 .cl-marks { list-style: none; padding: 0; margin: 4px 0; }
 .cl-ok { color: var(--ok-text); } .cl-bad { color: #b91c1c; }
+/* 🔑 Public-key lab */
+.rsa-steps { margin: 4px 0; padding-left: 20px; }
+.rsa-keys { display: flex; gap: 8px; flex-wrap: wrap; }
+.rsa-key { flex: 1; min-width: 180px; border-radius: 8px; padding: 8px 10px; display: flex; flex-direction: column; gap: 2px; font-size: 13px; }
+.rsa-key.pub { background: var(--ok-bg); color: var(--ok-text); } .rsa-key.priv { background: #fee2e2; color: #991b1b; }
+.rsa-grid { display: flex; flex-wrap: wrap; gap: 4px; margin: 6px 0; }
+.rsa-grid > div { display: flex; flex-direction: column; align-items: center; border: 1px solid var(--line); border-radius: 6px; padding: 2px 6px; min-width: 36px; }

@@ -193,6 +193,7 @@ Anyone can use it, run their own copy for their school or club, and help improve
   - 🖼 **Pictures, sound and text** (`labdata`): a pixel editor with 1/2/4-bit colour and its binary, picture and sound file-size calculators, a sampling demo (sample rate and bit depth), and characters as ASCII/Unicode/UTF-8.
   - 📶 **Sorting and searching** (`labsort`): bubble, insertion and merge sort, linear and binary search, step by step with comparison counts; 🤔 guess mode asks what happens next; a "which is faster" table.
   - 🔐 **Ciphers and security** (`labcipher`): Caesar and Vigenère, cracking a Caesar message by letter counts and brute force, password strength (time to crack), and SHA-256 hashing.
+  - 🔑 **Public-key encryption** (`labrsa`): RSA with two small primes, worked step by step (n, φ, e and d), a message locked letter by letter with the public key and unlocked with the private key, and a button that breaks a tiny key to show why real keys are huge.
   - 🌐 **Network simulator** (`labnetwork`): send a message as packets across routers; break links and packets reroute, arrive out of order or get lost; TCP/IP layers; IPv4 checker and binary.
   - 🗜 **Compression** (`labcompress`): run-length encoding of text and a picture, and Huffman coding step by step with the tree, codes and bits saved.
   - ⚡ **Logic gates** (`lablogic`): drag AND, OR, NOT, XOR, NAND and NOR gates, wire them, switch the inputs and see the truth table and expression; 8 challenges (some with only certain gates) and a truth-table quiz.
