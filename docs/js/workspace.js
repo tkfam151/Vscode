@@ -2912,6 +2912,14 @@ async function main() {
   // 📸 a picture of the chosen lines, with a grey ClassCode watermark
   const codePicture = () => active && import('./codepic.js').then((m) => m.codePictureDialog({ monaco, editor, path: active }));
   $('picBtn').onclick = codePicture;
+  // ⏱ focus timer and pair swap timer (kept on this device)
+  if (on('focustimer') || on('pairswap')) {
+    $('timerBtn').hidden = false;
+    const first = (n) => (n || '').split(/\s+/)[0];
+    $('timerBtn').onclick = () =>
+      import('./ws-timer.js').then((m) => m.openTimer({ focus: on('focustimer'), pair: on('pairswap'), names: isPartner ? [first(user.displayName), first(info.studentName)] : [first(user.displayName), ''] }));
+    import('./ws-timer.js').then((m) => m.resumeTimer());
+  }
   editor.addAction({ id: 'cc-code-picture', label: '📸 Picture of these lines', contextMenuGroupId: '9_cutcopypaste', contextMenuOrder: 9, precondition: null, run: () => on('codepicture') && codePicture() });
   $('datasetsBtn').onclick = () => {
     const dlg = document.createElement('dialog');

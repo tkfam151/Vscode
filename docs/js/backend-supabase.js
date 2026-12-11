@@ -1232,6 +1232,9 @@ export function create(url, anonKey) {
       ok(await sb.from('class_seating').upsert({ class_id: classId, cols, rows, layout, updated_at: new Date().toISOString() }));
     },
 
+    async myActivityDays(days = 189) {
+      return ok(await sb.rpc('my_activity_days', { p_days: days })) || [];
+    },
     async myPartner(classId) {
       return ok(await sb.rpc('my_partner', { p_class: classId }));
     },

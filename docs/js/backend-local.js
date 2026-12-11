@@ -3599,6 +3599,17 @@ export function create({ tryDemo = false } = {}) {
       save(db);
     },
 
+    // 🔥 the days the student had a workspace open, and for how long
+    async myActivityDays(days = 189) {
+      need();
+      const db = load();
+      const ws = new Set(db.enrollments.filter((e) => e.studentId === me.id && (e.kind || 'student') === 'student').map((e) => e.id));
+      const from = localDay(new Date(Date.now() - Math.min(Math.max(days, 1), 400) * 86400000));
+      const out = new Map();
+      for (const a of db.attendance || []) if (ws.has(a.workspaceId) && a.day >= from) out.set(a.day, (out.get(a.day) || 0) + (a.minutes || 0));
+      return [...out].map(([day, minutes]) => ({ day, minutes })).sort((x, y) => x.day.localeCompare(y.day));
+    },
+
     async myPartner(classId) {
       need();
       const db = load();

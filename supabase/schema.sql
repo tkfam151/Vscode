@@ -5871,6 +5871,17 @@ begin
           where e.class_id = p_class and e.kind = 'student') x);
 end $$;
 
+-- 🔥 Coding streak: the days the student had one of their workspaces open, and for how long
+create or replace function public.my_activity_days(p_days int default 189) returns json
+language sql stable security definer set search_path = '' as $$
+  select coalesce(json_agg(json_build_object('day', d.day, 'minutes', d.minutes) order by d.day), '[]'::json)
+  from (select a.day, sum(a.minutes)::int as minutes
+        from public.attendance a join public.enrollments e on e.id = a.workspace_id
+        where e.student_id = (select auth.uid()) and e.kind = 'student'
+          and a.day >= current_date - least(greatest(p_days, 1), 400)
+        group by a.day) d;
+$$;
+
 -- 📓 My errors: the student's own list, with how they fix each one
 create or replace function public.my_errors() returns json
 language sql stable security definer set search_path = '' as $$
@@ -6239,6 +6250,8 @@ revoke all on function public.puzzle_solve(date, int, int) from public, anon;
 grant execute on function public.puzzle_solve(date, int, int) to authenticated;
 revoke all on function public.puzzle_board(uuid, date) from public, anon;
 grant execute on function public.puzzle_board(uuid, date) to authenticated;
+revoke all on function public.my_activity_days(int) from public, anon;
+grant execute on function public.my_activity_days(int) to authenticated;
 revoke all on function public.my_snippet_list() from public, anon;
 grant execute on function public.my_snippet_list() to authenticated;
 revoke all on function public.save_my_snippet(text, text, text) from public, anon;
