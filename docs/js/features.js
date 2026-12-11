@@ -197,6 +197,7 @@ export const FEATURES = [
   ['labcpu', '🖥 Lab: tiny CPU', 'The fetch–decode–execute cycle with registers and memory.'],
   ['labstructures', '🧱 Lab: data structures', 'Stacks, queues, linked lists and binary trees.'],
   ['labrecursion', '🌀 Lab: recursion view', 'The call stack and call tree of a recursive Python function.'],
+  ['labmemory', '🧠 Lab: memory diagrams', 'Python stepped line by line with names drawn pointing at their objects: lists, dictionaries and class objects.'],
   ['labsql', '🗃 Lab: SQL playground', 'Query sample tables, with challenges.'],
   ['labdatasci', '📊 Lab: data lab', 'CSV data as a table, summaries and charts, and Python to explore it.'],
   ['spritemaker', '👾 Sprite maker', 'Pixel-art sprites with animation frames, saved as PNG, sprite sheet or Python game-kit code (in the CS labs).'],

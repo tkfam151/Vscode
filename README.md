@@ -210,6 +210,7 @@ Anyone can use it, run their own copy for their school or club, and help improve
   - 🖥 **Tiny CPU** (`labcpu`): a simple assembly language (LOAD, STORE, ADD, SUB, SET, JUMP, JUMPZ, JUMPN, INPUT, OUTPUT, HALT) with labels and 32 memory cells. Shows fetch, decode and execute and the PC, MAR, MDR, CIR and ACC registers.
   - 🧱 **Data structures** (`labstructures`): a stack, a circular queue, a linked list with its free list, and a binary search tree with pre-, in- and post-order traversals.
   - 🌀 **Recursion** (`labrecursion`): runs a Python function and shows the call stack and the call tree as each call starts and returns.
+  - 🧠 **Memory diagrams** (`labmemory`): run a short Python program and step through it line by line. Each frame's variables point at numbered objects (lists, tuples, dictionaries, objects made from a class), so two names for one list, `copy()`, objects and a function's own variables are easy to see. Five examples to start from.
   - 🗃 **SQL playground** (`labsql`): School and Library example databases with challenges. Queries run in SQLite in the browser, and challenge answers are checked against the expected rows.
 - 🛠 **Making things** (in the CS labs hub):
   - 📊 **Data lab** (`labdatasci`): open a CSV file or a sample (class marks, weather, screen time). Sort and filter the table, see the mean, median and range of each column, and draw bar, line and scatter charts (with the mean for each group). A Python tab gets the data as `rows`, and `bar()`, `line()` and `scatter()` draw charts on the page.

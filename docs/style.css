@@ -2942,3 +2942,16 @@ tr.sel td { background: color-mix(in srgb, var(--primary) 8%, #fff); font-weight
 .fl-canvas { width: 100%; image-rendering: pixelated; border: 1px solid var(--line); border-radius: 6px; cursor: crosshair; }
 .fl-kernel { display: grid; grid-template-columns: repeat(3, auto); gap: 2px; width: max-content; }
 .fl-kernel span { border: 1px solid var(--line); border-radius: 4px; padding: 2px 6px; text-align: center; }
+/* 🧠 Memory diagrams lab */
+.mem-code { margin: 6px 0; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; max-height: 220px; overflow: auto; font-size: 13px; }
+.mem-now { background: #fef3c7; }
+.mem-two { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px; }
+.mem-col h4 { margin: 0 0 4px; }
+.mem-frame, .mem-obj { border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; margin-bottom: 6px; }
+.mem-obj { border-left: 4px solid var(--c); }
+.mem-id { font-weight: 700; color: var(--c); }
+.mem-vars { border: 0; width: auto; }
+.mem-vars td { padding: 1px 8px 1px 0; border: 0; font-size: 13px; }
+.mem-ref { font-weight: 700; color: var(--c); }
+.mem-items { display: flex; flex-wrap: wrap; gap: 3px; margin-top: 4px; }
+.mem-cell { border: 1px solid var(--line); border-radius: 4px; padding: 1px 6px; display: flex; flex-direction: column; align-items: center; font-size: 13px; }

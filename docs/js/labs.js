@@ -29,6 +29,7 @@ export const LABS = [
   ['cpu', '🖥', 'Tiny CPU', 'Watch fetch, decode and execute step by step, with PC, MAR, MDR, CIR, ACC and memory.', 'labcpu', () => import('./lab-cpu.js'), 'exam'],
   ['structures', '🧱', 'Data structures', 'Stacks, circular queues, linked lists and binary search trees, drawn as you change them.', 'labstructures', () => import('./lab-structures.js'), 'exam'],
   ['recursion', '🌀', 'Recursion view', 'Run a Python function and watch the calls stack up and unwind, with a call tree.', 'labrecursion', () => import('./lab-recursion.js'), 'exam'],
+  ['memory', '🧠', 'Memory diagrams', 'Step through Python and see each name as an arrow to its object, so shared lists and class objects make sense.', 'labmemory', () => import('./lab-memory.js'), 'exam'],
   ['schedule', '🗂', 'CPU scheduling', 'First come first served, shortest job, shortest remaining time and round robin as timelines, with the waiting times.', 'labschedule', () => import('./lab-schedule.js'), 'exam'],
   ['parse', '🌳', 'Tokeniser and parser', 'Split a line of code into tokens, see its syntax tree, then work it out in postfix on a stack.', 'labparse', () => import('./lab-parse.js'), 'exam'],
   ['sql', '🗃', 'SQL playground', 'Sample tables to query with SELECT, WHERE, ORDER BY, GROUP BY and JOIN, plus challenges.', 'labsql', () => import('./lab-sql.js'), 'exam'],

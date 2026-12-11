@@ -221,3 +221,73 @@ export function applyFilter(data, w, h, name, amount) {
     }
   return out;
 }
+
+// ---- memory diagrams ----
+/** Python that runs `code` and prints @@MEM@@ then JSON steps: [{ line, frames: [{ name, vars: {name: ref} }], heap: {id: obj}, out }]. */
+export function memWrap(code) {
+  return `import sys as _sys, json as _json, io as _io
+_steps = []
+_out = _io.StringIO()
+_real = _sys.stdout
+_sys.stdout = _out
+_PRIM = (int, float, bool, str, type(None))
+def _ref(v, heap, ids):
+    if isinstance(v, _PRIM):
+        r = repr(v)
+        return {'v': r if len(r) <= 30 else r[:27] + '...'}
+    k = id(v)
+    if k not in ids:
+        ids[k] = len(ids) + 1
+        n = ids[k]
+        if len(heap) > 40:
+            heap[n] = {'t': type(v).__name__, 'items': [{'v': '...'}]}
+        elif isinstance(v, (list, tuple, set)):
+            heap[n] = {'t': type(v).__name__, 'items': None}
+            heap[n]['items'] = [_ref(x, heap, ids) for x in list(v)[:12]]
+        elif isinstance(v, dict):
+            heap[n] = {'t': 'dict', 'pairs': None}
+            heap[n]['pairs'] = [[repr(a)[:20], _ref(b, heap, ids)] for a, b in list(v.items())[:12]]
+        elif hasattr(v, '__dict__') and not callable(v):
+            heap[n] = {'t': type(v).__name__, 'pairs': None}
+            heap[n]['pairs'] = [[a, _ref(b, heap, ids)] for a, b in list(vars(v).items())[:12]]
+        else:
+            heap[n] = {'t': type(v).__name__, 'items': [], 'fn': True}
+    return {'r': ids[k]}
+def _keep(name, v):
+    return not name.startswith('_') and not isinstance(v, type(_sys)) and not callable(v)
+def _snap(frame, line):
+    frames = []
+    f = frame
+    while f is not None and f.f_code.co_filename == '<mem>':
+        if f.f_code.co_name == '<module>' or f.f_code.co_flags & 1:
+            frames.append(f)
+        f = f.f_back
+    frames.reverse()
+    heap, ids = {}, {}
+    fr = []
+    for f in frames:
+        name = 'Global' if f.f_code.co_name == '<module>' else f.f_code.co_name + '()'
+        items = f.f_globals if f.f_code.co_name == '<module>' else f.f_locals
+        fr.append({'name': name, 'vars': {k: _ref(v, heap, ids) for k, v in list(items.items()) if _keep(k, v)}})
+    _steps.append({'line': line, 'frames': fr, 'heap': heap, 'out': _out.getvalue()[-400:]})
+def _t(frame, event, arg):
+    if frame.f_code.co_filename != '<mem>':
+        return None
+    if len(_steps) >= 300:
+        raise RuntimeError('too many steps to show (over 300)')
+    if event in ('line', 'return') and (frame.f_code.co_name == '<module>' or frame.f_code.co_flags & 1):
+        _snap(frame, frame.f_lineno)
+    return _t
+_err = ''
+try:
+    _c = compile(${JSON.stringify(code)}, '<mem>', 'exec')
+    _sys.settrace(_t)
+    exec(_c, {'__name__': '__main__'})
+except Exception as _e:
+    _err = type(_e).__name__ + ': ' + str(_e)
+finally:
+    _sys.settrace(None)
+    _sys.stdout = _real
+print('@@MEM@@' + _json.dumps({'steps': _steps, 'error': _err}))
+`;
+}
