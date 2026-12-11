@@ -79,7 +79,7 @@ async function link() {
     const sent = Number(payload?.t);
     if (sent > 0) $('rm-rtt').textContent = `⏱ ${Math.max(0, Date.now() - sent)} ms`;
     lan = (Array.isArray(payload?.lan) ? payload.lan : []).map(String).find((a) => /^\d{1,3}(\.\d{1,3}){3}:\d{1,5}$/.test(a)) || null;
-    $('rm-fastbox').hidden = !lan;
+    showFast();
     if (first) {
       save('cc-remote-code', code);
       showControls();
@@ -153,9 +153,10 @@ document.addEventListener('visibilitychange', () => {
 });
 
 // ---------------------------------------------------- teacher sign-in --
+// Signed out (or a student): only TAP and the Sign in button. Staff also get ⚡ Faster.
 async function checkSignIn() {
   if (!SUPABASE_URL || !window.supabase) {
-    $('rm-staff').hidden = true;
+    $('rm-signbtn').hidden = true;
     return;
   }
   const sb = getClient();
@@ -167,25 +168,20 @@ async function checkSignIn() {
     isStaff = staff === true;
   }
   testBoard?.setStaff(isStaff);
-  $('rm-signin').hidden = !!user;
+  $('rm-signbtn').hidden = !!user;
   $('rm-signout').hidden = !user;
-  $('rm-who').textContent = !user
-    ? ''
-    : isStaff
-      ? `👩‍🏫 Signed in as ${user.email || 'a teacher'}. Now link the board below. On the board's Wi-Fi, ⚡ Faster then shows the board's screen so you can touch anywhere.`
-      : 'Student accounts can only use the TAP button. Sign out and sign in with a staff account.';
-  $('rm-linkedwho').textContent = !user
-    ? 'Teachers, admins and owners: tap Code, sign in, then link again to get more than TAP.'
-    : isStaff
-      ? `👩‍🏫 Signed in as ${user.email || 'staff'}.`
-      : 'Signed in as a student: TAP only.';
-  $('rm-fast').textContent = isStaff ? '⚡ Faster + 🖥 see the screen (same Wi-Fi)' : '⚡ Faster: connect over this Wi-Fi';
+  if (user) $('rm-staff').hidden = true;
+  $('rm-who').hidden = !user;
+  $('rm-who').textContent = !user ? '' : isStaff ? `👩‍🏫 ${user.email || 'Staff'}` : 'Student account: TAP only.';
+  showFast();
+}
+function showFast() {
+  $('rm-fastbox').hidden = !(isStaff && lan && !testBoard);
 }
 
 $('rm-signbtn').onclick = () => {
-  $('rm-signform').hidden = false;
-  $('rm-signbtn').hidden = true;
-  $('rm-email').focus();
+  $('rm-staff').hidden = !$('rm-staff').hidden;
+  if (!$('rm-staff').hidden) $('rm-email').focus();
 };
 $('rm-signform').onsubmit = async (e) => {
   e.preventDefault();
