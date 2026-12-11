@@ -9,7 +9,8 @@ Rules for every idea:
 - Small and compact: one clean screen, no clutter.
 - Only adds. Existing features stay exactly as they are.
 - Check the README first so nothing is built twice.
-- Stop at 500 features, counted from 11 December 2026.
+- Easy to find: put each feature where people would look, next to related features.
+- Stop at 1000 features built by this daily plan, counted from 11 December 2026. Features added by hand in chat do not count.
 
 ## Done
 
