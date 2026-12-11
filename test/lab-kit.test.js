@@ -37,3 +37,18 @@ test('addresses and dns', () => {
   assert.equal(d.steps.length, 7);
   assert.equal(dnsSteps('www.classcode.net').ip, d.ip);
 });
+
+import { tagProblems, applyFilter, filterPixel } from '../docs/js/lab-kit.js';
+test('html tag problems', () => {
+  assert.deepEqual(tagProblems('<p>Hi <b>there</b></p><img src=x>'), []);
+  assert.match(tagProblems('<div>\n<b>bold</div>')[0], /Line 2: <b> is never closed/);
+  assert.match(tagProblems('<span>x</span></em>')[0], /<\/em> closes a tag that was never opened/);
+  assert.match(tagProblems('<section>')[0], /never closed/);
+});
+test('image filters', () => {
+  assert.deepEqual(filterPixel([255, 0, 0], 'invert'), [0, 255, 255]);
+  assert.deepEqual(filterPixel([200, 200, 200], 'threshold', 128), [255, 255, 255]);
+  const d = new Uint8ClampedArray([10, 20, 30, 255, 10, 20, 30, 255, 10, 20, 30, 255, 10, 20, 30, 255]);
+  assert.deepEqual([...applyFilter(d, 2, 2, 'blur')].slice(0, 4), [10, 20, 30, 255]);
+  assert.deepEqual([...applyFilter(d, 2, 2, 'edges')].slice(0, 4), [0, 0, 0, 255]);
+});

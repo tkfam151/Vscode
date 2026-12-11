@@ -35,6 +35,7 @@ export const LABS = [
   ['sprites', '👾', 'Sprite maker', 'Draw pixel-art sprites with animation frames, then save a PNG or sprite sheet, or code for the Python game kit.', 'spritemaker', () => import('./sprites.js'), 'make'],
   ['chatbot', '🤖', 'Chatbot builder', 'Build a rule-based chatbot from keywords, patterns and replies, chat with it, and get it as Python. No AI.', 'chatbot', () => import('./lab-chatbot.js'), 'make'],
   ['git', '🌿', 'Git playground', 'Type real Git commands and watch commits, branches, merges and conflicts appear as a drawing, with challenges.', 'labgit', () => import('./lab-git.js'), 'make'],
+  ['html', '🌲', 'HTML tree', 'Type HTML and see the tree of tags (the DOM) beside the page, with unclosed tags pointed out and challenges.', 'labhtml', () => import('./lab-html.js'), 'make'],
   ['http', '📡', 'HTTP and JSON', 'Send GET, POST, PUT and DELETE to a pretend school API, read status codes and JSON, and see it as fetch() code.', 'labhttp', () => import('./lab-http.js'), 'make'],
   ['colours', '🌈', 'Web colours', 'One colour as hex, RGB and HSL, and a contrast check that shows whether text on a background is easy to read.', 'labcolours', () => import('./lab-colours.js'), 'make'],
   ['layout', '🎨', 'CSS layout playground', 'Flexbox and grid: change a property and see the boxes move, then match the target layouts.', 'labcss', () => import('./lab-layout.js'), 'make'],

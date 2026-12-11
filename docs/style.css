@@ -2924,5 +2924,15 @@ tr.sel td { background: color-mix(in srgb, var(--primary) 8%, #fff); font-weight
 .addr-bar span { padding: 1px 2px; border-radius: 3px; }
 .addr-list { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 4px; }
 .addr-scheme { background: #e0e7ff; } .addr-subdomain { background: #fce7f3; } .addr-domain { background: #dcfce7; } .addr-port { background: #fef3c7; } .addr-path { background: #e0f2fe; } .addr-query { background: #ede9fe; } .addr-fragment { background: #f1f5f9; }
-[data-theme=dark] .addr-bar span, [data-theme=dark] .addr-list .mono { color: #0f172a; }
 .dns-steps { margin: 8px 0; padding-left: 20px; display: flex; flex-direction: column; gap: 4px; }
+/* 🌲 HTML tree lab */
+.tr-two { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 10px; margin-top: 8px; }
+.tr-two h4 { margin: 0 0 4px; }
+.tr-tree { border: 1px solid var(--line); border-radius: 6px; padding: 6px; max-height: 340px; overflow: auto; font-size: 13px; }
+.tr-tree ul { list-style: none; margin: 0; padding-left: 14px; border-left: 1px dashed var(--line); }
+.tr-tree > ul { border: 0; padding: 0; }
+.tr-tag { display: inline-block; background: #e0e7ff; color: #3730a3; border-radius: 4px; padding: 0 5px; margin: 1px 0; cursor: default; }
+.tr-tag:hover { background: #fde68a; color: #78350f; }
+.tr-text { color: var(--muted); font-style: italic; }
+.tr-frame { width: 100%; height: 300px; border: 1px solid var(--line); border-radius: 6px; background: #fff; }
+.tr-probs { margin: 6px 0; padding-left: 26px; }

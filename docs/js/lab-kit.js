@@ -154,3 +154,70 @@ export function dnsSteps(host) {
     ],
   };
 }
+
+// ---- HTML ----
+const VOID = new Set(['area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'source', 'track', 'wbr']);
+/** Tags that are never closed, closed without being opened, or closed in the wrong order, with line numbers. */
+export function tagProblems(html) {
+  const out = [];
+  const stack = [];
+  const src = String(html).replace(/<!--[\s\S]*?-->/g, (m) => m.replace(/[^\n]/g, ' '));
+  const re = /<(\/?)([a-zA-Z][a-zA-Z0-9-]*)\b[^>]*?(\/?)>/g;
+  let m;
+  const lineOf = (i) => src.slice(0, i).split('\n').length;
+  while ((m = re.exec(src))) {
+    const [, close, raw, self] = m;
+    const tag = raw.toLowerCase();
+    if (VOID.has(tag) || self) continue;
+    if (!close) stack.push([tag, lineOf(m.index)]);
+    else if (stack.length && stack.at(-1)[0] === tag) stack.pop();
+    else if (stack.some(([t]) => t === tag)) {
+      while (stack.at(-1)[0] !== tag) {
+        const [t, l] = stack.pop();
+        out.push(`Line ${l}: <${t}> is never closed (it should close before </${tag}> on line ${lineOf(m.index)}).`);
+      }
+      stack.pop();
+    } else out.push(`Line ${lineOf(m.index)}: </${tag}> closes a tag that was never opened.`);
+  }
+  for (const [t, l] of stack) if (!['html', 'head', 'body', 'p', 'li'].includes(t)) out.push(`Line ${l}: <${t}> is never closed.`);
+  return out;
+}
+
+// ---- image filters (data is RGBA bytes, like canvas ImageData.data) ----
+export const KERNELS = {
+  blur: [1, 1, 1, 1, 1, 1, 1, 1, 1].map((v) => v / 9),
+  sharpen: [0, -1, 0, -1, 5, -1, 0, -1, 0],
+  edges: [-1, -1, -1, -1, 8, -1, -1, -1, -1],
+};
+export function filterPixel([r, g, b], name, amount = 128) {
+  const grey = Math.round(0.299 * r + 0.587 * g + 0.114 * b);
+  if (name === 'greyscale') return [grey, grey, grey];
+  if (name === 'invert') return [255 - r, 255 - g, 255 - b];
+  if (name === 'threshold') return grey >= amount ? [255, 255, 255] : [0, 0, 0];
+  if (name === 'brightness') return [r, g, b].map((v) => Math.max(0, Math.min(255, v + amount - 128)));
+  if (name === 'sepia') return [0.393 * r + 0.769 * g + 0.189 * b, 0.349 * r + 0.686 * g + 0.168 * b, 0.272 * r + 0.534 * g + 0.131 * b].map((v) => Math.min(255, Math.round(v)));
+  return [r, g, b];
+}
+export function applyFilter(data, w, h, name, amount) {
+  const out = new Uint8ClampedArray(data.length);
+  const k = KERNELS[name];
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      const i = (y * w + x) * 4;
+      let px;
+      if (k) {
+        px = [0, 0, 0];
+        for (let dy = -1; dy <= 1; dy++)
+          for (let dx = -1; dx <= 1; dx++) {
+            const j = (Math.min(h - 1, Math.max(0, y + dy)) * w + Math.min(w - 1, Math.max(0, x + dx))) * 4;
+            const kv = k[(dy + 1) * 3 + dx + 1];
+            for (let c = 0; c < 3; c++) px[c] += data[j + c] * kv;
+          }
+      } else px = filterPixel([data[i], data[i + 1], data[i + 2]], name, amount);
+      out[i] = px[0];
+      out[i + 1] = px[1];
+      out[i + 2] = px[2];
+      out[i + 3] = data[i + 3];
+    }
+  return out;
+}
