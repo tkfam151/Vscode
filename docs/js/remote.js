@@ -154,7 +154,10 @@ document.addEventListener('visibilitychange', () => {
 
 // ---------------------------------------------------- teacher sign-in --
 async function checkSignIn() {
-  if (!SUPABASE_URL || !window.supabase) return;
+  if (!SUPABASE_URL || !window.supabase) {
+    $('rm-staff').hidden = true;
+    return;
+  }
   const sb = getClient();
   const { data } = await sb.auth.getSession();
   const user = data?.session?.user;
@@ -174,6 +177,11 @@ async function checkSignIn() {
   $('rm-fast').textContent = isStaff ? '⚡ Faster + 🖥 see the screen (same Wi-Fi)' : '⚡ Faster: connect over this Wi-Fi';
 }
 
+$('rm-signbtn').onclick = () => {
+  $('rm-signform').hidden = false;
+  $('rm-signbtn').hidden = true;
+  $('rm-email').focus();
+};
 $('rm-signform').onsubmit = async (e) => {
   e.preventDefault();
   $('rm-signmsg').textContent = 'Signing in…';
@@ -299,3 +307,4 @@ if (code.length === 8) {
   $('rm-code').value = `${code.slice(0, 4)} ${code.slice(4)}`;
   link();
 } else showLogin();
+checkSignIn().catch(() => {});

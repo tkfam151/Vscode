@@ -2820,8 +2820,8 @@ tr.sel td { background: color-mix(in srgb, var(--primary) 8%, #fff); font-weight
 #rm-ctl.rm-testing #rm-big { flex: 0 0 auto; min-height: 120px; }
 #rm-big.down { transform: translateY(5px); box-shadow: 0 1px 0 #1d4ed8; background: #1d4ed8; }
 .rm-note { margin: 0; font-size: .9rem; }
-.rm-staff { display: flex; flex-direction: column; gap: 8px; }
-.rm-staff summary { cursor: pointer; color: #2563eb; font-size: .95rem; }
-.rm-signform { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
+.rm-staff { display: flex; flex-direction: column; gap: 8px; padding: 0 14px 18px; }
+#rm-signin { display: flex; flex-direction: column; gap: 8px; }
+.rm-signform { display: flex; flex-direction: column; gap: 8px; }
 .rm-signform input { font: inherit; padding: 10px; border: 1px solid #e5e7eb; border-radius: 10px; -webkit-user-select: text; user-select: text; }
 .remote-page [hidden] { display: none !important; }
