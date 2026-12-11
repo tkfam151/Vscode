@@ -281,7 +281,7 @@ export function startTestBoard(host, { onLog } = {}) {
     canvas.classList.toggle('rm-touchable', staff);
     note.textContent = staff
       ? 'Test board: touch the screen above to touch anywhere, or use TAP. On a real board you see this through ⚡ Faster.'
-      : 'Test board: this stands in for the smartboard. TAP taps its middle. Teachers, admins and owners can sign in below to touch anywhere.';
+      : 'Test board: this stands in for the smartboard. TAP taps its middle. Teachers, admins and owners who sign in before linking can touch anywhere.';
   }
   setStaff(false);
 

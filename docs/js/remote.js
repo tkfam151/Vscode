@@ -172,8 +172,13 @@ async function checkSignIn() {
   $('rm-who').textContent = !user
     ? ''
     : isStaff
-      ? `👩‍🏫 Signed in as ${user.email || 'a teacher'}. Tap ⚡ Faster (on the board's Wi-Fi) to see the board's screen and touch anywhere.`
-      : 'Student accounts can only use the TAP button.';
+      ? `👩‍🏫 Signed in as ${user.email || 'a teacher'}. Now link the board below. On the board's Wi-Fi, ⚡ Faster then shows the board's screen so you can touch anywhere.`
+      : 'Student accounts can only use the TAP button. Sign out and sign in with a staff account.';
+  $('rm-linkedwho').textContent = !user
+    ? 'Teachers, admins and owners: tap Code, sign in, then link again to get more than TAP.'
+    : isStaff
+      ? `👩‍🏫 Signed in as ${user.email || 'staff'}.`
+      : 'Signed in as a student: TAP only.';
   $('rm-fast').textContent = isStaff ? '⚡ Faster + 🖥 see the screen (same Wi-Fi)' : '⚡ Faster: connect over this Wi-Fi';
 }
 
