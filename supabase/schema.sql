@@ -5821,6 +5821,56 @@ begin
   delete from public.ptm_events e where e.id = p_id;
 end $$;
 
+-- 🗓 Puzzle calendar: one coding puzzle a day (made in the page from the date). Only that a
+-- student solved a day, their points and tries are kept. Points are capped: 10 for today, 5 for a
+-- missed day this month (or in the last week), one solve per day.
+create table if not exists public.puzzle_solves (
+  user_id uuid not null references auth.users (id) on delete cascade,
+  day date not null,
+  points int not null check (points between 0 and 10),
+  tries int not null default 1 check (tries between 1 and 99),
+  solved_at timestamptz not null default now(),
+  primary key (user_id, day)
+);
+alter table public.puzzle_solves enable row level security;
+
+create or replace function public.puzzle_mine(p_from date, p_to date) returns json
+language sql stable security definer set search_path = '' as $$
+  select coalesce(json_agg(json_build_object('day', s.day, 'points', s.points, 'tries', s.tries) order by s.day), '[]'::json)
+  from public.puzzle_solves s where s.user_id = (select auth.uid()) and s.day between p_from and p_to;
+$$;
+
+create or replace function public.puzzle_solve(p_day date, p_points int, p_tries int) returns void
+language plpgsql security definer set search_path = '' as $$
+declare v_today date := (now() at time zone 'Asia/Bangkok')::date;
+begin
+  if (select auth.uid()) is null then raise exception 'Please sign in'; end if;
+  -- a day's grace either side for other time zones
+  if p_day is null or p_day > v_today + 1 then raise exception 'That day''s puzzle isn''t open yet'; end if;
+  if date_trunc('month', p_day) <> date_trunc('month', v_today) and p_day < v_today - 7 then
+    raise exception 'Missed days can be solved for points until the end of the month';
+  end if;
+  insert into public.puzzle_solves (user_id, day, points, tries)
+  values ((select auth.uid()), p_day, greatest(0, least(case when p_day >= v_today - 1 then 10 else 5 end, coalesce(p_points, 0))), greatest(1, least(99, coalesce(p_tries, 1))))
+  on conflict (user_id, day) do nothing;
+end $$;
+
+create or replace function public.puzzle_board(p_class uuid, p_month date) returns json
+language plpgsql stable security definer set search_path = '' as $$
+declare v_from date := date_trunc('month', p_month)::date;
+begin
+  if not (public.is_class_teacher(p_class) or public.is_class_member(p_class)) then raise exception 'Class not found'; end if;
+  if not public.feature_on((select c.org_id from public.classes c where c.id = p_class), 'puzzlecal') then
+    raise exception 'The puzzle calendar is switched off for this class';
+  end if;
+  return (select coalesce(json_agg(json_build_object('name', x.name, 'points', x.points, 'solved', x.solved, 'me', x.me) order by x.points desc, x.solved desc, lower(x.name)), '[]'::json)
+    from (select p.display_name as name, e.student_id = (select auth.uid()) as me,
+                 coalesce((select sum(s.points) from public.puzzle_solves s where s.user_id = e.student_id and s.day >= v_from and s.day < (v_from + interval '1 month')::date), 0)::int as points,
+                 (select count(*) from public.puzzle_solves s where s.user_id = e.student_id and s.day >= v_from and s.day < (v_from + interval '1 month')::date)::int as solved
+          from public.enrollments e join public.profiles p on p.id = e.student_id
+          where e.class_id = p_class and e.kind = 'student') x);
+end $$;
+
 -- 📓 My errors: the student's own list, with how they fix each one
 create or replace function public.my_errors() returns json
 language sql stable security definer set search_path = '' as $$
@@ -6183,6 +6233,12 @@ revoke all on function public.ptm_schedule(uuid) from public, anon;
 grant execute on function public.ptm_schedule(uuid) to authenticated;
 revoke all on function public.ptm_delete(uuid) from public, anon;
 grant execute on function public.ptm_delete(uuid) to authenticated;
+revoke all on function public.puzzle_mine(date, date) from public, anon;
+grant execute on function public.puzzle_mine(date, date) to authenticated;
+revoke all on function public.puzzle_solve(date, int, int) from public, anon;
+grant execute on function public.puzzle_solve(date, int, int) to authenticated;
+revoke all on function public.puzzle_board(uuid, date) from public, anon;
+grant execute on function public.puzzle_board(uuid, date) to authenticated;
 revoke all on function public.my_snippet_list() from public, anon;
 grant execute on function public.my_snippet_list() to authenticated;
 revoke all on function public.save_my_snippet(text, text, text) from public, anon;

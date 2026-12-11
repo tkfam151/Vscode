@@ -198,6 +198,7 @@ export const FEATURES = [
   ['labschedule', '🗂 Lab: CPU scheduling', 'Scheduling algorithms as timelines with waiting and turnaround times.'],
   ['labparse', '🌳 Lab: tokeniser and parser', 'Tokens, syntax trees and postfix evaluation on a stack.'],
   ['flashcards', '🃏 Flashcards', 'Revision card sets the teacher makes (typed, or from the coding words and quiz answers); students study them with spaced review and a match game.'],
+  ['puzzlecal', '🧩 Puzzle calendar', 'A new coding puzzle every day of every month, themed for the month and harder as it goes, with a class board.'],
   ['revisionplanner', '🗓 Revision planner', 'Students add their exam dates and topics and get a day-by-day plan with links to labs, flashcards and review; kept on their device.'],
   ['chatbot', '🤖 Lab: chatbot builder', 'Build a rule-based chatbot from keywords and replies, test it, and turn it into Python (no AI).'],
   ['exampaper', '📝 Exam paper builder', 'A printable test in sections from quiz questions, the question bank and written questions, with marks, answer lines and a mark scheme on the letterhead.'],

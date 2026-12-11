@@ -1716,6 +1716,39 @@ export function create({ tryDemo = false } = {}) {
       db.flashProgress = (db.flashProgress || []).filter((p) => p.setId !== id);
       save(db);
     },
+    // 🗓 puzzle calendar: one solve per person per day; points are capped (10 today, 5 for a missed day)
+    async puzzleCalMine(from, to) {
+      need();
+      const db = load();
+      return (db.puzzleSolves || []).filter((x) => x.userId === me.id && x.day >= from && x.day <= to).map((x) => ({ day: x.day, points: x.points, tries: x.tries }));
+    },
+    async puzzleCalSolve(day, points, tries) {
+      need();
+      const db = load();
+      const today = new Date().toLocaleDateString('en-CA');
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || day > today) throw new Error("That day's puzzle isn't open yet");
+      if (day.slice(0, 7) !== today.slice(0, 7) && day < new Date(Date.now() - 7 * 86400000).toLocaleDateString('en-CA')) throw new Error('Missed days can be solved for points until the end of the month');
+      db.puzzleSolves ||= [];
+      if (db.puzzleSolves.some((x) => x.userId === me.id && x.day === day)) return;
+      const cap = day === today ? 10 : 5;
+      db.puzzleSolves.push({ userId: me.id, day, points: Math.max(0, Math.min(cap, Math.round(+points || 0))), tries: Math.max(1, Math.min(99, Math.round(+tries || 1))), at: new Date().toISOString() });
+      save(db);
+    },
+    async puzzleCalBoard(classId, month) {
+      need();
+      const db = load();
+      const c = db.classes.find((x) => x.id === classId);
+      if (!c || (!teaches(c, db) && !db.enrollments.some((e) => e.classId === classId && e.studentId === me.id))) throw new Error('Class not found');
+      if (!featOn(orgOf(db, classId), 'puzzlecal')) throw new Error('The puzzle calendar is switched off for this class');
+      const rows = (db.puzzleSolves || []).filter((x) => x.day.startsWith(month));
+      return db.enrollments
+        .filter((e) => e.classId === classId && (e.kind || 'student') === 'student')
+        .map((e) => {
+          const mine = rows.filter((x) => x.userId === e.studentId);
+          return { name: db.users.find((u) => u.id === e.studentId)?.displayName || 'Student', points: mine.reduce((a, x) => a + x.points, 0), solved: mine.length, me: e.studentId === me.id };
+        })
+        .sort((a, b) => b.points - a.points || b.solved - a.solved || a.name.localeCompare(b.name));
+    },
     async flashSaveProgress(setId, progress) {
       need();
       const db = load();

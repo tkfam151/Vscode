@@ -332,6 +332,15 @@ export function create(url, anonKey) {
     async flashDeleteSet(id) {
       ok(await sb.rpc('flash_set_delete', { p_id: id }));
     },
+    async puzzleCalMine(from, to) {
+      return ok(await sb.rpc('puzzle_mine', { p_from: from, p_to: to })) || [];
+    },
+    async puzzleCalSolve(day, points, tries) {
+      ok(await sb.rpc('puzzle_solve', { p_day: day, p_points: points, p_tries: tries }));
+    },
+    async puzzleCalBoard(classId, month) {
+      return ok(await sb.rpc('puzzle_board', { p_class: classId, p_month: `${month}-01` })) || [];
+    },
     async flashSaveProgress(setId, progress) {
       ok(await sb.rpc('flash_progress_save', { p_set: setId, p_progress: progress }));
     },

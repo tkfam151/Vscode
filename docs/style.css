@@ -2585,3 +2585,42 @@ tr.sel td { background: color-mix(in srgb, var(--primary) 8%, #fff); font-weight
 .pn-op { fill: #fff7ed; stroke: #ea580c; stroke-width: 1.5; } .pn-name { fill: #eff6ff; stroke: #2563eb; stroke-width: 1.5; } .pn-num { fill: #f0fdf4; stroke: #16a34a; stroke-width: 1.5; }
 .pn-t { font: 700 13px ui-monospace, Menlo, Consolas, monospace; fill: #0f172a; }
 .chip.sans { font: 600 12.5px system-ui, sans-serif; padding: 3px 10px; }
+/* 🧩 puzzle calendar */
+.pz-layout { display: grid; grid-template-columns: minmax(0, 1fr) 260px; gap: 14px; align-items: start; }
+.pz-banner { position: relative; height: 84px; border-radius: 10px; overflow: hidden; background: var(--theme-strip, #e0e7ff); }
+.pz-banner svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.pz-title { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); background: #fff; border-radius: 6px; border-left: 4px solid var(--primary); padding: 6px 12px; display: grid; line-height: 1.15; box-shadow: 0 2px 8px rgba(0,0,0,.15); }
+.pz-title small { font-size: 10px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--primary); }
+.pz-title b { font-size: 17px; }
+.pz-nav { position: absolute; right: 10px; top: 50%; transform: translateY(-50%); display: flex; gap: 4px; }
+.pz-nav .btn { background: #fff; }
+.pz-stats { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; align-items: center; }
+.pz-stats > div { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 5px 12px; display: flex; gap: 6px; align-items: baseline; }
+.pz-stats b { font-size: 18px; } .pz-stats span { font-size: 12px; color: var(--muted); }
+.pz-answers { margin-left: auto; }
+.pz-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
+.pz-wd { text-align: center; font-size: 11px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; }
+.pz-door { position: relative; aspect-ratio: 1 / 0.86; border-radius: 9px; border: 1px solid var(--line); background: var(--card); cursor: pointer; display: grid; place-items: center; padding: 4px; font: inherit; transition: transform .12s; }
+.pz-door:hover:not(:disabled) { transform: translateY(-2px); border-color: var(--primary); }
+.pz-num { position: absolute; top: 4px; left: 7px; font-size: 12px; font-weight: 700; color: var(--muted); }
+.pz-mark { font-size: 15px; font-weight: 700; }
+.pz-door.today { border: 2px solid var(--primary); background: color-mix(in srgb, var(--primary) 9%, #fff); }
+.pz-door.today .pz-mark { font-size: 24px; }
+.pz-door.done { background: var(--ok-bg); border-color: #86efac; } .pz-door.done .pz-mark { color: var(--ok-text); font-size: 13px; }
+.pz-door.missed .pz-mark { font-size: 11px; color: #b45309; font-weight: 600; }
+.pz-door.practice .pz-mark { color: var(--muted); }
+.pz-door.locked { background: repeating-linear-gradient(135deg, #f8fafc 0 8px, #f1f5f9 8px 16px); cursor: default; } .pz-door.locked .pz-mark { opacity: .6; }
+.pz-door.open { outline: 3px solid color-mix(in srgb, var(--primary) 45%, transparent); outline-offset: 1px; }
+.pz-panel { margin-top: 12px; background: var(--card); border: 1px solid var(--line); border-top: 3px solid var(--primary); border-radius: 9px; padding: 12px 14px; }
+.pz-panel h3 { margin: 0; }
+.pz-code { background: #0f172a; color: #e2e8f0; padding: 10px 12px; border-radius: 8px; font: 13.5px/1.5 ui-monospace, Menlo, Consolas, monospace; overflow-x: auto; margin: 6px 0 10px; }
+.pz-input { flex: 1 1 200px; max-width: 320px; font-family: ui-monospace, Menlo, Consolas, monospace; }
+.pz-reveal { background: #fef3c7; color: #92400e; padding: 6px 10px; border-radius: 6px; }
+.pz-lv0 { background: var(--ok-bg); color: var(--ok-text); } .pz-lv1 { background: #fef3c7; color: #92400e; } .pz-lv2 { background: #fee2e2; color: #991b1b; }
+.pz-board { position: sticky; top: 8px; margin: 0; }
+.pz-rank { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 3px; }
+.pz-rank li { display: grid; grid-template-columns: 28px minmax(0, 1fr) auto auto; gap: 6px; align-items: center; padding: 4px 6px; border-radius: 6px; font-size: 13px; }
+.pz-rank li.me { background: color-mix(in srgb, var(--primary) 10%, #fff); font-weight: 600; }
+.pz-pos { text-align: center; } .pz-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 820px) { .pz-layout { grid-template-columns: 1fr; } .pz-board { position: static; } }
+@media (max-width: 480px) { .pz-grid { gap: 3px; } .pz-door { aspect-ratio: 1 / 1.05; border-radius: 6px; } .pz-mark { font-size: 12px; } .pz-door.today .pz-mark { font-size: 18px; } .pz-door.missed .pz-mark { font-size: 9px; } .pz-title b { font-size: 14px; } }
