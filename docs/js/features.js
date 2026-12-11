@@ -197,6 +197,7 @@ export const FEATURES = [
   ['labdatasci', '📊 Lab: data lab', 'CSV data as a table, summaries and charts, and Python to explore it.'],
   ['spritemaker', '👾 Sprite maker', 'Pixel-art sprites with animation frames, saved as PNG, sprite sheet or Python game-kit code (in the CS labs).'],
   ['labgit', '🌿 Lab: Git playground', 'A pretend terminal for real Git commands: commits, branches, merges and conflicts drawn as you go, with challenges.'],
+  ['labhttp', '📡 Lab: HTTP and JSON', 'A pretend school API to send requests to, with status codes, JSON as a tree, and the same request as fetch() and Python code.'],
   ['labcss', '🎨 Lab: CSS layout playground', 'Flexbox and grid with live boxes and layout challenges.'],
   ['laberrors', '🛡 Lab: error detection', 'Parity, checksums, check digits and a Hamming code that fixes a flipped bit.'],
   ['labhash', '#️⃣ Lab: hashing', 'Hash tables with collisions, probing and chaining, and salted password hashes.'],

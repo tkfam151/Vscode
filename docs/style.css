@@ -2877,3 +2877,22 @@ tr.sel td { background: color-mix(in srgb, var(--primary) 8%, #fff); font-weight
 .git-challenges li { margin: 3px 0; }
 .git-challenges li.done { color: var(--ok-text); }
 .git-challenges details { display: inline-block; margin-left: 6px; color: var(--muted); }
+/* 📡 HTTP and JSON lab */
+.ht-line { gap: 6px; flex-wrap: nowrap; }
+.ht-url { flex: 1; min-width: 0; }
+.ht-body { display: flex; flex-direction: column; gap: 2px; margin-top: 6px; }
+.ht-out { margin-top: 8px; display: flex; flex-direction: column; gap: 6px; }
+.ht-status { padding: 6px 10px; border-radius: 6px; margin: 0; }
+.ht-status.ok { background: var(--ok-bg); color: var(--ok-text); }
+.ht-status.bad { background: #fee2e2; color: #991b1b; }
+.ht-heads { color: var(--muted); }
+.ht-key { color: #7c3aed; }
+.ht-tree { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 13px; border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; overflow-x: auto; }
+.ht-kids { padding-left: 16px; border-left: 1px dashed var(--line); margin-left: 4px; }
+.ht-type { color: var(--muted); font-size: 12px; }
+.ht-val { font: inherit; background: none; border: 0; padding: 0 2px; cursor: pointer; border-radius: 3px; }
+.ht-val:hover { background: var(--pill-bg); }
+.ht-string { color: #15803d; } .ht-number { color: #1d4ed8; } .ht-boolean { color: #c2410c; } .ht-null { color: var(--muted); }
+.ht-where { margin: 0; }
+.ht-pre { background: #0f172a; color: #e2e8f0; padding: 8px 10px; border-radius: 6px; overflow-x: auto; margin: 4px 0; }
+.ht-codes { margin: 0; padding-left: 18px; }
