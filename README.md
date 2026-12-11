@@ -202,6 +202,7 @@ Anyone can use it, run their own copy for their school or club, and help improve
   - 🔣 **Regex tester** (`labregex`): live matches in a test text, each part of the pattern explained in plain English, test strings that should or should not match, and 6 challenges.
   - 🧮 **Boolean algebra** (`labkmap`): type an expression (AND, OR, NOT, XOR) or click cells; see the truth table, a Karnaugh map with the groups, the simplest sum of products, and a laws cheat sheet.
   - 🎲 **Simulations** (`labsim`): dice totals against the expected odds, coin tosses settling to 50%, random walks and estimating π with darts, each with the matching Python to run.
+  - 🧬 **Game of Life** (`lablife`): Conway's cellular automaton on a 36 × 24 grid. Click cells, play, step, randomise, load famous patterns (glider, pulsar, spaceship and more), switch to other rules (HighLife, Seeds), and read the same rules as Python.
 - 📝 **Exam-style computing** (in the same CS labs hub, each with its own switch):
   - 📜 **Pseudocode runner** (`labpseudo`): exam-board-style pseudocode (← assignment, IF/ELSE, WHILE, FOR, REPEAT…UNTIL, arrays, INPUT/OUTPUT). Run it, or Step line by line with the variables and a trace table; errors point at the line. Includes examples and a Python cheat sheet.
   - 🖥 **Tiny CPU** (`labcpu`): a simple assembly language (LOAD, STORE, ADD, SUB, SET, JUMP, JUMPZ, JUMPN, INPUT, OUTPUT, HALT) with labels and 32 memory cells. Shows fetch, decode and execute and the PC, MAR, MDR, CIR and ACC registers.

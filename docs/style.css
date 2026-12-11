@@ -2915,3 +2915,7 @@ tr.sel td { background: color-mix(in srgb, var(--primary) 8%, #fff); font-weight
 .rsa-key.pub { background: var(--ok-bg); color: var(--ok-text); } .rsa-key.priv { background: #fee2e2; color: #991b1b; }
 .rsa-grid { display: flex; flex-wrap: wrap; gap: 4px; margin: 6px 0; }
 .rsa-grid > div { display: flex; flex-direction: column; align-items: center; border: 1px solid var(--line); border-radius: 6px; padding: 2px 6px; min-width: 36px; }
+/* 🧬 Game of Life lab */
+.life-board { display: grid; gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: 6px; overflow: hidden; max-width: 720px; margin: 6px 0; }
+.life-cell { aspect-ratio: 1; border: 0; padding: 0; background: var(--card); cursor: pointer; min-width: 0; }
+.life-cell.on { background: #16a34a; }

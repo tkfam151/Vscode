@@ -190,6 +190,7 @@ export const FEATURES = [
   ['labregex', '🔣 Lab: regex tester', 'Live regex matches, explanations and challenges.'],
   ['labkmap', '🧮 Lab: Boolean algebra', 'Truth tables, Karnaugh maps and simplified expressions.'],
   ['labsim', '🎲 Lab: simulations', 'Dice, coins, random walks and estimating π, with charts.'],
+  ['lablife', '🧬 Lab: Game of Life', 'Conway\u2019s cellular automaton with patterns, other rules and the rules written in Python.'],
   ['labpseudo', '📝 Lab: pseudocode runner', 'Run exam-style pseudocode, step through it and see a trace table.'],
   ['labcpu', '🖥 Lab: tiny CPU', 'The fetch–decode–execute cycle with registers and memory.'],
   ['labstructures', '🧱 Lab: data structures', 'Stacks, queues, linked lists and binary trees.'],

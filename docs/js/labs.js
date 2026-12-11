@@ -18,6 +18,7 @@ export const LABS = [
   ['regex', '🔣', 'Regex tester', 'Type a pattern and see the matches, a plain-English explanation of each part, and challenges.', 'labregex', () => import('./lab-regex.js')],
   ['kmap', '🧮', 'Boolean algebra', 'Truth tables and Karnaugh maps from an expression, with the simplest form found for you.', 'labkmap', () => import('./lab-kmap.js')],
   ['sim', '🎲', 'Simulations', 'Roll dice, toss coins, take random walks and estimate π, thousands of times, with charts and Python.', 'labsim', () => import('./lab-sim.js')],
+  ['life', '🧬', 'Game of Life', 'Cellular automata: click cells, play or step, try famous patterns and other rules, and read the rules in Python.', 'lablife', () => import('./lab-life.js')],
   ['errors', '🛡', 'Error detection', 'Parity bits, checksums and check digits, and a Hamming code that finds and fixes a flipped bit.', 'laberrors', () => import('./lab-errors.js')],
   ['hash', '#️⃣', 'Hashing', 'Fill a hash table and watch collisions, probing and chaining, then see why passwords are stored as salted hashes.', 'labhash', () => import('./lab-hash.js')],
   ['float', '🔬', 'Floating point', 'Sign, exponent and mantissa bits, why 0.1 + 0.2 isn’t 0.3, and exam-style normalised numbers.', 'labfloat', () => import('./lab-float.js')],
