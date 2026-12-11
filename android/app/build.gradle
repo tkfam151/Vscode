@@ -1,0 +1,47 @@
+plugins {
+    id 'com.android.application'
+}
+
+// The version comes from android/version.txt (e.g. 1.2.3 -> versionCode 10203).
+def appVersion = rootProject.file('version.txt').text.trim()
+def parts = appVersion.tokenize('.').collect { it as int }
+def appVersionCode = parts[0] * 10000 + parts[1] * 100 + parts[2]
+
+// The signing key is given by the release workflow (never kept in the repository).
+def keystore = System.getenv('CLASSCODE_KEYSTORE')
+
+android {
+    namespace 'net.classcode.app'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId 'net.classcode.app'
+        minSdk 21
+        targetSdk 34
+        versionCode appVersionCode
+        versionName appVersion
+    }
+
+    signingConfigs {
+        release {
+            if (keystore) {
+                storeFile file(keystore)
+                storePassword System.getenv('CLASSCODE_KEYSTORE_PASSWORD')
+                keyAlias System.getenv('CLASSCODE_KEY_ALIAS') ?: 'classcode'
+                keyPassword System.getenv('CLASSCODE_KEYSTORE_PASSWORD')
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            if (keystore) signingConfig signingConfigs.release
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_1_8
+        targetCompatibility JavaVersion.VERSION_1_8
+    }
+}

@@ -78,6 +78,8 @@ export function landingView({ school, onSignIn, onDemo }) {
       h('a', { href: 'privacy.html' }, 'Privacy Policy'),
       ' · ',
       h('a', { href: 'terms.html' }, 'Terms of Service'),
+      ' · ',
+      h('a', { href: 'apk.html' }, 'Android app'),
       OSS && GITHUB && [' · ', h('a', { href: GITHUB, target: '_blank', rel: 'noopener' }, 'View on GitHub')],
       CONTACT && [' · ', h('a', { href: `mailto:${CONTACT}` }, CONTACT)],
       ' ',
@@ -103,7 +105,7 @@ function schoolLanding(school, onSignIn) {
       h('div', { class: 'row hero-btns' }, h('button', { class: 'btn primary big', onclick: () => onSignIn('login') }, 'Sign in'), h('button', { class: 'btn big', onclick: () => onSignIn('signup') }, 'Create a student account')),
       h('p', { class: 'muted small' }, 'Students: sign in, then type the class code from your teacher.'),
     ),
-    h('footer', { class: 'site-foot land-foot' }, h('a', { href: 'privacy.html' }, 'Privacy Policy'), ' · ', h('a', { href: 'terms.html' }, 'Terms of Service'), CONTACT && [' · ', h('a', { href: `mailto:${CONTACT}` }, CONTACT)]),
+    h('footer', { class: 'site-foot land-foot' }, h('a', { href: 'privacy.html' }, 'Privacy Policy'), ' · ', h('a', { href: 'terms.html' }, 'Terms of Service'), ' · ', h('a', { href: 'apk.html' }, 'Android app'), CONTACT && [' · ', h('a', { href: `mailto:${CONTACT}` }, CONTACT)]),
   );
 }
 

@@ -1,0 +1,91 @@
+# Builds the ClassCode Android app and publishes it as a GitHub release.
+# classcode.net/apk links to releases/latest/download/ClassCode.apk.
+# To release a new version, raise android/version.txt (e.g. 1.0.0 -> 1.0.1).
+#
+# Optional repository secrets (Settings -> Secrets and variables -> Actions), so every
+# version is signed with the same key and installs over the last one:
+#   CLASSCODE_KEYSTORE_BASE64   the .jks keystore, base64-encoded
+#   CLASSCODE_KEYSTORE_PASSWORD its password (store and key)
+# Without them each build is signed with a new key, and an update needs an uninstall first.
+name: Android app
+
+on:
+  push:
+    paths:
+      - 'android/**'
+      - '.github/workflows/android.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+
+      - name: Signing key
+        env:
+          KEY_B64: ${{ secrets.CLASSCODE_KEYSTORE_BASE64 }}
+          KEY_PASS: ${{ secrets.CLASSCODE_KEYSTORE_PASSWORD }}
+        run: |
+          if [ -n "$KEY_B64" ] && [ -n "$KEY_PASS" ]; then
+            echo "$KEY_B64" | base64 -d > "$RUNNER_TEMP/classcode.jks"
+            echo "CLASSCODE_KEYSTORE_PASSWORD=$KEY_PASS" >> "$GITHUB_ENV"
+            echo "SIGNING=saved" >> "$GITHUB_ENV"
+          else
+            PASS=$(openssl rand -hex 16)
+            echo "::add-mask::$PASS"
+            keytool -genkeypair -keystore "$RUNNER_TEMP/classcode.jks" -alias classcode \
+              -keyalg RSA -keysize 2048 -validity 10000 -storepass "$PASS" -keypass "$PASS" \
+              -dname "CN=ClassCode" -noprompt
+            echo "CLASSCODE_KEYSTORE_PASSWORD=$PASS" >> "$GITHUB_ENV"
+            echo "SIGNING=temporary" >> "$GITHUB_ENV"
+          fi
+          echo "CLASSCODE_KEYSTORE=$RUNNER_TEMP/classcode.jks" >> "$GITHUB_ENV"
+
+      - name: Build
+        run: |
+          gradle -p android assembleRelease --no-daemon
+          cp android/app/build/outputs/apk/release/app-release.apk ClassCode.apk
+          echo "VERSION=$(tr -d '[:space:]' < android/version.txt)" >> "$GITHUB_ENV"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ClassCode-apk
+          path: ClassCode.apk
+
+      - name: Release
+        if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="app-v$VERSION"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Release $TAG already exists. Raise android/version.txt to publish a new one."
+            exit 0
+          fi
+          {
+            echo "ClassCode for Android, version $VERSION."
+            echo
+            echo "Download **ClassCode.apk** below, open it on the smartboard, tablet or phone, and allow \"Install unknown apps\" when asked. Full steps: https://classcode.net/apk"
+            if [ "$SIGNING" = "temporary" ]; then
+              echo
+              echo "If an older ClassCode app is installed and this one won't install over it, uninstall the old one first."
+            fi
+          } > notes.md
+          gh release create "$TAG" ClassCode.apk --title "ClassCode app $VERSION" --notes-file notes.md --target "$GITHUB_SHA" --latest

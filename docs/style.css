@@ -2790,3 +2790,9 @@ tr.sel td { background: color-mix(in srgb, var(--primary) 8%, #fff); font-weight
 .yb-clear { position: absolute; top: 6px; right: 6px; }
 .yb-mine .row { gap: 6px; flex-wrap: wrap; }
 .yb-mine input { flex: 1; min-width: 200px; }
+
+/* 📱 Android app page */
+.apk-card h2 { font-size: 1.1rem; margin: 1.2rem 0 .4rem; }
+.apk-btn { font-size: 1.1rem; padding: .7rem 1.2rem; display: inline-block; text-decoration: none; }
+.apk-steps { padding-left: 1.3rem; line-height: 1.6; }
+.apk-steps li { margin-bottom: .35rem; }
