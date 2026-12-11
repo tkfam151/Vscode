@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="board_service_label">ClassCode Remote</string>
+    <string name="board_service_description">Lets a phone with the ClassCode app tap this screen. Phones must be on the same Wi-Fi and type the code shown in the ClassCode app. It only taps where the phone says; it does not read what is on the screen.</string>
+</resources>

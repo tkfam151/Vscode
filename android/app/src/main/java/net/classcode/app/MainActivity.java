@@ -1,492 +1,411 @@
 package net.classcode.app;
 
-import android.Manifest;
 import android.annotation.SuppressLint;
 import android.app.Activity;
-import android.app.DownloadManager;
 import android.content.ActivityNotFoundException;
-import android.content.ContentValues;
-import android.content.Context;
 import android.content.Intent;
-import android.content.pm.PackageManager;
+import android.content.SharedPreferences;
 import android.graphics.Color;
-import android.graphics.Bitmap;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
-import android.os.Build;
+import android.net.nsd.NsdManager;
+import android.net.nsd.NsdServiceInfo;
+import android.net.wifi.WifiManager;
 import android.os.Bundle;
-import android.os.Environment;
-import android.os.Handler;
-import android.os.Looper;
-import android.print.PrintAttributes;
-import android.print.PrintManager;
-import android.provider.MediaStore;
-import android.util.Base64;
+import android.provider.Settings;
+import android.text.InputType;
 import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowManager;
-import android.webkit.CookieManager;
-import android.webkit.JavascriptInterface;
-import android.webkit.PermissionRequest;
-import android.webkit.URLUtil;
-import android.webkit.ValueCallback;
-import android.webkit.WebChromeClient;
 import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.Button;
+import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.Switch;
+import android.widget.TextView;
 import android.widget.Toast;
 
-import java.io.File;
-import java.io.FileOutputStream;
-import java.io.OutputStream;
-import java.util.ArrayList;
+import java.net.Inet4Address;
+import java.net.InetAddress;
+import java.util.ArrayDeque;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
- * ClassCode for Android: classcode.net in a full-screen browser view, made for classroom
- * smartboards, tablets and phones. Pop-up pages (print previews, worksheets) open over the top
- * with Close and Print buttons, downloads are saved to the Downloads folder, and links to other
- * sites open in the device's browser.
+ * ClassCode Remote. Install it on the smartboard and on a phone:
+ * the board ("This is the board") lets linked phones tap its screen, and
+ * the phone ("This is the remote") finds the board on the same Wi-Fi and shows the buttons.
  */
 public class MainActivity extends Activity {
-    static final String HOME = "https://classcode.net/";
-    private static final int FILE_REQUEST = 1;
-    private static final int PERMISSION_REQUEST = 2;
-    private static final int STORAGE_REQUEST = 3;
+    private static final String HOME = "home", BOARD = "board", REMOTE = "remote";
+    private static final int INK = 0xFF111827, MUTED = 0xFF6B7280, BLUE = 0xFF2563EB, LINE = 0xFFE5E7EB;
 
+    private SharedPreferences prefs;
     private FrameLayout root;
-    private WebView web;
-    private final List<View> popups = new ArrayList<>();
-    private ValueCallback<Uri[]> fileCallback;
-    private PermissionRequest pendingPermission;
-    private View fullscreenView;
-    private WebChromeClient.CustomViewCallback fullscreenCallback;
-    private String[] pendingSave; // base64, mime, name while asking for storage permission
+    private LinearLayout page;
+    private String screen = HOME;
+    private WebView controller;
 
-    // Makes window.print() work, and saves files the page builds itself (blob: and data: links).
-    private static final String HELPER_JS = "(function(){if(window.__classcodeApp)return;window.__classcodeApp=1;"
-            + "window.print=function(){ClassCodeApp.print();};"
-            + "function save(href,name){if(!/^(blob|data):/.test(href))return false;"
-            + "fetch(href).then(function(r){return r.blob();}).then(function(b){var f=new FileReader();"
-            + "f.onload=function(){var s=String(f.result);ClassCodeApp.saveFile(s.slice(s.indexOf(',')+1),b.type||'application/octet-stream',name||'download');};"
-            + "f.readAsDataURL(b);}).catch(function(e){ClassCodeApp.toast('Could not save the file');});return true;}"
-            + "var click=HTMLAnchorElement.prototype.click;HTMLAnchorElement.prototype.click=function(){"
-            + "if(this.hasAttribute('download')&&save(this.href,this.getAttribute('download')))return;return click.call(this);};"
-            + "document.addEventListener('click',function(e){var a=e.target&&e.target.closest&&e.target.closest('a[download]');"
-            + "if(a&&save(a.href,a.getAttribute('download')))e.preventDefault();},true);})();";
+    // finding boards on the Wi-Fi
+    private NsdManager nsd;
+    private NsdManager.DiscoveryListener discovery;
+    private WifiManager.MulticastLock multicast;
+    private final ArrayDeque<NsdServiceInfo> toResolve = new ArrayDeque<>();
+    private boolean resolving;
+    private final Map<String, String> found = new LinkedHashMap<>();
+    private LinearLayout foundList;
+    private TextView foundNote;
 
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
+        prefs = getSharedPreferences("app", MODE_PRIVATE);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         root = new FrameLayout(this);
-        root.setBackgroundColor(Color.WHITE);
+        root.setBackgroundColor(0xFFF8FAFC);
+        ScrollView scroll = new ScrollView(this);
+        scroll.setFillViewport(true);
+        LinearLayout outer = new LinearLayout(this);
+        outer.setGravity(Gravity.CENTER_HORIZONTAL);
+        page = new LinearLayout(this);
+        page.setOrientation(LinearLayout.VERTICAL);
+        page.setPadding(dp(24), dp(24), dp(24), dp(32));
+        outer.addView(page, new LinearLayout.LayoutParams(Math.min(dp(640), getResources().getDisplayMetrics().widthPixels), ViewGroup.LayoutParams.WRAP_CONTENT));
+        scroll.addView(outer);
+        root.addView(scroll);
         setContentView(root);
-        if (Build.VERSION.SDK_INT >= 19) WebView.setWebContentsDebuggingEnabled(false);
-        CookieManager.getInstance().setAcceptCookie(true);
-        web = makeWebView();
-        CookieManager.getInstance().setAcceptThirdPartyCookies(web, true);
-        root.addView(web, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        if (state != null) web.restoreState(state);
-        else web.loadUrl(startUrl(getIntent()));
-    }
-
-    private String startUrl(Intent intent) {
-        Uri data = intent == null ? null : intent.getData();
-        if (data != null && "https".equals(data.getScheme()) && isOurs(data)) return data.toString();
-        return HOME;
     }
 
     @Override
-    protected void onNewIntent(Intent intent) {
-        super.onNewIntent(intent);
-        if (intent.getData() != null) web.loadUrl(startUrl(intent));
-    }
-
-    @Override
-    protected void onSaveInstanceState(Bundle out) {
-        super.onSaveInstanceState(out);
-        web.saveState(out);
+    protected void onResume() {
+        super.onResume();
+        BoardService.listener = () -> {
+            if (screen.equals(BOARD) && controller == null) showBoard();
+        };
+        if (controller != null) return;
+        String mode = prefs.getString("mode", "");
+        if (mode.equals(BOARD)) showBoard();
+        else if (mode.equals(REMOTE)) showRemote();
+        else showHome();
     }
 
     @Override
     protected void onPause() {
         super.onPause();
-        CookieManager.getInstance().flush();
+        BoardService.listener = null;
+        stopLooking();
     }
 
-    /** classcode.net and its database (sign-in, password links) stay in the app. */
-    static boolean isOurs(Uri u) {
-        String host = u.getHost();
-        if (host == null) return false;
-        host = host.toLowerCase();
-        return host.equals("classcode.net") || host.endsWith(".classcode.net") || host.endsWith(".supabase.co");
+    // ------------------------------------------------------------------ screens --
+    private void reset(String name) {
+        stopLooking();
+        screen = name;
+        page.removeAllViews();
+        foundList = null;
+        foundNote = null;
     }
 
+    private void showHome() {
+        reset(HOME);
+        prefs.edit().remove("mode").apply();
+        text("ClassCode Remote", 30, true, INK);
+        text("Tap the smartboard from a phone. Put this app on the board and on the phone, and keep both on the same Wi-Fi.", 17, false, MUTED);
+        button(page, "📺  This is the board", v -> {
+            prefs.edit().putString("mode", BOARD).apply();
+            showBoard();
+        }, true);
+        button(page, "📱  This is the remote (phone)", v -> {
+            prefs.edit().putString("mode", REMOTE).apply();
+            showRemote();
+        }, true);
+        text("A phone without the app can use its web browser instead: the board shows the address to open.", 14, false, MUTED);
+    }
+
+    private void showBoard() {
+        reset(BOARD);
+        text("📺 This is the board", 28, true, INK);
+        BoardService s = BoardService.instance;
+        if (s == null) {
+            text("Turn on ClassCode Remote", 20, true, INK);
+            text("Android only lets an app tap the screen once you allow it. Open Accessibility settings, find ClassCode Remote (it may be under Downloaded apps or Installed services) and turn it on. Then come back here.", 16, false, INK);
+            button(page, "Open Accessibility settings", v -> open(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)), true);
+            text("If Android says it's a restricted setting: open App info, tap ⋮ at the top, choose Allow restricted settings, then try again.", 14, false, MUTED);
+            button(page, "Open App info", v -> open(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", getPackageName(), null))), false);
+        } else {
+            Switch on = new Switch(this);
+            on.setText("Let phones tap this board");
+            on.setTextSize(18);
+            on.setTextColor(INK);
+            on.setChecked(BoardService.isOn(this));
+            on.setPadding(0, dp(8), 0, dp(8));
+            on.setOnCheckedChangeListener((v, checked) -> BoardService.setOn(this, checked));
+            add(on);
+            if (!BoardService.isOn(this)) {
+                text("Phones can't tap this board right now.", 16, false, MUTED);
+            } else if (s.port() > 0) {
+                text("On the phone, open ClassCode and choose This is the remote. It finds this board by itself. Or open this in the phone's web browser:", 16, false, INK);
+                List<String> ips = BoardService.addresses();
+                if (ips.isEmpty()) text("Connect this board to Wi-Fi first.", 18, true, 0xFFDC2626);
+                for (String ip : ips) text(ip + ":" + s.port(), 34, true, BLUE);
+                text("Code", 16, false, MUTED);
+                String code = BoardService.code(this);
+                text(code.substring(0, 3) + " " + code.substring(3), 44, true, INK);
+                button(page, "New code", v -> {
+                    BoardService.newCode(this);
+                    toast("Phones need the new code now.");
+                    showBoard();
+                }, false);
+            } else if (s.failed()) {
+                text("Couldn't start. Turn the switch off and on again.", 16, true, 0xFFDC2626);
+            } else {
+                text("Starting…", 16, false, MUTED);
+            }
+            text("The phone must be on the same Wi-Fi. Anyone with the code can tap this screen, so only share it with people you trust. To stop completely, turn ClassCode Remote off in Accessibility settings.", 14, false, MUTED);
+            button(page, "Open Accessibility settings", v -> open(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)), false);
+        }
+        button(page, "Change: board or remote", v -> showHome(), false);
+    }
+
+    private void showRemote() {
+        reset(REMOTE);
+        text("📱 Remote", 28, true, INK);
+        text("Boards on this Wi-Fi", 18, true, INK);
+        foundList = new LinearLayout(this);
+        foundList.setOrientation(LinearLayout.VERTICAL);
+        add(foundList);
+        foundNote = text("", 14, false, MUTED);
+        text("Or type the address shown on the board", 18, true, INK);
+        final EditText address = new EditText(this);
+        address.setHint("192.168.1.20:8765");
+        address.setSingleLine(true);
+        address.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
+        address.setText(prefs.getString("last", ""));
+        address.setTextSize(20);
+        add(address);
+        button(page, "Connect", v -> {
+            String a = address.getText().toString().trim().replaceFirst("^https?://", "").replaceAll("/+$", "");
+            if (a.isEmpty()) {
+                toast("Type the address shown on the board.");
+                return;
+            }
+            if (!a.contains(":")) a += ":" + RemoteServer.PORT;
+            openController(a);
+        }, true);
+        button(page, "Change: board or remote", v -> showHome(), false);
+        found.clear();
+        renderFound();
+        startLooking();
+    }
+
+    private void renderFound() {
+        if (foundList == null) return;
+        foundList.removeAllViews();
+        for (Map.Entry<String, String> e : found.entrySet()) {
+            final String addr = e.getValue();
+            String name = e.getKey().replaceFirst("^ClassCode ", "");
+            button(foundList, "📺  " + name, v -> openController(addr), true);
+        }
+        if (foundNote != null) {
+            foundNote.setText(found.isEmpty()
+                    ? "Looking… Open ClassCode on the board and choose This is the board. Both need to be on the same Wi-Fi."
+                    : "Tap a board to connect.");
+        }
+    }
+
+    // ------------------------------------------------------------- the remote --
     @SuppressLint("SetJavaScriptEnabled")
-    private WebView makeWebView() {
-        final WebView w = new WebView(this);
-        WebSettings s = w.getSettings();
+    private void openController(final String address) {
+        prefs.edit().putString("last", address).apply();
+        stopLooking();
+        closeController();
+        controller = new WebView(this);
+        WebSettings s = controller.getSettings();
         s.setJavaScriptEnabled(true);
         s.setDomStorageEnabled(true);
-        s.setDatabaseEnabled(true);
-        s.setMediaPlaybackRequiresUserGesture(false);
-        s.setSupportMultipleWindows(true);
-        s.setJavaScriptCanOpenWindowsAutomatically(true);
-        s.setLoadWithOverviewMode(true);
-        s.setUseWideViewPort(true);
-        s.setSupportZoom(true);
-        s.setBuiltInZoomControls(true);
-        s.setDisplayZoomControls(false);
-        s.setTextZoom(100);
         s.setAllowFileAccess(false);
-        s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
-        s.setUserAgentString(s.getUserAgentString() + " ClassCodeApp/" + appVersion());
-        w.addJavascriptInterface(new Bridge(w), "ClassCodeApp");
-        w.setWebViewClient(new Client());
-        w.setWebChromeClient(new Chrome());
-        w.setDownloadListener((url, userAgent, disposition, mime, length) -> {
-            if (url.startsWith("blob:") || url.startsWith("data:")) {
-                String name = URLUtil.guessFileName(url, disposition, mime);
-                w.evaluateJavascript("(function(){var a=document.createElement('a');a.href=" + jsString(url) + ";a.setAttribute('download'," + jsString(name) + ");a.click();})()", null);
-                return;
+        s.setSupportZoom(false);
+        controller.setWebViewClient(new WebViewClient() {
+            @Override
+            public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+                return !request.getUrl().toString().startsWith("http://" + address + "/");
             }
-            try {
-                DownloadManager.Request r = new DownloadManager.Request(Uri.parse(url));
-                String name = URLUtil.guessFileName(url, disposition, mime);
-                r.setMimeType(mime);
-                r.addRequestHeader("Cookie", CookieManager.getInstance().getCookie(url));
-                r.addRequestHeader("User-Agent", userAgent);
-                r.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
-                r.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, name);
-                ((DownloadManager) getSystemService(Context.DOWNLOAD_SERVICE)).enqueue(r);
-                toast("Downloading " + name);
-            } catch (Exception e) {
-                openOutside(Uri.parse(url));
+
+            @Override
+            public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
+                if (request.isForMainFrame()) {
+                    toast("Can't reach the board. Check it shows its code and is on the same Wi-Fi.");
+                    closeController();
+                    if (screen.equals(REMOTE)) startLooking();
+                }
             }
         });
-        return w;
+        root.addView(controller, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        controller.loadUrl("http://" + address + "/");
     }
 
-    private String appVersion() {
-        try {
-            return getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
-        } catch (PackageManager.NameNotFoundException e) {
-            return "1";
-        }
+    private void closeController() {
+        if (controller == null) return;
+        root.removeView(controller);
+        controller.destroy();
+        controller = null;
     }
 
-    static String jsString(String s) {
-        StringBuilder b = new StringBuilder("\"");
-        for (char c : s.toCharArray()) {
-            if (c == '"' || c == '\\') b.append('\\').append(c);
-            else if (c < 32 || c == 0x2028 || c == 0x2029) b.append(String.format("\\u%04x", (int) c));
-            else b.append(c);
-        }
-        return b.append('"').toString();
-    }
-
-    private void openOutside(Uri uri) {
-        try {
-            startActivity(new Intent(Intent.ACTION_VIEW, uri));
-        } catch (ActivityNotFoundException e) {
-            toast("There is no app on this device to open that link.");
-        }
-    }
-
-    void toast(String text) {
-        Toast.makeText(this, text, Toast.LENGTH_LONG).show();
-    }
-
-    private void injectHelpers(final WebView w) {
-        w.evaluateJavascript(HELPER_JS, null);
-    }
-
-    // -------------------------------------------------------------- pages --
-    private class Client extends WebViewClient {
-        @Override
-        public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
-            return route(view, request.getUrl());
-        }
-
-        @SuppressWarnings("deprecation")
-        @Override
-        public boolean shouldOverrideUrlLoading(WebView view, String url) {
-            return route(view, Uri.parse(url));
-        }
-
-        private boolean route(WebView view, Uri u) {
-            String scheme = u.getScheme() == null ? "" : u.getScheme().toLowerCase();
-            if (scheme.equals("blob") || scheme.equals("data") || scheme.equals("about") || scheme.equals("javascript")) return false;
-            if (scheme.equals("file")) return !u.toString().startsWith("file:///android_asset/");
-            if ((scheme.equals("https") || scheme.equals("http")) && isOurs(u)) return false;
-            String host = u.getHost() == null ? "" : u.getHost();
-            if (host.endsWith("accounts.google.com")) toast("Google sign-in opens in the web browser. In the app, sign in with your email and password or a login card.");
-            openOutside(u);
-            return true;
-        }
-
-        @Override
-        public void onPageStarted(WebView view, String url, Bitmap favicon) {
-            injectHelpers(view);
-        }
-
-        @Override
-        public void onPageFinished(WebView view, String url) {
-            injectHelpers(view);
-            CookieManager.getInstance().flush();
-        }
-
-        @Override
-        public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
-            if (Build.VERSION.SDK_INT >= 23 && request.isForMainFrame() && view == web) view.loadUrl("file:///android_asset/offline.html");
-        }
-
-        @SuppressWarnings("deprecation")
-        @Override
-        public void onReceivedError(WebView view, int code, String description, String url) {
-            if (Build.VERSION.SDK_INT < 23 && view == web) view.loadUrl("file:///android_asset/offline.html");
-        }
-    }
-
-    private class Chrome extends WebChromeClient {
-        @Override
-        public boolean onCreateWindow(WebView view, boolean dialog, boolean userGesture, android.os.Message resultMsg) {
-            WebView child = makeWebView();
-            openPopup(child);
-            ((WebView.WebViewTransport) resultMsg.obj).setWebView(child);
-            resultMsg.sendToTarget();
-            // pages written with document.write() don't always report loading; add the helpers anyway
-            Handler h = new Handler(Looper.getMainLooper());
-            for (int ms : new int[] {300, 1000, 2500}) h.postDelayed(() -> injectHelpers(child), ms);
-            return true;
-        }
-
-        @Override
-        public void onCloseWindow(WebView window) {
-            closePopup(window);
-        }
-
-        @Override
-        public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback, FileChooserParams params) {
-            if (fileCallback != null) fileCallback.onReceiveValue(null);
-            fileCallback = callback;
-            Intent i = params.createIntent();
-            if (params.getMode() == FileChooserParams.MODE_OPEN_MULTIPLE) i.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
-            try {
-                startActivityForResult(Intent.createChooser(i, "Choose a file"), FILE_REQUEST);
-            } catch (ActivityNotFoundException e) {
-                fileCallback = null;
-                toast("There is no app on this device to pick files.");
-                return false;
-            }
-            return true;
-        }
-
-        @Override
-        public void onPermissionRequest(final PermissionRequest request) {
-            runOnUiThread(() -> {
-                if (!isOurs(request.getOrigin())) {
-                    request.deny();
-                    return;
-                }
-                List<String> need = new ArrayList<>();
-                for (String r : request.getResources()) {
-                    if (r.equals(PermissionRequest.RESOURCE_AUDIO_CAPTURE)) need.add(Manifest.permission.RECORD_AUDIO);
-                    if (r.equals(PermissionRequest.RESOURCE_VIDEO_CAPTURE)) need.add(Manifest.permission.CAMERA);
-                }
-                List<String> missing = new ArrayList<>();
-                if (Build.VERSION.SDK_INT >= 23) for (String p : need) if (checkSelfPermission(p) != PackageManager.PERMISSION_GRANTED) missing.add(p);
-                if (missing.isEmpty()) request.grant(request.getResources());
-                else {
-                    pendingPermission = request;
-                    requestPermissions(missing.toArray(new String[0]), PERMISSION_REQUEST);
-                }
-            });
-        }
-
-        @Override
-        public void onShowCustomView(View view, CustomViewCallback callback) {
-            fullscreenView = view;
-            fullscreenCallback = callback;
-            root.addView(view, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        }
-
-        @Override
-        public void onHideCustomView() {
-            if (fullscreenView != null) root.removeView(fullscreenView);
-            fullscreenView = null;
-            if (fullscreenCallback != null) fullscreenCallback.onCustomViewHidden();
-            fullscreenCallback = null;
-        }
-    }
-
-    // ------------------------------------------------------------- pop-ups --
-    private void openPopup(final WebView child) {
-        LinearLayout box = new LinearLayout(this);
-        box.setOrientation(LinearLayout.VERTICAL);
-        box.setBackgroundColor(Color.WHITE);
-        box.setTag(child);
-        LinearLayout bar = new LinearLayout(this);
-        bar.setOrientation(LinearLayout.HORIZONTAL);
-        bar.setGravity(Gravity.CENTER_VERTICAL | Gravity.END);
-        bar.setBackgroundColor(Color.rgb(243, 244, 246));
-        int pad = (int) (6 * getResources().getDisplayMetrics().density);
-        bar.setPadding(pad, pad, pad, pad);
-        Button print = new Button(this);
-        print.setText("Print");
-        print.setOnClickListener(v -> printPage(child));
-        Button close = new Button(this);
-        close.setText("Close");
-        close.setOnClickListener(v -> closePopup(child));
-        bar.addView(print);
-        bar.addView(close);
-        box.addView(bar, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        box.addView(child, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
-        root.addView(box, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        popups.add(box);
-    }
-
-    private void closePopup(WebView child) {
-        for (int i = popups.size() - 1; i >= 0; i--) {
-            View box = popups.get(i);
-            if (box.getTag() == child) {
-                root.removeView(box);
-                popups.remove(i);
-                child.destroy();
-                return;
-            }
-        }
-    }
-
-    void printPage(WebView w) {
-        PrintManager pm = (PrintManager) getSystemService(Context.PRINT_SERVICE);
-        if (pm == null) {
-            toast("Printing is not available on this device.");
-            return;
-        }
-        String title = w.getTitle() == null || w.getTitle().isEmpty() ? "ClassCode" : w.getTitle();
-        pm.print(title, w.createPrintDocumentAdapter(title), new PrintAttributes.Builder().setMediaSize(PrintAttributes.MediaSize.ISO_A4).build());
-    }
-
-    // -------------------------------------------------- from the page's JS --
-    private class Bridge {
-        private final WebView owner;
-
-        Bridge(WebView owner) {
-            this.owner = owner;
-        }
-
-        @JavascriptInterface
-        public void print() {
-            runOnUiThread(() -> printPage(owner));
-        }
-
-        @JavascriptInterface
-        public void toast(final String text) {
-            runOnUiThread(() -> MainActivity.this.toast(text));
-        }
-
-        @JavascriptInterface
-        public void saveFile(final String base64, final String mime, final String name) {
-            runOnUiThread(() -> save(base64, mime, name));
-        }
-    }
-
-    private void save(String base64, String mime, String name) {
-        String safe = name.replaceAll("[\\\\/:*?\"<>|]", "_");
-        if (safe.isEmpty()) safe = "download";
-        try {
-            byte[] bytes = Base64.decode(base64, Base64.DEFAULT);
-            if (Build.VERSION.SDK_INT >= 29) {
-                ContentValues v = new ContentValues();
-                v.put(MediaStore.Downloads.DISPLAY_NAME, safe);
-                v.put(MediaStore.Downloads.MIME_TYPE, mime);
-                Uri uri = getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, v);
-                if (uri == null) throw new Exception("no space");
-                try (OutputStream out = getContentResolver().openOutputStream(uri)) {
-                    out.write(bytes);
-                }
-            } else {
-                if (Build.VERSION.SDK_INT >= 23 && checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED) {
-                    pendingSave = new String[] {base64, mime, name};
-                    requestPermissions(new String[] {Manifest.permission.WRITE_EXTERNAL_STORAGE}, STORAGE_REQUEST);
-                    return;
-                }
-                File dir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS);
-                if (!dir.exists() && !dir.mkdirs()) throw new Exception("no folder");
-                File f = new File(dir, safe);
-                for (int n = 1; f.exists(); n++) f = new File(dir, n + "-" + safe);
-                try (FileOutputStream out = new FileOutputStream(f)) {
-                    out.write(bytes);
-                }
-            }
-            toast("Saved to Downloads: " + safe);
-        } catch (Exception e) {
-            toast("Could not save " + safe);
-        }
-    }
-
-    // ------------------------------------------------------------ results --
-    @Override
-    protected void onActivityResult(int request, int result, Intent data) {
-        if (request == FILE_REQUEST && fileCallback != null) {
-            Uri[] picked = null;
-            if (result == RESULT_OK && data != null) {
-                if (data.getClipData() != null) {
-                    picked = new Uri[data.getClipData().getItemCount()];
-                    for (int i = 0; i < picked.length; i++) picked[i] = data.getClipData().getItemAt(i).getUri();
-                } else picked = WebChromeClient.FileChooserParams.parseResult(result, data);
-            }
-            fileCallback.onReceiveValue(picked);
-            fileCallback = null;
-            return;
-        }
-        super.onActivityResult(request, result, data);
-    }
-
-    @Override
-    public void onRequestPermissionsResult(int request, String[] permissions, int[] results) {
-        if (request == PERMISSION_REQUEST && pendingPermission != null) {
-            boolean all = results.length > 0;
-            for (int r : results) all &= r == PackageManager.PERMISSION_GRANTED;
-            if (all) pendingPermission.grant(pendingPermission.getResources());
-            else pendingPermission.deny();
-            pendingPermission = null;
-        } else if (request == STORAGE_REQUEST && pendingSave != null) {
-            String[] p = pendingSave;
-            pendingSave = null;
-            if (results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED) save(p[0], p[1], p[2]);
-            else toast("Allow storage to save files to Downloads.");
-        }
-    }
-
-    // ---------------------------------------------------------------- back --
     @Override
     public boolean onKeyDown(int keyCode, KeyEvent event) {
-        if (keyCode == KeyEvent.KEYCODE_BACK) {
-            if (fullscreenView != null) {
-                new Chrome().onHideCustomView();
-                return true;
-            }
-            if (!popups.isEmpty()) {
-                View box = popups.get(popups.size() - 1);
-                WebView child = (WebView) box.getTag();
-                if (child.canGoBack()) child.goBack();
-                else closePopup(child);
-                return true;
-            }
-            if (web.canGoBack()) {
-                web.goBack();
-                return true;
-            }
+        if (keyCode == KeyEvent.KEYCODE_BACK && controller != null) {
+            closeController();
+            if (screen.equals(REMOTE)) startLooking();
+            return true;
         }
         return super.onKeyDown(keyCode, event);
+    }
+
+    // ------------------------------------------------------- finding boards --
+    private void startLooking() {
+        if (discovery != null) return;
+        try {
+            nsd = (NsdManager) getSystemService(NSD_SERVICE);
+            WifiManager wifi = (WifiManager) getApplicationContext().getSystemService(WIFI_SERVICE);
+            if (wifi != null) {
+                multicast = wifi.createMulticastLock("classcode-remote");
+                multicast.setReferenceCounted(false);
+                multicast.acquire();
+            }
+            discovery = new NsdManager.DiscoveryListener() {
+                @Override
+                public void onStartDiscoveryFailed(String type, int error) {
+                    runOnUiThread(() -> {
+                        discovery = null;
+                        if (foundNote != null) foundNote.setText("Couldn't look for boards. Type the address shown on the board.");
+                    });
+                }
+
+                @Override public void onStopDiscoveryFailed(String type, int error) { }
+                @Override public void onDiscoveryStarted(String type) { }
+                @Override public void onDiscoveryStopped(String type) { }
+
+                @Override
+                public void onServiceFound(NsdServiceInfo info) {
+                    runOnUiThread(() -> {
+                        toResolve.add(info);
+                        resolveNext();
+                    });
+                }
+
+                @Override
+                public void onServiceLost(NsdServiceInfo info) {
+                    runOnUiThread(() -> {
+                        found.remove(info.getServiceName());
+                        renderFound();
+                    });
+                }
+            };
+            nsd.discoverServices(BoardService.SERVICE_TYPE, NsdManager.PROTOCOL_DNS_SD, discovery);
+        } catch (Exception e) {
+            discovery = null;
+        }
+    }
+
+    @SuppressWarnings("deprecation")
+    private void resolveNext() {
+        if (resolving || discovery == null || toResolve.isEmpty()) return;
+        resolving = true;
+        nsd.resolveService(toResolve.poll(), new NsdManager.ResolveListener() {
+            @Override
+            public void onResolveFailed(NsdServiceInfo info, int error) {
+                runOnUiThread(() -> {
+                    resolving = false;
+                    resolveNext();
+                });
+            }
+
+            @Override
+            public void onServiceResolved(NsdServiceInfo info) {
+                runOnUiThread(() -> {
+                    resolving = false;
+                    InetAddress host = info.getHost();
+                    if (host instanceof Inet4Address && discovery != null) {
+                        found.put(info.getServiceName(), host.getHostAddress() + ":" + info.getPort());
+                        renderFound();
+                    }
+                    resolveNext();
+                });
+            }
+        });
+    }
+
+    private void stopLooking() {
+        if (discovery != null && nsd != null) {
+            try {
+                nsd.stopServiceDiscovery(discovery);
+            } catch (Exception ignored) {
+            }
+        }
+        discovery = null;
+        toResolve.clear();
+        resolving = false;
+        if (multicast != null && multicast.isHeld()) multicast.release();
+        multicast = null;
+    }
+
+    // ------------------------------------------------------------------ helpers --
+    private int dp(float v) {
+        return Math.round(v * getResources().getDisplayMetrics().density);
+    }
+
+    private void add(View v) {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.topMargin = dp(12);
+        page.addView(v, lp);
+    }
+
+    private TextView text(CharSequence s, float sp, boolean bold, int color) {
+        TextView t = new TextView(this);
+        t.setText(s);
+        t.setTextSize(sp);
+        t.setTextColor(color);
+        if (bold) t.setTypeface(Typeface.DEFAULT_BOLD);
+        add(t);
+        return t;
+    }
+
+    private void button(LinearLayout parent, String label, View.OnClickListener click, boolean primary) {
+        Button b = new Button(this);
+        b.setText(label);
+        b.setAllCaps(false);
+        b.setTextSize(18);
+        b.setMinHeight(dp(56));
+        b.setTextColor(primary ? Color.WHITE : INK);
+        GradientDrawable bg = new GradientDrawable();
+        bg.setCornerRadius(dp(12));
+        bg.setColor(primary ? BLUE : Color.WHITE);
+        bg.setStroke(dp(1), primary ? BLUE : LINE);
+        b.setBackground(bg);
+        b.setOnClickListener(click);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.topMargin = dp(12);
+        parent.addView(b, lp);
+    }
+
+    private void open(Intent intent) {
+        try {
+            startActivity(intent);
+        } catch (ActivityNotFoundException e) {
+            toast("This board doesn't have that settings page. Look for Accessibility in its Settings app.");
+        }
+    }
+
+    private void toast(String s) {
+        Toast.makeText(this, s, Toast.LENGTH_LONG).show();
     }
 }

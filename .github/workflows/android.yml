@@ -80,9 +80,9 @@ jobs:
             exit 0
           fi
           {
-            echo "ClassCode for Android, version $VERSION."
+            echo "ClassCode Remote for Android, version $VERSION: tap your smartboard from your phone."
             echo
-            echo "Download **ClassCode.apk** below, open it on the smartboard, tablet or phone, and allow \"Install unknown apps\" when asked. Full steps: https://classcode.net/apk"
+            echo "Download **ClassCode.apk** below, install it on the smartboard and on the phone, and allow \"Install unknown apps\" when asked. Full steps: https://classcode.net/apk"
             if [ "$SIGNING" = "temporary" ]; then
               echo
               echo "If an older ClassCode app is installed and this one won't install over it, uninstall the old one first."
