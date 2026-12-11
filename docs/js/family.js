@@ -13,8 +13,17 @@ const STATUS = { 'not started': ['Not started', 'pill'], working: ['Working on i
 const num = (n) => (n == null ? '' : String(Math.round(Number(n) * 100) / 100));
 
 applyBrand();
-const r = token ? await backend.familyReport(token).catch(() => null) : null;
-if (!r) {
+// 🔗 a class's parents' meeting link: family.html?book=…
+const bookToken = new URLSearchParams(location.search).get('book');
+if (bookToken) {
+  document.querySelector('header.top .muted')?.replaceChildren('Parents’ meetings');
+  const { ptmBookPage } = await import('./booking.js');
+  await ptmBookPage({ backend, token: bookToken, root });
+}
+const r = bookToken ? null : token ? await backend.familyReport(token).catch(() => null) : null;
+if (bookToken) {
+  // the booking page is shown
+} else if (!r) {
   root.replaceChildren(h('div', { class: 'card' }, h('h2', {}, 'Link not found'), h('p', { class: 'muted' }, 'This family link was turned off, or it is not complete. Ask your child to make a new one from their ClassCode dashboard (👪 Family view).')));
 } else {
   document.title = `${r.name} · Family view · ClassCode`;

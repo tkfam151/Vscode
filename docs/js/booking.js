@@ -198,6 +198,7 @@ export function familyBookingCard({ backend, token }) {
  */
 export function classPtmCard({ backend, classId, className = () => 'Class' }) {
   const card = h('div', { class: 'card ptm-class-card' }, h('h3', {}, '👪 Parents’ meetings'), h('p', { class: 'muted small' }, 'Loading…'));
+  const linkBox = ptmLinkBox({ backend, classId });
   const err = h('p', { class: 'error small', role: 'alert', hidden: true });
   const fail = (e) => ((err.textContent = e.message), (err.hidden = false));
   let open = false;
@@ -258,7 +259,8 @@ export function classPtmCard({ backend, classId, className = () => 'Class' }) {
         h('span', { class: 'pill' + (booked.length === meetings.length ? ' ok' : '') }, `${booked.length} / ${meetings.length} booked`),
         booked.length > 0 && h('button', { class: 'btn small', type: 'button', title: 'Save the booked meetings to your calendar', onclick: () => ics(`${className()} parents`, booked.map((s) => ({ ...s, kind: 'parents' }))) }, '📆 Calendar'),
         h('button', { class: 'btn small', type: 'button', title: 'A sheet with every time, who booked it and space for notes', onclick: () => printList(meetings) }, '🖨 Print'))),
-      h('p', { class: 'muted small' }, 'Families book these times on the 👪 family page their child shares with them, so you can see whose parents are coming. Each class can have its own times. A school-wide evening set up by your school shows here too.'),
+      h('p', { class: 'muted small' }, 'Families book these times on the 👪 family page their child shares with them, or with this class’s booking link, so you can see whose parents are coming. Each class can have its own times. A school-wide evening set up by your school shows here too.'),
+      linkBox,
       err,
       meetings.length
         ? h('div', {}, byDay(meetings).map((d) =>
@@ -286,4 +288,119 @@ export function classPtmCard({ backend, classId, className = () => 'Class' }) {
   };
   draw();
   return card;
+}
+
+/**
+ * 🔗 The page a parent opens from a class's parents' meeting link (family.html?book=…): the
+ * class's free times; they type their child's full name and their own, and pick one. The booking
+ * key is kept on this device so they can cancel it here later.
+ */
+export async function ptmBookPage({ backend, token, root }) {
+  const KEY = `classcode_ptm_${token.slice(0, 12)}`;
+  const mine = () => {
+    try {
+      return JSON.parse(localStorage.getItem(KEY) || 'null');
+    } catch {
+      return null;
+    }
+  };
+  const keep = (x) => {
+    try {
+      x ? localStorage.setItem(KEY, JSON.stringify(x)) : localStorage.removeItem(KEY);
+    } catch {}
+  };
+  const err = h('p', { class: 'error', role: 'alert', hidden: true });
+  const fail = (e) => ((err.textContent = e.message), (err.hidden = false));
+  const child = h('input', { maxlength: 80, autocomplete: 'off', placeholder: 'e.g. Somchai Jaidee', 'aria-label': "Your child's first and last name" });
+  const name = h('input', { maxlength: 80, autocomplete: 'name', placeholder: 'e.g. Mrs Malee Jaidee', 'aria-label': 'Your name' });
+  const note = h('textarea', { maxlength: 500, rows: 2, placeholder: 'Anything you would like to talk about (optional)', 'aria-label': 'Anything you would like to talk about' });
+  let picked = null;
+
+  const draw = async () => {
+    const r = await backend.ptmPublic(token).catch(() => null);
+    if (!r) return root.replaceChildren(h('div', { class: 'card' }, h('h2', {}, 'Link not found'), h('p', { class: 'muted' }, 'This booking link was turned off or is not complete. Please ask the teacher for the link again.')));
+    document.title = `Parents’ meeting · ${r.className} · ClassCode`;
+    const done = mine();
+    const head = [h('h1', {}, '👪 Book a parents’ meeting'), h('p', { class: 'muted' }, `${r.className}${r.teacher ? ` with ${r.teacher}` : ''}${r.school ? ` · ${r.school}` : ''}`)];
+    if (done && new Date(done.startsAt) > Date.now()) {
+      return root.replaceChildren(
+        ...head,
+        h('div', { class: 'card ptmb-done' },
+          h('h2', {}, '✅ You are booked'),
+          h('p', { class: 'ptmb-when' }, `${day(done.startsAt)}, ${span(done)}`),
+          done.place ? h('p', {}, 'Where: ', link(done.place)) : '',
+          h('p', { class: 'muted small' }, `For ${done.child}. The teacher can see your booking.`),
+          err,
+          h('div', { class: 'row' },
+            h('button', { class: 'btn', type: 'button', onclick: () => ics(`${r.className} parents`, [{ ...done, kind: 'parents' }]) }, '📆 Add to my calendar'),
+            h('button', { class: 'btn', type: 'button', onclick: () => confirm('Cancel this meeting?') && backend.ptmPublicCancel(token, done.id, done.key).then(() => (keep(null), draw()), fail) }, 'Cancel the meeting'))),
+      );
+    }
+    const days = byDay(r.slots);
+    const book = h('button', { class: 'btn primary', type: 'button', disabled: true, onclick: async () => {
+      err.hidden = true;
+      if (!child.value.trim() || !name.value.trim()) return fail(new Error("Please type your child's name and your name."));
+      book.disabled = true;
+      try {
+        const res = await backend.ptmPublicBook(token, picked.id, child.value, name.value, note.value);
+        keep({ ...res, child: child.value.trim().replace(/\s+/g, ' ') });
+        draw();
+      } catch (e) {
+        fail(e);
+        book.disabled = false;
+        if (/booked|passed|meeting another/.test(e.message)) setTimeout(draw, 1500);
+      }
+    } }, 'Book this time');
+    const chosen = h('p', { class: 'small muted' }, 'Pick a time above.');
+    const pick = (s, btn) => {
+      picked = s;
+      root.querySelectorAll('.ptmb-slot').forEach((b) => b.setAttribute('aria-pressed', String(b === btn)));
+      chosen.textContent = `Your time: ${day(s.startsAt)}, ${span(s)}${s.place && !/^https:/.test(s.place) ? ` · ${s.place}` : ''}`;
+      book.disabled = false;
+    };
+    root.replaceChildren(
+      ...head,
+      r.slots.length
+        ? h('div', { class: 'card' },
+            h('h2', {}, '1. Pick a time'),
+            days.map((d) => h('div', { class: 'ptmb-day' }, h('b', {}, day(d[0].startsAt)), d[0].place ? h('span', { class: 'muted small' }, ' · ', link(d[0].place)) : '',
+              h('div', { class: 'ptmb-slots' }, d.map((s) => {
+                const b = h('button', { type: 'button', class: 'ptmb-slot', 'aria-pressed': 'false', onclick: () => pick(s, b) }, time(s.startsAt));
+                return b;
+              })))),
+            h('h2', {}, '2. Your details'),
+            h('label', { class: 'ptmb-field' }, h('span', {}, 'Your child’s first and last name, as on the class list'), child),
+            h('label', { class: 'ptmb-field' }, h('span', {}, 'Your name'), name),
+            h('label', { class: 'ptmb-field' }, h('span', {}, 'Anything to talk about (optional)'), note),
+            chosen, err, book,
+            h('p', { class: 'muted small' }, 'Only the teacher sees who booked. Your name, your child’s name and your note are kept for the meeting.'))
+        : h('div', { class: 'card' }, h('p', {}, 'There are no free times right now. Please check again later or contact the teacher.')),
+    );
+  };
+  await draw();
+}
+
+/** The teacher's part: make, copy or turn off the class's parents' meeting link. */
+export function ptmLinkBox({ backend, classId }) {
+  const box = h('div', { class: 'ptm-linkbox', hidden: true });
+  const url = (t) => new URL(`family.html?book=${encodeURIComponent(t)}`, location.href).href;
+  const draw = (token) => {
+    box.hidden = false;
+    const copied = h('span', { class: 'small muted' });
+    box.replaceChildren(
+      token
+        ? h('div', { class: 'row' },
+            h('span', {}, '🔗 Parents’ booking link: '),
+            h('input', { class: 'ptm-linkurl', readonly: true, value: url(token), 'aria-label': 'Booking link for parents', onfocus: (e) => e.target.select() }),
+            h('button', { class: 'btn small', type: 'button', onclick: () => navigator.clipboard?.writeText(url(token)).then(() => (copied.textContent = 'Copied ✓')) }, 'Copy'),
+            h('button', { class: 'btn small', type: 'button', title: 'Make a new link; the old one stops working', onclick: () => confirm('Make a new link? The old link will stop working.') && backend.ptmLink(classId, true).then(draw) }, 'New link'),
+            h('button', { class: 'btn small', type: 'button', onclick: () => confirm('Turn the link off? Bookings already made stay.') && backend.ptmLink(classId, false).then(draw) }, 'Turn off'),
+            copied)
+        : h('div', { class: 'row' },
+            h('button', { class: 'btn small', type: 'button', onclick: () => backend.ptmLink(classId, true).then(draw) }, '🔗 Make a booking link for parents'),
+            h('span', { class: 'small muted' }, 'Share it in a letter or message: parents type their child’s name and pick a time, with no sign-in.')),
+    );
+  };
+  backend.ptmLink?.(classId).then(draw).catch(() => box.remove());
+  return box;
 }

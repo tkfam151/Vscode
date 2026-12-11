@@ -5278,6 +5278,8 @@ create table if not exists public.booking_slots (
 create index if not exists booking_slots_class on public.booking_slots (class_id, starts_at);
 create index if not exists booking_slots_student on public.booking_slots (student_id) where student_id is not null;
 alter table public.booking_slots enable row level security;
+-- the key a parent gets when booking from a class's parents' meeting link, to cancel it later
+alter table public.booking_slots add column if not exists booked_key text check (booked_key is null or char_length(booked_key) <= 64);
 
 -- the teacher adds times: one slot for each start time
 create or replace function public.booking_add(p_class uuid, p_kind text, p_starts timestamptz[], p_minutes int, p_place text, p_note text) returns int
@@ -5350,7 +5352,7 @@ end $$;
 create or replace function public.booking_cancel(p_slot uuid) returns void
 language plpgsql security definer set search_path = '' as $$
 begin
-  update public.booking_slots b set student_id = null, booked_name = '', booked_note = '', booked_at = null
+  update public.booking_slots b set student_id = null, booked_name = '', booked_note = '', booked_at = null, booked_key = null
    where b.id = p_slot and (public.is_class_teacher(b.class_id) or (b.student_id = (select auth.uid()) and b.kind = 'help' and b.starts_at > now()));
   if not found then raise exception 'Booking not found'; end if;
 end $$;
@@ -5418,7 +5420,7 @@ end $$;
 create or replace function public.family_cancel(p_token text, p_slot uuid) returns void
 language plpgsql security definer set search_path = '' as $$
 begin
-  update public.booking_slots b set student_id = null, booked_name = '', booked_note = '', booked_at = null
+  update public.booking_slots b set student_id = null, booked_name = '', booked_note = '', booked_at = null, booked_key = null
    where b.id = p_slot and b.kind = 'parents' and b.starts_at > now()
      and b.student_id = (select f.student_id from public.family_links f where f.token = p_token);
   if not found then raise exception 'Booking not found'; end if;
@@ -5882,6 +5884,120 @@ language sql stable security definer set search_path = '' as $$
         group by a.day) d;
 $$;
 
+-- 🔗 Parents' meeting link: a class's teacher shares one link; a parent opens it with no sign-in,
+-- types their child's full name as it is on the class list, and books one of the class's free
+-- meeting times. Only free times are shown (no names). A wrong child's name gets the same answer
+-- whoever is in the class, and after 15 wrong names in an hour the link pauses for the hour, so the
+-- class list can't be guessed. The booking key lets the same parent cancel from their device.
+create table if not exists public.ptm_links (
+  class_id uuid primary key references public.classes (id) on delete cascade,
+  token text not null unique check (char_length(token) between 20 and 64),
+  fails int not null default 0,
+  fails_from timestamptz not null default now(),
+  created_at timestamptz not null default now()
+);
+alter table public.ptm_links enable row level security;
+
+-- the teacher: the class's link (null when there is none); p_on true makes a new one, false turns it off
+create or replace function public.ptm_link(p_class uuid, p_on boolean default null) returns text
+language plpgsql security definer set search_path = '' as $$
+declare v_token text;
+begin
+  if not public.is_class_teacher(p_class) then raise exception 'Class not found'; end if;
+  if not public.feature_on((select c.org_id from public.classes c where c.id = p_class), 'ptmlink') then raise exception 'Parents'' meeting links are turned off for this school'; end if;
+  if p_on is true then
+    v_token := translate(encode(extensions.gen_random_bytes(18), 'base64'), '+/', '-_');
+    insert into public.ptm_links (class_id, token) values (p_class, v_token)
+      on conflict (class_id) do update set token = excluded.token, fails = 0, fails_from = now();
+  elsif p_on is false then
+    delete from public.ptm_links l where l.class_id = p_class;
+  end if;
+  return (select l.token from public.ptm_links l where l.class_id = p_class);
+end $$;
+
+create or replace function public.ptm_link_class(p_token text) returns uuid
+language sql stable security definer set search_path = '' as $$
+  select l.class_id from public.ptm_links l join public.classes c on c.id = l.class_id
+  where l.token = p_token and c.archived_at is null
+    and public.feature_on(c.org_id, 'ptmlink') and public.feature_on(c.org_id, 'booking');
+$$;
+
+-- the parent's page: the class, the teacher and the free times (no one's names)
+create or replace function public.ptm_public(p_token text) returns json
+language plpgsql stable security definer set search_path = '' as $$
+declare v_class uuid := public.ptm_link_class(p_token);
+begin
+  if v_class is null then return null; end if;
+  return (select json_build_object('className', c.name,
+      'teacher', (select t.display_name from public.profiles t where t.id = c.teacher_id),
+      'school', (select o.name from public.organizations o where o.id = c.org_id),
+      'slots', (select coalesce(json_agg(json_build_object('id', b.id, 'startsAt', b.starts_at, 'minutes', b.minutes, 'place', b.place, 'note', b.note) order by b.starts_at), '[]'::json)
+                from public.booking_slots b where b.class_id = c.id and b.kind = 'parents' and b.starts_at > now() and b.booked_at is null
+                  and not exists (select 1 from public.booking_slots b2 join public.classes c2 on c2.id = b2.class_id
+                        where c2.teacher_id = c.teacher_id and b2.id <> b.id and b2.kind = 'parents' and b2.booked_at is not null
+                          and b2.starts_at < b.starts_at + make_interval(mins => b.minutes) and b.starts_at < b2.starts_at + make_interval(mins => b2.minutes))))
+    from public.classes c where c.id = v_class);
+end $$;
+
+create or replace function public.ptm_public_book(p_token text, p_slot uuid, p_child text, p_name text, p_note text) returns json
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_class uuid := public.ptm_link_class(p_token);
+  v_link public.ptm_links;
+  v_students uuid[];
+  v_s public.booking_slots;
+  v_key text;
+  v_norm text := lower(regexp_replace(trim(coalesce(p_child, '')), '\s+', ' ', 'g'));
+begin
+  if v_class is null then raise exception 'This booking link was turned off. Ask the teacher for a new one.'; end if;
+  select * into v_link from public.ptm_links l where l.class_id = v_class for update;
+  if v_link.fails_from < now() - interval '1 hour' then
+    update public.ptm_links l set fails = 0, fails_from = now() where l.class_id = v_class;
+    v_link.fails := 0;
+  end if;
+  if v_link.fails >= 15 then return json_build_object('error', 'Too many names that did not match. Please try again in an hour, or ask the teacher.'); end if;
+  if char_length(trim(coalesce(p_name, ''))) not between 1 and 80 then raise exception 'Please give your name'; end if;
+  if char_length(coalesce(p_note, '')) > 500 then raise exception 'The note can be up to 500 letters'; end if;
+  select array_agg(e.student_id) into v_students from public.enrollments e join public.profiles p on p.id = e.student_id
+   where e.class_id = v_class and e.kind = 'student' and char_length(v_norm) >= 2
+     and lower(regexp_replace(trim(p.display_name), '\s+', ' ', 'g')) = v_norm;
+  if coalesce(array_length(v_students, 1), 0) <> 1 then
+    -- answered, not raised, so the count of wrong names is kept
+    update public.ptm_links l set fails = l.fails + 1 where l.class_id = v_class;
+    return json_build_object('error', 'We could not match that name to the class list. Type your child''s first and last name as the school has them.');
+  end if;
+  select * into v_s from public.booking_slots b where b.id = p_slot and b.class_id = v_class and b.kind = 'parents' for update;
+  if v_s.id is null then raise exception 'Time not found'; end if;
+  if v_s.starts_at <= now() then raise exception 'That time has passed'; end if;
+  if v_s.booked_at is not null then raise exception 'Someone has just booked that time. Pick another one.'; end if;
+  if exists (select 1 from public.booking_slots b where b.class_id = v_class and b.kind = 'parents' and b.student_id = v_students[1] and b.starts_at > now()) then
+    raise exception 'There is already a meeting booked for your child in this class. Ask the teacher if you need to change it.';
+  end if;
+  if exists (select 1 from public.booking_slots b where b.kind = 'parents' and b.student_id = v_students[1] and b.id <> v_s.id
+               and b.starts_at < v_s.starts_at + make_interval(mins => v_s.minutes) and v_s.starts_at < b.starts_at + make_interval(mins => b.minutes)) then
+    raise exception 'You already have a meeting booked at that time. Pick a different time.';
+  end if;
+  if exists (select 1 from public.booking_slots b join public.classes c on c.id = b.class_id
+              where c.teacher_id = (select c2.teacher_id from public.classes c2 where c2.id = v_class) and b.id <> v_s.id
+                and b.kind = 'parents' and b.booked_at is not null
+                and b.starts_at < v_s.starts_at + make_interval(mins => v_s.minutes) and v_s.starts_at < b.starts_at + make_interval(mins => b.minutes)) then
+    raise exception 'The teacher is meeting another family at that time. Pick another time.';
+  end if;
+  v_key := translate(encode(extensions.gen_random_bytes(18), 'base64'), '+/', '-_');
+  update public.booking_slots b set student_id = v_students[1], booked_name = trim(p_name), booked_note = coalesce(p_note, ''), booked_at = now(), booked_key = v_key where b.id = p_slot;
+  return json_build_object('id', v_s.id, 'key', v_key, 'startsAt', v_s.starts_at, 'minutes', v_s.minutes, 'place', v_s.place);
+end $$;
+
+create or replace function public.ptm_public_cancel(p_token text, p_slot uuid, p_key text) returns void
+language plpgsql security definer set search_path = '' as $$
+declare v_class uuid := public.ptm_link_class(p_token);
+begin
+  update public.booking_slots b set student_id = null, booked_name = '', booked_note = '', booked_at = null, booked_key = null
+   where b.id = p_slot and b.class_id = v_class and b.kind = 'parents' and b.starts_at > now()
+     and b.booked_key is not null and b.booked_key = p_key;
+  if not found then raise exception 'Booking not found'; end if;
+end $$;
+
 -- 📓 My errors: the student's own list, with how they fix each one
 create or replace function public.my_errors() returns json
 language sql stable security definer set search_path = '' as $$
@@ -6252,6 +6368,15 @@ revoke all on function public.puzzle_board(uuid, date) from public, anon;
 grant execute on function public.puzzle_board(uuid, date) to authenticated;
 revoke all on function public.my_activity_days(int) from public, anon;
 grant execute on function public.my_activity_days(int) to authenticated;
+revoke all on function public.ptm_link(uuid, boolean) from public, anon;
+grant execute on function public.ptm_link(uuid, boolean) to authenticated;
+revoke all on function public.ptm_link_class(text) from public, anon, authenticated;
+revoke all on function public.ptm_public(text) from public;
+grant execute on function public.ptm_public(text) to anon, authenticated;
+revoke all on function public.ptm_public_book(text, uuid, text, text, text) from public;
+grant execute on function public.ptm_public_book(text, uuid, text, text, text) to anon, authenticated;
+revoke all on function public.ptm_public_cancel(text, uuid, text) from public;
+grant execute on function public.ptm_public_cancel(text, uuid, text) to anon, authenticated;
 revoke all on function public.my_snippet_list() from public, anon;
 grant execute on function public.my_snippet_list() to authenticated;
 revoke all on function public.save_my_snippet(text, text, text) from public, anon;

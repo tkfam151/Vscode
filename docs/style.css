@@ -2682,3 +2682,17 @@ tr.sel td { background: color-mix(in srgb, var(--primary) 8%, #fff); font-weight
 .ls-count { font-size: 1.8em; font-weight: 700; font-variant-numeric: tabular-nums; min-width: 3.2em; text-align: right; }
 .ls-count.done { color: #dc2626; }
 @media (max-width: 760px) { .ls-grid { grid-template-columns: 1fr; } }
+/* 🔗 parents' meeting link */
+.ptm-linkbox { margin: 6px 0 10px; padding: 8px 10px; background: #f8fafc; border: 1px solid var(--line); border-radius: 8px; font-size: 13px; }
+.ptm-linkbox .row { gap: 6px; align-items: center; flex-wrap: wrap; }
+.ptm-linkurl { flex: 1; min-width: 160px; font-size: 12px; padding: 4px 6px; }
+.ptmb-day { margin: 8px 0 12px; }
+.ptmb-slots { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.ptmb-slot { border: 1px solid var(--line); background: #fff; border-radius: 8px; padding: 8px 12px; font: inherit; font-variant-numeric: tabular-nums; cursor: pointer; min-width: 72px; }
+.ptmb-slot:hover { border-color: var(--primary); }
+.ptmb-slot[aria-pressed="true"] { background: var(--primary); color: #fff; border-color: var(--primary); }
+.ptmb-field { display: block; margin: 0 0 10px; }
+.ptmb-field span { display: block; font-size: 13px; font-weight: 600; margin-bottom: 3px; }
+.ptmb-field input, .ptmb-field textarea { width: 100%; box-sizing: border-box; }
+.ptmb-done { border-left: 4px solid #16a34a; }
+.ptmb-when { font-size: 20px; font-weight: 700; margin: 4px 0; }

@@ -265,6 +265,21 @@ export function create(url, anonKey) {
     async cancelBooking(id) {
       ok(await sb.rpc('booking_cancel', { p_slot: id }));
     },
+    // 🔗 a class's parents' meeting link (parents book with their child's name, no sign-in)
+    async ptmLink(classId, on = null) {
+      return ok(await sb.rpc('ptm_link', { p_class: classId, p_on: on }));
+    },
+    async ptmPublic(token) {
+      return ok(await sb.rpc('ptm_public', { p_token: token }));
+    },
+    async ptmPublicBook(token, id, child, name, note) {
+      const r = ok(await sb.rpc('ptm_public_book', { p_token: token, p_slot: id, p_child: child || '', p_name: name || '', p_note: note || '' }));
+      if (r?.error) throw new Error(r.error);
+      return r;
+    },
+    async ptmPublicCancel(token, id, key) {
+      ok(await sb.rpc('ptm_public_cancel', { p_token: token, p_slot: id, p_key: key }));
+    },
     async familyBookings(token) {
       return ok(await sb.rpc('family_booking_list', { p_token: token }));
     },
