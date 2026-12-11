@@ -115,6 +115,7 @@ const targetsView = lazyView(() => import('./targets.js'), 'targetsView');
 const rewardsView = lazyView(() => import('./rewards.js'), 'rewardsView');
 const starterView = lazyView(() => import('./starter.js'), 'starterView');
 const compareView = lazyView(() => import('./compare.js'), 'compareView');
+const quizGameView = lazyView(() => import('./quizgame.js'), 'quizGameView');
 const boardsView = lazyView(() => import('./board.js'), 'boardsView');
 const bookingView = lazyView(() => import('./booking.js'), 'bookingView');
 const tournamentView = lazyView(() => import('./tournament.js'), 'tournamentView');
@@ -481,6 +482,7 @@ function studentHome() {
   const familyBtn = h('a', { class: 'btn small', href: '#/family', hidden: true, title: 'A private page for your parents or carers' }, '👪 Family view');
   const dailyWrap = h('div', {});
   const streakWrap = h('div', {});
+  const gameWrap = h('div', {});
   const picWrap = h('div', {});
   const typingBtn = h('a', { class: 'btn small', href: '#/typing', hidden: true, title: 'Practise typing real code' }, '⌨ Typing');
   const calBtn = h('a', { class: 'btn small', href: '#/calendar', hidden: true, title: 'Everything due, month by month' }, '🗓 Calendar');
@@ -495,6 +497,17 @@ function studentHome() {
     const everything = await backend.listClasses();
     const classes = everything.filter((c) => !c.archivedAt);
     if (classes.some((c) => featureOn(c.features, 'daily')) && !dailyWrap.firstChild) dailyWrap.replaceChildren(dailyCard({ backend }));
+    const gameClasses = classes.filter((c) => featureOn(c.features, 'quizgame') && !c.archivedAt);
+    if (gameClasses.length && !gameWrap.dataset.on) {
+      gameWrap.dataset.on = '1';
+      const look = () =>
+        document.body.contains(gameWrap) &&
+        import('./quizgame.js').then((m) => m.liveGameIn(backend, gameClasses)).then((g) => {
+          gameWrap.replaceChildren(g ? h('a', { class: 'qg-banner', href: `#/quizgame/${g.classId}` }, h('span', { class: 'qg-banner-i' }, '🎮'), h('span', {}, h('b', {}, `Live quiz in ${g.className}`), h('span', { class: 'small' }, ` · ${g.title}`)), h('span', { class: 'btn primary small' }, 'Join')) : '');
+          setTimeout(look, 15000);
+        }, () => {});
+      look();
+    }
     if (classes.some((c) => featureOn(c.features, 'streakmap')) && !streakWrap.firstChild) import('./streakmap.js').then((m) => streakWrap.replaceChildren(m.streakCard({ backend })));
     const past = everything.filter((c) => c.archivedAt);
     applySchoolColor(classes.find((c) => c.orgColor)?.orgColor || null);
@@ -634,6 +647,7 @@ function studentHome() {
     ),
     err,
     h('nav', { class: 'st-tools', 'aria-label': 'My tools' }, puzzlesBtn, todoBtn, calBtn, reviewBtn, revisionBtn, labsBtn, errorsBtn, typingBtn, portfolioBtn, familyBtn),
+    gameWrap,
     h(
       'div',
       { class: 'st-layout' },
@@ -1383,7 +1397,7 @@ function teacherClass(classId) {
       kudosCard({ backend, classId }),
     ),
     tabPanel('work',
-      h('div', { class: 'row' }, h('a', { class: 'btn small', href: `#/library/${classId}`, 'data-feature': 'library' }, '🏫 School library'), h('a', { class: 'btn small', href: `#/skills/${classId}`, 'data-feature': 'skills' }, '🧭 Skills map'), h('a', { class: 'btn small', href: `#/questions/${classId}`, 'data-feature': 'questionbank', title: 'Questions students wrote for each other, to check' }, '🙋 Question bank'), h('a', { class: 'btn small', href: `#/words/${classId}`, 'data-feature': 'codingwords', title: 'The class word list, with a practice quiz' }, '📖 Coding words'), h('a', { class: 'btn small', href: `#/targets/${classId}`, 'data-feature': 'targets', title: 'Target grades, predicted grades from the marks, and who is on track' }, '🎯 Targets'), h('a', { class: 'btn small', href: `#/starter/${classId}`, 'data-feature': 'starter', title: 'One slide for the board as students come in: today\u2019s plan, a do-now question, the join code and a countdown' }, '▶ Lesson starter'), h('a', { class: 'btn small', href: `#/rewards/${classId}`, 'data-feature': 'rewards', title: 'Class goals with a points bar and a celebration' }, '🏅 Rewards'), h('a', { class: 'btn small', href: `#/puzzles/${classId}`, 'data-feature': 'puzzlecal', title: 'A coding puzzle a day for every month, with a class board' }, '🧩 Puzzle calendar'), h('a', { class: 'btn small', href: `#/exampaper/${classId}`, 'data-feature': 'exampaper', title: 'Build a printable test with a mark scheme from your quiz questions, the question bank and your own questions' }, '📝 Exam paper'), h('a', { class: 'btn small', href: `#/flashcards/${classId}`, 'data-feature': 'flashcards', title: 'Revision card sets from your own cards, the coding words or quiz answers' }, '🃏 Flashcards'), h('a', { class: 'btn small', href: `#/boards/${classId}`, 'data-feature': 'teamboards', title: 'Split the class into teams, each with a to do / doing / done board' }, '🗂 Team boards'), h('a', { class: 'btn small', href: `#/booking/${classId}`, 'data-feature': 'booking', title: 'Help times students book, and parents’ meetings families book from the family page' }, '📅 Bookings'), h('a', { class: 'btn small', href: `#/tournament/${classId}`, 'data-feature': 'robottournament', title: 'A knockout robot race from everyone’s best run on a map' }, '🏆 Robot tournament'), h('a', { class: 'btn small', href: `#/gclassroom/${classId}`, 'data-feature': 'gclassroom', title: 'Bring in a Google Classroom class list, post work there and send marks back' }, '🎓 Google Classroom')),
+      h('div', { class: 'row' }, h('a', { class: 'btn small', href: `#/library/${classId}`, 'data-feature': 'library' }, '🏫 School library'), h('a', { class: 'btn small', href: `#/skills/${classId}`, 'data-feature': 'skills' }, '🧭 Skills map'), h('a', { class: 'btn small', href: `#/questions/${classId}`, 'data-feature': 'questionbank', title: 'Questions students wrote for each other, to check' }, '🙋 Question bank'), h('a', { class: 'btn small', href: `#/words/${classId}`, 'data-feature': 'codingwords', title: 'The class word list, with a practice quiz' }, '📖 Coding words'), h('a', { class: 'btn small', href: `#/targets/${classId}`, 'data-feature': 'targets', title: 'Target grades, predicted grades from the marks, and who is on track' }, '🎯 Targets'), h('a', { class: 'btn small', href: `#/quizgame/${classId}`, 'data-feature': 'quizgame', title: 'A multiple-choice game on the board; students answer on their screens against the clock' }, '🎮 Live quiz'), h('a', { class: 'btn small', href: `#/starter/${classId}`, 'data-feature': 'starter', title: 'One slide for the board as students come in: today\u2019s plan, a do-now question, the join code and a countdown' }, '▶ Lesson starter'), h('a', { class: 'btn small', href: `#/rewards/${classId}`, 'data-feature': 'rewards', title: 'Class goals with a points bar and a celebration' }, '🏅 Rewards'), h('a', { class: 'btn small', href: `#/puzzles/${classId}`, 'data-feature': 'puzzlecal', title: 'A coding puzzle a day for every month, with a class board' }, '🧩 Puzzle calendar'), h('a', { class: 'btn small', href: `#/exampaper/${classId}`, 'data-feature': 'exampaper', title: 'Build a printable test with a mark scheme from your quiz questions, the question bank and your own questions' }, '📝 Exam paper'), h('a', { class: 'btn small', href: `#/flashcards/${classId}`, 'data-feature': 'flashcards', title: 'Revision card sets from your own cards, the coding words or quiz answers' }, '🃏 Flashcards'), h('a', { class: 'btn small', href: `#/boards/${classId}`, 'data-feature': 'teamboards', title: 'Split the class into teams, each with a to do / doing / done board' }, '🗂 Team boards'), h('a', { class: 'btn small', href: `#/booking/${classId}`, 'data-feature': 'booking', title: 'Help times students book, and parents’ meetings families book from the family page' }, '📅 Bookings'), h('a', { class: 'btn small', href: `#/tournament/${classId}`, 'data-feature': 'robottournament', title: 'A knockout robot race from everyone’s best run on a map' }, '🏆 Robot tournament'), h('a', { class: 'btn small', href: `#/gclassroom/${classId}`, 'data-feature': 'gclassroom', title: 'Bring in a Google Classroom class list, post work there and send marks back' }, '🎓 Google Classroom')),
       feat('assignments', assignments.el),
       kitSlot('extensions', (m) => m.extensionsCard({ backend, classId })),
       lessonsCard({ backend, classId }),
@@ -1821,6 +1835,7 @@ function render() {
     else if ((m = /^#\/rewards\/([\w-]+)$/.exec(hash))) view = rewardsView({ backend, page, classId: m[1], me });
     else if ((m = /^#\/starter\/([\w-]+)$/.exec(hash))) view = starterView({ backend, page, classId: m[1] });
     else if (hash === '#/compare') view = compareView({ backend, page });
+    else if ((m = /^#\/quizgame\/([\w-]+)$/.exec(hash))) view = quizGameView({ backend, page, me, classId: m[1] });
     else if ((m = /^#\/booking\/([\w-]+)$/.exec(hash))) view = bookingView({ backend, page, classId: m[1], me });
     else if ((m = /^#\/tournament\/([\w-]+)(?:\/([\w-]+))?$/.exec(hash))) view = tournamentView({ backend, page, classId: m[1], tid: m[2] || null, me });
     else if ((m = /^#\/boards\/([\w-]+)(?:\/([\w-]+))?$/.exec(hash))) view = boardsView({ backend, page, classId: m[1], teamId: m[2] || null, me });
@@ -1893,6 +1908,7 @@ function render() {
     else if ((m = /^#\/rewards\/([\w-]+)$/.exec(hash))) view = rewardsView({ backend, page, classId: m[1], me });
     else if ((m = /^#\/starter\/([\w-]+)$/.exec(hash))) view = starterView({ backend, page, classId: m[1] });
     else if (hash === '#/compare') view = compareView({ backend, page });
+    else if ((m = /^#\/quizgame\/([\w-]+)$/.exec(hash))) view = quizGameView({ backend, page, me, classId: m[1] });
     else if ((m = /^#\/booking\/([\w-]+)$/.exec(hash))) view = bookingView({ backend, page, classId: m[1], me });
     else if ((m = /^#\/tournament\/([\w-]+)(?:\/([\w-]+))?$/.exec(hash))) view = tournamentView({ backend, page, classId: m[1], tid: m[2] || null, me });
     else if ((m = /^#\/boards\/([\w-]+)(?:\/([\w-]+))?$/.exec(hash))) view = boardsView({ backend, page, classId: m[1], teamId: m[2] || null, me });

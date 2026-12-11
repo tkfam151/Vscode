@@ -6031,6 +6031,167 @@ language sql stable security definer set search_path = '' as $$
   from cls c;
 $$;
 
+-- 🎮 Live quiz game: the teacher shows a question on the board, students answer on their own
+-- screens against the clock, and a leaderboard follows each question. The server keeps the time
+-- and works out the points (500 for a right answer, plus up to 500 more for speed), so nobody can
+-- send their own score. Answers stay hidden from students until the teacher shows them.
+create table if not exists public.quiz_games (
+  id uuid primary key default gen_random_uuid(),
+  class_id uuid not null references public.classes (id) on delete cascade,
+  title text not null check (char_length(title) between 1 and 80),
+  -- [{"q": "...", "code": "...", "options": ["a","b",...], "answer": 0, "seconds": 20}]
+  questions jsonb not null check (jsonb_typeof(questions) = 'array' and jsonb_array_length(questions) between 1 and 30 and pg_column_size(questions) <= 60000),
+  state text not null default 'ready' check (state in ('ready', 'lobby', 'question', 'reveal', 'done')),
+  q_index int not null default 0,
+  q_started_at timestamptz,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+create index if not exists quiz_games_class on public.quiz_games (class_id, updated_at desc);
+alter table public.quiz_games enable row level security;
+create table if not exists public.quiz_game_answers (
+  game_id uuid not null references public.quiz_games (id) on delete cascade,
+  q_index int not null,
+  student_id uuid not null references public.profiles (id) on delete cascade,
+  choice smallint not null,
+  ms int not null,
+  points int not null default 0 check (points between 0 and 1000),
+  primary key (game_id, q_index, student_id)
+);
+alter table public.quiz_game_answers enable row level security;
+
+-- the teacher saves a game (new, or changes to one that is not being played)
+create or replace function public.quiz_game_save(p_class uuid, p_id uuid, p_title text, p_questions jsonb) returns uuid
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_id uuid;
+  v_q jsonb;
+begin
+  if not public.is_class_teacher(p_class) or not public.feature_on((select c.org_id from public.classes c where c.id = p_class), 'quizgame') then raise exception 'Class not found'; end if;
+  if jsonb_typeof(p_questions) <> 'array' or jsonb_array_length(p_questions) not between 1 and 30 then raise exception 'A game has 1 to 30 questions'; end if;
+  for v_q in select * from jsonb_array_elements(p_questions) loop
+    if char_length(coalesce(v_q ->> 'q', '')) not between 1 and 300 or char_length(coalesce(v_q ->> 'code', '')) > 600
+       or jsonb_typeof(v_q -> 'options') <> 'array' or jsonb_array_length(v_q -> 'options') not between 2 and 4
+       or exists (select 1 from jsonb_array_elements_text(v_q -> 'options') o where char_length(o) not between 1 and 120)
+       or coalesce((v_q ->> 'answer')::int, -1) not between 0 and jsonb_array_length(v_q -> 'options') - 1
+       or coalesce((v_q ->> 'seconds')::int, 0) not between 5 and 120 then
+      raise exception 'Each question needs text, 2 to 4 answers with one marked right, and 5 to 120 seconds';
+    end if;
+  end loop;
+  if p_id is null then
+    if (select count(*) from public.quiz_games g where g.class_id = p_class) >= 50 then raise exception 'A class can keep up to 50 games. Delete an old one first.'; end if;
+    insert into public.quiz_games (class_id, title, questions) values (p_class, trim(p_title), p_questions) returning id into v_id;
+  else
+    update public.quiz_games g set title = trim(p_title), questions = p_questions, updated_at = now()
+      where g.id = p_id and g.class_id = p_class and g.state in ('ready', 'done') returning g.id into v_id;
+    if v_id is null then raise exception 'Stop the game before changing it'; end if;
+  end if;
+  return v_id;
+end $$;
+
+create or replace function public.quiz_game_list(p_class uuid) returns json
+language sql stable security definer set search_path = '' as $$
+  select coalesce(json_agg(json_build_object('id', g.id, 'title', g.title, 'questions', g.questions, 'state', g.state, 'updatedAt', g.updated_at) order by g.updated_at desc), '[]'::json)
+  from public.quiz_games g where g.class_id = p_class and public.is_class_teacher(p_class);
+$$;
+
+create or replace function public.quiz_game_delete(p_id uuid) returns void
+language sql security definer set search_path = '' as $$
+  delete from public.quiz_games g where g.id = p_id and public.is_class_teacher(g.class_id);
+$$;
+
+-- the teacher moves the game on: open (lobby, clears old answers), start/next (next question), reveal, end
+create or replace function public.quiz_game_step(p_id uuid, p_action text) returns void
+language plpgsql security definer set search_path = '' as $$
+declare v_g public.quiz_games;
+begin
+  select * into v_g from public.quiz_games g where g.id = p_id for update;
+  if v_g.id is null or not public.is_class_teacher(v_g.class_id) then raise exception 'Game not found'; end if;
+  if p_action = 'open' then
+    -- one game at a time in a class
+    update public.quiz_games g set state = 'done', updated_at = now() where g.class_id = v_g.class_id and g.id <> p_id and g.state in ('lobby', 'question', 'reveal');
+    delete from public.quiz_game_answers a where a.game_id = p_id;
+    update public.quiz_games g set state = 'lobby', q_index = 0, q_started_at = null, updated_at = now() where g.id = p_id;
+  elsif p_action = 'next' then
+    if v_g.state = 'lobby' then
+      update public.quiz_games g set state = 'question', q_index = 0, q_started_at = now(), updated_at = now() where g.id = p_id;
+    elsif v_g.state in ('question', 'reveal') and v_g.q_index + 1 < jsonb_array_length(v_g.questions) then
+      update public.quiz_games g set state = 'question', q_index = v_g.q_index + 1, q_started_at = now(), updated_at = now() where g.id = p_id;
+    else
+      update public.quiz_games g set state = 'done', updated_at = now() where g.id = p_id;
+    end if;
+  elsif p_action = 'reveal' and v_g.state = 'question' then
+    update public.quiz_games g set state = 'reveal', updated_at = now() where g.id = p_id;
+  elsif p_action = 'end' then
+    update public.quiz_games g set state = 'done', updated_at = now() where g.id = p_id;
+  elsif p_action = 'close' then
+    update public.quiz_games g set state = 'ready', updated_at = now() where g.id = p_id;
+  else
+    raise exception 'Not now';
+  end if;
+end $$;
+
+-- a student answers the current question; the server times it and scores it
+create or replace function public.quiz_game_answer(p_id uuid, p_q int, p_choice int) returns void
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_g public.quiz_games;
+  v_q jsonb;
+  v_ms int;
+  v_secs int;
+begin
+  select * into v_g from public.quiz_games g where g.id = p_id;
+  if v_g.id is null or not exists (select 1 from public.enrollments e where e.class_id = v_g.class_id and e.student_id = (select auth.uid()) and e.kind = 'student') then
+    raise exception 'Game not found';
+  end if;
+  if v_g.state <> 'question' or v_g.q_index <> p_q then raise exception 'Too late: that question has closed'; end if;
+  v_q := v_g.questions -> v_g.q_index;
+  v_secs := (v_q ->> 'seconds')::int;
+  v_ms := floor(extract(epoch from now() - v_g.q_started_at) * 1000)::int;
+  if v_ms > v_secs * 1000 + 1500 then raise exception 'Too late: time is up'; end if;
+  if p_choice is null or p_choice < 0 or p_choice >= jsonb_array_length(v_q -> 'options') then raise exception 'Pick an answer'; end if;
+  insert into public.quiz_game_answers (game_id, q_index, student_id, choice, ms, points)
+  values (p_id, p_q, (select auth.uid()), p_choice, greatest(v_ms, 0),
+          case when p_choice = (v_q ->> 'answer')::int then 500 + round(500 * greatest(0, 1 - greatest(v_ms, 0)::numeric / (v_secs * 1000)))::int else 0 end)
+  on conflict (game_id, q_index, student_id) do nothing;
+end $$;
+
+-- what a screen shows now: the class's live game (or the game the teacher is hosting)
+create or replace function public.quiz_game_state(p_class uuid, p_id uuid default null) returns json
+language plpgsql stable security definer set search_path = '' as $$
+declare
+  v_g public.quiz_games;
+  v_teacher boolean := public.is_class_teacher(p_class);
+  v_me uuid := (select auth.uid());
+  v_q jsonb;
+begin
+  if not public.is_class_member(p_class) or not public.feature_on((select c.org_id from public.classes c where c.id = p_class), 'quizgame') then return null; end if;
+  select * into v_g from public.quiz_games g
+   where g.class_id = p_class and ((v_teacher and g.id = p_id) or (p_id is null and g.state in ('lobby', 'question', 'reveal', 'done') and g.updated_at > now() - interval '3 hours'))
+   order by g.updated_at desc limit 1;
+  if v_g.id is null then return null; end if;
+  v_q := v_g.questions -> v_g.q_index;
+  return json_build_object(
+    'id', v_g.id, 'title', v_g.title, 'state', v_g.state, 'qIndex', v_g.q_index, 'total', jsonb_array_length(v_g.questions),
+    'elapsedMs', case when v_g.state = 'question' then floor(extract(epoch from now() - v_g.q_started_at) * 1000)::int end,
+    'question', case when v_g.state in ('question', 'reveal') then json_build_object('q', v_q ->> 'q', 'code', v_q ->> 'code', 'options', v_q -> 'options', 'seconds', (v_q ->> 'seconds')::int,
+                  'answer', case when v_g.state = 'reveal' then (v_q ->> 'answer')::int end) end,
+    'players', (select count(distinct a.student_id) from public.quiz_game_answers a where a.game_id = v_g.id),
+    'answered', (select count(*) from public.quiz_game_answers a where a.game_id = v_g.id and a.q_index = v_g.q_index),
+    'classSize', (select count(*) from public.enrollments e where e.class_id = p_class and e.kind = 'student'),
+    'counts', case when v_g.state in ('reveal', 'done') then (select coalesce(json_agg(n order by i), '[]'::json) from (
+                select i, (select count(*) from public.quiz_game_answers a where a.game_id = v_g.id and a.q_index = v_g.q_index and a.choice = i) as n
+                from generate_series(0, jsonb_array_length(v_q -> 'options') - 1) i) x) end,
+    'mine', (select json_build_object('choice', a.choice, 'points', case when v_g.state <> 'question' then a.points end) from public.quiz_game_answers a where a.game_id = v_g.id and a.q_index = v_g.q_index and a.student_id = v_me),
+    'myTotal', (select coalesce(sum(a.points), 0) from public.quiz_game_answers a where a.game_id = v_g.id and a.student_id = v_me and (a.q_index < v_g.q_index or v_g.state in ('reveal', 'done'))),
+    'board', case when v_g.state in ('reveal', 'done') then (select coalesce(json_agg(json_build_object('name', x.name, 'points', x.points, 'me', x.student_id = v_me) order by x.points desc, x.name), '[]'::json) from (
+                select a.student_id, (select p.display_name from public.profiles p where p.id = a.student_id) as name, sum(a.points)::int as points
+                from public.quiz_game_answers a where a.game_id = v_g.id group by a.student_id order by 3 desc limit case when v_teacher or v_g.state = 'done' then 50 else 5 end) x) end,
+    'myRank', case when v_g.state in ('reveal', 'done') and not v_teacher then (select r from (
+                select a.student_id, rank() over (order by sum(a.points) desc) as r from public.quiz_game_answers a where a.game_id = v_g.id group by a.student_id) y where y.student_id = v_me) end
+  );
+end $$;
+
 -- 📓 My errors: the student's own list, with how they fix each one
 create or replace function public.my_errors() returns json
 language sql stable security definer set search_path = '' as $$
@@ -6412,6 +6573,18 @@ revoke all on function public.ptm_public_cancel(text, uuid, text) from public;
 grant execute on function public.ptm_public_cancel(text, uuid, text) to anon, authenticated;
 revoke all on function public.compare_classes(uuid[]) from public, anon;
 grant execute on function public.compare_classes(uuid[]) to authenticated;
+revoke all on function public.quiz_game_save(uuid, uuid, text, jsonb) from public, anon;
+grant execute on function public.quiz_game_save(uuid, uuid, text, jsonb) to authenticated;
+revoke all on function public.quiz_game_list(uuid) from public, anon;
+grant execute on function public.quiz_game_list(uuid) to authenticated;
+revoke all on function public.quiz_game_delete(uuid) from public, anon;
+grant execute on function public.quiz_game_delete(uuid) to authenticated;
+revoke all on function public.quiz_game_step(uuid, text) from public, anon;
+grant execute on function public.quiz_game_step(uuid, text) to authenticated;
+revoke all on function public.quiz_game_answer(uuid, int, int) from public, anon;
+grant execute on function public.quiz_game_answer(uuid, int, int) to authenticated;
+revoke all on function public.quiz_game_state(uuid, uuid) from public, anon;
+grant execute on function public.quiz_game_state(uuid, uuid) to authenticated;
 revoke all on function public.my_snippet_list() from public, anon;
 grant execute on function public.my_snippet_list() to authenticated;
 revoke all on function public.save_my_snippet(text, text, text) from public, anon;

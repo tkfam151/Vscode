@@ -1247,6 +1247,25 @@ export function create(url, anonKey) {
       ok(await sb.from('class_seating').upsert({ class_id: classId, cols, rows, layout, updated_at: new Date().toISOString() }));
     },
 
+    // 🎮 live quiz game
+    async quizGameSave(classId, { id = null, title, questions }) {
+      return ok(await sb.rpc('quiz_game_save', { p_class: classId, p_id: id, p_title: title, p_questions: questions }));
+    },
+    async quizGameList(classId) {
+      return ok(await sb.rpc('quiz_game_list', { p_class: classId })) || [];
+    },
+    async quizGameDelete(id) {
+      ok(await sb.rpc('quiz_game_delete', { p_id: id }));
+    },
+    async quizGameStep(id, action) {
+      ok(await sb.rpc('quiz_game_step', { p_id: id, p_action: action }));
+    },
+    async quizGameAnswer(id, q, choice) {
+      ok(await sb.rpc('quiz_game_answer', { p_id: id, p_q: q, p_choice: choice }));
+    },
+    async quizGameState(classId, id = null) {
+      return ok(await sb.rpc('quiz_game_state', { p_class: classId, p_id: id }));
+    },
     async compareClasses(ids) {
       return ok(await sb.rpc('compare_classes', { p_classes: ids })) || [];
     },

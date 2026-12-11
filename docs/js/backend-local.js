@@ -3672,6 +3672,109 @@ export function create({ tryDemo = false } = {}) {
       save(db);
     },
 
+    // 🎮 live quiz game (the same rules as the database)
+    async quizGameSave(classId, { id = null, title, questions }) {
+      const db = load();
+      ownClass(db, classId);
+      if (!featOn(orgOf(db, classId), 'quizgame')) throw new Error('Class not found');
+      if (!Array.isArray(questions) || questions.length < 1 || questions.length > 30) throw new Error('A game has 1 to 30 questions');
+      for (const q of questions)
+        if (!q.q || q.q.length > 300 || (q.code || '').length > 600 || !Array.isArray(q.options) || q.options.length < 2 || q.options.length > 4 || q.options.some((o) => !o || o.length > 120) || !(q.answer >= 0 && q.answer < q.options.length) || !(q.seconds >= 5 && q.seconds <= 120))
+          throw new Error('Each question needs text, 2 to 4 answers with one marked right, and 5 to 120 seconds');
+      db.quizGames ||= [];
+      const t = String(title || '').trim();
+      if (!t || t.length > 80) throw new Error('Give the game a name');
+      if (!id) {
+        if (db.quizGames.filter((g) => g.classId === classId).length >= 50) throw new Error('A class can keep up to 50 games. Delete an old one first.');
+        const g = { id: uid(), classId, title: t, questions: structuredClone(questions), state: 'ready', qIndex: 0, qStartedAt: null, updatedAt: new Date().toISOString(), answers: [] };
+        db.quizGames.push(g);
+        save(db);
+        return g.id;
+      }
+      const g = db.quizGames.find((x) => x.id === id && x.classId === classId && ['ready', 'done'].includes(x.state));
+      if (!g) throw new Error('Stop the game before changing it');
+      Object.assign(g, { title: t, questions: structuredClone(questions), updatedAt: new Date().toISOString() });
+      save(db);
+      return g.id;
+    },
+    async quizGameList(classId) {
+      const db = load();
+      ownClass(db, classId);
+      return (db.quizGames || []).filter((g) => g.classId === classId).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).map(({ id, title, questions, state, updatedAt }) => ({ id, title, questions, state, updatedAt }));
+    },
+    async quizGameDelete(id) {
+      const db = load();
+      const g = (db.quizGames || []).find((x) => x.id === id);
+      if (g) ownClass(db, g.classId);
+      db.quizGames = (db.quizGames || []).filter((x) => x.id !== id);
+      save(db);
+    },
+    async quizGameStep(id, action) {
+      const db = load();
+      const g = (db.quizGames || []).find((x) => x.id === id);
+      if (!g) throw new Error('Game not found');
+      ownClass(db, g.classId);
+      const now = new Date().toISOString();
+      if (action === 'open') {
+        for (const x of db.quizGames) if (x.classId === g.classId && x.id !== id && ['lobby', 'question', 'reveal'].includes(x.state)) Object.assign(x, { state: 'done', updatedAt: now });
+        Object.assign(g, { state: 'lobby', qIndex: 0, qStartedAt: null, answers: [] });
+      } else if (action === 'next') {
+        if (g.state === 'lobby') Object.assign(g, { state: 'question', qIndex: 0, qStartedAt: now });
+        else if (['question', 'reveal'].includes(g.state) && g.qIndex + 1 < g.questions.length) Object.assign(g, { state: 'question', qIndex: g.qIndex + 1, qStartedAt: now });
+        else g.state = 'done';
+      } else if (action === 'reveal' && g.state === 'question') g.state = 'reveal';
+      else if (action === 'end') g.state = 'done';
+      else if (action === 'close') g.state = 'ready';
+      else throw new Error('Not now');
+      g.updatedAt = now;
+      save(db);
+    },
+    async quizGameAnswer(id, qi, choice) {
+      need();
+      const db = load();
+      const g = (db.quizGames || []).find((x) => x.id === id);
+      if (!g || !db.enrollments.some((e) => e.classId === g.classId && e.studentId === me.id && (e.kind || 'student') === 'student')) throw new Error('Game not found');
+      if (g.state !== 'question' || g.qIndex !== qi) throw new Error('Too late: that question has closed');
+      const q = g.questions[g.qIndex];
+      const ms = Math.max(0, Date.now() - new Date(g.qStartedAt).getTime());
+      if (ms > q.seconds * 1000 + 1500) throw new Error('Too late: time is up');
+      if (!(choice >= 0 && choice < q.options.length)) throw new Error('Pick an answer');
+      if (g.answers.some((a) => a.q === qi && a.studentId === me.id)) return;
+      g.answers.push({ q: qi, studentId: me.id, choice, ms, points: choice === q.answer ? 500 + Math.round(500 * Math.max(0, 1 - ms / (q.seconds * 1000))) : 0 });
+      save(db);
+    },
+    async quizGameState(classId, id = null) {
+      need();
+      const db = load();
+      const c = db.classes.find((x) => x.id === classId);
+      const teacher = c && teaches(c, db);
+      if (!c || !(teacher || db.enrollments.some((e) => e.classId === classId && e.studentId === me.id)) || !featOn(orgOf(db, classId), 'quizgame')) return null;
+      const g = (db.quizGames || [])
+        .filter((x) => x.classId === classId && ((teacher && x.id === id) || (!id && ['lobby', 'question', 'reveal', 'done'].includes(x.state) && Date.parse(x.updatedAt) > Date.now() - 3 * 3600000)))
+        .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0];
+      if (!g) return null;
+      const q = g.questions[g.qIndex];
+      const shown = ['reveal', 'done'].includes(g.state);
+      const name = (sid) => db.users.find((u) => u.id === sid)?.displayName || 'Student';
+      const totals = new Map();
+      for (const a of g.answers) totals.set(a.studentId, (totals.get(a.studentId) || 0) + a.points);
+      const ranked = [...totals].map(([sid, points]) => ({ sid, name: name(sid), points })).sort((a, b) => b.points - a.points || a.name.localeCompare(b.name));
+      const mine = g.answers.find((a) => a.q === g.qIndex && a.studentId === me.id);
+      return {
+        id: g.id, title: g.title, state: g.state, qIndex: g.qIndex, total: g.questions.length,
+        elapsedMs: g.state === 'question' ? Date.now() - new Date(g.qStartedAt).getTime() : null,
+        question: ['question', 'reveal'].includes(g.state) ? { q: q.q, code: q.code || null, options: q.options, seconds: q.seconds, answer: g.state === 'reveal' ? q.answer : null } : null,
+        players: new Set(g.answers.map((a) => a.studentId)).size,
+        answered: g.answers.filter((a) => a.q === g.qIndex).length,
+        classSize: db.enrollments.filter((e) => e.classId === classId && (e.kind || 'student') === 'student').length,
+        counts: shown ? q.options.map((_, i) => g.answers.filter((a) => a.q === g.qIndex && a.choice === i).length) : null,
+        mine: mine ? { choice: mine.choice, points: g.state === 'question' ? null : mine.points } : null,
+        myTotal: g.answers.filter((a) => a.studentId === me.id && (a.q < g.qIndex || shown)).reduce((n, a) => n + a.points, 0),
+        board: shown ? ranked.slice(0, teacher || g.state === 'done' ? 50 : 5).map((r) => ({ name: r.name, points: r.points, me: r.sid === me.id })) : null,
+        myRank: shown && !teacher ? (() => { const i = ranked.findIndex((r) => r.sid === me.id); return i < 0 ? null : 1 + ranked.filter((r) => r.points > ranked[i].points).length; })() : null,
+      };
+    },
+
     // 📊 the same numbers side by side for classes you teach (or run as an admin)
     async compareClasses(ids) {
       need();
