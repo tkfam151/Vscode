@@ -1,0 +1,156 @@
+// Small pure helpers for the web colours, public-key, Game of Life and web address labs.
+// No page code here, so they can be tested in Node.
+
+// ---- colours ----
+export const clamp = (n, lo, hi) => Math.min(hi, Math.max(lo, n));
+export function hexToRgb(hex) {
+  let x = String(hex).trim().replace(/^#/, '');
+  if (/^[0-9a-f]{3}$/i.test(x)) x = x.replace(/./g, (c) => c + c);
+  if (!/^[0-9a-f]{6}$/i.test(x)) return null;
+  return [0, 2, 4].map((i) => parseInt(x.slice(i, i + 2), 16));
+}
+export const rgbToHex = (rgb) => '#' + rgb.map((v) => clamp(Math.round(v), 0, 255).toString(16).padStart(2, '0')).join('');
+export function rgbToHsl([r, g, b]) {
+  [r, g, b] = [r / 255, g / 255, b / 255];
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  const l = (max + min) / 2;
+  if (max === min) return [0, 0, Math.round(l * 100)];
+  const d = max - min;
+  const s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+  let hue = max === r ? (g - b) / d + (g < b ? 6 : 0) : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  return [Math.round(hue * 60) % 360, Math.round(s * 100), Math.round(l * 100)];
+}
+export function hslToRgb([hh, ss, ll]) {
+  const s = ss / 100;
+  const l = ll / 100;
+  const k = (n) => (n + hh / 30) % 12;
+  const a = s * Math.min(l, 1 - l);
+  const f = (n) => l - a * Math.max(-1, Math.min(k(n) - 3, 9 - k(n), 1));
+  return [f(0), f(8), f(4)].map((v) => Math.round(v * 255));
+}
+const lum = (rgb) => {
+  const [r, g, b] = rgb.map((v) => {
+    v /= 255;
+    return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+};
+/** WCAG contrast ratio between two colours, from 1 to 21. */
+export function contrast(a, b) {
+  const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p);
+  return Math.round(((x + 0.05) / (y + 0.05)) * 100) / 100;
+}
+
+// ---- public-key (RSA with small numbers) ----
+export const gcd = (a, b) => (b ? gcd(b, a % b) : Math.abs(a));
+export function modpow(base, exp, mod) {
+  let r = 1n;
+  let b = BigInt(base) % BigInt(mod);
+  let e = BigInt(exp);
+  const m = BigInt(mod);
+  while (e > 0n) {
+    if (e & 1n) r = (r * b) % m;
+    b = (b * b) % m;
+    e >>= 1n;
+  }
+  return Number(r);
+}
+export function modInverse(a, m) {
+  let [r0, r1, s0, s1] = [a, m, 1, 0];
+  while (r1) {
+    const q = Math.floor(r0 / r1);
+    [r0, r1] = [r1, r0 - q * r1];
+    [s0, s1] = [s1, s0 - q * s1];
+  }
+  return r0 === 1 ? ((s0 % m) + m) % m : null;
+}
+export const isPrime = (n) => {
+  if (n < 2 || !Number.isInteger(n)) return false;
+  for (let i = 2; i * i <= n; i++) if (n % i === 0) return false;
+  return true;
+};
+/** Keys from two primes: { n, phi, e, d } or { error }. */
+export function rsaKeys(p, q, e = 0) {
+  if (!isPrime(p) || !isPrime(q)) return { error: 'Both numbers must be prime.' };
+  if (p === q) return { error: 'Pick two different primes.' };
+  const n = p * q;
+  if (n < 128) return { error: 'p × q must be at least 128 so every letter code fits. Try bigger primes.' };
+  const phi = (p - 1) * (q - 1);
+  if (!e) for (e = 3; gcd(e, phi) !== 1; e += 2);
+  if (gcd(e, phi) !== 1 || e <= 1 || e >= phi) return { error: `e must be between 1 and ${phi} and share no factor with ${phi}.` };
+  return { n, phi, e, d: modInverse(e, phi) };
+}
+export const encrypt = (text, e, n) => [...text].map((c) => modpow(c.codePointAt(0), e, n));
+export const decrypt = (nums, d, n) => nums.map((x) => String.fromCodePoint(modpow(x, d, n))).join('');
+
+// ---- Game of Life ----
+/** One generation on a wrapping grid of 0s and 1s. rule like "B3/S23". */
+export function lifeStep(grid, rule = 'B3/S23') {
+  const [, b = '3', s = '23'] = /B(\d*)\/S(\d*)/i.exec(rule) || [];
+  const R = grid.length;
+  const C = grid[0].length;
+  return grid.map((row, y) =>
+    row.map((v, x) => {
+      let n = 0;
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) if (dx || dy) n += grid[(y + dy + R) % R][(x + dx + C) % C];
+      return (v ? s : b).includes(String(n)) ? 1 : 0;
+    }),
+  );
+}
+export const PATTERNS = {
+  Glider: ['.#.', '..#', '###'],
+  Blinker: ['###'],
+  Toad: ['.###', '###.'],
+  Beacon: ['##..', '##..', '..##', '..##'],
+  'Lightweight spaceship': ['.#..#', '#....', '#...#', '####.'],
+  Pulsar: ['..###...###..', '.............', '#....#.#....#', '#....#.#....#', '#....#.#....#', '..###...###..', '.............', '..###...###..', '#....#.#....#', '#....#.#....#', '#....#.#....#', '.............', '..###...###..'],
+  'R-pentomino': ['.##', '##.', '.#.'],
+};
+export function place(grid, pattern) {
+  const g = grid.map((r) => r.map(() => 0));
+  const y0 = Math.floor((g.length - pattern.length) / 2);
+  const x0 = Math.floor((g[0].length - pattern[0].length) / 2);
+  pattern.forEach((row, y) => [...row].forEach((c, x) => c === '#' && (g[y0 + y][x0 + x] = 1)));
+  return g;
+}
+
+// ---- web addresses ----
+/** The parts of a web address, each with a short explanation. */
+export function addressParts(text) {
+  const t = String(text).trim();
+  const m = /^(?:([a-z][a-z0-9+.-]*):\/\/)?([^/?#:]*)(?::(\d+))?([^?#]*)(?:\?([^#]*))?(?:#(.*))?$/i.exec(t);
+  if (!m || !m[2]) return null;
+  const [, scheme = '', host, port = '', path = '', query = '', frag = ''] = m;
+  const labels = host.split('.').filter(Boolean);
+  const parts = [];
+  if (scheme) parts.push(['scheme', `${scheme}://`, scheme === 'https' ? 'How to talk to the server. https means the connection is encrypted.' : 'How to talk to the server. http is not encrypted.']);
+  if (labels.length > 2) parts.push(['subdomain', labels.slice(0, -2).join('.') + '.', 'A part of the site, chosen by whoever owns the domain.']);
+  parts.push(['domain', labels.slice(-2).join('.'), 'The name someone registered. DNS turns it into an IP address.']);
+  if (port) parts.push(['port', `:${port}`, 'Which "door" on the server. Normally hidden: 443 for https, 80 for http.']);
+  if (path) parts.push(['path', path, 'Which page or file on that server.']);
+  if (query) parts.push(['query', `?${query}`, 'Extra information for the page, as name=value pairs joined by &.']);
+  if (frag) parts.push(['fragment', `#${frag}`, 'A place inside the page. It never leaves the browser.']);
+  return { scheme, host: host.toLowerCase(), port, path, query, frag, labels, parts };
+}
+/** A pretend DNS lookup: the servers asked, in order, and a made-up but stable IP address. */
+export function dnsSteps(host) {
+  const labels = String(host).toLowerCase().split('.').filter(Boolean);
+  let hsh = 2166136261;
+  for (const c of labels.join('.')) hsh = Math.imul(hsh ^ c.charCodeAt(0), 16777619) >>> 0;
+  const ip = `${93 + (hsh % 100)}.${(hsh >>> 8) % 256}.${(hsh >>> 16) % 256}.${1 + ((hsh >>> 24) % 254)}`;
+  const tld = labels.at(-1) || '';
+  const domain = labels.slice(-2).join('.');
+  return {
+    ip,
+    steps: [
+      ['💻 Your computer', `Is ${host} in my cache? No. I'll ask my resolver.`],
+      ['🏠 Resolver (your internet provider)', `Not in my cache either. I'll ask a root server.`],
+      ['🌍 Root server', `I don't know ${host}, but the .${tld} servers do.`],
+      [`📚 .${tld} server`, `I don't know ${host}, but the name server for ${domain} does.`],
+      [`🏢 Name server for ${domain}`, `${host} is at ${ip}.`],
+      ['🏠 Resolver', `Here it is: ${ip}. I'll remember it for a while (the TTL).`],
+      ['💻 Your computer', `Now I can connect to ${ip} and ask for the page.`],
+    ],
+  };
+}

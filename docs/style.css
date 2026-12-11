@@ -2896,3 +2896,15 @@ tr.sel td { background: color-mix(in srgb, var(--primary) 8%, #fff); font-weight
 .ht-where { margin: 0; }
 .ht-pre { background: #0f172a; color: #e2e8f0; padding: 8px 10px; border-radius: 6px; overflow-x: auto; margin: 4px 0; }
 .ht-codes { margin: 0; padding-left: 18px; }
+/* 🌈 Web colours lab (also used by the public-key lab) */
+.cl-two { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px; }
+.cl-pick { border: 1px solid var(--line); border-radius: 8px; padding: 8px; display: flex; flex-direction: column; gap: 6px; }
+.cl-row { gap: 8px; align-items: center; flex-wrap: wrap; }
+.cl-in { width: 90px; }
+.cl-in.bad { border-color: #dc2626; }
+.cl-num { width: 70px; }
+.cl-sample { border-radius: 8px; padding: 12px 14px; border: 1px solid var(--line); }
+.cl-sample b { font-size: 22px; }
+.cl-sample p { margin: 4px 0 0; }
+.cl-marks { list-style: none; padding: 0; margin: 4px 0; }
+.cl-ok { color: var(--ok-text); } .cl-bad { color: #b91c1c; }
