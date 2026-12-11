@@ -490,14 +490,18 @@ declare
   v_class public.classes;
   v_ws uuid;
 begin
-  if not exists (select 1 from public.profiles p where p.id = (select auth.uid()) and p.role = 'student') then
-    raise exception 'Only students can join classes';
+  -- students, and teachers who join a class (e.g. a CCA) as a learner
+  if not exists (select 1 from public.profiles p where p.id = (select auth.uid()) and p.role in ('student', 'teacher')) then
+    raise exception 'Only students and teachers can join classes';
   end if;
   select * into v_class from public.classes c
    where c.join_code = regexp_replace(upper(coalesce(p_code, '')), '[^A-Z0-9]', '', 'g')
      and (p_org is null or c.org_id = p_org);
   if not found then
     raise exception 'No class found with that code';
+  end if;
+  if public.is_class_teacher(v_class.id) then
+    raise exception 'You teach this class, so you cannot join it as a student';
   end if;
   if not coalesce(v_class.join_open, true) and not exists (select 1 from public.enrollments e where e.class_id = v_class.id and e.student_id = (select auth.uid())) then
     raise exception 'Joining this class is turned off. Ask your teacher.';
@@ -1245,10 +1249,12 @@ declare
   v_ws uuid;
   v_n int := 0;
 begin
-  if v_email is null or not exists (select 1 from public.profiles p where p.id = (select auth.uid()) and p.role = 'student') then
+  if v_email is null or not exists (select 1 from public.profiles p where p.id = (select auth.uid()) and p.role in ('student', 'teacher')) then
     return 0;
   end if;
   for v_inv in select * from public.class_invites i where i.email = v_email loop
+    -- a teacher is never a student in a class they teach
+    continue when public.is_class_teacher(v_inv.class_id);
     insert into public.enrollments (class_id, student_id) values (v_inv.class_id, (select auth.uid()))
     on conflict (class_id, student_id) do nothing
     returning id into v_ws;
@@ -3053,6 +3059,24 @@ language sql stable security definer set search_path = '' as $$
       where e.student_id = (select auth.uid()) and e.kind = 'student')
   end;
 $$;
+
+-- 🎒 The classes I am learning in: for a student, the same as my_classes();
+-- for a teacher, the classes they joined as a student (e.g. a CCA).
+create or replace function public.learning_classes() returns json
+language sql stable security definer set search_path = '' as $$
+  select coalesce(json_agg(json_build_object(
+           'id', c.id, 'name', c.name, 'teacherName', t.display_name, 'workspaceId', e.id, 'orgId', c.org_id, 'archivedAt', c.archived_at,
+           'meetLink', case when c.archived_at is null then c.meet_link end,
+           'features', coalesce(o.features, '{}'::jsonb), 'orgColor', o.color, 'holidays', o.calendar -> 'holidays')
+         order by (c.archived_at is not null), e.created_at desc), '[]'::json)
+  from public.enrollments e
+  join public.classes c on c.id = e.class_id
+  join public.profiles t on t.id = c.teacher_id
+  left join public.organizations o on o.id = c.org_id
+  where e.student_id = (select auth.uid()) and e.kind = 'student';
+$$;
+revoke all on function public.learning_classes() from public, anon;
+grant execute on function public.learning_classes() to authenticated;
 
 -- ---------------------------------------------------------------- grants --
 

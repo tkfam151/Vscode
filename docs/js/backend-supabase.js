@@ -400,6 +400,11 @@ export function create(url, anonKey) {
       return ok(await sb.rpc('my_classes')) || [];
     },
 
+    // 🎒 the classes I am a student in (for a teacher: the ones they joined with a code)
+    async learningClasses() {
+      return ok(await sb.rpc('learning_classes')) || [];
+    },
+
     async createClass(name, teacherId) {
       return ok(await sb.rpc('create_class', teacherId ? { p_name: name, p_teacher: teacherId } : { p_name: name }));
     },
