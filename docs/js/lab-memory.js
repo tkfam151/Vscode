@@ -37,7 +37,7 @@ export function lab() {
   const ex = h('select', { 'aria-label': 'Examples', onchange: () => ex.value && ((code.value = EXAMPLES[ex.value]), (ex.value = '')) }, h('option', { value: '' }, '📚 Examples…'), Object.keys(EXAMPLES).map((k) => h('option', { value: k }, k)));
   const lines = h('pre', { class: 'mem-code mono' });
   const view = h('div', { 'aria-live': 'polite' });
-  const out = h('pre', { class: 'pseudo-out' });
+  const out = h('pre', { class: 'pseudo-out', hidden: true });
   const slider = h('input', { type: 'range', min: 0, max: 0, value: 0, 'aria-label': 'Step' });
   const info = h('span', { class: 'small muted' });
   const controls = h('div', { class: 'row cl-row', hidden: true },
@@ -53,6 +53,7 @@ export function lab() {
     lines.replaceChildren(...code.value.split('\n').map((l, n) => h('div', { class: n + 1 === s.line ? 'mem-now' : '' }, h('span', { class: 'muted' }, String(n + 1).padStart(2, ' ') + '  '), l || ' ')));
     view.replaceChildren(picture(s));
     out.textContent = s.out || '';
+    out.hidden = !s.out;
   };
   slider.oninput = () => go(Number(slider.value));
   const runBtn = h('button', { type: 'button', class: 'btn primary', onclick: async () => {

@@ -18,7 +18,7 @@ const CHALLENGES = [
   ['Add a picture with alt text', '<img src="cat.png" alt="A sleepy cat">', (d) => [...d.querySelectorAll('img')].some((i) => (i.getAttribute('alt') || '').trim())],
   ['Make a table with 2 rows', '<table><tr><td>A</td></tr><tr><td>B</td></tr></table>', (d) => [...d.querySelectorAll('table')].some((t) => t.querySelectorAll('tr').length >= 2)],
   ['Nest 4 levels deep inside <body>', 'Like <div><ul><li><b>deep</b></li></ul></div>', (d) => depth(d.body) >= 4],
-  ['Fix every tag problem', 'Every tag you open needs its closing tag', (d, probs) => d.body.children.length > 0 && !probs.length],
+  ['Fix every tag problem', 'Break a tag on purpose (delete a </b>), then fix it', (d, probs, had) => had && d.body.children.length > 0 && !probs.length],
 ];
 const depth = (el) => (el.children.length ? 1 + Math.max(...[...el.children].map(depth)) : 0);
 
@@ -32,6 +32,7 @@ function tree(el, hover) {
 
 export function lab() {
   const done = new Set(JSON.parse(localStorage.getItem(KEY) || '[]'));
+  let had = false; // a tag problem has been seen, so fixing them all counts
   const ta = h('textarea', { class: 'mono', rows: 10, spellcheck: 'false', 'aria-label': 'HTML' }, START);
   const frame = h('iframe', { class: 'tr-frame', sandbox: 'allow-same-origin', title: 'Page preview' });
   const treeBox = h('div', { class: 'tr-tree' });
@@ -50,7 +51,8 @@ export function lab() {
     };
     treeBox.replaceChildren(h('ul', {}, tree(doc.body, hover)));
     probs.replaceChildren(p.length ? h('ul', { class: 'ht-status bad small tr-probs' }, p.map((x) => h('li', {}, x))) : h('p', { class: 'ht-status ok small' }, '✅ Every tag is closed in the right order.'));
-    CHALLENGES.forEach(([, , ok], i) => ok(doc, p) && done.add(i));
+    had ||= p.length > 0;
+    CHALLENGES.forEach(([, , ok], i) => ok(doc, p, had) && done.add(i));
     try {
       localStorage.setItem(KEY, JSON.stringify([...done]));
     } catch {}
