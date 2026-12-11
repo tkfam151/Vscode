@@ -285,7 +285,8 @@ export function create({ tryDemo = false } = {}) {
   const teaches = (c, db = load()) => !!me && !!c && (c.teacherId === me.id || (db.classTeachers || []).some((t) => t.classId === c.id && t.teacherId === me.id) || adminOf(c.orgId));
   const need = (role) => {
     if (!me) throw new Error('Please sign in');
-    const ok = !role || (role === 'teacher' ? isStaff(me) : role === 'admin' ? isAdmin(me) : me.role === role);
+    // 🎒 teachers can be students in classes they joined; each student action still checks the class enrolment
+    const ok = !role || (role === 'teacher' ? isStaff(me) : role === 'admin' ? isAdmin(me) : role === 'student' ? me.role === 'student' || me.role === 'teacher' : me.role === role);
     if (!ok) throw new Error('Not allowed');
   };
   const ownClass = (db, classId) => {
@@ -588,6 +589,13 @@ export function create({ tryDemo = false } = {}) {
           }))
           .sort((a, b) => Number(b.mine) - Number(a.mine));
       }
+      return this.learningClasses();
+    },
+
+    // 🎒 the classes I am a student in (for a teacher: the ones they joined with a code)
+    async learningClasses() {
+      need();
+      const db = load();
       return db.enrollments
         .filter((e) => e.studentId === me.id && (e.kind || 'student') === 'student')
         .map((e) => {
@@ -3901,7 +3909,8 @@ export function create({ tryDemo = false } = {}) {
 
     // ---- family view ----
     async createFamilyLink() {
-      need('student');
+      need();
+      if (me.role !== 'student') throw new Error('Not allowed'); // only student accounts, as on the server
       const db = load();
       db.familyLinks ||= [];
       if (db.familyLinks.filter((f) => f.studentId === me.id).length >= 5) throw new Error('You can have up to 5 family links. Turn one off first.');
@@ -4755,6 +4764,7 @@ export function create({ tryDemo = false } = {}) {
       const db = load();
       const c = db.classes.find((x) => x.joinCode === code.toUpperCase().replace(/[^A-Z0-9]/g, '') && (!orgId || x.orgId === orgId));
       if (!c) throw new Error('No class found with that code');
+      if (teaches(c, db)) throw new Error('You teach this class, so you cannot join it as a student');
       if (c.joinOpen === false && !db.enrollments.some((e) => e.classId === c.id && e.studentId === me.id)) throw new Error('Joining this class is turned off. Ask your teacher.');
       if (c.archivedAt && !db.enrollments.some((e) => e.classId === c.id && e.studentId === me.id)) throw new Error("This class has ended. Ask your teacher for the code of this term's class.");
       if (!db.enrollments.some((e) => e.classId === c.id && e.studentId === me.id)) {
@@ -4982,11 +4992,11 @@ export function create({ tryDemo = false } = {}) {
     },
 
     async claimInvites() {
-      if (!me || me.role !== 'student') return 0;
+      if (!me || (me.role !== 'student' && me.role !== 'teacher')) return 0;
       const db = load();
       let n = 0;
       for (const inv of (db.invites || []).filter((i) => i.email === me.email)) {
-        if (db.classes.some((c) => c.id === inv.classId) && !db.enrollments.some((e) => e.classId === inv.classId && e.studentId === me.id)) {
+        if (db.classes.some((c) => c.id === inv.classId && !teaches(c, db)) && !db.enrollments.some((e) => e.classId === inv.classId && e.studentId === me.id)) {
           const e = { id: uid(), classId: inv.classId, studentId: me.id };
           db.enrollments.push(e);
           db.files[e.id] = { ...(db.classFiles?.[inv.classId] || {}) };

@@ -428,11 +428,14 @@ function page(...content) {
       isAdminRole(me) && h('a', { class: 'navlink', href: '#/safety' }, 'Safety'),
       isAdminRole(me) && h('a', { class: 'navlink', href: '#/data-protection' }, 'Data protection'),
       me.role !== 'student' && !me.guestUntil && h('a', { class: 'navlink', href: 'remote.html', title: 'Control a smartboard from this device' }, '📱 Remote'),
+      me.role === 'teacher' && !me.guestUntil && backend.learningClasses && h('a', { class: 'navlink', href: '#', title: 'Classes you joined as a student, e.g. a CCA', onclick: (ev) => (ev.preventDefault(), switchLearner(true)) }, '🎒 Learner view'),
+      me.asTeacher && h('span', { class: 'pill learner-pill', title: 'You are seeing the classes you joined as a student' }, '🎒 Learner view'),
+      me.asTeacher && h('button', { class: 'btn small', onclick: () => switchLearner(false) }, '↩ Back to teaching'),
       h('span', { class: 'spacer' }),
       h('button', { class: 'btn small', title: 'Search (Ctrl+K)', 'aria-label': 'Search', onclick: () => openSearch() }, '🔍'),
       readingMenu(),
       bell({ backend, me }),
-      h('a', { class: 'muted me-link', href: '#/settings', title: 'Settings: picture, name, password and details' }, headAvatar(me), `${me.displayName} · ${ROLE_NAME[me.role] || me.role}`, h('span', { class: 'me-gear', 'aria-label': 'Settings' }, ' ⚙')),
+      h('a', { class: 'muted me-link', href: '#/settings', title: 'Settings: picture, name, password and details' }, headAvatar(me), `${me.displayName} · ${ROLE_NAME[(me.asTeacher || me).role] || me.role}`, h('span', { class: 'me-gear', 'aria-label': 'Settings' }, ' ⚙')),
       h(
         'button',
         {
@@ -441,6 +444,7 @@ function page(...content) {
             const kept = await rememberBeforeSignOut(backend, me.id).catch(() => false);
             await backend.signOut({ keepOnDevice: kept }).catch(() => {});
             await clearSnapshots();
+            setLearner(false);
             if (tryDemo) return exitTryDemo();
             me = null;
             location.hash = '';
@@ -513,7 +517,7 @@ function studentHome() {
     if (classes.some((c) => featureOn(c.features, 'streakmap')) && !streakWrap.firstChild) import('./streakmap.js').then((m) => streakWrap.replaceChildren(m.streakCard({ backend })));
     const past = everything.filter((c) => c.archivedAt);
     applySchoolColor(classes.find((c) => c.orgColor)?.orgColor || null);
-    familyBtn.hidden = !classes.some((c) => featureOn(c.features, 'family'));
+    familyBtn.hidden = !!me.asTeacher || !classes.some((c) => featureOn(c.features, 'family'));
     portfolioBtn.hidden = !everything.some((c) => featureOn(c.features, 'portfolio'));
     errorsBtn.hidden = !classes.some((c) => featureOn(c.features, 'errorjournal'));
     labsBtn.hidden = !classes.some((c) => featureOn(c.features, 'cslabs'));
@@ -604,7 +608,7 @@ function studentHome() {
               })(),
             ),
           )
-        : [h('p', { class: 'muted' }, past.length ? 'No classes this term yet. Ask your teacher for the new class code.' : 'You have not joined a class yet. Ask your teacher for the class code.')]),
+        : [h('p', { class: 'muted' }, past.length ? 'No classes this term yet. Ask your teacher for the new class code.' : me.asTeacher ? 'You have not joined a class as a student yet. Type the class code above, e.g. the code of a CCA you take part in.' : 'You have not joined a class yet. Ask your teacher for the class code.')]),
     );
     pastWrap.replaceChildren(
       past.length
@@ -1725,7 +1729,38 @@ function loadTheme() {
   });
 }
 
+// 🎒 Learner view: a teacher who joined a class (e.g. a CCA) as a student sees the student pages
+const teachList = backend.listClasses;
+const learnerOn = () => {
+  try {
+    return sessionStorage.getItem('cc-learner') === '1';
+  } catch {
+    return false;
+  }
+};
+function setLearner(on) {
+  try {
+    if (on) sessionStorage.setItem('cc-learner', '1');
+    else sessionStorage.removeItem('cc-learner');
+  } catch {
+    /* private mode */
+  }
+}
+function learnerSwap() {
+  const real = me?.asTeacher || me;
+  const want = !!real && real.role === 'teacher' && !real.guestUntil && learnerOn();
+  if (real) me = want ? (me.asTeacher ? me : { ...real, role: 'student', asTeacher: real }) : real;
+  backend.listClasses = want ? backend.learningClasses : teachList;
+}
+function switchLearner(on) {
+  setLearner(on);
+  learnerSwap();
+  if (location.hash && location.hash !== '#') location.hash = '';
+  else render();
+}
+
 function render() {
+  learnerSwap();
   // came from the smartboard remote's Sign in button: go back there once signed in
   if (me && !me.mustChangePassword && !(me.guestUntil && Date.parse(me.guestUntil) < Date.now())) {
     let next = null;
