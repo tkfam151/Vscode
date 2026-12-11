@@ -1,79 +1,43 @@
 package net.classcode.app;
 
-import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
-import android.content.SharedPreferences;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
-import android.net.nsd.NsdManager;
-import android.net.nsd.NsdServiceInfo;
-import android.net.wifi.WifiManager;
 import android.os.Bundle;
 import android.provider.Settings;
-import android.text.InputType;
 import android.view.Gravity;
-import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowManager;
-import android.webkit.WebResourceError;
-import android.webkit.WebResourceRequest;
-import android.webkit.WebSettings;
-import android.webkit.WebView;
-import android.webkit.WebViewClient;
 import android.widget.Button;
-import android.widget.EditText;
-import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.Toast;
 
-import java.net.Inet4Address;
-import java.net.InetAddress;
-import java.util.ArrayDeque;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 
 /**
- * ClassCode Remote. Install it on the smartboard and on a phone:
- * the board ("This is the board") lets linked phones tap its screen, and
- * the phone ("This is the remote") finds the board on the same Wi-Fi and shows the buttons.
+ * ClassCode Remote, installed on the smartboard. It shows the code to type at
+ * classcode.net/remote on a phone, and the switch that lets phones tap this board.
  */
 public class MainActivity extends Activity {
-    private static final String HOME = "home", BOARD = "board", REMOTE = "remote";
-    private static final int INK = 0xFF111827, MUTED = 0xFF6B7280, BLUE = 0xFF2563EB, LINE = 0xFFE5E7EB;
+    private static final int INK = 0xFF111827, MUTED = 0xFF6B7280, BLUE = 0xFF2563EB, LINE = 0xFFE5E7EB,
+            GREEN = 0xFF16A34A, RED = 0xFFDC2626;
 
-    private SharedPreferences prefs;
-    private FrameLayout root;
     private LinearLayout page;
-    private String screen = HOME;
-    private WebView controller;
-
-    // finding boards on the Wi-Fi
-    private NsdManager nsd;
-    private NsdManager.DiscoveryListener discovery;
-    private WifiManager.MulticastLock multicast;
-    private final ArrayDeque<NsdServiceInfo> toResolve = new ArrayDeque<>();
-    private boolean resolving;
-    private final Map<String, String> found = new LinkedHashMap<>();
-    private LinearLayout foundList;
-    private TextView foundNote;
 
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
-        prefs = getSharedPreferences("app", MODE_PRIVATE);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-        root = new FrameLayout(this);
-        root.setBackgroundColor(0xFFF8FAFC);
         ScrollView scroll = new ScrollView(this);
+        scroll.setBackgroundColor(0xFFF8FAFC);
         scroll.setFillViewport(true);
         LinearLayout outer = new LinearLayout(this);
         outer.setGravity(Gravity.CENTER_HORIZONTAL);
@@ -82,280 +46,70 @@ public class MainActivity extends Activity {
         page.setPadding(dp(24), dp(24), dp(24), dp(32));
         outer.addView(page, new LinearLayout.LayoutParams(Math.min(dp(640), getResources().getDisplayMetrics().widthPixels), ViewGroup.LayoutParams.WRAP_CONTENT));
         scroll.addView(outer);
-        root.addView(scroll);
-        setContentView(root);
+        setContentView(scroll);
     }
 
     @Override
     protected void onResume() {
         super.onResume();
-        BoardService.listener = () -> {
-            if (screen.equals(BOARD) && controller == null) showBoard();
-        };
-        if (controller != null) return;
-        String mode = prefs.getString("mode", "");
-        if (mode.equals(BOARD)) showBoard();
-        else if (mode.equals(REMOTE)) showRemote();
-        else showHome();
+        BoardService.listener = this::show;
+        show();
     }
 
     @Override
     protected void onPause() {
         super.onPause();
         BoardService.listener = null;
-        stopLooking();
     }
 
-    // ------------------------------------------------------------------ screens --
-    private void reset(String name) {
-        stopLooking();
-        screen = name;
+    private void show() {
         page.removeAllViews();
-        foundList = null;
-        foundNote = null;
-    }
-
-    private void showHome() {
-        reset(HOME);
-        prefs.edit().remove("mode").apply();
-        text("ClassCode Remote", 30, true, INK);
-        text("Tap the smartboard from a phone. Put this app on the board and on the phone, and keep both on the same Wi-Fi.", 17, false, MUTED);
-        button(page, "📺  This is the board", v -> {
-            prefs.edit().putString("mode", BOARD).apply();
-            showBoard();
-        }, true);
-        button(page, "📱  This is the remote (phone)", v -> {
-            prefs.edit().putString("mode", REMOTE).apply();
-            showRemote();
-        }, true);
-        text("A phone without the app can use its web browser instead: the board shows the address to open.", 14, false, MUTED);
-    }
-
-    private void showBoard() {
-        reset(BOARD);
-        text("📺 This is the board", 28, true, INK);
+        text("📺 ClassCode Remote", 28, true, INK);
+        text("Tap this board from a phone. On the phone, go to classcode.net/remote and type the code shown here.", 16, false, MUTED);
         BoardService s = BoardService.instance;
         if (s == null) {
-            text("Turn on ClassCode Remote", 20, true, INK);
+            text("First: turn on ClassCode Remote", 20, true, INK);
             text("Android only lets an app tap the screen once you allow it. Open Accessibility settings, find ClassCode Remote (it may be under Downloaded apps or Installed services) and turn it on. Then come back here.", 16, false, INK);
-            button(page, "Open Accessibility settings", v -> open(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)), true);
+            button("Open Accessibility settings", v -> open(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)), true);
             text("If Android says it's a restricted setting: open App info, tap ⋮ at the top, choose Allow restricted settings, then try again.", 14, false, MUTED);
-            button(page, "Open App info", v -> open(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", getPackageName(), null))), false);
+            button("Open App info", v -> open(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", getPackageName(), null))), false);
+            return;
+        }
+
+        Switch on = new Switch(this);
+        on.setText("Let phones tap this board");
+        on.setTextSize(18);
+        on.setTextColor(INK);
+        on.setChecked(BoardService.isOn(this));
+        on.setPadding(0, dp(8), 0, dp(8));
+        on.setOnCheckedChangeListener((v, checked) -> BoardService.setOn(this, checked));
+        add(on);
+        if (!BoardService.isOn(this)) {
+            text("Phones can't tap this board right now.", 16, false, MUTED);
         } else {
-            Switch on = new Switch(this);
-            on.setText("Let phones tap this board");
-            on.setTextSize(18);
-            on.setTextColor(INK);
-            on.setChecked(BoardService.isOn(this));
-            on.setPadding(0, dp(8), 0, dp(8));
-            on.setOnCheckedChangeListener((v, checked) -> BoardService.setOn(this, checked));
-            add(on);
-            if (!BoardService.isOn(this)) {
-                text("Phones can't tap this board right now.", 16, false, MUTED);
-            } else if (s.port() > 0) {
-                text("On the phone, open ClassCode and choose This is the remote. It finds this board by itself. Or open this in the phone's web browser:", 16, false, INK);
-                List<String> ips = BoardService.addresses();
-                if (ips.isEmpty()) text("Connect this board to Wi-Fi first.", 18, true, 0xFFDC2626);
-                for (String ip : ips) text(ip + ":" + s.port(), 34, true, BLUE);
-                text("Code", 16, false, MUTED);
-                String code = BoardService.code(this);
-                text(code.substring(0, 3) + " " + code.substring(3), 44, true, INK);
-                button(page, "New code", v -> {
-                    BoardService.newCode(this);
-                    toast("Phones need the new code now.");
-                    showBoard();
-                }, false);
+            text("On the phone, open", 16, false, MUTED);
+            text("classcode.net/remote", 30, true, BLUE);
+            text("and type this code", 16, false, MUTED);
+            text(BoardService.spaced(BoardService.code(this)), 48, true, INK);
+            if (s.linked()) text("🟢 Ready. Phones can link now.", 16, true, GREEN);
+            else text("⏳ Connecting to ClassCode… The board needs internet.", 16, true, RED);
+            button("New code", v -> {
+                BoardService.newCode(this);
+                toast("Linked phones need the new code now.");
+                show();
+            }, false);
+
+            List<String> ips = BoardService.addresses();
+            if (s.port() > 0 && !ips.isEmpty()) {
+                text("Faster on the same Wi-Fi", 18, true, INK);
+                text("If the phone is on the same Wi-Fi as this board, you can open this in its web browser instead, with the same code. Taps get there quicker:", 14, false, MUTED);
+                for (String ip : ips) text(ip + ":" + s.port(), 22, true, BLUE);
             } else if (s.failed()) {
-                text("Couldn't start. Turn the switch off and on again.", 16, true, 0xFFDC2626);
-            } else {
-                text("Starting…", 16, false, MUTED);
-            }
-            text("The phone must be on the same Wi-Fi. Anyone with the code can tap this screen, so only share it with people you trust. To stop completely, turn ClassCode Remote off in Accessibility settings.", 14, false, MUTED);
-            button(page, "Open Accessibility settings", v -> open(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)), false);
-        }
-        button(page, "Change: board or remote", v -> showHome(), false);
-    }
-
-    private void showRemote() {
-        reset(REMOTE);
-        text("📱 Remote", 28, true, INK);
-        text("Boards on this Wi-Fi", 18, true, INK);
-        foundList = new LinearLayout(this);
-        foundList.setOrientation(LinearLayout.VERTICAL);
-        add(foundList);
-        foundNote = text("", 14, false, MUTED);
-        text("Or type the address shown on the board", 18, true, INK);
-        final EditText address = new EditText(this);
-        address.setHint("192.168.1.20:8765");
-        address.setSingleLine(true);
-        address.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
-        address.setText(prefs.getString("last", ""));
-        address.setTextSize(20);
-        add(address);
-        button(page, "Connect", v -> {
-            String a = address.getText().toString().trim().replaceFirst("^https?://", "").replaceAll("/+$", "");
-            if (a.isEmpty()) {
-                toast("Type the address shown on the board.");
-                return;
-            }
-            if (!a.contains(":")) a += ":" + RemoteServer.PORT;
-            openController(a);
-        }, true);
-        button(page, "Change: board or remote", v -> showHome(), false);
-        found.clear();
-        renderFound();
-        startLooking();
-    }
-
-    private void renderFound() {
-        if (foundList == null) return;
-        foundList.removeAllViews();
-        for (Map.Entry<String, String> e : found.entrySet()) {
-            final String addr = e.getValue();
-            String name = e.getKey().replaceFirst("^ClassCode ", "");
-            button(foundList, "📺  " + name, v -> openController(addr), true);
-        }
-        if (foundNote != null) {
-            foundNote.setText(found.isEmpty()
-                    ? "Looking… Open ClassCode on the board and choose This is the board. Both need to be on the same Wi-Fi."
-                    : "Tap a board to connect.");
-        }
-    }
-
-    // ------------------------------------------------------------- the remote --
-    @SuppressLint("SetJavaScriptEnabled")
-    private void openController(final String address) {
-        prefs.edit().putString("last", address).apply();
-        stopLooking();
-        closeController();
-        controller = new WebView(this);
-        WebSettings s = controller.getSettings();
-        s.setJavaScriptEnabled(true);
-        s.setDomStorageEnabled(true);
-        s.setAllowFileAccess(false);
-        s.setSupportZoom(false);
-        controller.setWebViewClient(new WebViewClient() {
-            @Override
-            public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
-                return !request.getUrl().toString().startsWith("http://" + address + "/");
-            }
-
-            @Override
-            public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
-                if (request.isForMainFrame()) {
-                    toast("Can't reach the board. Check it shows its code and is on the same Wi-Fi.");
-                    closeController();
-                    if (screen.equals(REMOTE)) startLooking();
-                }
-            }
-        });
-        root.addView(controller, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        controller.loadUrl("http://" + address + "/");
-    }
-
-    private void closeController() {
-        if (controller == null) return;
-        root.removeView(controller);
-        controller.destroy();
-        controller = null;
-    }
-
-    @Override
-    public boolean onKeyDown(int keyCode, KeyEvent event) {
-        if (keyCode == KeyEvent.KEYCODE_BACK && controller != null) {
-            closeController();
-            if (screen.equals(REMOTE)) startLooking();
-            return true;
-        }
-        return super.onKeyDown(keyCode, event);
-    }
-
-    // ------------------------------------------------------- finding boards --
-    private void startLooking() {
-        if (discovery != null) return;
-        try {
-            nsd = (NsdManager) getSystemService(NSD_SERVICE);
-            WifiManager wifi = (WifiManager) getApplicationContext().getSystemService(WIFI_SERVICE);
-            if (wifi != null) {
-                multicast = wifi.createMulticastLock("classcode-remote");
-                multicast.setReferenceCounted(false);
-                multicast.acquire();
-            }
-            discovery = new NsdManager.DiscoveryListener() {
-                @Override
-                public void onStartDiscoveryFailed(String type, int error) {
-                    runOnUiThread(() -> {
-                        discovery = null;
-                        if (foundNote != null) foundNote.setText("Couldn't look for boards. Type the address shown on the board.");
-                    });
-                }
-
-                @Override public void onStopDiscoveryFailed(String type, int error) { }
-                @Override public void onDiscoveryStarted(String type) { }
-                @Override public void onDiscoveryStopped(String type) { }
-
-                @Override
-                public void onServiceFound(NsdServiceInfo info) {
-                    runOnUiThread(() -> {
-                        toResolve.add(info);
-                        resolveNext();
-                    });
-                }
-
-                @Override
-                public void onServiceLost(NsdServiceInfo info) {
-                    runOnUiThread(() -> {
-                        found.remove(info.getServiceName());
-                        renderFound();
-                    });
-                }
-            };
-            nsd.discoverServices(BoardService.SERVICE_TYPE, NsdManager.PROTOCOL_DNS_SD, discovery);
-        } catch (Exception e) {
-            discovery = null;
-        }
-    }
-
-    @SuppressWarnings("deprecation")
-    private void resolveNext() {
-        if (resolving || discovery == null || toResolve.isEmpty()) return;
-        resolving = true;
-        nsd.resolveService(toResolve.poll(), new NsdManager.ResolveListener() {
-            @Override
-            public void onResolveFailed(NsdServiceInfo info, int error) {
-                runOnUiThread(() -> {
-                    resolving = false;
-                    resolveNext();
-                });
-            }
-
-            @Override
-            public void onServiceResolved(NsdServiceInfo info) {
-                runOnUiThread(() -> {
-                    resolving = false;
-                    InetAddress host = info.getHost();
-                    if (host instanceof Inet4Address && discovery != null) {
-                        found.put(info.getServiceName(), host.getHostAddress() + ":" + info.getPort());
-                        renderFound();
-                    }
-                    resolveNext();
-                });
-            }
-        });
-    }
-
-    private void stopLooking() {
-        if (discovery != null && nsd != null) {
-            try {
-                nsd.stopServiceDiscovery(discovery);
-            } catch (Exception ignored) {
+                text("The same-Wi-Fi option couldn't start. classcode.net/remote still works.", 14, false, MUTED);
             }
         }
-        discovery = null;
-        toResolve.clear();
-        resolving = false;
-        if (multicast != null && multicast.isHeld()) multicast.release();
-        multicast = null;
+        text("Anyone with the code can tap this screen, so only share it with people you trust. Tap New code to unlink every phone. To stop completely, turn ClassCode Remote off in Accessibility settings.", 14, false, MUTED);
+        button("Open Accessibility settings", v -> open(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)), false);
     }
 
     // ------------------------------------------------------------------ helpers --
@@ -365,21 +119,20 @@ public class MainActivity extends Activity {
 
     private void add(View v) {
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lp.topMargin = dp(12);
+        lp.topMargin = dp(10);
         page.addView(v, lp);
     }
 
-    private TextView text(CharSequence s, float sp, boolean bold, int color) {
+    private void text(CharSequence s, float sp, boolean bold, int color) {
         TextView t = new TextView(this);
         t.setText(s);
         t.setTextSize(sp);
         t.setTextColor(color);
         if (bold) t.setTypeface(Typeface.DEFAULT_BOLD);
         add(t);
-        return t;
     }
 
-    private void button(LinearLayout parent, String label, View.OnClickListener click, boolean primary) {
+    private void button(String label, View.OnClickListener click, boolean primary) {
         Button b = new Button(this);
         b.setText(label);
         b.setAllCaps(false);
@@ -392,9 +145,7 @@ public class MainActivity extends Activity {
         bg.setStroke(dp(1), primary ? BLUE : LINE);
         b.setBackground(bg);
         b.setOnClickListener(click);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lp.topMargin = dp(12);
-        parent.addView(b, lp);
+        add(b);
     }
 
     private void open(Intent intent) {

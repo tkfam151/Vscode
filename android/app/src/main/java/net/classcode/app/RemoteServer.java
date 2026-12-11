@@ -25,7 +25,7 @@ import java.util.concurrent.ConcurrentHashMap;
  * A tiny web server on the board, for phones on the same Wi-Fi.
  *   GET  /      the remote page (assets/remote.html)
  *   GET  /info  the board's name and screen size
- *   POST /do    code=123456&a=tap|down|move|up|back|home|recents|check&x=0..1&y=0..1
+ *   POST /do    code=K7QM2XPA&a=tap|down|move|up|back|home|recents|check&x=0..1&y=0..1
  * Ten wrong codes in a row lock it for a minute.
  */
 final class RemoteServer {
@@ -241,7 +241,7 @@ final class RemoteServer {
         long now = SystemClock.elapsedRealtime();
         if (now < lockedUntil) return 429;
         byte[] want = BoardService.code(board).getBytes(UTF8);
-        if (given != null && MessageDigest.isEqual(given.replace(" ", "").getBytes(UTF8), want)) {
+        if (given != null && MessageDigest.isEqual(BoardService.clean(given).getBytes(UTF8), want)) {
             wrong = 0;
             return 200;
         }

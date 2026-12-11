@@ -4,40 +4,39 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>ClassCode Remote · Android app</title>
-<link rel="stylesheet" href="style.css?v=e4a1b1f071">
+<link rel="stylesheet" href="style.css?v=7d82a34fda">
 </head>
 <body class="check-page">
 <main class="center">
   <div class="card check-card apk-card">
     <a class="brand" href="./">ClassCode</a>
     <h1>📱 ClassCode Remote</h1>
-    <p class="muted">Tap your Android smartboard from your phone. Put the ClassCode app on the board and on the phone, link them with a 6-digit code, and press the big button on the phone to tap the board's screen. Hold it to hold, or use the touchpad to touch anywhere.</p>
+    <p class="muted">Tap your Android smartboard from your phone. The app goes on the <b>smartboard only</b>. On the phone you just use the website <a href="remote.html"><b>classcode.net/remote</b></a>: type the board's code, then press the big button to tap the board's screen. Hold it to hold, or use the touchpad to touch anywhere.</p>
     <p><a id="apk-get" class="btn primary apk-btn" href="https://github.com/tkfam151/Vscode/releases/latest/download/ClassCode.apk">⬇ Download ClassCode.apk</a></p>
-    <p class="muted small">Free. Needs Android 7 or newer. The board and phone must be on the same Wi-Fi. <a href="https://github.com/tkfam151/Vscode/releases">All versions</a></p>
+    <p class="muted small">For the smartboard. Free. Needs Android 7 or newer and internet. <a href="https://github.com/tkfam151/Vscode/releases">All versions</a></p>
 
-    <h2>1. On the smartboard</h2>
+    <h2>1. On the smartboard (once)</h2>
     <ol class="apk-steps">
       <li>Open this page (<b>classcode.net/apk</b>) in the board's web browser and tap <b>Download ClassCode.apk</b>.</li>
       <li>Open the download (or find it in the <b>Files</b> app under <b>Downloads</b>). If asked, allow <b>Install unknown apps</b>, then tap <b>Install</b>.</li>
-      <li>Open <b>ClassCode</b> and choose <b>📺 This is the board</b>.</li>
-      <li>Tap <b>Open Accessibility settings</b>, find <b>ClassCode Remote</b> (it may be under <i>Downloaded apps</i> or <i>Installed services</i>) and turn it on. This is what lets the app tap the screen.</li>
-      <li>Go back to ClassCode. It shows the board's address and a 6-digit code.</li>
+      <li>Open <b>ClassCode</b>, tap <b>Open Accessibility settings</b>, find <b>ClassCode Remote</b> (it may be under <i>Downloaded apps</i> or <i>Installed services</i>) and turn it on. This is what lets it tap the screen.</li>
+      <li>Go back to ClassCode. It shows an 8-letter code and <b>🟢 Ready</b>.</li>
     </ol>
     <p class="muted small">If Android says <b>Restricted setting</b>: in ClassCode tap <b>Open App info</b>, tap <b>⋮</b> at the top, choose <b>Allow restricted settings</b>, then turn ClassCode Remote on again. If the board won't install apps or has no Accessibility settings, it may be locked in its admin settings.</p>
 
     <h2>2. On the phone</h2>
     <ol class="apk-steps">
-      <li>Install ClassCode on the phone the same way (download from this page), open it and choose <b>📱 This is the remote</b>.</li>
-      <li>Tap the board when it appears (or type the address the board shows), then type the code.</li>
+      <li>Open <a href="remote.html"><b>classcode.net/remote</b></a> in the phone's web browser. No app needed.</li>
+      <li>Type the code from the board and tap <b>Connect</b>. The phone remembers it next time.</li>
       <li>Press the big <b>TAP</b> button. The board gets tapped in the middle of its screen.</li>
     </ol>
-    <p class="muted small">No app on the phone? Type the address the board shows (like <b>192.168.1.20:8765</b>) into the phone's web browser. It works the same.</p>
 
     <h2>Good to know</h2>
     <ul class="apk-steps">
       <li><b>Where it taps:</b> the big button taps the middle of the board. To change the spot, open <b>Touchpad</b>, tick <b>📍 Next touch sets where the big button taps</b>, and touch the place.</li>
       <li><b>Touchpad:</b> touch and drag on the phone to touch and drag on the board. There are Back, Home and Apps buttons too.</li>
-      <li><b>Safety:</b> only phones with the code can tap the board, and it only works on your own Wi-Fi. Tap <b>New code</b> on the board to unlink every phone. To stop it completely, turn ClassCode Remote off in Accessibility settings.</li>
+      <li><b>Faster on the same Wi-Fi:</b> the ClassCode app on the board also shows an address like <b>192.168.1.20:8765</b>. Open that in the phone's browser instead, with the same code, and taps arrive quicker because they don't go through the internet.</li>
+      <li><b>Safety:</b> only someone with the board's code can tap it. Tap <b>New code</b> on the board to unlink every phone. To stop it completely, turn ClassCode Remote off in Accessibility settings. Nothing is saved on ClassCode's server.</li>
       <li><b>Updates:</b> download the newest version here and install it over the old one. If it won't install, uninstall the old app first.</li>
     </ul>
   </div>

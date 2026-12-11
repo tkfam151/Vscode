@@ -30,7 +30,7 @@
   #finger { position: absolute; width: 30px; height: 30px; margin: -15px 0 0 -15px; border-radius: 50%; background: rgba(37, 99, 235, .35); pointer-events: none; display: none; }
   .muted { color: var(--muted); font-size: .9rem; margin: 0; }
   #login { justify-content: center; max-width: 420px; width: 100%; margin: 0 auto; }
-  #code { font: inherit; font-size: 2rem; letter-spacing: .3em; text-align: center; padding: 10px; border: 1px solid var(--line); border-radius: 12px; width: 100%; -webkit-user-select: text; user-select: text; }
+  #code { font: inherit; font-size: 2rem; letter-spacing: .2em; text-transform: uppercase; text-align: center; padding: 10px; border: 1px solid var(--line); border-radius: 12px; width: 100%; -webkit-user-select: text; user-select: text; }
   #msg { color: #dc2626; min-height: 1.4em; margin: 0; }
   label.pick { display: flex; align-items: center; gap: 8px; font-size: .95rem; }
   [hidden] { display: none !important; }
@@ -46,7 +46,7 @@
 <main id="login" hidden>
   <h1 style="margin:0;font-size:1.4rem">Link to the board</h1>
   <p class="muted">Type the code shown in the ClassCode app on the board.</p>
-  <input id="code" inputmode="numeric" autocomplete="off" maxlength="7" placeholder="000 000" aria-label="Code">
+  <input id="code" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="9" placeholder="ABCD 2345" aria-label="Code">
   <button class="btn primary" id="go" type="button">Connect</button>
   <p id="msg" role="status"></p>
 </main>
@@ -123,8 +123,8 @@
     fit();
   }
   function tryCode() {
-    var c = $('code').value.replace(/\D/g, '');
-    if (c.length !== 6) { $('msg').textContent = 'The code has 6 numbers.'; return; }
+    var c = $('code').value.toUpperCase().replace(/[^0-9A-Z]/g, '');
+    if (c.length !== 8) { $('msg').textContent = 'The code has 8 letters and numbers.'; return; }
     code = c;
     $('msg').textContent = 'Connecting…';
     post('check').then(function (ok) {

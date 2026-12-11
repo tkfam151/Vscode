@@ -2796,3 +2796,30 @@ tr.sel td { background: color-mix(in srgb, var(--primary) 8%, #fff); font-weight
 .apk-btn { font-size: 1.1rem; padding: .7rem 1.2rem; display: inline-block; text-decoration: none; }
 .apk-steps { padding-left: 1.3rem; line-height: 1.6; }
 .apk-steps li { margin-bottom: .35rem; }
+
+/* 📱 ClassCode Remote (remote.html) */
+.remote-page { margin: 0; height: 100vh; height: 100dvh; display: flex; flex-direction: column; background: #f8fafc; overscroll-behavior: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+.rm-head { display: flex; align-items: center; gap: 10px; padding: 10px 14px; background: #fff; border-bottom: 1px solid #e5e7eb; }
+.rm-head b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rm-dot { width: 12px; height: 12px; border-radius: 50%; background: #d1d5db; flex: none; }
+.rm-dot.ok { background: #16a34a; }
+.rm-dot.bad { background: #dc2626; }
+.rm-main { flex: 1; display: flex; flex-direction: column; gap: 12px; padding: 14px; min-height: 0; }
+.rm-login { justify-content: center; max-width: 440px; width: 100%; margin: 0 auto; }
+.rm-login h1 { margin: 0; font-size: 1.5rem; }
+.rm-login p { margin: 0; }
+#rm-code { font: inherit; font-size: 2rem; letter-spacing: .2em; text-align: center; text-transform: uppercase; padding: 10px; border: 1px solid #e5e7eb; border-radius: 12px; width: 100%; -webkit-user-select: text; user-select: text; }
+.rm-msg { color: #dc2626; min-height: 1.4em; }
+.rm-row { display: flex; gap: 8px; }
+.rm-row > * { flex: 1; }
+.rm-tabs button[aria-pressed="true"] { background: #2563eb; border-color: #2563eb; color: #fff; }
+#rm-big { flex: 1; min-height: 160px; border: 0; border-radius: 28px; background: #2563eb; color: #fff; font: inherit; font-size: 2.6rem; font-weight: 800; letter-spacing: .05em; touch-action: none; box-shadow: 0 6px 0 #1d4ed8; transition: transform .04s, box-shadow .04s; }
+#rm-big.down { transform: translateY(5px); box-shadow: 0 1px 0 #1d4ed8; background: #1d4ed8; }
+.rm-note { margin: 0; font-size: .9rem; }
+#rm-padwrap { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; }
+#rm-pad { position: relative; background: #fff; border: 2px solid #e5e7eb; border-radius: 12px; touch-action: none; overflow: hidden; }
+#rm-pad.picking { border-color: #2563eb; border-style: dashed; }
+#rm-spot { position: absolute; width: 24px; height: 24px; margin: -12px 0 0 -12px; border-radius: 50%; border: 3px solid #2563eb; pointer-events: none; }
+#rm-finger { position: absolute; width: 30px; height: 30px; margin: -15px 0 0 -15px; border-radius: 50%; background: rgba(37, 99, 235, .35); pointer-events: none; display: none; }
+.rm-pick { display: flex; align-items: center; gap: 8px; font-size: .95rem; }
+.remote-page [hidden] { display: none !important; }

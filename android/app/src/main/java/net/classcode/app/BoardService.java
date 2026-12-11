@@ -6,8 +6,6 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.graphics.Path;
-import android.net.nsd.NsdManager;
-import android.net.nsd.NsdServiceInfo;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
@@ -16,6 +14,9 @@ import android.provider.Settings;
 import android.util.DisplayMetrics;
 import android.view.WindowManager;
 import android.view.accessibility.AccessibilityEvent;
+
+import org.json.JSONException;
+import org.json.JSONObject;
 
 import java.io.IOException;
 import java.net.Inet4Address;
@@ -30,10 +31,12 @@ import java.util.Locale;
 
 /**
  * Runs on the board. Once the owner turns on "ClassCode Remote" in Accessibility settings, it
- * listens on the home Wi-Fi (see RemoteServer) and taps the screen where a linked phone says.
+ * taps the screen where a linked phone says. Phones reach it through classcode.net/remote
+ * (RealtimeLink) or, on the same Wi-Fi, straight at the board's own address (RemoteServer).
  */
-public class BoardService extends AccessibilityService {
-    static final String SERVICE_TYPE = "_classcode._tcp";
+public class BoardService extends AccessibilityService implements RealtimeLink.Listener {
+    /** Letters and numbers that are hard to mix up (no 0/O, 1/I/L). */
+    private static final String CODE_CHARS = "23456789ABCDEFGHJKMNPQRSTUVWXYZ";
     static volatile BoardService instance;
     /** Called on the main thread when the service or its server starts or stops. */
     static Runnable listener;
@@ -51,23 +54,41 @@ public class BoardService extends AccessibilityService {
     private RemoteServer server;
     private volatile int port;
     private volatile boolean failed;
-    private NsdManager nsd;
-    private NsdManager.RegistrationListener registration;
+    private RealtimeLink link;
 
     // ---------------------------------------------------------------- settings --
     static SharedPreferences prefs(Context c) {
         return c.getSharedPreferences("board", MODE_PRIVATE);
     }
 
+    /** The 8-character code that links phones to this board. */
     static String code(Context c) {
         String code = prefs(c).getString("code", null);
-        return code != null ? code : newCode(c);
+        return code != null && code.length() == 8 ? code : newCode(c);
     }
 
     static String newCode(Context c) {
-        String code = String.format(Locale.ROOT, "%06d", new SecureRandom().nextInt(1000000));
+        SecureRandom r = new SecureRandom();
+        StringBuilder b = new StringBuilder();
+        for (int i = 0; i < 8; i++) b.append(CODE_CHARS.charAt(r.nextInt(CODE_CHARS.length())));
+        String code = b.toString();
         prefs(c).edit().putString("code", code).commit();
+        BoardService s = instance;
+        if (s != null && s.server != null) {
+            s.stopRemote();
+            s.startRemote();
+        }
         return code;
+    }
+
+    /** "K7QM2XPA" -> "K7QM 2XPA" */
+    static String spaced(String code) {
+        return code.substring(0, 4) + " " + code.substring(4);
+    }
+
+    /** Phones only accept codes typed with these letters; anything else is ignored. */
+    static String clean(String typed) {
+        return typed == null ? "" : typed.toUpperCase(Locale.ROOT).replaceAll("[^0-9A-Z]", "");
     }
 
     static boolean isOn(Context c) {
@@ -89,6 +110,28 @@ public class BoardService extends AccessibilityService {
 
     boolean failed() {
         return failed;
+    }
+
+    boolean linked() {
+        RealtimeLink l = link;
+        return l != null && l.connected();
+    }
+
+    // ------------------------------------------------- RealtimeLink.Listener --
+    @Override
+    public void onTouch(String action, float x, float y) {
+        perform(action, x, y);
+    }
+
+    @Override
+    public void onLinkChanged(boolean connected) {
+        changed();
+    }
+
+    @Override
+    public JSONObject info() throws JSONException {
+        int[] s = screenSize();
+        return new JSONObject().put("name", boardName(this)).put("w", s[0]).put("h", s[1]);
     }
 
     static String boardName(Context c) {
@@ -170,6 +213,8 @@ public class BoardService extends AccessibilityService {
     void startRemote() {
         if (server != null) return;
         failed = false;
+        link = new RealtimeLink(RealtimeLink.SUPABASE_URL, RealtimeLink.SUPABASE_KEY, code(this), this);
+        link.start();
         final RemoteServer s = new RemoteServer(this);
         server = s;
         new Thread(() -> {
@@ -190,7 +235,6 @@ public class BoardService extends AccessibilityService {
                     failed = true;
                 } else {
                     port = got;
-                    register(got);
                 }
                 changed();
             });
@@ -198,42 +242,13 @@ public class BoardService extends AccessibilityService {
     }
 
     void stopRemote() {
-        unregister();
+        if (link != null) link.stop();
+        link = null;
         final RemoteServer s = server;
         server = null;
         port = 0;
         if (s != null) new Thread(s::stop, "remote-stop").start();
         changed();
-    }
-
-    /** Lets phones with the app find this board without typing its address. */
-    private void register(int p) {
-        try {
-            nsd = (NsdManager) getSystemService(NSD_SERVICE);
-            NsdServiceInfo info = new NsdServiceInfo();
-            info.setServiceName("ClassCode " + boardName(this));
-            info.setServiceType(SERVICE_TYPE);
-            info.setPort(p);
-            registration = new NsdManager.RegistrationListener() {
-                @Override public void onRegistrationFailed(NsdServiceInfo i, int e) { }
-                @Override public void onUnregistrationFailed(NsdServiceInfo i, int e) { }
-                @Override public void onServiceRegistered(NsdServiceInfo i) { }
-                @Override public void onServiceUnregistered(NsdServiceInfo i) { }
-            };
-            nsd.registerService(info, NsdManager.PROTOCOL_DNS_SD, registration);
-        } catch (Exception e) {
-            registration = null;
-        }
-    }
-
-    private void unregister() {
-        if (nsd != null && registration != null) {
-            try {
-                nsd.unregisterService(registration);
-            } catch (Exception ignored) {
-            }
-        }
-        registration = null;
     }
 
     // ---------------------------------------------------------------- touches --

@@ -79,7 +79,7 @@ export function landingView({ school, onSignIn, onDemo }) {
       ' · ',
       h('a', { href: 'terms.html' }, 'Terms of Service'),
       ' · ',
-      h('a', { href: 'apk.html' }, 'Android app'),
+      h('a', { href: 'remote.html' }, 'Smartboard remote'),
       OSS && GITHUB && [' · ', h('a', { href: GITHUB, target: '_blank', rel: 'noopener' }, 'View on GitHub')],
       CONTACT && [' · ', h('a', { href: `mailto:${CONTACT}` }, CONTACT)],
       ' ',
