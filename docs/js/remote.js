@@ -49,6 +49,17 @@ const buzz = () => {
   }
 };
 
+// A test code the owner made in the owner dashboard (Schools & CCAs → 🧪 Remote test codes).
+async function ownerTestCode(c) {
+  if (!SUPABASE_URL || !window.supabase) return false;
+  try {
+    const { data } = await getClient().rpc('is_remote_test_code', { p_code: c });
+    return data === true;
+  } catch {
+    return false;
+  }
+}
+
 function getClient() {
   // The same sign-in as the rest of classcode.net (shared in this browser).
   client ||= supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, { realtime: { vsn: '1.0.0' } });
@@ -58,7 +69,7 @@ function getClient() {
 // ---------------------------------------------------------------- linking --
 async function link() {
   unlink();
-  if (await isTestCode(code)) {
+  if ((await isTestCode(code)) || (await ownerTestCode(code))) {
     startTest();
     return;
   }
@@ -170,7 +181,7 @@ async function checkSignIn() {
   testBoard?.setStaff(isStaff);
   $('rm-signbtn').hidden = !!user;
   $('rm-signout').hidden = !user;
-  if (user) $('rm-staff').hidden = true;
+  $('rm-dash').hidden = !isStaff; // back to the ClassCode dashboard
   $('rm-who').hidden = !user;
   $('rm-who').textContent = !user ? '' : isStaff ? `👩‍🏫 ${user.email || 'Staff'}` : 'Student account: TAP only.';
   showFast();
@@ -179,17 +190,13 @@ function showFast() {
   $('rm-fastbox').hidden = !(isStaff && lan && !testBoard);
 }
 
+// Sign in on the normal ClassCode sign-in page; the homepage sends this tab back here after.
 $('rm-signbtn').onclick = () => {
-  $('rm-staff').hidden = !$('rm-staff').hidden;
-  if (!$('rm-staff').hidden) $('rm-email').focus();
-};
-$('rm-signform').onsubmit = async (e) => {
-  e.preventDefault();
-  $('rm-signmsg').textContent = 'Signing in…';
-  const { error } = await getClient().auth.signInWithPassword({ email: $('rm-email').value.trim(), password: $('rm-password').value });
-  $('rm-password').value = '';
-  $('rm-signmsg').textContent = error ? 'That email and password did not work.' : '';
-  await checkSignIn();
+  try {
+    sessionStorage.setItem('cc-next', 'remote');
+  } catch {
+    /* private mode: they come back by hand */
+  }
 };
 $('rm-signout').onclick = async () => {
   await getClient().auth.signOut();

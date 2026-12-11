@@ -427,6 +427,7 @@ function page(...content) {
       isAdminRole(me) && h('a', { class: 'navlink', href: '#/setup' }, 'Setup'),
       isAdminRole(me) && h('a', { class: 'navlink', href: '#/safety' }, 'Safety'),
       isAdminRole(me) && h('a', { class: 'navlink', href: '#/data-protection' }, 'Data protection'),
+      me.role !== 'student' && !me.guestUntil && h('a', { class: 'navlink', href: 'remote.html', title: 'Control a smartboard from this device' }, '📱 Remote'),
       h('span', { class: 'spacer' }),
       h('button', { class: 'btn small', title: 'Search (Ctrl+K)', 'aria-label': 'Search', onclick: () => openSearch() }, '🔍'),
       readingMenu(),
@@ -1725,6 +1726,20 @@ function loadTheme() {
 }
 
 function render() {
+  // came from the smartboard remote's Sign in button: go back there once signed in
+  if (me && !me.mustChangePassword && !(me.guestUntil && Date.parse(me.guestUntil) < Date.now())) {
+    let next = null;
+    try {
+      next = sessionStorage.getItem('cc-next');
+      sessionStorage.removeItem('cc-next');
+    } catch {
+      /* private mode */
+    }
+    if (next === 'remote') {
+      location.replace('remote.html');
+      return;
+    }
+  }
   setQuizUser(me?.id); // 🎲 a student's own numbers in questions with variants
   document.querySelectorAll('.tour-shade, .tour-ring, .tour-card').forEach((e) => e.remove());
   if (me && (me.role !== 'student' || school)) applySchoolColor((school || homeOrg)?.color || null);

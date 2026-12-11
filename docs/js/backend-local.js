@@ -2966,6 +2966,22 @@ export function create({ tryDemo = false } = {}) {
       need('owner');
       return load().siteEvents || [];
     },
+    async remoteTestCodes() {
+      need('owner');
+      return load().remoteTests || [];
+    },
+    async setRemoteTestCodes(codes) {
+      need('owner');
+      const db = load();
+      const seen = new Set();
+      db.remoteTests = (Array.isArray(codes) ? codes : [])
+        .map((c) => ({ code: String(c?.code || '').toUpperCase(), label: String(c?.label || '').slice(0, 60) }))
+        .filter((c) => /^[A-Z0-9]{8}$/.test(c.code) && !seen.has(c.code) && seen.add(c.code))
+        .slice(0, 50)
+        .sort((x, y) => x.code.localeCompare(y.code));
+      save(db);
+      return db.remoteTests;
+    },
     async setSiteEvents(events) {
       need('owner');
       const db = load();

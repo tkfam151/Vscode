@@ -1004,6 +1004,12 @@ export function create(url, anonKey) {
     async siteEvents() {
       return ok(await sb.rpc('site_events')) || [];
     },
+    async remoteTestCodes() {
+      return ok(await sb.rpc('remote_test_codes')) || [];
+    },
+    async setRemoteTestCodes(codes) {
+      return ok(await sb.rpc('set_remote_test_codes', { p_codes: codes })) || [];
+    },
     async setSiteEvents(events) {
       return ok(await sb.rpc('set_site_events', { p_events: events }));
     },

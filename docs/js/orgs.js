@@ -192,8 +192,97 @@ export function orgsView({ backend, page, onTheme }) {
     err,
     notice,
     themeSlot(() => import('./themes.js').then((t) => t.ownerThemeCard({ backend, onApplied: onTheme }))),
+    remoteTestCard(backend),
     list,
   );
+}
+
+// 🧪 codes that open a pretend smartboard on classcode.net/remote, for trying the remote
+const TEST_LETTERS = '23456789ABCDEFGHJKMNPQRSTUVWXYZ';
+function remoteTestCard(backend) {
+  const box = h('div', { class: 'card' });
+  const msg = h('p', { class: 'small', role: 'status' });
+  const listEl = h('ul', { class: 'org-admins' });
+  const code = h('input', { placeholder: '8 letters or numbers', maxlength: 9, autocapitalize: 'characters', spellcheck: 'false', 'aria-label': 'Test code' });
+  const label = h('input', { placeholder: 'Who it is for (optional)', maxlength: 60, 'aria-label': 'Who it is for' });
+  let codes = [];
+  const clean = (t) => String(t || '').toUpperCase().replace(/[^0-9A-Z]/g, '');
+  const show = () =>
+    listEl.replaceChildren(
+      ...(codes.length
+        ? codes.map((c) =>
+            h(
+              'li',
+              {},
+              h('code', {}, `${c.code.slice(0, 4)} ${c.code.slice(4)}`),
+              c.label ? ` · ${c.label} ` : ' ',
+              h('a', { href: `remote.html#${c.code}`, target: '_blank' }, 'Try it'),
+              ' ',
+              h('button', { class: 'btn small danger', type: 'button', onclick: () => saveList(codes.filter((x) => x.code !== c.code), 'Removed') }, 'Remove'),
+            ),
+          )
+        : [h('li', { class: 'muted small' }, 'No test codes yet.')]),
+    );
+  async function saveList(next, done) {
+    try {
+      codes = await backend.setRemoteTestCodes(next);
+      show();
+      msg.textContent = `✓ ${done}`;
+    } catch (e) {
+      msg.textContent = '⚠ ' + e.message;
+    }
+  }
+  box.append(
+    h('h3', {}, '🧪 Remote test codes'),
+    h('p', { class: 'muted small' }, 'Typing one of these on classcode.net/remote opens a pretend smartboard (Simple OS) instead of a real one, so people can try the remote without a board. TAP works for everyone; signed-in teachers, admins and owners can also touch anywhere. Remove a code to stop it working.'),
+    listEl,
+    h(
+      'form',
+      {
+        class: 'row',
+        onsubmit: (e) => {
+          e.preventDefault();
+          const c = clean(code.value);
+          if (c.length !== 8) {
+            msg.textContent = '⚠ A code has exactly 8 letters or numbers.';
+            return;
+          }
+          if (codes.some((x) => x.code === c)) {
+            msg.textContent = '⚠ That code is already on the list.';
+            return;
+          }
+          saveList([...codes, { code: c, label: label.value.trim() }], `Added ${c}`).then(() => {
+            code.value = '';
+            label.value = '';
+          });
+        },
+      },
+      code,
+      h(
+        'button',
+        {
+          class: 'btn small',
+          type: 'button',
+          onclick: () => {
+            const r = crypto.getRandomValues(new Uint32Array(8));
+            code.value = [...r].map((n) => TEST_LETTERS[n % TEST_LETTERS.length]).join('');
+          },
+        },
+        '🎲 Make one',
+      ),
+      label,
+      h('button', { class: 'btn primary', type: 'submit' }, 'Add test code'),
+    ),
+    msg,
+  );
+  backend.remoteTestCodes().then(
+    (c) => {
+      codes = c || [];
+      show();
+    },
+    (e) => (msg.textContent = '⚠ ' + e.message),
+  );
+  return box;
 }
 
 // the theme cards live in themes.js, loaded only when these pages open

@@ -3703,6 +3703,52 @@ grant execute on function public.site_events() to authenticated;
 revoke all on function public.set_site_events(jsonb) from public, anon;
 grant execute on function public.set_site_events(jsonb) to authenticated;
 
+-- v35: 🧪 ClassCode Remote test codes. The owner keeps a list of codes (site_settings
+-- 'remote_tests': [{ code, label }]) that open a pretend smartboard on classcode.net/remote,
+-- so people can try the remote without a real board. Anyone may ask whether one code is a
+-- test code; only the owner can see or change the list.
+create or replace function public.cc_remote_tests_clean(p jsonb) returns jsonb
+language sql immutable set search_path = '' as $$
+  select coalesce(jsonb_agg(x order by x ->> 'code'), '[]') from (
+    select distinct on (upper(e ->> 'code')) jsonb_build_object('code', upper(e ->> 'code'), 'label', left(coalesce(e ->> 'label', ''), 60)) as x
+    from jsonb_array_elements(case when jsonb_typeof(p) = 'array' then p else '[]' end) e
+    where jsonb_typeof(e) = 'object' and upper(coalesce(e ->> 'code', '')) ~ '^[A-Z0-9]{8}$'
+    limit 50
+  ) t;
+$$;
+
+create or replace function public.remote_test_codes() returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+begin
+  if not public.is_owner() then raise exception 'Only the owner can see the remote test codes'; end if;
+  return coalesce((select s.value from public.site_settings s where s.key = 'remote_tests'), '[]');
+end $$;
+
+create or replace function public.set_remote_test_codes(p_codes jsonb) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare v jsonb := public.cc_remote_tests_clean(p_codes);
+begin
+  if not public.is_owner() then raise exception 'Only the owner can change the remote test codes'; end if;
+  insert into public.site_settings (key, value, updated_at) values ('remote_tests', v, now())
+  on conflict (key) do update set value = excluded.value, updated_at = now();
+  return v;
+end $$;
+
+create or replace function public.is_remote_test_code(p_code text) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select coalesce(p_code, '') ~ '^[A-Za-z0-9]{8}$' and exists (
+    select 1 from public.site_settings s, jsonb_array_elements(s.value) e
+    where s.key = 'remote_tests' and jsonb_typeof(s.value) = 'array' and e ->> 'code' = upper(p_code));
+$$;
+
+revoke all on function public.cc_remote_tests_clean(jsonb) from public, anon, authenticated;
+revoke all on function public.remote_test_codes() from public, anon;
+grant execute on function public.remote_test_codes() to authenticated;
+revoke all on function public.set_remote_test_codes(jsonb) from public, anon;
+grant execute on function public.set_remote_test_codes(jsonb) to authenticated;
+revoke all on function public.is_remote_test_code(text) from public;
+grant execute on function public.is_remote_test_code(text) to anon, authenticated;
+
 -- Issued documents: every certificate, report and record that is printed gets
 -- a reference number here, so anyone holding the paper can check it is genuine
 -- (verify.html?ref=...). The page shows the student's full name, the school,
