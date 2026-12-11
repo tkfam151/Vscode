@@ -2955,3 +2955,10 @@ tr.sel td { background: color-mix(in srgb, var(--primary) 8%, #fff); font-weight
 .mem-ref { font-weight: 700; color: var(--c); }
 .mem-items { display: flex; flex-wrap: wrap; gap: 3px; margin-top: 4px; }
 .mem-cell { border: 1px solid var(--line); border-radius: 4px; padding: 1px 6px; display: flex; flex-direction: column; align-items: center; font-size: 13px; }
+/* 📱 Preview screen sizes */
+#previewHead { gap: 4px; }
+#previewName { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.pv-sizes { display: flex; gap: 1px; }
+.pv-sizes .icon[aria-pressed=true] { background: var(--pill-bg); }
+.pv-sizes[hidden] { display: none; }
+#preview { overflow: hidden; }

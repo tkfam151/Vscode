@@ -94,6 +94,7 @@ export const FEATURES = [
   ['debugger', '🐞 Visual run', 'In the workspace, run Python one line at a time and watch each variable, list and loop change, with each step explained.'],
   ['snippets', '🧷 Code snippets', 'A menu of ready-made pieces of code (loops, if/else, functions, reading files) to insert at the cursor.'],
   ['webcheck', '🩺 Check my page', 'In the workspace, friendly checks for HTML and CSS: tags never closed, pictures without alt text, links to missing files, a missing title.'],
+  ['previewsizes', '📱 Phone, tablet and laptop preview', 'In the workspace preview, buttons to see a web page at phone, tablet and laptop widths, scaled to fit.'],
   ['restorezip', '💾 Restore from a .zip', 'In the workspace, uploading a .zip (like one from ⬇ Download as .zip) unpacks it, so students can bring their work back.'],
   ['parsons', '🧩 Code puzzles', 'A quiz question where students put jumbled lines of code in order and indent them (with optional extra lines that don\'t belong).'],
   ['escape', '🔐 Escape rooms', 'A chain of clues where each right answer unlocks the next, with hints and a leaderboard. Answers are checked on the server.'],
