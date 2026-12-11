@@ -61,7 +61,7 @@ export function openCopyClass({ backend, classId, className }) {
         const list = await backend.listMaterials(classId);
         for (const m of list) {
           const body = m.kind === 'file' && m.body == null ? await backend.materialFile(m.id) : m.body;
-          await backend.addMaterial(to, { kind: m.kind, title: m.title, body, fileName: m.fileName });
+          await backend.addMaterial(to, { kind: m.kind, title: m.title, body, fileName: m.fileName, hidden: !!m.hidden });
         }
         return list.length;
       });

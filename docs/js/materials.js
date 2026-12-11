@@ -222,7 +222,32 @@ export function materialsPanel({ backend, classId, canEdit = false, staff = canE
     }
   }
 
+  // 🙈 hidden materials: only teachers see them until they are shown (then the class is told)
+  async function setHidden(m, hidden) {
+    err.hidden = true;
+    try {
+      await backend.updateMaterial(m.id, { hidden });
+      m.hidden = hidden;
+      draw();
+      if (!hidden) await onAdded?.(m);
+    } catch (e) {
+      fail(e);
+    }
+  }
+  const nextBar = h('div', { class: 'row mat-next', hidden: true });
+  function drawNext() {
+    const next = canEdit && items.find((m) => m.hidden);
+    const left = items.filter((m) => m.hidden).length;
+    nextBar.hidden = !next;
+    if (next)
+      nextBar.replaceChildren(
+        h('button', { class: 'btn small primary', type: 'button', title: 'Show the first hidden material to students and tell the class', onclick: () => setHidden(next, false) }, `👁 Show next: ${next.title}`),
+        h('span', { class: 'muted small' }, `${left} hidden`),
+      );
+  }
+
   function draw() {
+    drawNext();
     if (!items.length) {
       list.replaceChildren(h('li', { class: 'muted small mat-empty' }, canEdit ? 'No learning materials yet. Add a note, a link or a file below.' : 'Your teacher has not added any learning materials yet.'));
       return;
@@ -246,7 +271,7 @@ export function materialsPanel({ backend, classId, canEdit = false, staff = canE
                 },
               },
           h('span', { class: 'mat-icon', 'aria-hidden': 'true' }, ICON[m.kind]),
-          h('span', { class: 'mat-text' }, h('strong', {}, m.title), h('span', { class: 'muted small' }, describe(m) + (m.kind === 'link' ? ' ↗' : ''))),
+          h('span', { class: 'mat-text' }, h('strong', {}, m.title), h('span', { class: 'muted small' }, describe(m) + (m.kind === 'link' ? ' ↗' : '')), m.hidden && h('span', { class: 'pill wait mat-hiddenpill' }, '🙈 Hidden from students')),
         );
         const tools =
           canEdit &&
@@ -255,6 +280,7 @@ export function materialsPanel({ backend, classId, canEdit = false, staff = canE
             { class: 'mat-tools' },
             h('button', { class: 'icon', title: 'Move up', disabled: i === 0, onclick: () => move(i, -1) }, '↑'),
             h('button', { class: 'icon', title: 'Move down', disabled: i === items.length - 1, onclick: () => move(i, 1) }, '↓'),
+            h('button', { class: 'icon', title: m.hidden ? 'Show to students' : 'Hide from students', 'aria-label': m.hidden ? 'Show to students' : 'Hide from students', onclick: () => setHidden(m, !m.hidden) }, m.hidden ? '👁' : '🙈'),
             h('button', { class: 'icon', title: 'Edit', onclick: () => ((m._editing = true), draw()) }, '✎'),
             h(
               'button',
@@ -275,12 +301,12 @@ export function materialsPanel({ backend, classId, canEdit = false, staff = canE
               '🗑',
             ),
           );
-        return h('li', { class: 'mat' + (isOpen ? ' open' : '') }, h('div', { class: 'mat-row' }, head, tools), isOpen && itemBody(m));
+        return h('li', { class: 'mat' + (isOpen ? ' open' : '') + (m.hidden ? ' is-hidden' : '') }, h('div', { class: 'mat-row' }, head, tools), isOpen && itemBody(m));
       }),
     );
   }
 
-  const el = h('div', { class: 'materials-panel' }, err, list);
+  const el = h('div', { class: 'materials-panel' }, err, nextBar, list);
   if (canEdit) el.append(addForm());
 
   function addForm() {
@@ -304,21 +330,36 @@ export function materialsPanel({ backend, classId, canEdit = false, staff = canE
       'Preview',
     );
     const tell = h('input', { type: 'checkbox', checked: true });
+    const hide = h('input', { type: 'checkbox' });
+    const many = h('input', { type: 'file', multiple: true, 'aria-label': 'Files' });
+    const manyMsg = h('p', { class: 'small', role: 'status' });
     const addBtn = h('button', { class: 'btn primary', type: 'submit' }, 'Add');
-    const tabs = ['note', 'link', 'file'].map((k) =>
-      h('button', { type: 'button', class: 'seg' + (k === kind ? ' active' : ''), 'data-kind': k, onclick: () => setKind(k) }, `${ICON[k]} ${k === 'note' ? 'Note' : k === 'link' ? 'Link' : 'File'}`),
+    const tabs = ['note', 'link', 'file', 'many'].map((k) =>
+      h('button', { type: 'button', class: 'seg' + (k === kind ? ' active' : ''), 'data-kind': k, onclick: () => setKind(k) }, { note: '📝 Note', link: '🔗 Link', file: '📄 File', many: '📚 Many files' }[k]),
     );
     const noteBox = h('div', { class: 'mat-field' }, note, h('div', { class: 'row' }, previewBtn), preview);
     const linkBox = h('div', { class: 'mat-field', hidden: true }, url);
-    const fileBox = h('div', { class: 'mat-field', hidden: true }, file, h('span', { class: 'muted small' }, 'PDFs, pictures, videos or code files, up to 3 MB. Save slides and worksheets as PDF so students can view them in the browser.'));
+    const fileBox = h('div', { class: 'mat-field', hidden: true }, file, h('span', { class: 'muted small' }, 'PowerPoint (.pptx), PDFs, pictures, videos or code files, up to 3 MB each. Students view slides and PDFs in the browser.'));
+    const manyBox = h(
+      'div',
+      { class: 'mat-field', hidden: true },
+      many,
+      h('span', { class: 'muted small' }, "Pick all of a term's lesson slides at once (PowerPoint .pptx, PDF and more, up to 3 MB each). Each file becomes one material, named after the file and kept in file-name order (Week 1, Week 2 … Week 10). Tick “Hide” to keep them from students and show one each week with 👁 Show next."),
+      manyMsg,
+    );
     function setKind(k) {
       kind = k;
       for (const t of tabs) t.classList.toggle('active', t.dataset.kind === k);
       noteBox.hidden = k !== 'note';
       linkBox.hidden = k !== 'link';
       fileBox.hidden = k !== 'file';
+      manyBox.hidden = k !== 'many';
+      title.hidden = k === 'many';
+      title.required = k !== 'many';
       url.required = k === 'link';
       file.required = k === 'file';
+      many.required = k === 'many';
+      if (k === 'many') hide.checked = true;
     }
     file.onchange = () => {
       const f = file.files[0];
@@ -333,7 +374,12 @@ export function materialsPanel({ backend, classId, canEdit = false, staff = canE
           err.hidden = true;
           addBtn.disabled = true;
           try {
-            const m = { kind, title: title.value.trim() };
+            if (kind === 'many') {
+              await addMany();
+              addBtn.disabled = false;
+              return;
+            }
+            const m = { kind, title: title.value.trim(), hidden: hide.checked };
             if (kind === 'note') {
               if (!note.value.trim()) throw new Error('Write something in the note first');
               m.body = note.value;
@@ -355,7 +401,7 @@ export function materialsPanel({ backend, classId, canEdit = false, staff = canE
             file.value = '';
             preview.hidden = true;
             previewBtn.textContent = 'Preview';
-            if (tell.checked) await onAdded?.(added);
+            if (tell.checked && !added.hidden) await onAdded?.(added);
           } catch (e) {
             fail(e);
           }
@@ -367,8 +413,34 @@ export function materialsPanel({ backend, classId, canEdit = false, staff = canE
       noteBox,
       linkBox,
       fileBox,
-      h('div', { class: 'row' }, addBtn, onAdded && h('label', { class: 'inline small' }, tell, ' Tell the class with a message')),
+      manyBox,
+      h('div', { class: 'row' }, addBtn, h('label', { class: 'inline small' }, hide, ' 🙈 Hide from students until I show it'), onAdded && h('label', { class: 'inline small' }, tell, ' Tell the class with a message')),
     );
+
+    // 📚 many files at once, in file-name order
+    async function addMany() {
+      const files = [...many.files].sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' }));
+      if (!files.length) throw new Error('Pick the files first');
+      const room = 150 - items.length;
+      if (files.length > room) throw new Error(`A class can have at most 150 materials; there is room for ${room} more.`);
+      const skipped = [];
+      let done = 0;
+      for (const f of files) {
+        manyMsg.textContent = `Adding ${done + 1} of ${files.length}: ${f.name}…`;
+        if (f.size > MAX_FILE) {
+          skipped.push(`${f.name} (${sizeLabel(f.size)}, over 3 MB)`);
+          continue;
+        }
+        const body = (await readFile(f)).replace(/^data:[^;,]*/, 'data:' + mimeFor(f.name));
+        const added = await backend.addMaterial(classId, { kind: 'file', title: f.name.replace(/\.[^.]+$/, '').slice(0, 120) || f.name.slice(0, 120), body, fileName: f.name.replace(/[\\/]/g, '_'), hidden: hide.checked });
+        items.push(added);
+        done++;
+        draw();
+      }
+      many.value = '';
+      manyMsg.textContent = `✓ Added ${done} file${done === 1 ? '' : 's'}${hide.checked ? ', hidden from students' : ''}.` + (skipped.length ? ` Not added: ${skipped.join(', ')}.` : '');
+      if (done && !hide.checked && tell.checked) await onAdded?.({ title: `${done} new file${done === 1 ? '' : 's'}` });
+    }
   }
 
   /** The class's feature switches (viewonly, present), when they arrive after the panel is made. */

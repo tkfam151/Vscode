@@ -29,17 +29,21 @@ const ext = (name) => (String(name).toLowerCase().match(/\.([a-z0-9]+)$/) || [])
 export const kindOf = (name) => {
   const e = ext(name);
   if (e === 'pdf') return 'pdf';
+  if (e === 'pptx') return 'pptx';
   if (['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg', 'bmp'].includes(e)) return 'image';
   if (['mp4', 'webm', 'mov', 'm4v'].includes(e)) return 'video';
   if (['mp3', 'wav', 'ogg', 'm4a'].includes(e)) return 'audio';
   if (['txt', 'md', 'py', 'js', 'html', 'css', 'json', 'csv', 'c', 'cpp', 'java', 'lua', 'sql', 'xml', 'yaml', 'yml', 'ts'].includes(e)) return 'text';
   return 'other';
 };
-/** Can the viewer show this file? (Word, PowerPoint and others: upload them as PDF.) */
+/** Can the viewer show this file? (Word and older .ppt files: upload them as PDF or .pptx.) */
 export const canView = (name) => kindOf(name) !== 'other';
 
 const bytes = (url) => Uint8Array.from(atob(url.slice(url.indexOf(',') + 1)), (c) => c.charCodeAt(0));
 const noSave = (e) => e.preventDefault();
+
+// PowerPoint slides are read in pptx.js, loaded only when one opens
+const loadPptx = (data) => import('./pptx.js').then((m) => m.readPptx(data));
 
 let pdfjs = null;
 export async function loadPdf(data) {
@@ -117,6 +121,16 @@ export function viewFile({ data, name, title = name, canDownload = false, canPre
         }
       })
       .catch((e) => body.replaceChildren(el('p', { class: 'viewer-note' }, `This PDF couldn't be opened (${e.message}).`)));
+  } else if (kind === 'pptx') {
+    body.append(el('p', { class: 'viewer-note' }, 'Loading slides…'));
+    loadPptx(data)
+      .then((deck) => {
+        body.replaceChildren();
+        const width = Math.min(body.clientWidth - 32, 980);
+        for (let n = 1; n <= deck.count; n++) body.append(deck.slide(n, width));
+        if (!deck.count) body.append(el('p', { class: 'viewer-note' }, 'This presentation has no slides.'));
+      })
+      .catch((e) => body.replaceChildren(el('p', { class: 'viewer-note' }, `These slides couldn't be opened (${e.message}).`)));
   } else if (kind === 'image') {
     body.append(el('img', { class: 'viewer-img', src: data, alt: title, draggable: 'false' }));
   } else if (kind === 'video') {
@@ -135,7 +149,7 @@ export function viewFile({ data, name, title = name, canDownload = false, canPre
         'p',
         { class: 'viewer-note' },
         canDownload
-          ? 'This kind of file can\'t be shown in the browser. Students won\'t be able to open it: upload slides and worksheets as PDF so everyone can view them here.'
+          ? 'This kind of file can\'t be shown in the browser. Students won\'t be able to open it: upload slides as PowerPoint (.pptx) or PDF, and worksheets as PDF, so everyone can view them here.'
           : 'This kind of file can\'t be shown here. Ask your teacher to upload it as a PDF.',
       ),
     );
@@ -175,6 +189,7 @@ export function present({ data, name, title = name, slides }) {
   let page = 1;
   let total = 1;
   let doc = null;
+  let deck = null;
   const md = slides ? slides : name && kindOf(name) === 'text' && /\.md$/i.test(name) ? noteSlides(new TextDecoder().decode(bytes(data))) : null;
 
   // ---- the pen: drawing stays on the screen only, one layer per page
@@ -237,6 +252,8 @@ export function present({ data, name, title = name, slides }) {
     if (md) {
       stage.replaceChildren(el('div', { class: 'present-slide' }));
       stage.firstChild.innerHTML = noteHtml(md[page - 1] || '');
+    } else if (deck) {
+      stage.replaceChildren(deck.slide(page, w, h));
     } else if (doc) {
       const c = el('canvas', { class: 'present-page' });
       await drawPage(doc, page, c, w, h);
@@ -282,11 +299,20 @@ export function present({ data, name, title = name, slides }) {
         show();
       })
       .catch((e) => stage.replaceChildren(el('p', { class: 'viewer-note' }, `This PDF couldn't be opened (${e.message}).`)));
+  } else if (kindOf(name) === 'pptx') {
+    stage.append(el('p', { class: 'viewer-note' }, 'Loading slides…'));
+    loadPptx(data)
+      .then((d) => {
+        deck = d;
+        total = Math.max(1, d.count);
+        show();
+      })
+      .catch((e) => stage.replaceChildren(el('p', { class: 'viewer-note' }, `These slides couldn't be opened (${e.message}).`)));
   } else if (kindOf(name) === 'image') {
     stage.append(el('img', { class: 'present-img', src: data, alt: title, draggable: 'false' }));
     count.textContent = '1 / 1';
   } else {
-    stage.append(el('p', { class: 'viewer-note' }, 'This file can\'t be presented. PDFs, pictures and notes can.'));
+    stage.append(el('p', { class: 'viewer-note' }, 'This file can\'t be presented. PowerPoint (.pptx), PDFs, pictures and notes can.'));
   }
   box.requestFullscreen?.().catch(() => {});
   return { close };

@@ -154,6 +154,8 @@ create table if not exists public.materials (
   check (kind <> 'link' or body ~* '^https?://')
 );
 create index if not exists materials_by_class on public.materials (class_id, position);
+-- v35: 🙈 hidden materials: the teacher sees them; students don't until the teacher shows them
+alter table public.materials add column if not exists hidden boolean not null default false;
 
 alter table public.profiles enable row level security;
 alter table public.materials enable row level security;
@@ -358,7 +360,7 @@ create policy "teacher deletes announcements" on public.announcements for delete
 -- Materials: the class reads them; its teacher (and admins) add, change and remove them.
 drop policy if exists "class reads materials" on public.materials;
 create policy "class reads materials" on public.materials for select to authenticated
-  using (public.is_class_member(class_id));
+  using (public.is_class_teacher(class_id) or (public.is_class_member(class_id) and not hidden));
 
 drop policy if exists "teacher adds materials" on public.materials;
 create policy "teacher adds materials" on public.materials for insert to authenticated
@@ -642,10 +644,11 @@ language sql stable security definer set search_path = '' as $$
            'id', m.id, 'classId', m.class_id, 'kind', m.kind, 'title', m.title,
            'body', case when m.kind = 'file' then null else m.body end,
            'fileName', m.file_name, 'size', case when m.kind = 'file' then octet_length(m.body) end,
-           'position', m.position, 'createdAt', m.created_at)
+           'position', m.position, 'createdAt', m.created_at, 'hidden', m.hidden)
          order by m.position, m.created_at), '[]'::json)
   from public.materials m
-  where m.class_id = p_class and public.is_class_member(p_class);
+  where m.class_id = p_class and public.is_class_member(p_class)
+    and (not m.hidden or public.is_class_teacher(p_class));
 $$;
 
 -- Teacher and admin accounts, for the admin's "Manage teachers" page.

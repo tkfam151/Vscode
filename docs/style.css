@@ -2821,3 +2821,19 @@ tr.sel td { background: color-mix(in srgb, var(--primary) 8%, #fff); font-weight
 #rm-big.down { transform: translateY(5px); box-shadow: 0 1px 0 #1d4ed8; background: #1d4ed8; }
 .rm-note { margin: 0; font-size: .9rem; }
 .remote-page [hidden] { display: none !important; }
+
+/* PowerPoint slides (pptx.js): drawn at 1 point = 1px, then scaled to fit */
+.pptx-holder { position: relative; overflow: hidden; background: #fff; margin: 0 auto 16px; box-shadow: 0 1px 6px rgba(0,0,0,.25); flex: none; }
+.pptx-slide { position: absolute; left: 0; top: 0; transform-origin: 0 0; overflow: hidden; color: #000; user-select: none; }
+.pptx-shape { box-sizing: border-box; }
+.pptx-shape > img { display: block; width: 100%; height: 100%; object-fit: fill; pointer-events: none; }
+.pptx-text { position: absolute; inset: 0; display: flex; flex-direction: column; box-sizing: border-box; overflow-wrap: break-word; white-space: pre-wrap; }
+.pptx-text p { margin: 0; }
+.pptx-table { width: 100%; height: 100%; border-collapse: collapse; }
+.pptx-table td { border: 1px solid #9ca3af; vertical-align: top; padding: 0; }
+.pptx-table .pptx-text { position: static; }
+.pptx-missing { display: flex; align-items: center; justify-content: center; background: #f3f4f6; color: #6b7280; font: 16px system-ui, sans-serif; }
+.present-stage .pptx-holder { margin: 0; }
+.mat.is-hidden .mat-head { opacity: .6; }
+.mat-hiddenpill { margin-left: 6px; font-size: .75rem; }
+.mat-next { margin-bottom: 8px; align-items: center; }

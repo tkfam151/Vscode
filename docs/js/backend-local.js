@@ -817,26 +817,27 @@ export function create({ tryDemo = false } = {}) {
       need();
       const db = load();
       const c = db.classes.find((x) => x.id === classId);
-      const member = c && (teaches(c, db) || db.enrollments.some((e) => e.classId === classId && e.studentId === me.id));
+      const teacher = c && teaches(c, db);
+      const member = c && (teacher || db.enrollments.some((e) => e.classId === classId && e.studentId === me.id));
       if (!member) return [];
       return (db.materials || [])
-        .filter((m) => m.classId === classId)
+        .filter((m) => m.classId === classId && (teacher || !m.hidden))
         .sort((a, b) => a.position - b.position)
-        .map((m) => ({ ...m, body: m.kind === 'file' ? null : m.body, size: m.kind === 'file' ? m.body.length : null }));
+        .map((m) => ({ ...m, hidden: !!m.hidden, body: m.kind === 'file' ? null : m.body, size: m.kind === 'file' ? m.body.length : null }));
     },
 
     async materialFile(id) {
       need();
       const db = load();
       const m = (db.materials || []).find((x) => x.id === id);
-      if (!m || !(await this.listMaterials(m.classId)).length) throw new Error('Material not found');
+      if (!m || !(await this.listMaterials(m.classId)).some((x) => x.id === id)) throw new Error('Material not found');
       return m.body;
     },
 
-    async addMaterial(classId, { kind, title, body, fileName }) {
+    async addMaterial(classId, { kind, title, body, fileName, hidden = false }) {
       const db = load();
       ownClass(db, classId);
-      const m = checkMaterial({ id: uid(), classId, kind, title, body, fileName: fileName || null, position: Date.now() / 1000, createdAt: new Date().toISOString() });
+      const m = checkMaterial({ id: uid(), classId, kind, title, body, fileName: fileName || null, hidden: !!hidden, position: Math.max(Date.now() / 1000, ...(db.materials || []).filter((x) => x.classId === classId).map((x) => x.position + 0.001)), createdAt: new Date().toISOString() });
       if ((db.materials || []).filter((x) => x.classId === classId).length >= 150) throw new Error('A class can have at most 150 learning materials');
       (db.materials ||= []).push(m);
       try {
@@ -852,7 +853,7 @@ export function create({ tryDemo = false } = {}) {
       const m = (db.materials || []).find((x) => x.id === id);
       if (!m) throw new Error('Material not found');
       ownClass(db, m.classId);
-      for (const k of ['title', 'body', 'position']) if (changes[k] !== undefined) m[k] = changes[k];
+      for (const k of ['title', 'body', 'position', 'hidden']) if (changes[k] !== undefined) m[k] = k === 'hidden' ? !!changes[k] : changes[k];
       checkMaterial(m);
       save(db);
     },

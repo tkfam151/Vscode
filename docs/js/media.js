@@ -12,6 +12,7 @@ const TEXT_EXT = /\.(py|js|mjs|cjs|ts|mts|html?|css|md|markdown|txt|json|csv|tsv
 const MIME = {
   png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp',
   svg: 'image/svg+xml', bmp: 'image/bmp', ico: 'image/x-icon', avif: 'image/avif',
+  pdf: 'application/pdf', pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
 };
 export const mimeFor = (path) => MIME[(path.match(/\.([a-z0-9]+)$/i)?.[1] || '').toLowerCase()] || 'application/octet-stream';
 

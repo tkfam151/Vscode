@@ -474,26 +474,27 @@ export function create(url, anonKey) {
       return row.body;
     },
 
-    async addMaterial(classId, { kind, title, body, fileName }) {
+    async addMaterial(classId, { kind, title, body, fileName, hidden = false }) {
       const row = ok(
         await sb
           .from('materials')
-          .insert({ class_id: classId, kind, title: String(title).trim(), body: String(body ?? ''), file_name: fileName || null })
-          .select('id, class_id, kind, title, file_name, position, created_at')
+          .insert({ class_id: classId, kind, title: String(title).trim(), body: String(body ?? ''), file_name: fileName || null, hidden: !!hidden })
+          .select('id, class_id, kind, title, file_name, position, created_at, hidden')
           .single(),
       );
       return {
         id: row.id, classId: row.class_id, kind: row.kind, title: row.title, fileName: row.file_name,
         body: kind === 'file' ? null : String(body ?? ''), size: kind === 'file' ? String(body).length : null,
-        position: row.position, createdAt: row.created_at,
+        position: row.position, createdAt: row.created_at, hidden: !!row.hidden,
       };
     },
 
-    async updateMaterial(id, { title, body, position }) {
+    async updateMaterial(id, { title, body, position, hidden }) {
       const row = {};
       if (title !== undefined) row.title = String(title).trim();
       if (body !== undefined) row.body = String(body);
       if (position !== undefined) row.position = position;
+      if (hidden !== undefined) row.hidden = !!hidden;
       ok(await sb.from('materials').update(row).eq('id', id));
     },
 
