@@ -183,6 +183,7 @@ export const FEATURES = [
   ['labcipher', '🔐 Lab: ciphers and security', 'Caesar and Vigenère ciphers, cracking by letter counts, password strength and hashing.'],
   ['labrsa', '🔑 Lab: public-key encryption', 'RSA with small primes: the two keys, encrypting and decrypting a message, and breaking a tiny key.'],
   ['labnetwork', '🌐 Lab: network simulator', 'Packets, routes, broken links and the protocol layers.'],
+  ['labaddress', '🔗 Lab: web addresses and DNS', 'A URL split into its parts with what each does, and a DNS lookup followed step by step.'],
   ['labcompress', '🗜 Lab: compression', 'Run-length encoding and Huffman trees.'],
   ['lablogic', '⚡ Lab: logic gates', 'Build circuits, truth tables, expressions and challenges.'],
   ['labgraph', '🗺 Lab: graph algorithms', 'BFS, DFS, Dijkstra and A* step by step on maps.'],

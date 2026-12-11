@@ -11,6 +11,7 @@ export const LABS = [
   ['cipher', '🔐', 'Ciphers and security', 'Caesar and Vigenère ciphers, crack a message by letter counts, password strength and hashing.', 'labcipher', () => import('./lab-cipher.js')],
   ['rsa', '🔑', 'Public-key encryption', 'RSA with small primes: make a public and a private key, lock and unlock a message, and see why big keys are safe.', 'labrsa', () => import('./lab-rsa.js')],
   ['network', '🌐', 'Network simulator', 'Send packets across a network, break links and watch them reroute, and see the protocol layers.', 'labnetwork', () => import('./lab-network.js')],
+  ['address', '🔗', 'Web addresses and DNS', 'Take a URL apart (scheme, domain, path, query) and follow a DNS lookup from your computer to the server.', 'labaddress', () => import('./lab-address.js')],
   ['compress', '🗜', 'Compression', 'Run-length encoding and building a Huffman tree, with the bits saved.', 'labcompress', () => import('./lab-compress.js')],
   ['logic', '⚡', 'Logic gates', 'Build circuits from AND, OR, NOT, XOR, NAND and NOR, see the truth table and expression, and solve challenges.', 'lablogic', () => import('./lab-logic.js')],
   ['graph', '🗺', 'Graph algorithms', 'Step through BFS, DFS, Dijkstra and A* on maps, watching the frontier and the shortest path.', 'labgraph', () => import('./lab-graph.js')],

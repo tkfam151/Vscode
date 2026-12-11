@@ -195,6 +195,7 @@ Anyone can use it, run their own copy for their school or club, and help improve
   - 🔐 **Ciphers and security** (`labcipher`): Caesar and Vigenère, cracking a Caesar message by letter counts and brute force, password strength (time to crack), and SHA-256 hashing.
   - 🔑 **Public-key encryption** (`labrsa`): RSA with two small primes, worked step by step (n, φ, e and d), a message locked letter by letter with the public key and unlocked with the private key, and a button that breaks a tiny key to show why real keys are huge.
   - 🌐 **Network simulator** (`labnetwork`): send a message as packets across routers; break links and packets reroute, arrive out of order or get lost; TCP/IP layers; IPv4 checker and binary.
+  - 🔗 **Web addresses and DNS** (`labaddress`): type a URL and see it split into scheme, subdomain, domain, port, path, query and fragment, each explained, then follow a pretend DNS lookup one server at a time from your computer to the IP address.
   - 🗜 **Compression** (`labcompress`): run-length encoding of text and a picture, and Huffman coding step by step with the tree, codes and bits saved.
   - ⚡ **Logic gates** (`lablogic`): drag AND, OR, NOT, XOR, NAND and NOR gates, wire them, switch the inputs and see the truth table and expression; 8 challenges (some with only certain gates) and a truth-table quiz.
   - 🗺 **Graph algorithms** (`labgraph`): BFS, DFS, Dijkstra and A* on three maps, step by step or to the end, with the visited nodes, the frontier, distances and the path found.
