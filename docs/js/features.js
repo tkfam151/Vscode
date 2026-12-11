@@ -206,6 +206,7 @@ export const FEATURES = [
   ['flashcards', '🃏 Flashcards', 'Revision card sets the teacher makes (typed, or from the coding words and quiz answers); students study them with spaced review and a match game.'],
   ['starter', '▶ Lesson starter', 'A slide for the board at the start of a lesson: today\'s plan, a do-now coding question, the join code and a countdown.'],
   ['quizgame', '🎮 Live quiz game', 'A multiple-choice game on the board: students answer on their screens against the clock, with points for speed and a leaderboard after each question.'],
+  ['yearbook', '📔 Class yearbook', 'An end-of-year page for each class: the year in numbers, a card for every student (days coded, puzzles solved) with a message they write, to print.'],
   ['puzzlecal', '🧩 Puzzle calendar', 'A new coding puzzle every day of every month, themed for the month and harder as it goes, with a class board.'],
   ['revisionplanner', '🗓 Revision planner', 'Students add their exam dates and topics and get a day-by-day plan with links to labs, flashcards and review; kept on their device.'],
   ['chatbot', '🤖 Lab: chatbot builder', 'Build a rule-based chatbot from keywords and replies, test it, and turn it into Python (no AI).'],

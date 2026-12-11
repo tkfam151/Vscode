@@ -1247,6 +1247,16 @@ export function create(url, anonKey) {
       ok(await sb.from('class_seating').upsert({ class_id: classId, cols, rows, layout, updated_at: new Date().toISOString() }));
     },
 
+    // 📔 class yearbook
+    async yearbook(classId) {
+      return ok(await sb.rpc('yearbook', { p_class: classId }));
+    },
+    async yearbookQuote(classId, quote) {
+      ok(await sb.rpc('yearbook_quote', { p_class: classId, p_quote: quote }));
+    },
+    async yearbookClear(classId, studentId) {
+      ok(await sb.rpc('yearbook_clear', { p_class: classId, p_student: studentId }));
+    },
     // 🎮 live quiz game
     async quizGameSave(classId, { id = null, title, questions }) {
       return ok(await sb.rpc('quiz_game_save', { p_class: classId, p_id: id, p_title: title, p_questions: questions }));

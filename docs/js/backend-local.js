@@ -3672,6 +3672,56 @@ export function create({ tryDemo = false } = {}) {
       save(db);
     },
 
+    // 📔 class yearbook
+    async yearbook(classId) {
+      need();
+      const db = load();
+      const c = db.classes.find((x) => x.id === classId);
+      const teacher = c && teaches(c, db);
+      if (!c || !(teacher || db.enrollments.some((e) => e.classId === classId && e.studentId === me.id)) || !featOn(orgOf(db, classId), 'yearbook')) return null;
+      const from = localDay(new Date(Date.now() - 364 * 86400000));
+      const ws = db.enrollments.filter((e) => e.classId === classId && (e.kind || 'student') === 'student');
+      const att = (db.attendance || []).filter((a) => a.day >= from);
+      const cards = ws.map((e) => {
+        const mine = att.filter((a) => a.workspaceId === e.id);
+        return {
+          id: e.studentId, name: db.users.find((u) => u.id === e.studentId)?.displayName || 'Student',
+          days: mine.length, minutes: mine.reduce((n, a) => n + (a.minutes || 0), 0),
+          puzzles: (db.puzzleSolves || []).filter((x) => x.userId === e.studentId && x.day >= from).length,
+          quote: (db.yearbookQuotes || {})[`${classId}:${e.studentId}`] || null, mine: e.studentId === me.id,
+        };
+      }).sort((a, b) => a.name.localeCompare(b.name));
+      const ids = new Set(ws.map((e) => e.id));
+      const studs = new Set(ws.map((e) => e.studentId));
+      const work = new Set((db.assignments || []).filter((a) => a.classId === classId).map((a) => a.id));
+      return {
+        className: c.name, teacher: db.users.find((u) => u.id === c.teacherId)?.displayName || '', school: (db.orgs || []).find((o) => o.id === c.orgId)?.name || null, teacherView: !!teacher,
+        students: cards.map(({ minutes, ...k }) => k),
+        totals: {
+          days: new Set(att.filter((a) => ids.has(a.workspaceId)).map((a) => a.day)).size,
+          minutes: cards.reduce((n, k) => n + k.minutes, 0),
+          puzzles: cards.reduce((n, k) => n + k.puzzles, 0),
+          handIns: (db.submissions || []).filter((x) => work.has(x.assignmentId) && studs.has(x.studentId) && ['turned_in', 'returned'].includes(x.status)).length,
+        },
+      };
+    },
+    async yearbookQuote(classId, quote) {
+      need();
+      const db = load();
+      if (!db.enrollments.some((e) => e.classId === classId && e.studentId === me.id && (e.kind || 'student') === 'student') || !featOn(orgOf(db, classId), 'yearbook')) throw new Error('Class not found');
+      const q = String(quote || '').trim();
+      if (q.length > 140) throw new Error('Keep it to 140 letters');
+      db.yearbookQuotes ||= {};
+      if (q) db.yearbookQuotes[`${classId}:${me.id}`] = q;
+      else delete db.yearbookQuotes[`${classId}:${me.id}`];
+      save(db);
+    },
+    async yearbookClear(classId, studentId) {
+      const db = load();
+      ownClass(db, classId);
+      delete (db.yearbookQuotes || {})[`${classId}:${studentId}`];
+      save(db);
+    },
     // 🎮 live quiz game (the same rules as the database)
     async quizGameSave(classId, { id = null, title, questions }) {
       const db = load();

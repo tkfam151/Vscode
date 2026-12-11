@@ -6192,6 +6192,68 @@ begin
   );
 end $$;
 
+-- 📔 Class yearbook: a page for the end of the year with every student's card (days they coded
+-- and puzzles they solved this year, never marks) and a short message each student writes. The
+-- teacher can clear a message that isn't right for the yearbook.
+create table if not exists public.yearbook_quotes (
+  class_id uuid not null references public.classes (id) on delete cascade,
+  student_id uuid not null references public.profiles (id) on delete cascade,
+  quote text not null check (char_length(quote) between 1 and 140),
+  updated_at timestamptz not null default now(),
+  primary key (class_id, student_id)
+);
+alter table public.yearbook_quotes enable row level security;
+
+create or replace function public.yearbook_quote(p_class uuid, p_quote text) returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  if not exists (select 1 from public.enrollments e join public.classes c on c.id = e.class_id
+                 where e.class_id = p_class and e.student_id = (select auth.uid()) and e.kind = 'student' and public.feature_on(c.org_id, 'yearbook')) then
+    raise exception 'Class not found';
+  end if;
+  if char_length(trim(coalesce(p_quote, ''))) = 0 then
+    delete from public.yearbook_quotes q where q.class_id = p_class and q.student_id = (select auth.uid());
+    return;
+  end if;
+  if char_length(trim(p_quote)) > 140 then raise exception 'Keep it to 140 letters'; end if;
+  insert into public.yearbook_quotes (class_id, student_id, quote) values (p_class, (select auth.uid()), trim(p_quote))
+  on conflict (class_id, student_id) do update set quote = excluded.quote, updated_at = now();
+end $$;
+
+create or replace function public.yearbook_clear(p_class uuid, p_student uuid) returns void
+language sql security definer set search_path = '' as $$
+  delete from public.yearbook_quotes q where q.class_id = p_class and q.student_id = p_student and public.is_class_teacher(p_class);
+$$;
+
+create or replace function public.yearbook(p_class uuid) returns json
+language sql stable security definer set search_path = '' as $$
+  with c as (
+    select c.* from public.classes c where c.id = p_class and public.is_class_member(p_class) and public.feature_on(c.org_id, 'yearbook')
+  ), st as (
+    select e.id as ws, e.student_id, p.display_name as name from public.enrollments e join public.profiles p on p.id = e.student_id
+    where e.class_id = p_class and e.kind = 'student'
+  ), cards as (
+    select st.student_id, st.name,
+      (select count(*) from public.attendance a where a.workspace_id = st.ws and a.day >= current_date - 364) as days,
+      (select coalesce(sum(a.minutes), 0) from public.attendance a where a.workspace_id = st.ws and a.day >= current_date - 364) as minutes,
+      (select count(*) from public.puzzle_solves s where s.user_id = st.student_id and s.day >= current_date - 364) as puzzles,
+      (select q.quote from public.yearbook_quotes q where q.class_id = p_class and q.student_id = st.student_id) as quote
+    from st
+  )
+  select json_build_object('className', c.name,
+      'teacher', (select p.display_name from public.profiles p where p.id = c.teacher_id),
+      'school', (select o.name from public.organizations o where o.id = c.org_id),
+      'teacherView', public.is_class_teacher(p_class),
+      'students', (select coalesce(json_agg(json_build_object('id', k.student_id, 'name', k.name, 'days', k.days, 'puzzles', k.puzzles, 'quote', k.quote,
+                     'mine', k.student_id = (select auth.uid())) order by k.name), '[]'::json) from cards k),
+      'totals', json_build_object('days', (select count(distinct a.day) from public.attendance a join st on st.ws = a.workspace_id where a.day >= current_date - 364),
+                                  'minutes', (select coalesce(sum(k.minutes), 0) from cards k),
+                                  'puzzles', (select coalesce(sum(k.puzzles), 0) from cards k),
+                                  'handIns', (select count(*) from public.submissions s join public.assignments w on w.id = s.assignment_id join st on st.student_id = s.student_id
+                                              where w.class_id = p_class and s.status in ('turned_in', 'returned'))))
+  from c;
+$$;
+
 -- 📓 My errors: the student's own list, with how they fix each one
 create or replace function public.my_errors() returns json
 language sql stable security definer set search_path = '' as $$
@@ -6585,6 +6647,12 @@ revoke all on function public.quiz_game_answer(uuid, int, int) from public, anon
 grant execute on function public.quiz_game_answer(uuid, int, int) to authenticated;
 revoke all on function public.quiz_game_state(uuid, uuid) from public, anon;
 grant execute on function public.quiz_game_state(uuid, uuid) to authenticated;
+revoke all on function public.yearbook_quote(uuid, text) from public, anon;
+grant execute on function public.yearbook_quote(uuid, text) to authenticated;
+revoke all on function public.yearbook_clear(uuid, uuid) from public, anon;
+grant execute on function public.yearbook_clear(uuid, uuid) to authenticated;
+revoke all on function public.yearbook(uuid) from public, anon;
+grant execute on function public.yearbook(uuid) to authenticated;
 revoke all on function public.my_snippet_list() from public, anon;
 grant execute on function public.my_snippet_list() to authenticated;
 revoke all on function public.save_my_snippet(text, text, text) from public, anon;
