@@ -205,7 +205,7 @@ final class RealtimeLink {
             if (p == null || !"ok".equals(p.optString("status"))) throw new IOException("join refused");
             delay = 1000;
             setConnected(true);
-            announce();
+            announce(listener.info());
         } else if (event.equals("broadcast") && ours) {
             JSONObject outer = m.optJSONObject("payload");
             if (outer == null) return;
@@ -214,7 +214,10 @@ final class RealtimeLink {
             if (kind.equals("t") && p != null) {
                 listener.onTouch(p.optString("a"), (float) p.optDouble("x", Double.NaN), (float) p.optDouble("y", Double.NaN));
             } else if (kind.equals("ping")) {
-                announce();
+                // send the phone's own time back, so it can show the delay
+                JSONObject info = listener.info();
+                if (p != null && p.has("t")) info.put("t", p.get("t"));
+                announce(info);
             }
         } else if ((event.equals("phx_error") || event.equals("phx_close")) && ours) {
             throw new IOException("channel closed");
@@ -222,9 +225,9 @@ final class RealtimeLink {
     }
 
     /** Tells phones this board is here (its name and screen size). */
-    private void announce() throws IOException, JSONException {
+    private void announce(JSONObject info) throws IOException, JSONException {
         send(new JSONObject().put("topic", topic).put("event", "broadcast")
-                .put("payload", new JSONObject().put("type", "broadcast").put("event", "board").put("payload", listener.info()))
+                .put("payload", new JSONObject().put("type", "broadcast").put("event", "board").put("payload", info))
                 .put("ref", nextRef()).put("join_ref", joinRef));
     }
 

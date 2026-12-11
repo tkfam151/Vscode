@@ -26,6 +26,7 @@ import java.util.concurrent.ConcurrentHashMap;
  *   GET  /      the remote page (assets/remote.html)
  *   GET  /info  the board's name and screen size
  *   POST /do    code=K7QM2XPA&a=tap|down|move|up|back|home|recents|check&x=0..1&y=0..1
+ *   GET  /ws?code=K7QM2XPA  a WebSocket: "down,0.5,0.5", "up", ... and "p,<time>" (echoed back)
  * Ten wrong codes in a row lock it for a minute.
  */
 final class RemoteServer {
@@ -137,12 +138,15 @@ final class RemoteServer {
                 String method = parts[0], target = parts[1];
                 int length = 0;
                 boolean close = parts[2].equals("HTTP/1.0");
+                String upgrade = "", wsKey = null;
                 for (String h; (h = readLine(in)) != null && !h.isEmpty(); ) {
                     int colon = h.indexOf(':');
                     if (colon < 0) continue;
                     String k = h.substring(0, colon).trim().toLowerCase(Locale.ROOT), v = h.substring(colon + 1).trim();
                     if (k.equals("content-length")) length = Integer.parseInt(v);
                     else if (k.equals("connection")) close = v.equalsIgnoreCase("close");
+                    else if (k.equals("upgrade")) upgrade = v.toLowerCase(Locale.ROOT);
+                    else if (k.equals("sec-websocket-key")) wsKey = v;
                 }
                 if (length < 0 || length > 4096) return;
                 byte[] body = new byte[length];
@@ -156,6 +160,15 @@ final class RemoteServer {
                 Map<String, String> params = new HashMap<>();
                 if (q >= 0) form(target.substring(q + 1), params);
                 form(new String(body, UTF8), params);
+                if (method.equals("GET") && path.equals("/ws") && upgrade.equals("websocket") && wsKey != null) {
+                    int ok = checkCode(params.get("code"));
+                    if (ok != 200) {
+                        write(out, json(ok, "{\"error\":\"" + (ok == 429 ? "wait" : "code") + "\"}"), true);
+                        return;
+                    }
+                    socketLoop(in, out, wsKey);
+                    return;
+                }
                 write(out, handle(method, path, params), close);
                 if (close) return;
             }
@@ -168,6 +181,73 @@ final class RemoteServer {
             } catch (IOException ignored) {
             }
         }
+    }
+
+    // ------------------------------------------------------------- WebSocket --
+    /** Touches arrive one after another with no waiting for answers: the quickest way in. */
+    private void socketLoop(InputStream in, OutputStream out, String key) throws Exception {
+        byte[] sha = MessageDigest.getInstance("SHA-1").digest((key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11").getBytes(UTF8));
+        String accept = android.util.Base64.encodeToString(sha, android.util.Base64.NO_WRAP);
+        out.write(("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: "
+                + accept + "\r\n\r\n").getBytes(UTF8));
+        out.flush();
+        ByteArrayOutputStream message = new ByteArrayOutputStream();
+        while (running) {
+            int b0 = in.read(), b1 = in.read();
+            if (b0 < 0 || b1 < 0) return;
+            boolean fin = (b0 & 0x80) != 0;
+            int opcode = b0 & 0x0F;
+            int length = b1 & 0x7F;
+            if (length == 126) length = (in.read() << 8) | in.read();
+            else if (length == 127) return; // nothing we accept is that big
+            if (length < 0 || length > 4096 || (b1 & 0x80) == 0) return; // phones must mask what they send
+            byte[] mask = readFully(in, 4), data = readFully(in, length);
+            for (int i = 0; i < data.length; i++) data[i] ^= mask[i & 3];
+            if (opcode == 0x8) {
+                sendFrame(out, 0x8, new byte[0]);
+                return;
+            }
+            if (opcode == 0x9) {
+                sendFrame(out, 0xA, data);
+                continue;
+            }
+            if (opcode == 0xA) continue;
+            message.write(data);
+            if (message.size() > 4096) return;
+            if (!fin) continue;
+            String text = new String(message.toByteArray(), UTF8);
+            message.reset();
+            if (text.startsWith("p,")) {
+                sendFrame(out, 0x1, text.getBytes(UTF8)); // echo, so the phone can show the delay
+                continue;
+            }
+            String[] f = text.split(",");
+            board.perform(f[0], f.length > 1 ? number(f[1]) : Float.NaN, f.length > 2 ? number(f[2]) : Float.NaN);
+        }
+    }
+
+    private static void sendFrame(OutputStream out, int opcode, byte[] data) throws IOException {
+        ByteArrayOutputStream f = new ByteArrayOutputStream(data.length + 4);
+        f.write(0x80 | opcode);
+        if (data.length < 126) f.write(data.length);
+        else {
+            f.write(126);
+            f.write(data.length >>> 8);
+            f.write(data.length & 0xFF);
+        }
+        f.write(data, 0, data.length);
+        out.write(f.toByteArray());
+        out.flush();
+    }
+
+    private static byte[] readFully(InputStream in, int n) throws IOException {
+        byte[] b = new byte[n];
+        for (int got = 0; got < n; ) {
+            int r = in.read(b, got, n - got);
+            if (r < 0) throw new IOException("closed");
+            got += r;
+        }
+        return b;
     }
 
     private static String readLine(InputStream in) throws IOException {

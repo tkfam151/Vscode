@@ -61,6 +61,12 @@ function link() {
     const first = !board;
     board = { name: String(payload?.name || 'Smartboard'), w: Number(payload?.w) || 16, h: Number(payload?.h) || 9 };
     lastSeen = Date.now();
+    const sent = Number(payload?.t);
+    if (sent > 0) $('rm-rtt').textContent = `⏱ ${Math.max(0, Date.now() - sent)} ms`;
+    // The board's own address on the home Wi-Fi: much quicker, no internet in between.
+    const lan = (Array.isArray(payload?.lan) ? payload.lan : []).map(String).find((a) => /^\d{1,3}(\.\d{1,3}){3}:\d{1,5}$/.test(a));
+    $('rm-fastbox').hidden = !lan;
+    if (lan) $('rm-fast').href = `http://${lan}/#${code}`;
     dot('ok');
     $('rm-name').textContent = `📺 ${board.name}`;
     document.title = `${board.name} · ClassCode Remote`;
@@ -92,7 +98,7 @@ function unlink() {
 }
 
 function ping() {
-  if (subscribed) channel.send({ type: 'broadcast', event: 'ping', payload: {} });
+  if (subscribed) channel.send({ type: 'broadcast', event: 'ping', payload: { t: Date.now() } });
 }
 
 function send(a, x, y) {
@@ -105,8 +111,8 @@ function send(a, x, y) {
 setInterval(() => {
   if (document.hidden || !channel) return;
   ping();
-  if (board) dot(Date.now() - lastSeen < 25000 ? 'ok' : 'bad');
-}, 10000);
+  if (board) dot(Date.now() - lastSeen < 10000 ? 'ok' : 'bad');
+}, 3000);
 document.addEventListener('visibilitychange', () => {
   if (!document.hidden) ping();
 });
@@ -118,6 +124,8 @@ function showLogin(msg) {
   $('rm-forget').hidden = true;
   $('rm-msg').textContent = msg || '';
   $('rm-name').textContent = 'ClassCode Remote';
+  $('rm-rtt').textContent = '';
+  $('rm-fastbox').hidden = true;
   dot('');
 }
 

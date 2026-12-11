@@ -6,6 +6,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.graphics.Path;
+import android.net.wifi.WifiManager;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
@@ -15,6 +16,7 @@ import android.util.DisplayMetrics;
 import android.view.WindowManager;
 import android.view.accessibility.AccessibilityEvent;
 
+import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
@@ -55,6 +57,7 @@ public class BoardService extends AccessibilityService implements RealtimeLink.L
     private volatile int port;
     private volatile boolean failed;
     private RealtimeLink link;
+    private WifiManager.WifiLock fastWifi, awakeWifi;
 
     // ---------------------------------------------------------------- settings --
     static SharedPreferences prefs(Context c) {
@@ -131,7 +134,9 @@ public class BoardService extends AccessibilityService implements RealtimeLink.L
     @Override
     public JSONObject info() throws JSONException {
         int[] s = screenSize();
-        return new JSONObject().put("name", boardName(this)).put("w", s[0]).put("h", s[1]);
+        JSONArray lan = new JSONArray();
+        if (port > 0) for (String ip : addresses()) lan.put(ip + ":" + port);
+        return new JSONObject().put("name", boardName(this)).put("w", s[0]).put("h", s[1]).put("lan", lan);
     }
 
     static String boardName(Context c) {
@@ -213,6 +218,7 @@ public class BoardService extends AccessibilityService implements RealtimeLink.L
     void startRemote() {
         if (server != null) return;
         failed = false;
+        keepWifiAwake(true);
         link = new RealtimeLink(RealtimeLink.SUPABASE_URL, RealtimeLink.SUPABASE_KEY, code(this), this);
         link.start();
         final RemoteServer s = new RemoteServer(this);
@@ -242,6 +248,7 @@ public class BoardService extends AccessibilityService implements RealtimeLink.L
     }
 
     void stopRemote() {
+        keepWifiAwake(false);
         if (link != null) link.stop();
         link = null;
         final RemoteServer s = server;
@@ -249,6 +256,34 @@ public class BoardService extends AccessibilityService implements RealtimeLink.L
         port = 0;
         if (s != null) new Thread(s::stop, "remote-stop").start();
         changed();
+    }
+
+    /** Android lets Wi-Fi doze between packets, which can add a lot of delay to each tap. */
+    @SuppressWarnings("deprecation")
+    private void keepWifiAwake(boolean on) {
+        try {
+            if (on) {
+                WifiManager wifi = (WifiManager) getApplicationContext().getSystemService(WIFI_SERVICE);
+                if (wifi == null) return;
+                if (awakeWifi == null) {
+                    awakeWifi = wifi.createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF, "classcode-remote");
+                    awakeWifi.setReferenceCounted(false);
+                }
+                awakeWifi.acquire();
+                if (Build.VERSION.SDK_INT >= 29) {
+                    if (fastWifi == null) {
+                        fastWifi = wifi.createWifiLock(WifiManager.WIFI_MODE_FULL_LOW_LATENCY, "classcode-remote-fast");
+                        fastWifi.setReferenceCounted(false);
+                    }
+                    fastWifi.acquire();
+                }
+            } else {
+                if (awakeWifi != null && awakeWifi.isHeld()) awakeWifi.release();
+                if (fastWifi != null && fastWifi.isHeld()) fastWifi.release();
+            }
+        } catch (Exception ignored) {
+            // a board without Wi-Fi (wired) or one that refuses: carry on
+        }
     }
 
     // ---------------------------------------------------------------- touches --
