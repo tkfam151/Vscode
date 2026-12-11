@@ -2,7 +2,7 @@
 // missed days this month can still be opened for fewer points; older months are for practice.
 // The banner is the month's theme picture, and the puzzles use the month's words.
 import { h } from './assignments.js';
-import { puzzleFor, checkAnswer, pointsFor } from './puzzles.js';
+import { puzzleFor, checkAnswer, pointsFor } from './puzzle-days.js';
 import { THEMES } from './themes.js';
 import { sceneSvg } from './theme-scenes.js';
 import { featureOn } from './features.js';
