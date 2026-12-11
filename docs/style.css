@@ -2837,3 +2837,43 @@ tr.sel td { background: color-mix(in srgb, var(--primary) 8%, #fff); font-weight
 .mat.is-hidden .mat-head { opacity: .6; }
 .mat-hiddenpill { margin-left: 6px; font-size: .75rem; }
 .mat-next { margin-bottom: 8px; align-items: center; }
+
+/* 🌿 Git lab */
+.git-tools { gap: 6px; margin-bottom: 6px; }
+.git-graph-box { overflow-x: auto; background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 4px; }
+.git-graph { display: block; }
+.git-empty { padding: 8px; margin: 0; }
+.git-lane { font-size: 11px; fill: var(--muted); }
+.git-edge { fill: none; stroke: #94a3b8; stroke-width: 2; }
+.git-dot { fill: #fff; stroke: #2563eb; stroke-width: 2.5; }
+.git-dot.merge { stroke: #7c3aed; }
+.git-dot.on { fill: #2563eb; }
+.git-id { font: 10px ui-monospace, Menlo, Consolas, monospace; fill: var(--muted); }
+.git-tip { font-size: 11px; font-weight: 600; fill: #0f766e; }
+.git-tip.head { fill: #c2410c; }
+.git-areas { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 8px; margin: 8px 0; }
+.git-area { border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; }
+.git-area h4 { margin: 0; font-size: 14px; }
+.git-area p { margin: 2px 0 4px; }
+.git-area ul { list-style: none; padding: 0; margin: 0; font-size: 13px; }
+.git-area li { display: flex; align-items: center; gap: 6px; padding: 1px 0; }
+.git-area .linkish.on { font-weight: 700; }
+.git-badge { font-size: 11px; border-radius: 999px; padding: 0 7px; }
+.git-badge.new { background: #dcfce7; color: #166534; }
+.git-badge.chg { background: #fef3c7; color: #92400e; }
+.git-badge.bad { background: #fee2e2; color: #991b1b; }
+.git-badge.stg { background: #dbeafe; color: #1e40af; }
+.git-edit { border: 1px solid var(--line); border-radius: 8px; padding: 8px; margin-bottom: 8px; display: grid; gap: 6px; }
+.git-edit textarea { width: 100%; box-sizing: border-box; }
+.git-term { background: #0f172a; color: #e2e8f0; border-radius: 8px 8px 0 0; padding: 8px 10px; margin: 0; height: 190px; overflow-y: auto; font-size: 12.5px; white-space: pre-wrap; }
+.git-term .git-cmd { color: #7dd3fc; }
+.git-term .git-bad { color: #fca5a5; }
+.git-term .git-add { color: #86efac; }
+.git-term .git-del { color: #fca5a5; }
+.git-term .muted { color: #94a3b8; }
+.git-in { width: 100%; box-sizing: border-box; background: #1e293b; color: #f8fafc; border: 0; border-radius: 0 0 8px 8px; padding: 8px 10px; font-size: 13px; }
+.git-chips { gap: 4px; margin-top: 6px; flex-wrap: wrap; }
+.git-challenges { padding-left: 20px; margin: 0; }
+.git-challenges li { margin: 3px 0; }
+.git-challenges li.done { color: var(--ok-text); }
+.git-challenges details { display: inline-block; margin-left: 6px; color: var(--muted); }
