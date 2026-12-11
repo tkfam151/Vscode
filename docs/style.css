@@ -2837,3 +2837,4 @@ tr.sel td { background: color-mix(in srgb, var(--primary) 8%, #fff); font-weight
 .mat.is-hidden .mat-head { opacity: .6; }
 .mat-hiddenpill { margin-left: 6px; font-size: .75rem; }
 .mat-next { margin-bottom: 8px; align-items: center; }
+.learner-pill { background: #fef3c7; color: #92400e; border: 1px solid #fcd34d; }
