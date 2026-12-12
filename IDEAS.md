@@ -14,7 +14,7 @@ Rules for every idea:
 
 ## Done
 
-1. 🌿 **Git playground** (`labgit`, CS labs → Making things): type real Git commands, see commits, branches, merges and conflicts drawn, with 7 challenges.
+1. 🌿 **Git playground** (`labgit`, CS labs → Making things): type real Git commands, see commits, branches, merges and conflicts drawn, with 10 challenges.
 2. 📡 **HTTP and JSON lab** (`labhttp`, Making things).
 3. 🧠 **Memory diagrams** (`labmemory`, Exam-style computing).
 4. 📱 **Phone, tablet and laptop preview** (`previewsizes`, workspace preview).

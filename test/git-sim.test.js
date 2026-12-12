@@ -107,3 +107,14 @@ test('git lab: words, diffs and helpful errors', () => {
   assert.match(run(s, 'python main.py').out[0], /command not found/);
   assert.match(run(s, 'git switch nowhere').out[0], /invalid reference/);
 });
+
+test('more challenges: unstage, delete a merged branch, two merges', () => {
+  let s = runAll(newRepo({ 'main.py': 'print(1)\n' }), ['git init', 'git add .', 'git commit -m "one"', 'echo "print(2)" >> main.py', 'git add main.py', 'git restore --staged main.py']).state;
+  assert.ok(passed(s)[7]);
+  assert.match(s.work['main.py'], /print\(2\)/);
+  s = runAll(s, ['git restore main.py', 'git switch -c a', 'echo "x" > a.txt', 'git add .', 'git commit -m "a"', 'git switch main', 'echo "y" > m.txt', 'git add .', 'git commit -m "m"', 'git merge a', 'git branch -d a']).state;
+  assert.ok(passed(s)[8]);
+  assert.ok(!passed(s)[9]);
+  s = runAll(s, ['git switch -c b', 'echo "z" > b.txt', 'git add .', 'git commit -m "b"', 'git switch main', 'echo "w" > w.txt', 'git add .', 'git commit -m "w"', 'git merge b']).state;
+  assert.ok(passed(s)[9]);
+});
