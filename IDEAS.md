@@ -56,6 +56,12 @@ Dec 12 evening (features 31 to 40 of 1000):
 
 Skipped as already in ClassCode: search race (the sorting lab has linear and binary search with step counts), debugging challenges ("Fix the bug" exists), unit test lab ("Test my tests" exists), password hashing (the hashing lab covers salts).
 
+Dec 12, built in chat on request (not counted toward the 1000):
+
+- 🧨 **Cross-site scripting demo** in the SQL playground, next to the SQL injection demo.
+- 🔍 **Search and share preview** in Check my page.
+- ⏳ **Async JavaScript lab** (`labasync`, Making things, next to JavaScript events).
+
 ## Next, best first
 
 41. 🔁 **Loops lab**: for and while loops stepped through with a trace table and a "how many times?" quiz.

@@ -4,6 +4,9 @@ import { h } from './assignments.js';
 
 /** [date, icon, name, what it does, link]. Newest first. */
 export const NEWS = [
+  ['2026-12-12', '⏳', 'Async JavaScript lab', 'Guess the order setTimeout, promises and await print, then watch the event loop step by step.', '#/labs/async'],
+  ['2026-12-12', '🔍', 'Search and share preview', 'Check my page now shows how the page looks in a search result and when its link is shared, with tips.', ''],
+  ['2026-12-12', '🧨', 'Cross-site scripting demo', 'In the SQL playground: post a comment that would run code, then fix it by escaping.', '#/labs/sql'],
   ['2026-12-12', '📦', 'Box model tab', 'In the CSS layout lab: drag margin, border and padding and see content-box against border-box.', '#/labs/layout'],
   ['2026-12-12', '⏱', 'Big-O of your own code', 'In the algorithm speed lab: run your Python for growing n, count the steps and get a guess at its order.', '#/labs/speed'],
   ['2026-12-12', '🎯', 'CSS selectors game', 'Write a selector that picks exactly the highlighted tags, over 10 levels.', '#/labs/selectors'],

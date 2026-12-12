@@ -361,6 +361,22 @@ export function heapPop(list, max = false) {
 export const loginQuery = (user, pass) => `SELECT * FROM Users WHERE Username = '${user}' AND Password = '${pass}';`;
 export const looksInjected = (s) => /'|--|;/.test(s);
 
+// ---- cross-site scripting (XSS) ----
+/** Text made safe to put inside HTML: < > & " ' become entities, so they show as letters. */
+export const escapeHtml = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+/** What in a comment would run as code if it were put straight into a page. */
+export function xssRisks(s) {
+  const t = String(s);
+  const out = [];
+  if (/<script\b/i.test(t)) out.push('a <script> tag, which runs JavaScript');
+  for (const m of t.matchAll(/<[a-z][^>]*\s(on[a-z]+)\s*=/gi)) out.push(`an ${m[1].toLowerCase()}= attribute, which runs JavaScript when that event happens`);
+  if (/(?:href|src|action)\s*=\s*["']?\s*javascript:/i.test(t)) out.push('a javascript: link, which runs code when it is clicked');
+  if (/<(iframe|object|embed)\b/i.test(t)) out.push('an <iframe> or <object>, which can load another site inside this one');
+  if (/<(form|input)\b/i.test(t)) out.push('a form, which could ask visitors for their password');
+  if (/<style\b|\sstyle\s*=/i.test(t) && /position\s*:\s*(fixed|absolute)/i.test(t)) out.push('CSS that can cover the whole page with something fake');
+  return [...new Set(out)];
+}
+
 // ---- cookies and sessions ----
 export const SITE_USERS = { ploy: 'cat123', sam: 'dog456', admin: 'Sup3r!' };
 export const newSite = () => ({ sessions: {}, next: 4096 });
