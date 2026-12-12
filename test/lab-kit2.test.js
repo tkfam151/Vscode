@@ -81,3 +81,14 @@ test('api tests', () => {
   assert.ok(bad[0].checks[1].problem);
   assert.ok(runApiTests('expect status == 200')[0].checks[0].problem);
 });
+
+test('accessibility checks in Check my page', async () => {
+  const { checkHtml, checkCss } = await import('../docs/js/webcheck.js');
+  const t = (html) => checkHtml(html).filter((x) => x.text.startsWith('♿')).map((x) => x.text);
+  assert.equal(t('<a href="a.html">click here</a>').length, 1);
+  assert.equal(t('<a href="a.html">the homework sheet</a>').length, 0);
+  assert.equal(t('<button></button><button aria-label="Close">×</button>').length, 1);
+  assert.equal(t('<label>Age <select></select></label><label for="n">Name</label><textarea id="n"></textarea>').length, 0);
+  assert.match(checkCss('h1 { color: yellow; background: #fff; }')[0].text, /contrast/);
+  assert.equal(checkCss('h1 { color: #222; background: #fff; }').length, 0);
+});

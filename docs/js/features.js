@@ -93,7 +93,7 @@ export const FEATURES = [
   ['duecalendar', '🗓 My calendar', "A month calendar on students' home page of everything due, with school holidays."],
   ['debugger', '🐞 Visual run', 'In the workspace, run Python one line at a time and watch each variable, list and loop change, with each step explained.'],
   ['snippets', '🧷 Code snippets', 'A menu of ready-made pieces of code (loops, if/else, functions, reading files) to insert at the cursor.'],
-  ['webcheck', '🩺 Check my page', 'In the workspace, friendly checks for HTML and CSS: tags never closed, pictures without alt text, links to missing files, a missing title.'],
+  ['webcheck', '🩺 Check my page', 'In the workspace, friendly checks for HTML and CSS: tags never closed, pictures without alt text, links to missing files, a missing title, and accessibility checks such as hard-to-read colours and unlabelled boxes.'],
   ['previewsizes', '📱 Phone, tablet and laptop preview', 'In the workspace preview, buttons to see a web page at phone, tablet and laptop widths, scaled to fit.'],
   ['noterun', '▶ Run code in notes', 'A Run button on Python code blocks in learning-material notes, with the output under the block.'],
   ['restorezip', '💾 Restore from a .zip', 'In the workspace, uploading a .zip (like one from ⬇ Download as .zip) unpacks it, so students can bring their work back.'],
