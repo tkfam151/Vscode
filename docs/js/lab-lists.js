@@ -3,6 +3,7 @@
 import { h } from './assignments.js';
 import { panel, labTabs, best, rand } from './labs.js';
 import { evalPy } from './py-eval.js';
+import { setOp } from './lab-kit.js';
 
 const START = '[5, 3, 8, 1]';
 const METHODS = [
@@ -106,9 +107,79 @@ function quizTab() {
   return panel('🤔 Changes the list, or gives back a value?', out);
 }
 
+// 🔵 Sets: two Python sets drawn as a Venn diagram, with | & - ^ lighting up their parts.
+const SET_OPS = [['|', 'union: in either'], ['&', 'intersection: in both'], ['-', 'difference: in a but not b'], ['^', 'symmetric difference: in one only']];
+function setsTab() {
+  const parse = (t) => [...new Set(t.split(',').map((x) => x.trim()).filter(Boolean))];
+  const a = h('input', { class: 'mono', value: 'Ploy, Sam, Aiko, Ben', 'aria-label': 'Set a' });
+  const b = h('input', { class: 'mono', value: 'Sam, Ben, Nina', 'aria-label': 'Set b' });
+  let op = '&';
+  const out = h('div', { 'aria-live': 'polite' });
+  const opRow = h('div', { class: 'row git-chips' });
+  const q = (x) => `'${x}'`;
+  const draw = () => {
+    const [A, B] = [parse(a.value), parse(b.value)];
+    const res = setOp(A, B, op);
+    const parts = { a: A.filter((x) => !B.includes(x)), both: A.filter((x) => B.includes(x)), b: B.filter((x) => !A.includes(x)) };
+    const lit = { '|': ['a', 'both', 'b'], '&': ['both'], '-': ['a'], '^': ['a', 'b'] }[op];
+    opRow.replaceChildren(...SET_OPS.map(([o, tip]) => h('button', { type: 'button', class: `chip mono${o === op ? ' on' : ''}`, 'aria-pressed': String(o === op), title: tip, onclick: () => ((op = o), draw()) }, `a ${o} b`)));
+    out.replaceChildren(
+      h('div', { class: 'vn' }, h('div', { class: 'vn-c vn-a' }), h('div', { class: 'vn-c vn-b' }),
+        ...['a', 'both', 'b'].map((k) => h('div', { class: `vn-part vn-p${k}${lit.includes(k) ? ' on' : ''}` }, parts[k].map((x) => h('div', {}, x))))),
+      h('p', { class: 'mono' }, `a ${op} b  →  ${res.length ? `{${res.map(q).join(', ')}}` : 'set()'}`),
+      h('p', { class: 'small muted' }, SET_OPS.find(([o]) => o === op)[1]),
+    );
+  };
+  a.oninput = b.oninput = draw;
+  draw();
+  return panel('🔵 Sets and Venn diagrams',
+    h('p', { class: 'small muted' }, 'A set holds each item once, in no order. Type items with commas between them (for example who is in each club), then pick an operation.'),
+    h('label', { class: 'small' }, 'a = { ', a, ' }'), h('label', { class: 'small' }, 'b = { ', b, ' }'), opRow, out);
+}
+
+// ▦ 2D lists: a list of lists drawn as a grid. Type grid[row][col] to light up a cell.
+function gridTab() {
+  const G = [['🌲', '🌲', '🏠', '🌲'], ['🌊', '🌲', '🌲', '🏰'], ['🌊', '🌊', '🌲', '🌲']];
+  const expr = h('input', { class: 'mono', value: 'grid[1][3]', 'aria-label': 'Index expression' });
+  const out = h('div', { 'aria-live': 'polite' });
+  const draw = () => {
+    const t = expr.value.replace(/\s/g, '');
+    let r = null;
+    let c = null;
+    let msg = '';
+    const m = /^grid\[(-?\d+)\](?:\[(-?\d+)\])?$/.exec(t);
+    if (!m) msg = 'Type grid[row][col], like grid[2][0], or grid[1] for a whole row.';
+    else {
+      r = Number(m[1]);
+      if (r < 0) r += G.length;
+      if (r < 0 || r >= G.length) msg = `IndexError: there are only ${G.length} rows (0 to ${G.length - 1}).`;
+      else if (m[2] != null) {
+        c = Number(m[2]);
+        if (c < 0) c += G[r].length;
+        if (c < 0 || c >= G[r].length) msg = `IndexError: row ${r} has only ${G[r].length} items (0 to ${G[r].length - 1}).`;
+      }
+    }
+    out.replaceChildren(
+      h('table', { class: 'gd-table' }, h('tr', {}, h('th', {}, ''), G[0].map((_, j) => h('th', { class: 'small muted' }, `col ${j}`))),
+        G.map((row, i) => h('tr', {}, h('th', { class: 'small muted' }, `row ${i}`), row.map((v, j) => h('td', { class: !msg && i === r && (c == null || j === c) ? 'on' : '' }, v))))),
+      h('p', { class: msg ? 'error' : 'mono' }, msg || `${expr.value.trim()}  →  ${c == null ? `[${G[r].map((v) => `'${v}'`).join(', ')}]` : `'${G[r][c]}'`}`),
+    );
+  };
+  expr.oninput = draw;
+  draw();
+  return panel('▦ 2D lists: a list of lists',
+    h('p', { class: 'small muted' }, 'The first index picks the row, the second picks the item in that row. Exam questions often call this a 2D array.'),
+    h('pre', { class: 'output small' }, `grid = [\n${G.map((row) => `    [${row.map((v) => `'${v}'`).join(', ')}],`).join('\n')}\n]`),
+    h('div', { class: 'row' }, expr, ...['grid[0][2]', 'grid[2][0]', 'grid[1]', 'grid[-1][-1]', 'grid[3][0]'].map((e) => h('button', { type: 'button', class: 'chip mono', onclick: () => ((expr.value = e), draw()) }, e))),
+    out,
+    h('pre', { class: 'output small' }, 'for row in range(len(grid)):\n    for col in range(len(grid[row])):\n        print(row, col, grid[row][col])'));
+}
+
 export function lab() {
   return labTabs([
     ['📚 Methods', methodsTab],
     ['🤔 Quiz', quizTab],
+    ['🔵 Sets', setsTab],
+    ['▦ 2D lists', gridTab],
   ]);
 }
