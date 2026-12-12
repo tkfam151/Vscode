@@ -2,7 +2,7 @@
 // through Python). Each run starts from the sample data. Challenges compare your result with the answer.
 import { h } from './assignments.js';
 import { panel } from './labs.js';
-import { loginQuery, looksInjected } from './lab-kit.js';
+import { loginQuery, looksInjected, escapeHtml, xssRisks } from './lab-kit.js';
 
 export const DATASETS = {
   School: {
@@ -150,6 +150,54 @@ function injection() {
   );
 }
 
+// 🧨 Cross-site scripting (XSS): a pretend class comment wall that puts comments into the page
+// as HTML (the unsafe way), then as text (the safe way). The wall is drawn in a sandboxed frame
+// with scripts switched off, so nothing typed here ever really runs.
+const WALL_START = [['Ploy', 'Great lesson today! 👍'], ['Sam', 'Can we do <b>more</b> SQL next week?']];
+function xss() {
+  const comments = WALL_START.map(([who, text]) => ({ who, text }));
+  const who = h('input', { value: 'Mallory', 'aria-label': 'Your name', autocapitalize: 'off', spellcheck: 'false', maxlength: 30 });
+  const text = h('input', { value: '', 'aria-label': 'Comment', autocapitalize: 'off', spellcheck: 'false', class: 'mono', placeholder: 'Type a comment…', maxlength: 300 });
+  const safe = h('input', { type: 'checkbox', 'aria-label': 'Escape the text' });
+  const frame = h('iframe', { class: 'xss-wall', sandbox: '', title: 'The comment wall', referrerpolicy: 'no-referrer' });
+  const sent = h('pre', { class: 'sql-stmt' });
+  const out = h('div', { role: 'status' });
+  const show = () => {
+    const put = (t) => (safe.checked ? escapeHtml(t) : t);
+    const items = comments.map((c) => `<li><b>${escapeHtml(c.who)}</b>: ${put(c.text)}</li>`).join('\n');
+    sent.textContent = `<ul>\n${items}\n</ul>`;
+    frame.srcdoc = `<!doctype html><meta charset="utf-8"><style>body{font:14px system-ui,sans-serif;margin:8px;color:#1f2937}ul{padding-left:18px;margin:0}li{margin:4px 0}</style><h4 style="margin:0 0 6px">💬 Class comment wall</h4><ul>${items}</ul>`;
+    const risks = comments.flatMap((c) => xssRisks(c.text));
+    if (!risks.length) return out.replaceChildren(h('p', { class: 'small muted' }, 'Nothing here would run as code. Try one of the tricks.'));
+    out.replaceChildren(safe.checked
+      ? h('p', { class: 'ok-line small' }, '🛡 Escaped: < and > became &lt; and &gt;, so the browser shows the tricks as plain letters and nothing runs.')
+      : h('div', {},
+        h('p', { class: 'error small' }, "💥 On a real site this would run in the browser of everyone who opens the page. It could read their cookies, post as them or show a fake login. Here, scripts are switched off."),
+        h('ul', { class: 'small' }, [...new Set(risks)].map((r) => h('li', {}, `It has ${r}.`)))));
+  };
+  const post = () => {
+    if (!text.value.trim()) return;
+    comments.push({ who: who.value.trim() || 'Someone', text: text.value });
+    if (comments.length > 8) comments.splice(WALL_START.length, 1);
+    text.value = '';
+    show();
+  };
+  text.onkeydown = (e) => e.key === 'Enter' && post();
+  safe.onchange = show;
+  show();
+  const tryIt = (label, t) => h('button', { type: 'button', class: 'chip', onclick: () => ((text.value = t), post()) }, label);
+  return h('details', { class: 'card' },
+    h('summary', {}, '🧨 Cross-site scripting (XSS): post a comment that runs code'),
+    h('p', { class: 'small muted' }, 'This wall puts each comment straight into the page as HTML. Post the tricks, then tick "Escape the text" to see the fix. Scripts never really run here.'),
+    h('div', { class: 'row' }, h('label', { class: 'small' }, 'Name ', who), h('label', { class: 'small' }, 'Comment ', text), h('button', { class: 'btn primary', type: 'button', onclick: post }, 'Post')),
+    h('div', { class: 'row git-chips' }, tryIt('Bold', 'I <b>love</b> this'), tryIt('Script tag', "<script>alert('hacked')</script>"), tryIt('Broken picture', '<img src="x" onerror="alert(document.cookie)">'), tryIt('Fake prize link', '<a href="javascript:alert(1)">🎁 Click for a prize</a>'), tryIt('Fake login', '<form><input placeholder="Password"></form>')),
+    h('label', { class: 'small' }, safe, ' Escape the text (the safe way)'),
+    frame,
+    h('div', { class: 'small muted' }, 'The HTML the server put in the page:'), sent, out,
+    h('details', { class: 'small' }, h('summary', {}, 'The fix in JavaScript'), h('pre', { class: 'mono' }, `// Unsafe: the comment becomes part of the page's HTML\ndiv.innerHTML = comment;\n\n// Safe: the comment stays plain text\ndiv.textContent = comment;`)),
+  );
+}
+
 export function lab() {
   let ds = 'School';
   let challenge = null;
@@ -194,6 +242,7 @@ export function lab() {
     {},
     panel('🗃 SQL playground', h('div', { class: 'row' }, dsSel, chSel), chBox, schema, sql, h('div', { class: 'row' }, h('button', { class: 'btn primary', type: 'button', onclick: go, title: 'Ctrl+Enter' }, '▶ Run'), h('span', { class: 'muted small' }, 'End each statement with ;')), out),
     injection(),
+    xss(),
     h(
       'details',
       { class: 'card' },

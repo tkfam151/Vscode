@@ -46,6 +46,7 @@ export const LABS = [
   ['paths', '📁', 'File paths', 'Relative and absolute paths on a pretend website folder: follow ../ step by step, then write paths for links and pictures.', 'labpaths', () => import('./lab-paths.js'), 'make'],
   ['forms', '🧾', 'Form builder', 'Write an HTML form, fill it in and see exactly what it sends: the name=value pairs, GET or POST, and what stops it sending.', 'labforms', () => import('./lab-forms.js'), 'make'],
   ['events', '🖱', 'JavaScript events', 'Click, type and move the mouse to see the events that fire, what each one carries, the addEventListener code, and how clicks bubble.', 'labevents', () => import('./lab-events.js'), 'make'],
+  ['async', '⏳', 'Async JavaScript', 'Guess the order setTimeout, promises and await print, then step through the event loop with the call stack and both queues drawn.', 'labasync', () => import('./lab-async.js'), 'make'],
   ['http', '📡', 'HTTP and JSON', 'Send GET, POST, PUT and DELETE to a pretend school API, read status codes and JSON, and see it as fetch() code.', 'labhttp', () => import('./lab-http.js'), 'make'],
   ['cookies', '🍪', 'Cookies and sessions', 'Log in to a pretend site and watch the cookie it sets and sends back on every page, then edit a cookie to see why session ids are safer.', 'labcookies', () => import('./lab-cookies.js'), 'make'],
   ['colours', '🌈', 'Web colours', 'One colour as hex, RGB and HSL, and a contrast check that shows whether text on a background is easy to read.', 'labcolours', () => import('./lab-colours.js'), 'make'],
@@ -53,7 +54,7 @@ export const LABS = [
 ];
 
 /** The newest labs, marked New on the labs page. */
-const NEW_LABS = new Set(['strings', 'lists', 'types', 'selectors', 'paths', 'bitwise', 'cookies', 'forms', 'events']);
+const NEW_LABS = new Set(['async', 'sql', 'strings', 'lists', 'types', 'selectors', 'paths', 'cookies', 'forms', 'events']);
 
 /** Labs switched on in at least one of the user's classes (all of them with no classes). */
 async function labsOn(backend) {

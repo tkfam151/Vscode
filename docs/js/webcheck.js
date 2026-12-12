@@ -181,6 +181,50 @@ function contrastChecks(text, src, out) {
   }
 }
 
+// ---- 🔍 how the page shows up in a search result and when its link is shared ----
+const decode = (t) => String(t).replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim();
+/** The title, description, share picture and site name a page gives search engines and chat apps. */
+export function pageMeta(src) {
+  const text = String(src).replace(/<!--[\s\S]*?-->/g, '');
+  const metas = [...text.matchAll(/<meta\b([^>]*)>/gi)].map((m) => m[1]);
+  const val = (attrs, n) => /=/.test(attrs) && new RegExp(`(?:^|\\s)${n}\\s*=\\s*("([^"]*)"|'([^']*)'|([^\\s"'>]+))`, 'i').exec(attrs);
+  const meta = (key) => {
+    for (const a of metas) {
+      const k = val(a, 'name') || val(a, 'property');
+      if (k && (k[2] ?? k[3] ?? k[4] ?? '').toLowerCase() === key) {
+        const c = val(a, 'content');
+        return c ? decode(c[2] ?? c[3] ?? c[4] ?? '') : '';
+      }
+    }
+    return null;
+  };
+  const title = /<title[^>]*>([\s\S]*?)<\/title>/i.exec(text);
+  const h1 = /<h1\b[^>]*>([\s\S]*?)<\/h1>/i.exec(text);
+  return {
+    title: title ? decode(title[1]) : '',
+    description: meta('description'),
+    ogTitle: meta('og:title'),
+    ogDescription: meta('og:description'),
+    ogImage: meta('og:image'),
+    siteName: meta('og:site_name'),
+    h1: h1 ? decode(h1[1].replace(/<[^>]+>/g, ' ')) : '',
+  };
+}
+/** Tips for a better search result and share card. */
+export function previewTips(m) {
+  const out = [];
+  if (!m.title) out.push('Add a <title>: it is the blue link in a search result.');
+  else if (m.title.length > 60) out.push(`The title is ${m.title.length} letters long. Search results cut it at about 60, so put the important words first.`);
+  else if (m.title.length < 10) out.push('The title is very short. Say what the page is about, like "Year 9 Python club · Sign up".');
+  if (m.description == null) out.push('Add <meta name="description" content="…"> with one or two sentences about the page. Search results show it under the title.');
+  else if (m.description.length > 160) out.push(`The description is ${m.description.length} letters long. Keep it under about 160 or it gets cut off.`);
+  else if (m.description.length < 50) out.push('The description is short. One or two full sentences (50 to 160 letters) work best.');
+  if (m.ogImage == null) out.push('Add <meta property="og:image" content="https://…/picture.png"> so a picture shows when the link is shared in a chat.');
+  else if (m.ogImage && !/^https?:\/\//i.test(m.ogImage)) out.push('og:image should be a full web address starting with https://, or chat apps can\'t find the picture.');
+  if (m.ogTitle == null && m.title) out.push('Add <meta property="og:title" content="…"> to choose the title chat apps show. Without it they use the <title>.');
+  return out;
+}
+
 const RANK = { error: 0, warn: 1, tip: 2 };
 const sort = (list) => list.sort((a, b) => RANK[a.level] - RANK[b.level] || (a.line ?? 0) - (b.line ?? 0));
 
@@ -200,8 +244,10 @@ const el = (tag, attrs = {}, ...kids) => {
 export function webCheckPanel({ getFile, exists, goTo, onClose }) {
   const list = el('div', { class: 'wc-list', 'aria-live': 'polite' });
   const head = el('div', { class: 'wc-sum small' });
+  const preview = el('div', { class: 'wc-preview' });
   const run = () => {
     const f = getFile();
+    preview.replaceChildren();
     if (!f || !/\.(html?|css)$/i.test(f.path)) {
       head.textContent = 'Open an .html or .css file, then press Check again.';
       list.replaceChildren();
@@ -210,6 +256,7 @@ export function webCheckPanel({ getFile, exists, goTo, onClose }) {
     const found = /\.css$/i.test(f.path) ? checkCss(f.content) : checkHtml(f.content, { path: f.path, exists });
     const n = (lv) => found.filter((x) => x.level === lv).length;
     head.textContent = found.length ? `${f.path}: ${n('error')} to fix, ${n('warn')} to look at, ${n('tip')} tip${n('tip') === 1 ? '' : 's'}.` : `✅ ${f.path} looks good!`;
+    if (/\.html?$/i.test(f.path)) preview.replaceChildren(previewCards(f));
     const icon = { error: '❌', warn: '⚠️', tip: '💡' };
     list.replaceChildren(
       ...found.map((x) =>
@@ -230,6 +277,31 @@ export function webCheckPanel({ getFile, exists, goTo, onClose }) {
     el('div', { class: 'row' }, el('button', { class: 'btn small primary', type: 'button', onclick: run }, '🩺 Check again')),
     head,
     list,
+    preview,
   );
   return { el: box, run };
+}
+
+/** 🔍 The page as a search result and as a shared link, with tips. */
+function previewCards(f) {
+  const m = pageMeta(f.content);
+  const cut = (t, n) => (t.length > n ? `${t.slice(0, n - 1).trimEnd()}…` : t);
+  const title = m.title || m.h1 || f.path;
+  const desc = m.description || 'No description, so the search engine picks some words from the page itself.';
+  const url = `yourschool.example › ${f.path.replace(/(^|\/)index\.html?$/i, '$1').replace(/\/$/, '').split('/').join(' › ')}`.replace(/ › $/, '');
+  const tips = previewTips(m);
+  const pic = m.ogImage && /^https?:\/\//i.test(m.ogImage) ? el('img', { src: m.ogImage, alt: '', class: 'wc-share-img', loading: 'lazy', referrerpolicy: 'no-referrer', onerror: function () { this.replaceWith(el('div', { class: 'wc-share-img none' }, 'The picture could not be loaded')); } }) : el('div', { class: 'wc-share-img none' }, 'No og:image picture');
+  return el('details', { class: 'wc-prev', open: true },
+    el('summary', {}, '🔍 How this page looks in search and in chats'),
+    el('div', { class: 'wc-serp' },
+      el('div', { class: 'wc-serp-url' }, url),
+      el('div', { class: 'wc-serp-title' }, cut(title, 60)),
+      el('div', { class: `wc-serp-desc${m.description ? '' : ' none'}` }, cut(desc, 160))),
+    el('div', { class: 'wc-share' }, pic,
+      el('div', { class: 'wc-share-text' },
+        el('div', { class: 'wc-share-site' }, m.siteName || 'yourschool.example'),
+        el('b', {}, cut(m.ogTitle || title, 70)),
+        el('div', { class: 'muted' }, cut(m.ogDescription ?? m.description ?? '', 110)))),
+    tips.length ? el('ul', { class: 'wc-prev-tips small' }, tips.map((t) => el('li', {}, '💡 ', t))) : el('p', { class: 'ok-line small' }, '✅ Title, description and share picture are all set.'),
+  );
 }
