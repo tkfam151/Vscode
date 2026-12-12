@@ -2,6 +2,7 @@
 // The browser's own querySelectorAll checks it, and each tag lights up as your selector matches it.
 import { h } from './assignments.js';
 import { panel, best } from './labs.js';
+import { specificity, specificityWinner } from './lab-kit.js';
 
 /** [what to pick, html, a selector that works, hint]. */
 export const LEVELS = [
@@ -33,6 +34,33 @@ function elements(doc) {
 }
 const openTag = (el) => `<${el.tagName.toLowerCase()}${[...el.attributes].map((a) => ` ${a.name}="${a.value}"`).join('')}>`;
 const ownText = (el) => [...el.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent).join('').trim();
+
+// ⚖ Which rule wins? Two selectors for the same tag, scored by specificity (ids, classes, tags).
+const PAIRS = [['p', '.intro'], ['.card p', '#main p'], ['ul li a', '.menu a'], ['nav a:hover', 'nav .link'], ['.btn.primary', 'button.btn'], ['h1', 'body h1'], ['#title', '.page .header .title']];
+function whichWins() {
+  const x = h('input', { class: 'mono sel-input', value: '.card p', 'aria-label': 'First selector' });
+  const y = h('input', { class: 'mono sel-input', value: '#main p', 'aria-label': 'Second selector' });
+  const out = h('div', { 'aria-live': 'polite' });
+  const score = (sel) => {
+    const [a, b, c] = specificity(sel);
+    return h('span', { class: 'mono' }, `(${a}, ${b}, ${c})`);
+  };
+  const draw = () => {
+    const w = specificityWinner(x.value, y.value);
+    out.replaceChildren(
+      h('table', { class: 'grid-table small' }, h('tr', {}, h('th', {}, 'Selector'), h('th', {}, 'ids, classes, tags')),
+        [x, y].map((e, i) => h('tr', { class: w === i + 1 ? 'sp-win' : '' }, h('td', { class: 'mono' }, e.value || '(empty)'), h('td', {}, score(e.value))))),
+      h('p', { class: 'ok-line' }, w ? `The ${w === 1 ? 'first' : 'second'} rule wins: ${w === 1 ? x.value : y.value}` : 'A tie: the rule written later in the CSS wins.'),
+    );
+  };
+  x.oninput = y.oninput = draw;
+  draw();
+  return panel('⚖ Which rule wins?',
+    h('p', { class: 'small muted' }, 'When two rules style the same tag, the more specific selector wins. Compare the numbers from the left: one id beats any number of classes, and one class beats any number of tags. style="…" on the tag beats them all, and !important beats even that.'),
+    h('div', { class: 'row' }, x, h('span', {}, 'vs'), y),
+    h('div', { class: 'row git-chips' }, PAIRS.map(([p, q]) => h('button', { type: 'button', class: 'chip mono', onclick: () => ((x.value = p), (y.value = q), draw()) }, `${p} vs ${q}`))),
+    out);
+}
 
 export function lab() {
   let i = 0;
@@ -94,5 +122,6 @@ export function lab() {
     h('details', { class: 'card' }, h('summary', {}, '📖 Selector cheat sheet'), h('table', { class: 'grid-table small' }, [
       ['p', 'every <p>'], ['.warning', 'class="warning"'], ['#title', 'id="title"'], ['ul li', '<li> anywhere inside a <ul>'], ['ul > li', '<li> directly inside a <ul>'], ['h2 + p', 'the <p> right after an <h2>'],
       ['[type="checkbox"]', 'an attribute with that value'], ['[href^="https"]', 'an attribute starting with https'], [':first-child', 'first in its parent'], [':nth-child(even)', '2nd, 4th, 6th…'], [':not(.done)', 'leave out class done'], ['h1, h2', 'either one'],
-    ].map(([a, b]) => h('tr', {}, h('td', { class: 'mono' }, a), h('td', {}, b))))));
+    ].map(([a, b]) => h('tr', {}, h('td', { class: 'mono' }, a), h('td', {}, b))))),
+    whichWins());
 }

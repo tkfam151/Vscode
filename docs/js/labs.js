@@ -33,6 +33,10 @@ export const LABS = [
   ['strings', '🔤', 'Strings lab', 'Python string methods on your own text, and slicing drawn on the letters with positive and negative indexes, plus a quiz.', 'labstrings', () => import('./lab-strings.js'), 'exam'],
   ['lists', '📚', 'Lists lab', 'A Python list drawn as boxes: run append, pop, sort and the rest and see what changes and what each gives back.', 'lablists', () => import('./lab-lists.js'), 'exam'],
   ['types', '🏷', 'Types and casting', 'The type of any Python value, what int(), float(), str() and bool() turn it into, and a guess-the-type quiz.', 'labtypes', () => import('./lab-types.js'), 'exam'],
+  ['loops', '🔁', 'Loops lab', 'range() drawn as a number line, loops inside loops filling a grid in order, and a how-many-times quiz.', 'labloops', () => import('./lab-loops.js'), 'exam'],
+  ['dicts', '📖', 'Dictionaries lab', 'A Python dictionary drawn as key → value rows: look up, add, change and remove keys in real Python, plus a quiz.', 'labdicts', () => import('./lab-dicts.js'), 'exam'],
+  ['exceptions', '🐍', 'Exceptions lab', 'Run try, except, else and finally with different inputs and see which lines run, plus common errors in plain English.', 'labexceptions', () => import('./lab-exceptions.js'), 'exam'],
+  ['files', '🗂', 'Files lab', 'Open, write, append and read a pretend file in real Python, step by step, with what the file holds after each line.', 'labfiles', () => import('./lab-files.js'), 'exam'],
   ['memory', '🧠', 'Memory diagrams', 'Step through Python and see each name as an arrow to its object, so shared lists and class objects make sense.', 'labmemory', () => import('./lab-memory.js'), 'exam'],
   ['schedule', '🗂', 'CPU scheduling', 'First come first served, shortest job, shortest remaining time and round robin as timelines, with the waiting times.', 'labschedule', () => import('./lab-schedule.js'), 'exam'],
   ['parse', '🌳', 'Tokeniser and parser', 'Split a line of code into tokens, see its syntax tree, then work it out in postfix on a stack.', 'labparse', () => import('./lab-parse.js'), 'exam'],
@@ -54,7 +58,7 @@ export const LABS = [
 ];
 
 /** The newest labs, marked New on the labs page. */
-const NEW_LABS = new Set(['async', 'sql', 'strings', 'lists', 'types', 'selectors', 'paths', 'cookies', 'forms', 'events']);
+const NEW_LABS = new Set(['loops', 'dicts', 'exceptions', 'files', 'async', 'strings', 'lists', 'types', 'selectors', 'paths']);
 
 /** Labs switched on in at least one of the user's classes (all of them with no classes). */
 async function labsOn(backend) {
