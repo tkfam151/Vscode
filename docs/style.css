@@ -2991,3 +2991,9 @@ tr.sel td { background: color-mix(in srgb, var(--primary) 8%, #fff); font-weight
 .ck-bar { background: #f1f3f5; margin: 0 -12px; padding: 4px 12px; border-radius: 8px 8px 0 0; }
 .ck-val { width: 100%; min-width: 90px; }
 .ck-wire { white-space: pre-wrap; background: #f8f9fa; padding: 8px; border-radius: 6px; }
+
+/* responsive tab in the CSS layout lab */
+.rs-holder { overflow: hidden; border: 1px dashed var(--line, #ced4da); border-radius: 8px; margin: 8px 0; background: #fff; }
+.rs-frame { height: 300px; border: 0; transform-origin: 0 0; display: block; background: #fff; }
+.rs-media { list-style: none; padding-left: 0; margin: 4px 0; }
+.rs-media li.on { font-weight: 600; }

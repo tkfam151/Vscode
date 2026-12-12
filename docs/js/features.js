@@ -209,7 +209,7 @@ export const FEATURES = [
   ['labhttp', '📡 Lab: HTTP and JSON', 'A pretend school API to send requests to, with status codes, JSON as a tree, the same request as fetch() and Python code, and API tests to write and run.'],
   ['labcookies', '🍪 Lab: cookies and sessions', 'A pretend login that shows the Set-Cookie and Cookie headers, the server’s sessions, and why a user name in a cookie is unsafe.'],
   ['labcolours', '🌈 Lab: web colours', 'Hex, RGB and HSL kept in step, with a WCAG contrast check for text on a background.'],
-  ['labcss', '🎨 Lab: CSS layout playground', 'Flexbox and grid with live boxes and layout challenges.'],
+  ['labcss', '🎨 Lab: CSS layout playground', 'Flexbox and grid with live boxes and layout challenges, and media queries with a draggable page width.'],
   ['laberrors', '🛡 Lab: error detection', 'Parity, checksums, check digits and a Hamming code that fixes a flipped bit.'],
   ['labhash', '#️⃣ Lab: hashing', 'Hash tables with collisions, probing and chaining, and salted password hashes.'],
   ['labfloat', '🔬 Lab: floating point', 'Float bits, why 0.1 + 0.2 isn’t 0.3, and exam-style mantissa and exponent.'],

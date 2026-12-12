@@ -3,6 +3,7 @@
 // comparing where each box ends up with where it should be.
 import { h } from './assignments.js';
 import { panel, labTabs, best } from './labs.js';
+import { activeMedia } from './lab-kit.js';
 
 const FLEX_PROPS = [
   ['flex-direction', ['row', 'row-reverse', 'column', 'column-reverse']],
@@ -102,6 +103,82 @@ function editor(mode, challenge, onSolved) {
   return h('div', {}, pickers, h('div', { class: 'lay-cols' }, h('div', {}, h('div', { class: 'small muted' }, '.box {'), css, h('div', { class: 'small muted' }, '}'), count), stage), verdict);
 }
 
+// 📱 Responsive CSS: media queries with a page width you can drag, and checks that measure the
+// page at a phone width and a laptop width.
+const R_HTML = '<h1>My class</h1><div class="side">📌 Sidebar: links</div><div class="cards"><div class="card">Python</div><div class="card">HTML</div><div class="card">SQL</div></div>';
+const R_CSS = `.cards { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; }
+.card { background: #dbeafe; padding: 12px; border-radius: 8px; }
+.side { background: #fef3c7; padding: 8px; margin-bottom: 8px; }
+h1 { font-size: 24px; }
+
+@media (max-width: 600px) {
+  /* rules here only work when the page is 600px wide or less */
+}`;
+const R_KEY = 'classcode_lab_responsive_done';
+const R_CHECKS = [
+  ['One card per row on a phone (400px), three in a row on a laptop (900px)', (d, w) => {
+    const c = [...d.querySelectorAll('.card')].map((e) => e.getBoundingClientRect());
+    return w === 400 ? c.every((r) => Math.abs(r.left - c[0].left) < 2) : c.every((r) => Math.abs(r.top - c[0].top) < 2);
+  }],
+  ['Hide the sidebar on a phone, show it on a laptop', (d, w) => (d.defaultView.getComputedStyle(d.querySelector('.side')).display === 'none') === (w === 400)],
+  ['Make the heading bigger on a laptop than on a phone', (d, w, prev) => (w === 400 ? true : parseFloat(d.defaultView.getComputedStyle(d.querySelector('h1')).fontSize) > prev.h1)],
+];
+function responsive() {
+  const done = new Set(JSON.parse(localStorage.getItem(R_KEY) || '[]'));
+  const css = h('textarea', { class: 'mono', rows: 11, spellcheck: 'false', 'aria-label': 'CSS' }, R_CSS);
+  const width = h('input', { type: 'range', min: 320, max: 1200, step: 10, value: 400, 'aria-label': 'Page width' });
+  const wLabel = h('b', { class: 'mono' });
+  const frame = h('iframe', { class: 'rs-frame', sandbox: 'allow-same-origin', title: 'Page at this width' });
+  const holder = h('div', { class: 'rs-holder' }, frame);
+  const media = h('div', { class: 'small' });
+  const list = h('ol', { class: 'git-challenges' });
+  const fit = () => {
+    const w = Number(width.value);
+    wLabel.textContent = `${w}px${w <= 480 ? ' 📱 phone' : w <= 900 ? ' 📟 tablet' : ' 💻 laptop'}`;
+    frame.style.width = `${w}px`;
+    const k = Math.min(1, (holder.clientWidth || w) / w);
+    frame.style.transform = `scale(${k})`;
+    holder.style.height = `${300 * k}px`;
+    const m = activeMedia(css.value, w);
+    media.replaceChildren(m.length ? h('ul', { class: 'rs-media' }, m.map((x) => h('li', { class: x.active ? 'on' : '' }, x.active ? '🟢 ' : '⚪ ', h('code', {}, `@media ${x.query}`), x.active ? ' is working at this width' : ' is off at this width'))) : h('span', { class: 'muted' }, 'No @media rules yet.'));
+  };
+  const frames = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+  const check = async () => {
+    const keep = width.value;
+    const at = {};
+    for (const w of [400, 900]) {
+      frame.style.width = `${w}px`;
+      await frames();
+      const d = frame.contentDocument;
+      if (!d?.querySelector('.card')) return;
+      at[w] = { d, h1: parseFloat(d.defaultView.getComputedStyle(d.querySelector('h1')).fontSize), ok: R_CHECKS.map(([, f]) => f(d, w, at[400] || {})) };
+    }
+    R_CHECKS.forEach((_, i) => at[400].ok[i] && at[900].ok[i] && done.add(i));
+    try {
+      localStorage.setItem(R_KEY, JSON.stringify([...done]));
+    } catch {}
+    best('responsive', done.size);
+    list.replaceChildren(...R_CHECKS.map(([t], i) => h('li', { class: done.has(i) ? 'done' : '' }, done.has(i) ? '✅ ' : '⬜ ', t)), h('p', { class: 'small muted' }, `${done.size} of ${R_CHECKS.length} done. Checked at 400px and 900px each time you type.`));
+    width.value = keep;
+    fit();
+  };
+  const draw = () => {
+    frame.srcdoc = `<style>body{font-family:system-ui,sans-serif;margin:10px}${css.value.replace(/<\/style/gi, '')}</style>${R_HTML}`;
+  };
+  frame.onload = () => check();
+  css.oninput = () => (draw(), fit());
+  width.oninput = fit;
+  draw();
+  requestAnimationFrame(fit);
+  return h('div', {},
+    h('p', { class: 'small muted' }, 'A media query is CSS that only works at some page widths. Drag the width, then add rules inside @media so the page fits a phone and a laptop.'),
+    h('div', { class: 'row' }, h('span', { class: 'small' }, 'Page width'), width, wLabel),
+    holder, media,
+    h('div', { class: 'lay-cols' }, h('div', {}, css), h('div', {}, h('h4', {}, '🎯 Make it fit'), list)),
+    h('details', { class: 'small' }, h('summary', {}, 'Hint'), h('pre', { class: 'mono' }, '@media (max-width: 600px) {\n  .cards { grid-template-columns: 1fr; }\n  .side { display: none; }\n}\n@media (min-width: 900px) {\n  h1 { font-size: 36px; }\n}')),
+  );
+}
+
 export function lab() {
   const challenges = () => {
     let i = 0;
@@ -137,6 +214,7 @@ export function lab() {
       ['↔ Flexbox', () => panel('↔ Flexbox: boxes in a row or a column', editor('flex'))],
       ['▦ Grid', () => panel('▦ Grid: boxes in rows and columns', editor('grid'))],
       ['🎯 Challenges', () => panel('🎯 Layout challenges', challenges())],
+      ['📱 Responsive', () => panel('📱 Responsive pages with media queries', responsive())],
     ]),
     h('details', { class: 'card' }, h('summary', {}, '📖 What the properties do'), h('table', { class: 'grid-table small' }, [
       ['flex-direction', 'Which way the boxes go: in a row or a column (or reversed).'],
