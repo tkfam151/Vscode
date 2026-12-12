@@ -66,10 +66,11 @@ function bubbleTab() {
   const mk = (id, label, kids = []) => {
     const el = h('div', { id, class: `ev-nest ev-${id}` }, h('span', { class: 'small' }, label), ...kids);
     el.addEventListener('click', (e) => {
-      if (e.eventPhase === Event.AT_TARGET) log.replaceChildren();
+      const first = e.target.closest('.ev-nest') === el;
+      if (first) log.replaceChildren();
       el.classList.add('ev-flash');
       setTimeout(() => el.classList.remove('ev-flash'), 400 + log.children.length * 200);
-      log.append(h('li', {}, `click reached #${id}${e.target === el ? ' (the target)' : ' (bubbled up)'}`));
+      log.append(h('li', {}, `click reached #${id}${first ? ' (where you clicked)' : ' (bubbled up)'}`));
       if (stop.checked && id === 'inner') e.stopPropagation(), log.append(h('li', { class: 'muted' }, 'event.stopPropagation() — it goes no further'));
     });
     return el;
