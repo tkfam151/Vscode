@@ -4,6 +4,7 @@
 // shows it as a tree; clicking a value gives the code to reach it. Nothing leaves the browser.
 import { h } from './assignments.js';
 import { panel, best, labTabs } from './labs.js';
+import { jsonTable } from './lab-kit.js';
 import { newApi, request, rawRequest, asCode, parseJSON, accessPath, splitUrl, STATUS, CHALLENGES, runApiTests, SAMPLE_TESTS } from './http-sim.js';
 
 const DONE = 'classcode_lab_http_done';
@@ -158,10 +159,49 @@ function testsTab() {
   );
 }
 
+// 📋 JSON as a table: a list of objects (like an API reply) shown as rows and columns you can sort.
+function tableTab() {
+  const api = newApi();
+  const samples = {
+    students: JSON.stringify(api.students, null, 2),
+    marks: JSON.stringify(api.marks, null, 2),
+    nested: JSON.stringify([{ name: 'Ploy', class: '7A', contact: { email: 'ploy@school.test', phone: '0812' }, clubs: ['coding', 'chess'] }, { name: 'Sam', class: '7A', contact: { email: 'sam@school.test' }, clubs: [] }], null, 2),
+  };
+  const text = h('textarea', { class: 'mono', rows: 9, spellcheck: false, 'aria-label': 'JSON' }, samples.students);
+  const out = h('div', { 'aria-live': 'polite' });
+  let sortCol = -1;
+  let dir = 1;
+  const draw = () => {
+    const p = parseJSON(text.value);
+    if (!p.ok) return out.replaceChildren(h('p', { class: 'error' }, `Not valid JSON${p.line ? ` (line ${p.line})` : ''}: ${p.message}`));
+    const t = jsonTable(p.value);
+    if (!t) return out.replaceChildren(h('p', { class: 'muted' }, 'A table needs an object or a list of objects. This is a single value.'));
+    const rows = t.rows.slice();
+    if (sortCol >= 0) rows.sort((a, b) => {
+      const x = a[sortCol];
+      const y = b[sortCol];
+      return (x == null) - (y == null) || (typeof x === 'number' && typeof y === 'number' ? x - y : String(x).localeCompare(String(y))) * dir;
+    });
+    out.replaceChildren(
+      h('p', { class: 'small muted' }, `${t.rows.length} row${t.rows.length === 1 ? '' : 's'} × ${t.cols.length} column${t.cols.length === 1 ? '' : 's'}. Click a column name to sort. Nested keys are joined with a dot, like contact.email.`),
+      h('div', { class: 'table-wrap' }, h('table', { class: 'grid-table small' },
+        h('tr', {}, t.cols.map((c, i) => h('th', {}, h('button', { type: 'button', class: 'jt-sort', onclick: () => ((dir = sortCol === i ? -dir : 1), (sortCol = i), draw()) }, `${c}${sortCol === i ? (dir > 0 ? ' ▲' : ' ▼') : ''}`)))),
+        rows.map((r) => h('tr', {}, r.map((v) => h('td', { class: typeof v === 'number' ? 'num' : '' }, v === undefined ? '—' : String(v))))))),
+    );
+  };
+  text.oninput = () => ((sortCol = -1), draw());
+  draw();
+  return panel('📋 JSON as a table',
+    h('p', { class: 'small muted' }, 'APIs often send a list of objects. Each object becomes a row and each key a column. Paste a reply from the Requests tab, or pick a sample.'),
+    h('div', { class: 'row git-chips' }, Object.keys(samples).map((k) => h('button', { type: 'button', class: 'chip', onclick: () => ((text.value = samples[k]), (sortCol = -1), draw()) }, k))),
+    text, out);
+}
+
 export function lab() {
   return labTabs([
     ['📡 Requests', requestTab],
     ['🧾 JSON', jsonTab],
+    ['📋 Table', tableTab],
     ['🧪 Tests', testsTab],
   ]);
 }

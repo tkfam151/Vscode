@@ -106,6 +106,7 @@ const secondMarkView = lazyView(() => import('./teachkit.js'), 'secondMarkView')
 const lessonLogsView = lazyView(() => import('./teachkit.js'), 'lessonLogsView');
 const questionBankView = lazyView(() => import('./questionbank.js'), 'questionBankView');
 const labsView = lazyView(() => import('./labs.js'), 'labsView');
+const whatsNewView = lazyView(() => import('./whats-new.js'), 'whatsNewView');
 const stagesView = lazyView(() => import('./milestones.js'), 'stagesView');
 const wordsView = lazyView(() => import('./words.js'), 'wordsView');
 const flashcardsView = lazyView(() => import('./flashcards.js'), 'flashcardsView');
@@ -1895,6 +1896,7 @@ function render() {
     else if ((m = /^#\/tournament\/([\w-]+)(?:\/([\w-]+))?$/.exec(hash))) view = tournamentView({ backend, page, classId: m[1], tid: m[2] || null, me });
     else if ((m = /^#\/boards\/([\w-]+)(?:\/([\w-]+))?$/.exec(hash))) view = boardsView({ backend, page, classId: m[1], teamId: m[2] || null, me });
     else if ((m = /^#\/labs(?:\/(\w+))?$/.exec(hash))) view = labsView({ backend, page, lab: m[1] });
+    else if (hash === '#/whats-new') view = whatsNewView({ page });
     else if (hash === '#/todo') view = todoView({ backend, page, me });
     else if (hash === '#/my-errors') view = errorJournalView({ backend, page });
     else if (hash === '#/review') view = reviewView({ backend, page });
@@ -1969,6 +1971,7 @@ function render() {
     else if ((m = /^#\/tournament\/([\w-]+)(?:\/([\w-]+))?$/.exec(hash))) view = tournamentView({ backend, page, classId: m[1], tid: m[2] || null, me });
     else if ((m = /^#\/boards\/([\w-]+)(?:\/([\w-]+))?$/.exec(hash))) view = boardsView({ backend, page, classId: m[1], teamId: m[2] || null, me });
     else if ((m = /^#\/labs(?:\/(\w+))?$/.exec(hash))) view = labsView({ backend, page, lab: m[1] });
+    else if (hash === '#/whats-new') view = whatsNewView({ page });
     else if ((m = /^#\/milestones\/([\w-]+)\/([\w-]+)$/.exec(hash))) view = stagesView({ backend, page, classId: m[1], assignmentId: m[2] });
     else if ((m = /^#\/second-mark\/([\w-]+)\/([\w-]+)$/.exec(hash))) view = secondMarkView({ backend, page, classId: m[1], assignmentId: m[2], me });
     else if ((m = /^#\/lesson-logs\/([\w-]+)$/.exec(hash))) view = lessonLogsView({ backend, page, classId: m[1] });

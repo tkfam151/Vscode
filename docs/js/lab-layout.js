@@ -3,7 +3,7 @@
 // comparing where each box ends up with where it should be.
 import { h } from './assignments.js';
 import { panel, labTabs, best } from './labs.js';
-import { activeMedia } from './lab-kit.js';
+import { activeMedia, boxSizes } from './lab-kit.js';
 
 const FLEX_PROPS = [
   ['flex-direction', ['row', 'row-reverse', 'column', 'column-reverse']],
@@ -179,6 +179,31 @@ function responsive() {
   );
 }
 
+// 📦 Box model: drag width, padding, border and margin and see the real box, its sizes added up,
+// and how box-sizing: border-box keeps the width you set.
+function boxModel() {
+  const v = { width: 200, padding: 20, border: 6, margin: 16, borderBox: false };
+  const out = h('div', {});
+  const stage = h('div', { class: 'bm-stage' });
+  const slider = (key, label, max) => h('label', { class: 'small bm-slider' }, `${label} `, h('input', { type: 'range', min: 0, max, value: v[key], 'aria-label': label, oninput: (e) => ((v[key] = Number(e.target.value)), draw()) }), h('span', { class: 'mono', 'data-for': key }));
+  const sliders = h('div', { class: 'bm-sliders' }, slider('width', 'width', 320), slider('padding', 'padding', 60), slider('border', 'border', 20), slider('margin', 'margin', 50));
+  const sizing = h('label', { class: 'small' }, h('input', { type: 'checkbox', onchange: (e) => ((v.borderBox = e.target.checked), draw()) }), ' box-sizing: border-box');
+  const draw = () => {
+    for (const s of sliders.querySelectorAll('[data-for]')) s.textContent = `${v[s.dataset.for]}px`;
+    const z = boxSizes(v);
+    const box = h('div', { class: 'bm-box', style: `width:${v.width}px;padding:${v.padding}px;border-width:${v.border}px;margin:${v.margin}px;box-sizing:${v.borderBox ? 'border-box' : 'content-box'}` }, h('div', { class: 'bm-content' }, `content ${z.content}px`));
+    stage.replaceChildren(h('div', { class: 'bm-margin' }, box));
+    const sum = v.borderBox ? `${v.width} (width already holds the padding and border)` : `${v.width} + ${v.padding} + ${v.padding} + ${v.border} + ${v.border}`;
+    out.replaceChildren(
+      h('p', { class: 'mono small' }, `Box width on the page = ${sum} = ${z.outer}px`),
+      h('p', { class: 'mono small' }, `Space it takes up with margin = ${z.outer} + ${v.margin} + ${v.margin} = ${z.space}px`),
+      h('pre', { class: 'output small' }, `.box {\n  width: ${v.width}px;\n  padding: ${v.padding}px;\n  border: ${v.border}px solid;\n  margin: ${v.margin}px;${v.borderBox ? '\n  box-sizing: border-box;' : ''}\n}`),
+    );
+  };
+  draw();
+  return h('div', {}, h('p', { class: 'small muted' }, 'Every box has content, then padding (space inside), then a border, then margin (space outside). Green is padding, dark is the border, and the orange dashed area is margin.'), sliders, sizing, stage, out);
+}
+
 export function lab() {
   const challenges = () => {
     let i = 0;
@@ -215,6 +240,7 @@ export function lab() {
       ['▦ Grid', () => panel('▦ Grid: boxes in rows and columns', editor('grid'))],
       ['🎯 Challenges', () => panel('🎯 Layout challenges', challenges())],
       ['📱 Responsive', () => panel('📱 Responsive pages with media queries', responsive())],
+      ['📦 Box model', () => panel('📦 The box model: margin, border, padding', boxModel())],
     ]),
     h('details', { class: 'card' }, h('summary', {}, '📖 What the properties do'), h('table', { class: 'grid-table small' }, [
       ['flex-direction', 'Which way the boxes go: in a row or a column (or reversed).'],

@@ -41,17 +41,30 @@ Rules for every idea:
 
 Skipped: Turing machine mode, because the state machines lab already runs a Turing machine. Markdown preview and an editor shortcuts card, because the workspace already has both.
 
+Dec 12 evening (features 31 to 40 of 1000):
+
+31. 🌿 **3 more Git playground challenges**: unstage a file, delete a merged branch, merge two branches into main.
+32. 🆕 **What's new page** (`#/whats-new`, linked from the labs page).
+33. 🔤 **Strings lab** (`labstrings`, Exam-style, next to memory diagrams): methods in real Python, slicing drawn on the letters, quiz.
+34. 📚 **Lists lab** (`lablists`): list methods on boxes, changes vs gives back, quiz.
+35. 🏷 **Types and casting lab** (`labtypes`): type(), int/float/str/bool/list side by side, quiz.
+36. 📋 **JSON as a table**: a sortable table tab in the HTTP lab.
+37. 📁 **File paths lab** (`labpaths`, Making things): follow and write relative paths on a pretend site.
+38. 🎯 **CSS selectors game** (`labselectors`, Making things): 12 levels checked by the browser.
+39. 🧪 **Big-O of your own code**: a panel in the algorithm speed lab that counts the lines your f(n) runs.
+40. 📦 **Box model tab** in the CSS layout lab.
+
+Skipped as already in ClassCode: search race (the sorting lab has linear and binary search with step counts), debugging challenges ("Fix the bug" exists), unit test lab ("Test my tests" exists), password hashing (the hashing lab covers salts).
+
 ## Next, best first
 
-22. 🆕 **What's new page**: a short list of the latest ClassCode features for teachers.
-23. 🔍 **Linear vs binary search race** on real student data in the data lab.
-24. 🐞 **Debugging challenges**: short Python programs with one planted bug to find and fix, checked by tests.
-25. 🧮 **Unit test lab**: write assert lines for a Python function and see which broken versions they catch.
-26. 🔤 **String methods lab**: try upper, split, join, replace, find and slicing on a sentence and see the result and the code.
-27. 📦 **JSON to table**: paste JSON from an API and see it as a table, then as Python dictionaries.
-28. 🗂 **File paths lab**: folders, relative and absolute paths, and ../ drawn as a tree.
-29. 🎨 **CSS selectors game**: write a selector to pick the highlighted elements.
-30. 🔐 **Password hashing race**: see why slow hashes and salts stop attackers guessing.
-31. 🌐 **Big-O in code**: paste a Python loop and see how its step count grows.
-32. 🧱 **Box model lab**: margin, border, padding and content drawn with live CSS.
-33. 🧭 **Git branching challenges**: more Git playground challenges for rebase-free team work (pull, conflict, merge).
+41. 🔁 **Loops lab**: for and while loops stepped through with a trace table and a "how many times?" quiz.
+42. 📖 **Dictionaries lab**: keys and values drawn as a table, get, items, adding and deleting, and a quiz.
+43. 🧩 **Functions lab**: parameters, return values and local vs global names drawn for a call.
+44. 🗂 **Python files lab**: open, read, write and append on a pretend file, with what the file holds after each line.
+45. 🐍 **Exceptions lab**: try, except, else and finally, with which lines run for each error.
+46. 🔎 **Semantic HTML checker**: point out div soup and suggest header, nav, main, footer and article.
+47. 🖼 **CSS specificity calculator**: type two selectors and see which wins and why.
+48. 🧮 **Truth table quiz from Python conditions**: `and`, `or`, `not` on real variables.
+49. 🧵 **String formatting lab**: f-strings with widths, decimals and alignment, shown on a ruler.
+50. 🌐 **Accessibility keyboard test**: tab through a page and see the focus order drawn.

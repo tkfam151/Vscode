@@ -3,6 +3,7 @@
 import { h } from './assignments.js';
 import { panel } from './labs.js';
 import { chartSvg } from './lab-datalab.js';
+import { bigOGuess } from './lab-kit.js';
 
 const arr = (n) => Array.from({ length: n }, (_, i) => (i * 7919) % (n * 3));
 export const ALGOS = {
@@ -95,5 +96,68 @@ export function lab() {
   };
   ask();
   draw();
-  return h('div', {}, panel('⏱ How the steps grow', h('div', { class: 'row' }, maxN), picks, chart, table, code), panel('🤔 Guess the Big-O', quiz));
+  return h('div', {}, panel('⏱ How the steps grow', h('div', { class: 'row' }, maxN), picks, chart, table, code), panel('🤔 Guess the Big-O', quiz), yourCode());
+}
+
+// 🧪 Big-O of your own code: run a Python function f(n) for growing n, count the lines it runs
+// (with sys.settrace), draw the counts and guess the order of growth.
+const YOURS = {
+  'One loop': 'def f(n):\n    total = 0\n    for i in range(n):\n        total += i\n    return total',
+  'Loop in a loop': 'def f(n):\n    pairs = 0\n    for a in range(n):\n        for b in range(n):\n            pairs += 1\n    return pairs',
+  'Halving': 'def f(n):\n    steps = 0\n    while n > 1:\n        n = n // 2\n        steps += 1\n    return steps',
+  'No loop': 'def f(n):\n    return n * (n + 1) // 2',
+  'Sort then search': 'def f(n):\n    items = sorted(range(n, 0, -1))\n    found = 0\n    for x in items:\n        if x in items[:10]:\n            found += 1\n    return found',
+};
+const YOUR_SIZES = [1, 2, 4, 8, 16, 32, 64];
+export const traceWrap = (code) => `import sys, json
+${code}
+_counts = []
+for _n in ${JSON.stringify(YOUR_SIZES)}:
+    _c = [0]
+    def _t(frame, event, arg):
+        if event == 'line':
+            _c[0] += 1
+            if _c[0] > 300000:
+                raise RuntimeError('too many steps')
+        return _t
+    sys.settrace(_t)
+    try:
+        f(_n)
+    except RuntimeError as e:
+        sys.settrace(None)
+        if 'too many steps' in str(e):
+            break
+        raise
+    sys.settrace(None)
+    _counts.append(_c[0])
+print('@@BIGO@@' + json.dumps(_counts))
+`;
+function yourCode() {
+  const code = h('textarea', { class: 'mono', rows: 7, spellcheck: false, 'aria-label': 'Your Python function f(n)' }, YOURS['One loop']);
+  const out = h('div', { 'aria-live': 'polite' });
+  const run = async () => {
+    out.replaceChildren(h('p', { class: 'muted small' }, 'Running Python for n = 1, 2, 4 … 64…'));
+    try {
+      if (!/def\s+f\s*\(/.test(code.value)) throw new Error('Write a function called f that takes n, like def f(n):');
+      const { runPython } = await import('./contest.js');
+      const r = await runPython(traceWrap(code.value), '', 20000);
+      const at = r.output.lastIndexOf('@@BIGO@@');
+      if (at < 0) throw new Error(r.status === 124 ? 'It ran for too long.' : r.output.trim().split('\n').pop() || 'It could not be run.');
+      const counts = JSON.parse(r.output.slice(at + 8).trim().split('\n')[0]);
+      const ns = YOUR_SIZES.slice(0, counts.length);
+      const guess = counts.length >= 4 ? bigOGuess(ns, counts) : 'O(2ⁿ) or worse';
+      out.replaceChildren(
+        h('p', {}, 'Best guess: ', h('b', { class: 'big-guess' }, guess), counts.length < YOUR_SIZES.length ? h('span', { class: 'muted small' }, ` (stopped at n = ${ns[ns.length - 1]}: over 300,000 steps)`) : ''),
+        chartSvg({ kind: 'line', labels: ns, series: [{ name: 'lines run', values: counts }], xTitle: 'n', yTitle: 'lines run' }),
+        h('table', { class: 'grid-table small' }, h('tr', {}, h('th', {}, 'n'), ns.map((n) => h('td', {}, String(n)))), h('tr', {}, h('th', {}, 'lines run'), counts.map((c) => h('td', { class: 'num' }, c.toLocaleString())))),
+        h('p', { class: 'small muted' }, 'Each line Python runs counts as one step. Doubling n and seeing the steps double is O(n); four times is O(n²); just one more step is O(log n).'),
+      );
+    } catch (e) {
+      out.replaceChildren(h('p', { class: 'error' }, e.message));
+    }
+  };
+  return panel('🧪 Big-O of your own code',
+    h('p', { class: 'small muted' }, 'Write a Python function f(n). It is run for bigger and bigger n, the lines it runs are counted, and the pattern gives a guess at its Big-O.'),
+    h('div', { class: 'row git-chips' }, Object.keys(YOURS).map((k) => h('button', { type: 'button', class: 'chip', onclick: () => ((code.value = YOURS[k]), run()) }, k))),
+    code, h('button', { class: 'btn small', type: 'button', onclick: run }, '▶ Count the steps'), out);
 }

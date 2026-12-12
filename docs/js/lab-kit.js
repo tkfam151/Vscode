@@ -440,3 +440,93 @@ export function formRequest({ method = 'GET', action = '/submit', pairs = [] }) 
   if (m === 'GET') return { method: m, url: data ? `${path}${path.includes('?') ? '&' : '?'}${data}` : path, body: '', lines: [`GET ${data ? `${path}?${data}` : path} HTTP/1.1`, 'Host: school.example'] };
   return { method: m, url: path, body: data, lines: [`POST ${path} HTTP/1.1`, 'Host: school.example', 'Content-Type: application/x-www-form-urlencoded', `Content-Length: ${new TextEncoder().encode(data).length}`, '', data] };
 }
+
+// ---- Python slicing, worked out the way Python does it ----
+/** The positions s[start:stop:step] picks from a sequence of length len (null means left out). */
+export function sliceIndexes(len, start = null, stop = null, step = null) {
+  const st = step ?? 1;
+  if (st === 0) throw new Error('slice step cannot be zero');
+  const fix = (v, dflt, lo, hi) => {
+    if (v == null) return dflt;
+    if (v < 0) v += len;
+    return Math.min(Math.max(v, lo), hi);
+  };
+  const a = st > 0 ? fix(start, 0, 0, len) : fix(start, len - 1, -1, len - 1);
+  const b = st > 0 ? fix(stop, len, 0, len) : fix(stop, -1, -1, len - 1);
+  const out = [];
+  for (let i = a; st > 0 ? i < b : i > b; i += st) out.push(i);
+  return out;
+}
+
+// ---- file paths ----
+/** Where `ref` (like ../images/cat.png) points from the file `from`; null if it climbs above the top. */
+export function resolvePath(from, ref) {
+  if (ref.startsWith('/')) return ref.slice(1).split('/').filter(Boolean).join('/');
+  const parts = from.split('/').slice(0, -1);
+  for (const p of ref.split('/')) {
+    if (p === '..') {
+      if (!parts.length) return null;
+      parts.pop();
+    } else if (p && p !== '.') parts.push(p);
+  }
+  return parts.join('/');
+}
+/** The shortest relative path from the file `from` to the file `to`. */
+export function relativePath(from, to) {
+  const a = from.split('/').slice(0, -1);
+  const b = to.split('/');
+  let i = 0;
+  while (i < a.length && i < b.length - 1 && a[i] === b[i]) i++;
+  return [...Array(a.length - i).fill('..'), ...b.slice(i)].join('/');
+}
+
+// ---- guessing Big-O from step counts ----
+/** Best guess at the order of growth from step counts at doubling sizes of n. */
+export function bigOGuess(ns, counts) {
+  const fits = {
+    'O(1)': () => 1,
+    'O(log n)': (n) => Math.log2(n) + 1,
+    'O(n)': (n) => n,
+    'O(n log n)': (n) => n * (Math.log2(n) + 1),
+    'O(n²)': (n) => n * n,
+    'O(n³)': (n) => n ** 3,
+    'O(2ⁿ)': (n) => 2 ** n,
+  };
+  let bestName = null;
+  let bestErr = Infinity;
+  for (const [name, f] of Object.entries(fits)) {
+    // Fit counts ≈ a·f(n) + b on the bigger half of the sizes, then score by the log of the error.
+    const pts = ns.map((n, i) => [f(n), counts[i]]).slice(Math.floor(ns.length / 3));
+    const mx = pts.reduce((s, p) => s + p[0], 0) / pts.length;
+    const my = pts.reduce((s, p) => s + p[1], 0) / pts.length;
+    const vx = pts.reduce((s, p) => s + (p[0] - mx) ** 2, 0);
+    const a = vx ? pts.reduce((s, p) => s + (p[0] - mx) * (p[1] - my), 0) / vx : 0;
+    if (name !== 'O(1)' && a <= 0) continue;
+    const b = my - a * mx;
+    const err = pts.reduce((s, [x, y]) => s + Math.log((Math.abs(a * x + b) + 1) / (y + 1)) ** 2, 0);
+    if (err < bestErr - 1e-9) (bestErr = err), (bestName = name);
+  }
+  return bestName;
+}
+
+// ---- JSON as a table ----
+/** A list of objects (or one object) as { cols, rows }, with nested keys joined by dots. */
+export function jsonTable(value) {
+  const list = Array.isArray(value) ? value : value && typeof value === 'object' ? [value] : null;
+  if (!list) return null;
+  const flat = (o, pre = '', out = {}) => {
+    if (o && typeof o === 'object' && !Array.isArray(o)) for (const [k, v] of Object.entries(o)) flat(v, pre ? `${pre}.${k}` : k, out);
+    else out[pre || 'value'] = Array.isArray(o) ? o.map((x) => (x && typeof x === 'object' ? JSON.stringify(x) : String(x))).join(', ') : o;
+    return out;
+  };
+  const rows = list.map((x) => flat(x));
+  const cols = [...new Set(rows.flatMap((r) => Object.keys(r)))];
+  return { cols, rows: rows.map((r) => cols.map((c) => r[c])) };
+}
+
+// ---- the CSS box model ----
+/** Content width, width on the page and space taken (with margin) of a box, in px. */
+export function boxSizes({ width, padding, border, margin, borderBox }) {
+  const outer = borderBox ? width : width + 2 * padding + 2 * border;
+  return { content: Math.max(0, borderBox ? width - 2 * padding - 2 * border : width), outer, space: outer + 2 * margin };
+}
