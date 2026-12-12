@@ -47,6 +47,9 @@ export const LABS = [
   ['layout', '🎨', 'CSS layout playground', 'Flexbox and grid: change a property and see the boxes move, then match the target layouts.', 'labcss', () => import('./lab-layout.js'), 'make'],
 ];
 
+/** The newest labs, marked New on the labs page. */
+const NEW_LABS = new Set(['bitwise', 'cookies', 'forms', 'events', 'git', 'http', 'html', 'memory']);
+
 /** Labs switched on in at least one of the user's classes (all of them with no classes). */
 async function labsOn(backend) {
   const classes = (await backend.listClasses().catch(() => [])).filter((c) => !c.archivedAt);
@@ -58,18 +61,35 @@ export function labsView({ backend, page, lab }) {
   labsOn(backend).then(async (on) => {
     const one = lab && on.find(([k]) => k === lab);
     if (lab && !one) return body.replaceChildren(h('p', { class: 'muted' }, 'This lab is switched off for your classes. '), h('a', { href: '#/labs' }, '← All labs'));
-    if (!one)
-      return body.replaceChildren(
-        h('p', { class: 'muted' }, 'Hands-on pages for the theory side of computer science. Use them in lessons, on the board, or to revise.'),
-        ...[
-          ['', '🔬 Theory'],
-          ['exam', '📝 Exam-style computing'],
-          ['make', '🛠 Making things'],
-        ].flatMap(([g, title]) => {
-          const list = on.filter((l) => (l[6] || '') === g);
-          return list.length ? [h('h3', { class: 'lab-group' }, title), h('div', { class: 'lab-grid' }, list.map(([k, icon, name, text]) => h('a', { class: 'card link lab-tile', href: `#/labs/${k}` }, h('div', { class: 'lab-icon' }, icon), h('h3', {}, name), h('p', { class: 'muted small' }, text))))] : [];
-        }),
-      );
+    if (!one) {
+      // 🔎 Find a lab: filters the tiles as you type; the newest labs carry a New badge.
+      const find = h('input', { type: 'search', class: 'lab-find', placeholder: `🔎 Find a lab (${on.length})`, 'aria-label': 'Find a lab' });
+      const none = h('p', { class: 'muted', hidden: true }, 'No lab matches that. Try another word, like binary, web or Python.');
+      const groups = [
+        ['', '🔬 Theory'],
+        ['exam', '📝 Exam-style computing'],
+        ['make', '🛠 Making things'],
+      ].flatMap(([g, title]) => {
+        const list = on.filter((l) => (l[6] || '') === g);
+        return list.length ? [h('h3', { class: 'lab-group' }, title), h('div', { class: 'lab-grid' }, list.map(([k, icon, name, text]) => h('a', { class: 'card link lab-tile', href: `#/labs/${k}`, 'data-find': `${name} ${text} ${k}`.toLowerCase() }, h('div', { class: 'lab-icon' }, icon), h('h3', {}, name, NEW_LABS.has(k) ? h('span', { class: 'lab-new' }, 'New') : ''), h('p', { class: 'muted small' }, text))))] : [];
+      });
+      find.oninput = () => {
+        const words = find.value.toLowerCase().split(/\s+/).filter(Boolean);
+        let shown = 0;
+        for (const grid of body.querySelectorAll('.lab-grid')) {
+          let any = false;
+          for (const t of grid.children) {
+            t.hidden = !words.every((w) => t.dataset.find.includes(w));
+            any ||= !t.hidden;
+            shown += t.hidden ? 0 : 1;
+          }
+          grid.hidden = !any;
+          grid.previousElementSibling.hidden = !any;
+        }
+        none.hidden = shown > 0;
+      };
+      return body.replaceChildren(h('p', { class: 'muted' }, 'Hands-on pages for the theory side of computer science. Use them in lessons, on the board, or to revise.'), find, none, ...groups);
+    }
     const [k, icon, name, , , load] = one;
     try {
       const m = await load();

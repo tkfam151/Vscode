@@ -3008,3 +3008,7 @@ tr.sel td { background: color-mix(in srgb, var(--primary) 8%, #fff); font-weight
 .ev-nest { border: 2px solid #adb5bd; border-radius: 10px; padding: 8px 14px 14px; margin-top: 4px; transition: background 0.2s; cursor: pointer; }
 .ev-outer { background: #f8f9fa; } .ev-middle { background: #fff3bf; } .ev-inner { background: #d3f9d8; }
 .ev-nest.ev-flash { background: #ffc9c9; }
+
+/* find a lab, and New badges, on the labs page */
+.lab-find { width: 100%; max-width: 420px; margin: 4px 0 8px; padding: 8px 12px; font-size: 1rem; border: 1px solid var(--line, #ced4da); border-radius: 8px; }
+.lab-new { display: inline-block; margin-left: 6px; padding: 1px 7px; border-radius: 999px; background: #d3f9d8; color: #2b8a3e; font-size: 0.7rem; font-weight: 700; vertical-align: middle; }
