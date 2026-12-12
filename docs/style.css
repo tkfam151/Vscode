@@ -3000,3 +3000,11 @@ tr.sel td { background: color-mix(in srgb, var(--primary) 8%, #fff); font-weight
 
 /* form builder lab */
 .fm-frame { width: 100%; min-height: 260px; border: 1px solid var(--line, #dee2e6); border-radius: 8px; background: #fff; }
+
+/* events lab */
+.ev-things { align-items: stretch; gap: 10px; margin: 8px 0; }
+.ev-area { flex: 1; min-width: 160px; min-height: 70px; border: 2px dashed #74c0fc; border-radius: 8px; display: grid; place-items: center; background: #e7f5ff; user-select: none; }
+.ev-log { max-height: 240px; overflow: auto; padding-left: 22px; }
+.ev-nest { border: 2px solid #adb5bd; border-radius: 10px; padding: 8px 14px 14px; margin-top: 4px; transition: background 0.2s; cursor: pointer; }
+.ev-outer { background: #f8f9fa; } .ev-middle { background: #fff3bf; } .ev-inner { background: #d3f9d8; }
+.ev-nest.ev-flash { background: #ffc9c9; }

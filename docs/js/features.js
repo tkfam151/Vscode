@@ -207,6 +207,7 @@ export const FEATURES = [
   ['labgit', '🌿 Lab: Git playground', 'A pretend terminal for real Git commands: commits, branches, merges and conflicts drawn as you go, with challenges.'],
   ['labhtml', '🌲 Lab: HTML tree', 'HTML shown as a tree of tags beside the page it makes, with tag mistakes by line and challenges.'],
   ['labforms', '🧾 Lab: form builder', 'Write a form, fill it in and see the name=value pairs it sends with GET or POST, and the browser’s own checks.'],
+  ['labevents', '🖱 Lab: JavaScript events', 'See click, key, mouse, input and focus events as they fire, with their facts and addEventListener code, and how clicks bubble.'],
   ['labhttp', '📡 Lab: HTTP and JSON', 'A pretend school API to send requests to, with status codes, JSON as a tree, the same request as fetch() and Python code, and API tests to write and run.'],
   ['labcookies', '🍪 Lab: cookies and sessions', 'A pretend login that shows the Set-Cookie and Cookie headers, the server’s sessions, and why a user name in a cookie is unsafe.'],
   ['labcolours', '🌈 Lab: web colours', 'Hex, RGB and HSL kept in step, with a WCAG contrast check for text on a background.'],
