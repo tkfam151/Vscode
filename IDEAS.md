@@ -26,19 +26,32 @@ Rules for every idea:
 10. 🌈 **Web colours lab** (`labcolours`, Making things).
 11. 🎞 **Image filters lab** (`labfilters`, Theory, next to pictures as data).
 
-Skipped: Turing machine mode, because the state machines lab already runs a Turing machine.
+12 December 2026 (the first 10 that count toward the 1000):
+
+12. 🔧 **Bitwise lab** (`labbitwise`, Theory, next to number bases).
+13. ♿ **Accessibility checks** in Check my page.
+14. 💉 **SQL injection demo** in the SQL playground.
+15. ⛰ **Heaps and priority queues** in the data structures lab.
+16. 🧪 **API tests** in the HTTP lab.
+17. 🍪 **Cookies and sessions lab** (`labcookies`, Making things, next to HTTP).
+18. 📱 **Responsive CSS** in the CSS layout playground.
+19. 🧾 **Form builder lab** (`labforms`, Making things, next to HTML tree).
+20. 🖱 **JavaScript events lab** (`labevents`, Making things).
+21. 🔎 **Find a lab box and New badges** on the labs page.
+
+Skipped: Turing machine mode, because the state machines lab already runs a Turing machine. Markdown preview and an editor shortcuts card, because the workspace already has both.
 
 ## Next, best first
 
-12. 🔧 **Bitwise lab**: AND, OR, XOR, NOT and shifts on two numbers' bits, with masks for setting and clearing flags.
-13. ♿ **Accessibility checks** added to Check my page: colour contrast and a heading outline.
-14. 💉 **SQL injection demo** in the SQL lab: a pretend login that can be broken, then fixed with parameters.
-15. ⛰ **Heaps and priority queues** added to the data structures lab.
-16. 📝 **Markdown preview** for .md files in the workspace.
-17. 🆕 **What's new page**: a short list of the latest ClassCode features for teachers.
-18. ⌨ **Editor shortcuts card**: a printable list of the workspace editor's keyboard shortcuts.
-19. 🧪 **API test lab**: write small checks for the pretend API in the HTTP lab (status is 200, field is present).
-20. 🍪 **Cookies and sessions lab**: see how a site remembers you between pages with a pretend login.
-21. 🧵 **Responsive CSS lab**: media queries with a draggable page width, in the CSS playground.
-22. 🔍 **Linear vs binary search race** on real student data in the data lab.
-23. 🧾 **Form builder lab**: HTML form inputs and what each sends to a server.
+22. 🆕 **What's new page**: a short list of the latest ClassCode features for teachers.
+23. 🔍 **Linear vs binary search race** on real student data in the data lab.
+24. 🐞 **Debugging challenges**: short Python programs with one planted bug to find and fix, checked by tests.
+25. 🧮 **Unit test lab**: write assert lines for a Python function and see which broken versions they catch.
+26. 🔤 **String methods lab**: try upper, split, join, replace, find and slicing on a sentence and see the result and the code.
+27. 📦 **JSON to table**: paste JSON from an API and see it as a table, then as Python dictionaries.
+28. 🗂 **File paths lab**: folders, relative and absolute paths, and ../ drawn as a tree.
+29. 🎨 **CSS selectors game**: write a selector to pick the highlighted elements.
+30. 🔐 **Password hashing race**: see why slow hashes and salts stop attackers guessing.
+31. 🌐 **Big-O in code**: paste a Python loop and see how its step count grows.
+32. 🧱 **Box model lab**: margin, border, padding and content drawn with live CSS.
+33. 🧭 **Git branching challenges**: more Git playground challenges for rebase-free team work (pull, conflict, merge).

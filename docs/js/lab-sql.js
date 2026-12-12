@@ -2,6 +2,7 @@
 // through Python). Each run starts from the sample data. Challenges compare your result with the answer.
 import { h } from './assignments.js';
 import { panel } from './labs.js';
+import { loginQuery, looksInjected } from './lab-kit.js';
 
 export const DATASETS = {
   School: {
@@ -87,6 +88,68 @@ const sameRows = (a, b, ordered) => {
   return ordered ? x.every((v, i) => v === y[i]) : JSON.stringify([...x].sort()) === JSON.stringify([...y].sort());
 };
 
+// 💉 SQL injection: a pretend login built the unsafe way (gluing text into the query), then the
+// safe way (parameters). It runs on its own tiny Users table in SQLite.
+const USERS = "CREATE TABLE Users (Username TEXT, Password TEXT, Role TEXT); INSERT INTO Users VALUES ('ploy','cat123','student'),('sam','dog456','student'),('admin','Sup3r!','teacher');";
+async function tryLogin(user, pass, safe) {
+  const py = `import sqlite3, json
+con = sqlite3.connect(':memory:')
+con.executescript(${JSON.stringify(USERS)})
+u, p = ${JSON.stringify(user)}, ${JSON.stringify(pass)}
+try:
+    if ${safe ? 'True' : 'False'}:
+        rows = con.execute("SELECT * FROM Users WHERE Username = ? AND Password = ?", (u, p)).fetchall()
+    else:
+        rows = con.execute(${JSON.stringify(loginQuery(user, pass))}).fetchall()
+    out = {'rows': rows}
+except Exception as e:
+    out = {'error': str(e)}
+print('@@INJ@@' + json.dumps(out))
+`;
+  const { runPython } = await import('./contest.js');
+  const r = await runPython(py, '', 20000);
+  const at = r.output.lastIndexOf('@@INJ@@');
+  if (at < 0) throw new Error(`It could not be run. ${r.output.slice(-200)}`);
+  return JSON.parse(r.output.slice(at + 7).trim().split('\n')[0]);
+}
+
+function injection() {
+  const user = h('input', { value: 'ploy', 'aria-label': 'Username', autocapitalize: 'off', spellcheck: 'false', class: 'mono' });
+  const pass = h('input', { value: 'cat123', 'aria-label': 'Password', autocapitalize: 'off', spellcheck: 'false', class: 'mono' });
+  const safe = h('input', { type: 'checkbox', 'aria-label': 'Use parameters' });
+  const sent = h('pre', { class: 'sql-stmt' });
+  const out = h('div', { role: 'status' });
+  const show = () => {
+    sent.textContent = safe.checked ? `SELECT * FROM Users WHERE Username = ? AND Password = ?\n-- sent separately as data: (${JSON.stringify(user.value)}, ${JSON.stringify(pass.value)})` : loginQuery(user.value, pass.value);
+  };
+  const go = async () => {
+    out.replaceChildren(h('p', { class: 'muted small' }, 'Checking… (the first run takes a few seconds)'));
+    try {
+      const r = await tryLogin(user.value, pass.value, safe.checked);
+      const sneaky = looksInjected(user.value + pass.value);
+      if (r.error) return out.replaceChildren(h('p', { class: 'error' }, `✗ The database gave an error: ${r.error}`), h('p', { class: 'small muted' }, 'Attackers use errors like this to learn how the query is built.'));
+      if (!r.rows.length) return out.replaceChildren(h('p', { class: 'error' }, '❌ Wrong name or password.'), safe.checked && sneaky ? h('p', { class: 'ok-line small' }, '🛡 The trick did not work: with parameters, quotes and -- are just letters in the name, not part of the SQL.') : '');
+      const [name, , role] = r.rows[0];
+      out.replaceChildren(h('p', { class: 'ok-line' }, `✅ Logged in as ${name} (${role}).`), !safe.checked && sneaky ? h('p', { class: 'error small' }, `💥 You got in by changing the SQL itself. The ' ended the text early, so the rest of what you typed became part of the query. Look at the query above to see what the database really ran.`) : '');
+    } catch (e) {
+      out.replaceChildren(h('p', { class: 'error' }, e.message));
+    }
+  };
+  for (const el of [user, pass]) (el.oninput = show), (el.onkeydown = (e) => e.key === 'Enter' && go());
+  safe.onchange = show;
+  show();
+  const tryIt = (label, u, p) => h('button', { type: 'button', class: 'chip', onclick: () => ((user.value = u), (pass.value = p), show(), go()) }, label);
+  return h('details', { class: 'card' },
+    h('summary', {}, '💉 SQL injection: break a pretend login, then fix it'),
+    h('p', { class: 'small muted' }, 'This login puts what you type straight into the SQL. Try the tricks, then tick "Use parameters" and try them again.'),
+    h('div', { class: 'row' }, h('label', { class: 'small' }, 'Username ', user), h('label', { class: 'small' }, 'Password ', pass), h('button', { class: 'btn primary', type: 'button', onclick: go }, 'Log in')),
+    h('div', { class: 'row git-chips' }, tryIt('Real login', 'ploy', 'cat123'), tryIt("admin' --", "admin' --", 'anything'), tryIt("' OR '1'='1", 'anyone', "' OR '1'='1"), tryIt('Broken quote', "o'brien", 'x')),
+    h('label', { class: 'small' }, safe, ' Use parameters (the safe way)'),
+    h('div', { class: 'small muted' }, 'What the database is sent:'), sent, out,
+    h('details', { class: 'small' }, h('summary', {}, 'The fix in Python'), h('pre', { class: 'mono' }, `# Unsafe: never glue what people type into SQL\ncur.execute("SELECT * FROM Users WHERE Username = '" + name + "'")\n\n# Safe: use ? and pass the values separately\ncur.execute("SELECT * FROM Users WHERE Username = ? AND Password = ?", (name, password))`)),
+  );
+}
+
 export function lab() {
   let ds = 'School';
   let challenge = null;
@@ -130,6 +193,7 @@ export function lab() {
     'div',
     {},
     panel('🗃 SQL playground', h('div', { class: 'row' }, dsSel, chSel), chBox, schema, sql, h('div', { class: 'row' }, h('button', { class: 'btn primary', type: 'button', onclick: go, title: 'Ctrl+Enter' }, '▶ Run'), h('span', { class: 'muted small' }, 'End each statement with ;')), out),
+    injection(),
     h(
       'details',
       { class: 'card' },

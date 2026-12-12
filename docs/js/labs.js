@@ -6,6 +6,7 @@ import { featureOn } from './features.js';
 
 export const LABS = [
   ['bases', '🔢', 'Number bases', 'Binary, hex and denary: flip bits, add in binary, negative numbers, overflow and a timed drill.', 'labbases', () => import('./lab-bases.js')],
+  ['bitwise', '🔧', 'Bitwise lab', 'AND, OR, XOR, NOT and shifts on two numbers’ bits, flags and masks for on/off settings, and a quick drill.', 'labbitwise', () => import('./lab-bitwise.js')],
   ['data', '🖼', 'Pictures, sound and text as data', 'Draw pixels and see the binary, colour depth and file size, sound sampling, and characters as codes.', 'labdata', () => import('./lab-data.js')],
   ['filters', '🎞', 'Image filters', 'Greyscale, invert, blur, sharpen and edge detection on a picture, with the pixel maths for any spot you click.', 'labfilters', () => import('./lab-filters.js')],
   ['sort', '📶', 'Sorting and searching', 'Step through bubble, insertion and merge sort, linear and binary search. Guess each step.', 'labsort', () => import('./lab-sort.js')],
@@ -38,10 +39,16 @@ export const LABS = [
   ['chatbot', '🤖', 'Chatbot builder', 'Build a rule-based chatbot from keywords, patterns and replies, chat with it, and get it as Python. No AI.', 'chatbot', () => import('./lab-chatbot.js'), 'make'],
   ['git', '🌿', 'Git playground', 'Type real Git commands and watch commits, branches, merges and conflicts appear as a drawing, with challenges.', 'labgit', () => import('./lab-git.js'), 'make'],
   ['html', '🌲', 'HTML tree', 'Type HTML and see the tree of tags (the DOM) beside the page, with unclosed tags pointed out and challenges.', 'labhtml', () => import('./lab-html.js'), 'make'],
+  ['forms', '🧾', 'Form builder', 'Write an HTML form, fill it in and see exactly what it sends: the name=value pairs, GET or POST, and what stops it sending.', 'labforms', () => import('./lab-forms.js'), 'make'],
+  ['events', '🖱', 'JavaScript events', 'Click, type and move the mouse to see the events that fire, what each one carries, the addEventListener code, and how clicks bubble.', 'labevents', () => import('./lab-events.js'), 'make'],
   ['http', '📡', 'HTTP and JSON', 'Send GET, POST, PUT and DELETE to a pretend school API, read status codes and JSON, and see it as fetch() code.', 'labhttp', () => import('./lab-http.js'), 'make'],
+  ['cookies', '🍪', 'Cookies and sessions', 'Log in to a pretend site and watch the cookie it sets and sends back on every page, then edit a cookie to see why session ids are safer.', 'labcookies', () => import('./lab-cookies.js'), 'make'],
   ['colours', '🌈', 'Web colours', 'One colour as hex, RGB and HSL, and a contrast check that shows whether text on a background is easy to read.', 'labcolours', () => import('./lab-colours.js'), 'make'],
   ['layout', '🎨', 'CSS layout playground', 'Flexbox and grid: change a property and see the boxes move, then match the target layouts.', 'labcss', () => import('./lab-layout.js'), 'make'],
 ];
+
+/** The newest labs, marked New on the labs page. */
+const NEW_LABS = new Set(['bitwise', 'cookies', 'forms', 'events', 'git', 'http', 'html', 'memory']);
 
 /** Labs switched on in at least one of the user's classes (all of them with no classes). */
 async function labsOn(backend) {
@@ -54,18 +61,35 @@ export function labsView({ backend, page, lab }) {
   labsOn(backend).then(async (on) => {
     const one = lab && on.find(([k]) => k === lab);
     if (lab && !one) return body.replaceChildren(h('p', { class: 'muted' }, 'This lab is switched off for your classes. '), h('a', { href: '#/labs' }, '← All labs'));
-    if (!one)
-      return body.replaceChildren(
-        h('p', { class: 'muted' }, 'Hands-on pages for the theory side of computer science. Use them in lessons, on the board, or to revise.'),
-        ...[
-          ['', '🔬 Theory'],
-          ['exam', '📝 Exam-style computing'],
-          ['make', '🛠 Making things'],
-        ].flatMap(([g, title]) => {
-          const list = on.filter((l) => (l[6] || '') === g);
-          return list.length ? [h('h3', { class: 'lab-group' }, title), h('div', { class: 'lab-grid' }, list.map(([k, icon, name, text]) => h('a', { class: 'card link lab-tile', href: `#/labs/${k}` }, h('div', { class: 'lab-icon' }, icon), h('h3', {}, name), h('p', { class: 'muted small' }, text))))] : [];
-        }),
-      );
+    if (!one) {
+      // 🔎 Find a lab: filters the tiles as you type; the newest labs carry a New badge.
+      const find = h('input', { type: 'search', class: 'lab-find', placeholder: `🔎 Find a lab (${on.length})`, 'aria-label': 'Find a lab' });
+      const none = h('p', { class: 'muted', hidden: true }, 'No lab matches that. Try another word, like binary, web or Python.');
+      const groups = [
+        ['', '🔬 Theory'],
+        ['exam', '📝 Exam-style computing'],
+        ['make', '🛠 Making things'],
+      ].flatMap(([g, title]) => {
+        const list = on.filter((l) => (l[6] || '') === g);
+        return list.length ? [h('h3', { class: 'lab-group' }, title), h('div', { class: 'lab-grid' }, list.map(([k, icon, name, text]) => h('a', { class: 'card link lab-tile', href: `#/labs/${k}`, 'data-find': `${name} ${text} ${k}`.toLowerCase() }, h('div', { class: 'lab-icon' }, icon), h('h3', {}, name, NEW_LABS.has(k) ? h('span', { class: 'lab-new' }, 'New') : ''), h('p', { class: 'muted small' }, text))))] : [];
+      });
+      find.oninput = () => {
+        const words = find.value.toLowerCase().split(/\s+/).filter(Boolean);
+        let shown = 0;
+        for (const grid of body.querySelectorAll('.lab-grid')) {
+          let any = false;
+          for (const t of grid.children) {
+            t.hidden = !words.every((w) => t.dataset.find.includes(w));
+            any ||= !t.hidden;
+            shown += t.hidden ? 0 : 1;
+          }
+          grid.hidden = !any;
+          grid.previousElementSibling.hidden = !any;
+        }
+        none.hidden = shown > 0;
+      };
+      return body.replaceChildren(h('p', { class: 'muted' }, 'Hands-on pages for the theory side of computer science. Use them in lessons, on the board, or to revise.'), find, none, ...groups);
+    }
     const [k, icon, name, , , load] = one;
     try {
       const m = await load();

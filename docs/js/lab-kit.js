@@ -291,3 +291,152 @@ finally:
 print('@@MEM@@' + _json.dumps({'steps': _steps, 'error': _err}))
 `;
 }
+
+// ---- bitwise ----
+export const BIT_OPS = {
+  AND: { sym: '&', text: 'a bit is 1 only if both bits are 1' },
+  OR: { sym: '|', text: 'a bit is 1 if either bit is 1' },
+  XOR: { sym: '^', text: 'a bit is 1 if the two bits are different' },
+  NOT: { sym: '~', text: 'every bit of A is flipped' },
+  SHL: { sym: '<<', text: 'the bits move left; each step doubles the number' },
+  SHR: { sym: '>>', text: 'the bits move right; each step halves the number (rounding down)' },
+};
+/** One bitwise operation on `bits`-bit unsigned numbers (B is the shift amount for SHL and SHR). */
+export function bitOp(op, a, b, bits = 8) {
+  const mask = 2 ** bits - 1;
+  const r = { AND: a & b, OR: a | b, XOR: a ^ b, NOT: ~a, SHL: a << b, SHR: a >>> b }[op];
+  return r & mask;
+}
+export const toBits = (n, bits = 8) => (n >>> 0).toString(2).padStart(bits, '0').slice(-bits);
+
+// ---- heaps (binary heap in a list) ----
+const before = (a, b, max) => (max ? a > b : a < b);
+/** Add v to a heap list; returns { heap, steps } and leaves the old list alone. */
+export function heapPush(list, v, max = false) {
+  const heap = [...list, v];
+  const steps = [`Put ${v} at the end (position ${heap.length - 1}).`];
+  let i = heap.length - 1;
+  while (i > 0) {
+    const p = (i - 1) >> 1;
+    if (!before(heap[i], heap[p], max)) {
+      steps.push(`${heap[i]} is not ${max ? 'bigger' : 'smaller'} than its parent ${heap[p]}, so it stays.`);
+      break;
+    }
+    steps.push(`${heap[i]} is ${max ? 'bigger' : 'smaller'} than its parent ${heap[p]}: swap them.`);
+    [heap[i], heap[p]] = [heap[p], heap[i]];
+    i = p;
+  }
+  return { heap, steps };
+}
+/** Take the top off a heap list; returns { heap, top, steps }. */
+export function heapPop(list, max = false) {
+  if (!list.length) return { heap: [], top: undefined, steps: ['The heap is empty.'] };
+  const heap = [...list];
+  const top = heap[0];
+  const last = heap.pop();
+  const steps = [`Take ${top} off the top.`];
+  if (!heap.length) return { heap, top, steps };
+  heap[0] = last;
+  steps.push(`Move the last item, ${last}, to the top.`);
+  let i = 0;
+  for (;;) {
+    const l = 2 * i + 1;
+    const r = l + 1;
+    let c = i;
+    if (l < heap.length && before(heap[l], heap[c], max)) c = l;
+    if (r < heap.length && before(heap[r], heap[c], max)) c = r;
+    if (c === i) {
+      steps.push(`${heap[i]} is in the right place.`);
+      break;
+    }
+    steps.push(`Swap ${heap[i]} with its ${max ? 'bigger' : 'smaller'} child ${heap[c]}.`);
+    [heap[i], heap[c]] = [heap[c], heap[i]];
+    i = c;
+  }
+  return { heap, top, steps };
+}
+
+// ---- SQL injection ----
+/** The login query built by gluing text together (the unsafe way). */
+export const loginQuery = (user, pass) => `SELECT * FROM Users WHERE Username = '${user}' AND Password = '${pass}';`;
+export const looksInjected = (s) => /'|--|;/.test(s);
+
+// ---- cookies and sessions ----
+export const SITE_USERS = { ploy: 'cat123', sam: 'dog456', admin: 'Sup3r!' };
+export const newSite = () => ({ sessions: {}, next: 4096 });
+const cookieHeader = (jar) => Object.entries(jar).map(([k, c]) => `${k}=${c.value}`).join('; ');
+/** Close the browser: cookies without Max-Age are forgotten. */
+export const closeBrowser = (jar) => Object.fromEntries(Object.entries(jar).filter(([, c]) => c.keep));
+/**
+ * One visit to the pretend site. mode 'name' keeps the user's name in the cookie (unsafe);
+ * mode 'session' keeps a session id that the server looks up. Returns the new site and jar,
+ * the request lines, the response status, Set-Cookie lines and the page.
+ */
+export function visit(site0, jar0, { path = '/', form = null, mode = 'session' } = {}) {
+  const site = JSON.parse(JSON.stringify(site0));
+  let jar = { ...jar0 };
+  const req = [`${form ? 'POST' : 'GET'} ${path} HTTP/1.1`, 'Host: school.example'];
+  if (Object.keys(jar).length) req.push(`Cookie: ${cookieHeader(jar)}`);
+  if (form) req.push('', new URLSearchParams(form).toString());
+  const who = mode === 'name' ? jar.user?.value || null : site.sessions[jar.sid?.value] || null;
+  const set = [];
+  const setCookie = (name, value, { keep = false, clear = false } = {}) => {
+    set.push(`${name}=${value}; HttpOnly${clear ? '; Max-Age=0' : keep ? '; Max-Age=604800' : ''}`);
+    if (clear) delete jar[name];
+    else jar[name] = { value, keep };
+  };
+  let status = 200;
+  let page;
+  if (path === '/login' && form) {
+    const u = String(form.user || '').toLowerCase();
+    if (SITE_USERS[u] && SITE_USERS[u] === form.pass) {
+      if (mode === 'name') setCookie('user', u, { keep: !!form.remember });
+      else {
+        const sid = (site.next++ * 2654435761 % 4294967296).toString(16);
+        site.sessions[sid] = u;
+        setCookie('sid', sid, { keep: !!form.remember });
+      }
+      status = 302;
+      page = { title: 'Logged in', text: `Hello ${u}! The server sent a cookie, and your browser will send it back on every page.` };
+    } else {
+      status = 401;
+      page = { title: 'Wrong name or password', text: 'Try ploy / cat123.' };
+    }
+  } else if (path === '/logout') {
+    if (mode === 'session' && jar.sid) delete site.sessions[jar.sid.value];
+    for (const k of Object.keys(jar)) setCookie(k, '', { clear: true });
+    page = { title: 'Logged out', text: 'The server told your browser to forget the cookie.' };
+  } else if (path === '/secret') {
+    if (who === 'admin') page = { title: '🔒 Admin page', text: 'Secret: the exam is on Friday. Only admin should see this.' };
+    else {
+      status = who ? 403 : 401;
+      page = { title: who ? 'Not allowed' : 'Please log in', text: who ? `${who}, this page is for admin only.` : 'You are not logged in.' };
+    }
+  } else if (path === '/') page = { title: 'Home', text: who ? `Welcome back, ${who}!` : 'Hello, guest. You are not logged in.' };
+  else {
+    status = 404;
+    page = { title: 'Not found', text: `Nothing at ${path}.` };
+  }
+  return { site, jar, req, status, set, page, who };
+}
+
+// ---- responsive CSS ----
+/** Every @media rule's query, and whether it applies at this page width. */
+export function activeMedia(css, width) {
+  return [...String(css).matchAll(/@media([^{]*)\{/g)].map((m) => {
+    const q = m[1].trim();
+    const mins = [...q.matchAll(/min-width\s*:\s*(\d+)px/g)].map((x) => Number(x[1]));
+    const maxs = [...q.matchAll(/max-width\s*:\s*(\d+)px/g)].map((x) => Number(x[1]));
+    return { query: q, active: mins.every((v) => width >= v) && maxs.every((v) => width <= v) };
+  });
+}
+
+// ---- forms ----
+/** What a form sends: GET puts the fields in the address, POST puts them in the body. */
+export function formRequest({ method = 'GET', action = '/submit', pairs = [] }) {
+  const m = String(method).toUpperCase() === 'POST' ? 'POST' : 'GET';
+  const data = new URLSearchParams(pairs).toString();
+  const path = action || '/submit';
+  if (m === 'GET') return { method: m, url: data ? `${path}${path.includes('?') ? '&' : '?'}${data}` : path, body: '', lines: [`GET ${data ? `${path}?${data}` : path} HTTP/1.1`, 'Host: school.example'] };
+  return { method: m, url: path, body: data, lines: [`POST ${path} HTTP/1.1`, 'Host: school.example', 'Content-Type: application/x-www-form-urlencoded', `Content-Length: ${new TextEncoder().encode(data).length}`, '', data] };
+}

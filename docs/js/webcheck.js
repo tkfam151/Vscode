@@ -3,6 +3,8 @@
 // that don't exist, a missing title, headings that skip a level, and more.
 // Everything runs in the browser; nothing is sent anywhere.
 
+import { hexToRgb, contrast } from './lab-kit.js';
+
 const VOID = new Set(['area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'source', 'track', 'wbr']);
 // tags whose end tag may be left out (the browser closes them itself)
 const OPTIONAL_END = new Set(['p', 'li', 'td', 'th', 'tr', 'thead', 'tbody', 'tfoot', 'option', 'dt', 'dd', 'html', 'head', 'body', 'colgroup', 'caption', 'optgroup', 'rt', 'rp']);
@@ -97,6 +99,7 @@ export function checkHtml(src, { path = 'index.html', exists = () => true } = {}
   }
   for (const open of stack) if (!OPTIONAL_END.has(open.name)) say('error', open.at, `<${open.name}> is never closed. Add </${open.name}>.`);
   if (!/<h1[\s>]/i.test(text) && /<body/i.test(text)) say('tip', null, 'The page has no <h1> main heading.');
+  accessChecks(text, say);
   // CSS inside the page
   for (const sm of text.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/gi)) for (const p of checkCss(sm[1])) out.push({ ...p, line: p.line == null ? null : lineAt(src, sm.index) + p.line - 1 });
   return sort(out);
@@ -130,7 +133,52 @@ export function checkCss(src) {
       pos += l.length + 1;
     });
   }
+  contrastChecks(text, src, out);
   return sort(out);
+}
+
+// ---- ♿ accessibility: things that make a page hard to use with a screen reader or keyboard ----
+const plain = (html) => html.replace(/<img\b[^>]*\balt\s*=\s*("([^"]*)"|'([^']*)')[^>]*>/gi, ' $2$3 ').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').trim();
+const hasAttr = (attrs, n) => new RegExp(`(?:^|\\s)${n}\\s*=\\s*("[^"]*\\S[^"]*"|'[^']*\\S[^']*'|[^\\s"'>]+)`, 'i').test(attrs);
+function accessChecks(text, say) {
+  for (const m of text.matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a>/gi)) {
+    const words = plain(m[2]);
+    if (!words && !hasAttr(m[1], 'aria-label') && !hasAttr(m[1], 'title')) say('warn', m.index, '♿ A link has no words (or only a picture with no alt text), so a screen reader can only say "link".');
+    else if (/^(click here|here|read more|more|link|this|click)$/i.test(words)) say('tip', m.index, `♿ A link just says "${words}". Say where it goes, like "the homework sheet", so it makes sense on its own.`);
+  }
+  for (const m of text.matchAll(/<button\b([^>]*)>([\s\S]*?)<\/button>/gi))
+    if (!plain(m[2]) && !hasAttr(m[1], 'aria-label') && !hasAttr(m[1], 'title')) say('warn', m.index, '♿ A button has no words. Add text inside it, or aria-label="…" if it only shows an icon.');
+  const labelled = new Set([...text.matchAll(/<label\b[^>]*\bfor\s*=\s*["']?([^"'\s>]+)/gi)].map((m) => m[1]));
+  const wraps = [...text.matchAll(/<label\b[\s\S]*?<\/label>/gi)].map((m) => [m.index, m.index + m[0].length]);
+  for (const m of text.matchAll(/<(select|textarea)\b([^>]*)>/gi)) {
+    const id = /\bid\s*=\s*["']?([^"'\s>]+)/i.exec(m[2])?.[1];
+    if (!(id && labelled.has(id)) && !hasAttr(m[2], 'aria-label') && !wraps.some(([a, b]) => m.index > a && m.index < b)) say('tip', m.index, `♿ A <${m[1].toLowerCase()}> has no label. Give it an id and a <label for="…">, or aria-label="…".`);
+  }
+  for (const m of text.matchAll(/<iframe\b([^>]*)>/gi)) if (!hasAttr(m[1], 'title')) say('tip', m.index, '♿ An <iframe> has no title. Add title="…" to say what is inside it.');
+  for (const m of text.matchAll(/<(video|audio)\b([^>]*)>/gi)) if (/\bautoplay\b/i.test(m[2])) say('tip', m.index, `♿ A <${m[1].toLowerCase()}> plays by itself (autoplay). Sound that starts on its own makes a screen reader hard to hear; let people press play.`);
+  for (const m of text.matchAll(/\btabindex\s*=\s*["']?([1-9]\d*)/gi)) say('tip', m.index, `♿ tabindex="${m[1]}" changes the order the Tab key moves in. Use 0 or leave it out, and put things in the HTML in the right order instead.`);
+}
+
+const NAMED = { black: '#000', white: '#fff', red: '#f00', green: '#008000', blue: '#00f', yellow: '#ff0', orange: '#ffa500', purple: '#800080', pink: '#ffc0cb', grey: '#808080', gray: '#808080', silver: '#c0c0c0', lime: '#0f0', aqua: '#0ff', cyan: '#0ff', navy: '#000080', maroon: '#800000', brown: '#a52a2a', gold: '#ffd700', lightgrey: '#d3d3d3', lightgray: '#d3d3d3', darkgrey: '#a9a9a9', darkgray: '#a9a9a9' };
+/** A CSS colour as [r, g, b], or null for anything this doesn't understand. */
+export function cssColour(v) {
+  const t = String(v || '').trim().toLowerCase().replace(/\s*!important$/, '');
+  if (NAMED[t]) return hexToRgb(NAMED[t]);
+  if (/^#[0-9a-f]{3}$|^#[0-9a-f]{6}$/.test(t)) return hexToRgb(t);
+  const m = /^rgba?\(\s*(\d+)[\s,]+(\d+)[\s,]+(\d+)\s*(?:[,/]\s*([\d.]+%?)\s*)?\)$/.exec(t);
+  if (m && (m[4] == null || parseFloat(m[4]) >= (m[4].endsWith('%') ? 100 : 1))) return [m[1], m[2], m[3]].map(Number);
+  return null;
+}
+function contrastChecks(text, src, out) {
+  for (const rm of text.matchAll(/([^{}]*)\{([^{}]*)\}/g)) {
+    const get = (re) => [...rm[2].matchAll(re)].map((x) => x[1]).pop();
+    const fg = cssColour(get(/(?:^|;|\s)color\s*:\s*([^;]+)/gi));
+    const bgv = get(/background(?:-color)?\s*:\s*([^;]+)/gi);
+    const bg = cssColour(bgv) || (bgv && cssColour(bgv.trim().split(/\s+/)[0]));
+    if (!fg || !bg) continue;
+    const c = contrast(fg, bg);
+    if (c < 4.5) out.push({ level: c < 3 ? 'warn' : 'tip', line: lineAt(src, rm.index + rm[1].search(/\S|$/)), text: `♿ ${rm[1].trim().slice(0, 30) || 'This rule'}: the text colour on its background has a contrast of ${c.toFixed(1)} to 1. Aim for 4.5 or more so everyone can read it.` });
+  }
 }
 
 const RANK = { error: 0, warn: 1, tip: 2 };
@@ -178,7 +226,7 @@ export function webCheckPanel({ getFile, exists, goTo, onClose }) {
     'div',
     { class: 'dbg-panel wc-panel' },
     el('div', { class: 'dbg-head' }, el('strong', {}, '🩺 Check my page'), el('button', { class: 'icon', type: 'button', title: 'Close', onclick: () => onClose?.() }, '✕')),
-    el('p', { class: 'muted small' }, 'Finds common mistakes in your web page: tags that are never closed, pictures without alt text, links to files that don’t exist, and more.'),
+    el('p', { class: 'muted small' }, 'Finds common mistakes in your web page: tags that are never closed, pictures without alt text, links to files that don’t exist, and more. ♿ marks things that make a page hard to use with a screen reader or keyboard, or hard to read.'),
     el('div', { class: 'row' }, el('button', { class: 'btn small primary', type: 'button', onclick: run }, '🩺 Check again')),
     head,
     list,

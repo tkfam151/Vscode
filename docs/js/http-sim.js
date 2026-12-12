@@ -237,3 +237,93 @@ export const CHALLENGES = [
   ['Send broken JSON and get a 400', 'POST with a body that has a mistake, like single quotes', (log) => log.some((r) => r.status === 400 && /JSON/.test(r.error || ''))],
   ['Read the private marks', `GET /api/marks with the header  Authorization: Bearer ${TOKEN}`, (log) => log.some((r) => r.path === '/api/marks' && r.status === 200)],
 ];
+
+// ---- API tests: small checks written as text ----
+export const SAMPLE_TESTS = `# Each test starts with a request, then "expect" lines.
+GET /api/students
+expect status == 200
+expect body.length == 5
+expect body[0].name == "Ploy"
+
+POST /api/students
+body {"name": "Kai", "class": "7A"}
+expect status == 201
+expect body.id exists
+
+GET /api/marks
+expect status == 401`;
+
+/** Follow a path like body[0].name or headers["Content-Type"] into a value. */
+function dig(root, path) {
+  let v = root;
+  const re = /\.([A-Za-z_$][\w$-]*)|\[(\d+)\]|\["([^"]*)"\]/y;
+  let i = 0;
+  while (i < path.length) {
+    re.lastIndex = i;
+    const m = re.exec(path);
+    if (!m) throw new Error(`can't read "${path.slice(i)}"`);
+    const key = m[1] ?? (m[2] != null ? Number(m[2]) : m[3]);
+    v = v == null ? undefined : v[key];
+    i = re.lastIndex;
+  }
+  return v;
+}
+
+/** Run the tests in `text` one after another on a fresh pretend API. */
+export function runApiTests(text) {
+  let api = newApi();
+  const tests = [];
+  let cur = null;
+  const finish = () => {
+    if (!cur) return;
+    const res = request(api, cur.req);
+    api = res.api;
+    let body;
+    try {
+      body = res.body ? JSON.parse(res.body) : undefined;
+    } catch {
+      body = res.body;
+    }
+    const root = { status: res.status, body, headers: res.headers };
+    for (const c of cur.checks) {
+      if (c.problem) continue;
+      try {
+        const got = dig(root[c.root], c.path);
+        if (c.op === 'exists') c.ok = got !== undefined;
+        else if (c.op === 'missing') c.ok = got === undefined;
+        else {
+          const want = parseJSON(c.value);
+          if (!want.ok) throw new Error(`${c.value} is not a value: put text in "double quotes"`);
+          const w = want.value;
+          c.ok = { '==': JSON.stringify(got) === JSON.stringify(w), '!=': JSON.stringify(got) !== JSON.stringify(w), '>': got > w, '<': got < w, '>=': got >= w, '<=': got <= w }[c.op];
+        }
+        c.got = got === undefined ? 'nothing there' : JSON.stringify(got);
+      } catch (e) {
+        c.ok = false;
+        c.problem = e.message;
+      }
+    }
+    cur.status = res.status;
+    tests.push(cur);
+    cur = null;
+  };
+  String(text).split('\n').forEach((raw, n) => {
+    const line = raw.trim();
+    if (!line || line.startsWith('#')) return;
+    const req = /^(GET|POST|PUT|DELETE)\s+(\S+)$/i.exec(line);
+    if (req) {
+      finish();
+      cur = { title: `${req[1].toUpperCase()} ${req[2]}`, line: n + 1, req: { method: req[1].toUpperCase(), url: req[2], headers: '', body: '' }, checks: [] };
+      return;
+    }
+    if (!cur) return tests.push({ title: `Line ${n + 1}`, line: n + 1, checks: [{ text: line, ok: false, problem: 'Start a test with a request line, like GET /api/students' }] });
+    let m;
+    if ((m = /^header\s+(.+)$/i.exec(line))) cur.req.headers += `${m[1]}\n`;
+    else if ((m = /^body\s+(.+)$/i.exec(line))) cur.req.body = m[1];
+    else if ((m = /^expect\s+((?:status|body|headers)\S*)\s+(exists|missing)$/i.exec(line))) cur.checks.push({ text: line, path: m[1].replace(/^(status|body|headers)/, ''), root: m[1].match(/^(status|body|headers)/)[1], op: m[2].toLowerCase() });
+    else if ((m = /^expect\s+((?:status|body|headers)\S*)\s*(==|!=|>=|<=|>|<)\s*(.+)$/i.exec(line))) cur.checks.push({ text: line, path: m[1].replace(/^(status|body|headers)/, ''), root: m[1].match(/^(status|body|headers)/)[1], op: m[2], value: m[3].trim() });
+    else cur.checks.push({ text: line, ok: false, problem: 'I don\'t understand this line. Try: expect status == 200' });
+  });
+  finish();
+  return tests;
+}

@@ -2963,3 +2963,52 @@ tr.sel td { background: color-mix(in srgb, var(--primary) 8%, #fff); font-weight
 .pv-sizes .icon[aria-pressed=true] { background: var(--pill-bg); }
 .pv-sizes[hidden] { display: none; }
 #preview { overflow: hidden; }
+
+/* bitwise lab */
+.bw-grid { display: grid; grid-template-columns: auto auto 1fr; gap: 6px 10px; align-items: center; margin: 8px 0; }
+.bw-row { display: flex; gap: 3px; }
+.bw-bit { width: 30px; height: 34px; font: 600 15px ui-monospace, monospace; border: 1px solid var(--line, #ccc); border-radius: 6px; background: #fff; cursor: pointer; }
+.bw-bit.on { background: #dbeafe; border-color: #3b82f6; }
+.bw-row.res .bw-bit { background: #f0fdf4; }
+.bw-row.res .bw-bit.on { background: #bbf7d0; border-color: #16a34a; }
+.bw-bit:disabled { cursor: default; color: inherit; }
+.bw-shift { width: 70px; }
+.bw-q { font-size: 1.3em; margin: 4px 0; }
+.bw-ans { width: 100px; }
+.bw-log { max-height: 160px; overflow: auto; }
+
+/* heaps in the data structures lab */
+.ds-steps { margin: 6px 0; padding-left: 20px; }
+.ds-heaparr { grid-template-columns: repeat(auto-fill, minmax(44px, 1fr)); }
+
+/* API tests in the HTTP lab */
+.ht-test { border-left: 3px solid var(--line, #dee2e6); padding: 2px 0 2px 10px; margin: 8px 0; }
+.ht-checks { list-style: none; padding-left: 0; margin: 4px 0; }
+
+/* cookies lab */
+.ck-two { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; margin-top: 8px; }
+.ck-page { border: 1px solid var(--line, #dee2e6); border-radius: 8px; padding: 0 12px 8px; margin-top: 8px; background: #fff; }
+.ck-bar { background: #f1f3f5; margin: 0 -12px; padding: 4px 12px; border-radius: 8px 8px 0 0; }
+.ck-val { width: 100%; min-width: 90px; }
+.ck-wire { white-space: pre-wrap; background: #f8f9fa; padding: 8px; border-radius: 6px; }
+
+/* responsive tab in the CSS layout lab */
+.rs-holder { overflow: hidden; border: 1px dashed var(--line, #ced4da); border-radius: 8px; margin: 8px 0; background: #fff; }
+.rs-frame { height: 300px; border: 0; transform-origin: 0 0; display: block; background: #fff; }
+.rs-media { list-style: none; padding-left: 0; margin: 4px 0; }
+.rs-media li.on { font-weight: 600; }
+
+/* form builder lab */
+.fm-frame { width: 100%; min-height: 260px; border: 1px solid var(--line, #dee2e6); border-radius: 8px; background: #fff; }
+
+/* events lab */
+.ev-things { align-items: stretch; gap: 10px; margin: 8px 0; }
+.ev-area { flex: 1; min-width: 160px; min-height: 70px; border: 2px dashed #74c0fc; border-radius: 8px; display: grid; place-items: center; background: #e7f5ff; user-select: none; }
+.ev-log { max-height: 240px; overflow: auto; padding-left: 22px; }
+.ev-nest { border: 2px solid #adb5bd; border-radius: 10px; padding: 8px 14px 14px; margin-top: 4px; transition: background 0.2s; cursor: pointer; }
+.ev-outer { background: #f8f9fa; } .ev-middle { background: #fff3bf; } .ev-inner { background: #d3f9d8; }
+.ev-nest.ev-flash { background: #ffc9c9; }
+
+/* find a lab, and New badges, on the labs page */
+.lab-find { width: 100%; max-width: 420px; margin: 4px 0 8px; padding: 8px 12px; font-size: 1rem; border: 1px solid var(--line, #ced4da); border-radius: 8px; }
+.lab-new { display: inline-block; margin-left: 6px; padding: 1px 7px; border-radius: 999px; background: #d3f9d8; color: #2b8a3e; font-size: 0.7rem; font-weight: 700; vertical-align: middle; }
