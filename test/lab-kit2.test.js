@@ -92,3 +92,52 @@ test('accessibility checks in Check my page', async () => {
   assert.match(checkCss('h1 { color: yellow; background: #fff; }')[0].text, /contrast/);
   assert.equal(checkCss('h1 { color: #222; background: #fff; }').length, 0);
 });
+
+test('python slicing', async () => {
+  const { sliceIndexes } = await import('../docs/js/lab-kit.js');
+  const s = 'Hello, world';
+  const take = (...a) => sliceIndexes(s.length, ...a).map((i) => s[i]).join('');
+  assert.equal(take(0, 5), 'Hello');
+  assert.equal(take(-5, null), 'world');
+  assert.equal(take(null, null, -1), 'dlrow ,olleH');
+  assert.equal(take(null, null, 2), 'Hlo ol');
+  assert.equal(take(7, 2), '');
+  assert.equal(take(-3, -100, -1), 'row ,olleH');
+  assert.equal(take(100, null), '');
+  assert.throws(() => take(0, 1, 0));
+});
+
+test('file paths', async () => {
+  const { resolvePath, relativePath } = await import('../docs/js/lab-kit.js');
+  assert.equal(resolvePath('pages/about.html', '../images/cat.png'), 'images/cat.png');
+  assert.equal(resolvePath('index.html', 'pages/about.html'), 'pages/about.html');
+  assert.equal(resolvePath('index.html', '../x.png'), null);
+  assert.equal(resolvePath('pages/a/b.html', '/style.css'), 'style.css');
+  assert.equal(relativePath('pages/about.html', 'images/cat.png'), '../images/cat.png');
+  assert.equal(relativePath('index.html', 'pages/about.html'), 'pages/about.html');
+  assert.equal(relativePath('pages/a.html', 'pages/b.html'), 'b.html');
+});
+
+test('big-O guess', async () => {
+  const { bigOGuess } = await import('../docs/js/lab-kit.js');
+  const ns = [1, 2, 4, 8, 16, 32, 64];
+  assert.equal(bigOGuess(ns, ns.map(() => 3)), 'O(1)');
+  assert.equal(bigOGuess(ns, ns.map((n) => 2 * n + 3)), 'O(n)');
+  assert.equal(bigOGuess(ns, ns.map((n) => n * n + n + 2)), 'O(n²)');
+  assert.equal(bigOGuess(ns, ns.map((n) => 2 * Math.floor(Math.log2(n)) + 4)), 'O(log n)');
+  assert.equal(bigOGuess(ns, ns.map((n) => n ** 3)), 'O(n³)');
+});
+
+test('json table', async () => {
+  const { jsonTable } = await import('../docs/js/lab-kit.js');
+  const t = jsonTable([{ name: 'Ploy', marks: [9, 8], home: { city: 'Bangkok' } }, { name: 'Sam', age: 12 }]);
+  assert.deepEqual(t.cols, ['name', 'marks', 'home.city', 'age']);
+  assert.deepEqual(t.rows[0], ['Ploy', '9, 8', 'Bangkok', undefined]);
+  assert.equal(jsonTable(5), null);
+});
+
+test('box model sizes', async () => {
+  const { boxSizes } = await import('../docs/js/lab-kit.js');
+  assert.deepEqual(boxSizes({ width: 200, padding: 20, border: 5, margin: 10, borderBox: false }), { content: 200, outer: 250, space: 270 });
+  assert.deepEqual(boxSizes({ width: 200, padding: 20, border: 5, margin: 10, borderBox: true }), { content: 150, outer: 200, space: 220 });
+});

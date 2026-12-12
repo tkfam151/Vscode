@@ -30,6 +30,9 @@ export const LABS = [
   ['cpu', '🖥', 'Tiny CPU', 'Watch fetch, decode and execute step by step, with PC, MAR, MDR, CIR, ACC and memory.', 'labcpu', () => import('./lab-cpu.js'), 'exam'],
   ['structures', '🧱', 'Data structures', 'Stacks, circular queues, linked lists and binary search trees, drawn as you change them.', 'labstructures', () => import('./lab-structures.js'), 'exam'],
   ['recursion', '🌀', 'Recursion view', 'Run a Python function and watch the calls stack up and unwind, with a call tree.', 'labrecursion', () => import('./lab-recursion.js'), 'exam'],
+  ['strings', '🔤', 'Strings lab', 'Python string methods on your own text, and slicing drawn on the letters with positive and negative indexes, plus a quiz.', 'labstrings', () => import('./lab-strings.js'), 'exam'],
+  ['lists', '📚', 'Lists lab', 'A Python list drawn as boxes: run append, pop, sort and the rest and see what changes and what each gives back.', 'lablists', () => import('./lab-lists.js'), 'exam'],
+  ['types', '🏷', 'Types and casting', 'The type of any Python value, what int(), float(), str() and bool() turn it into, and a guess-the-type quiz.', 'labtypes', () => import('./lab-types.js'), 'exam'],
   ['memory', '🧠', 'Memory diagrams', 'Step through Python and see each name as an arrow to its object, so shared lists and class objects make sense.', 'labmemory', () => import('./lab-memory.js'), 'exam'],
   ['schedule', '🗂', 'CPU scheduling', 'First come first served, shortest job, shortest remaining time and round robin as timelines, with the waiting times.', 'labschedule', () => import('./lab-schedule.js'), 'exam'],
   ['parse', '🌳', 'Tokeniser and parser', 'Split a line of code into tokens, see its syntax tree, then work it out in postfix on a stack.', 'labparse', () => import('./lab-parse.js'), 'exam'],
@@ -39,6 +42,8 @@ export const LABS = [
   ['chatbot', '🤖', 'Chatbot builder', 'Build a rule-based chatbot from keywords, patterns and replies, chat with it, and get it as Python. No AI.', 'chatbot', () => import('./lab-chatbot.js'), 'make'],
   ['git', '🌿', 'Git playground', 'Type real Git commands and watch commits, branches, merges and conflicts appear as a drawing, with challenges.', 'labgit', () => import('./lab-git.js'), 'make'],
   ['html', '🌲', 'HTML tree', 'Type HTML and see the tree of tags (the DOM) beside the page, with unclosed tags pointed out and challenges.', 'labhtml', () => import('./lab-html.js'), 'make'],
+  ['selectors', '🎯', 'CSS selectors game', 'Write a CSS selector that picks exactly the starred tags of a small page, over 12 levels from p to :nth-child.', 'labselectors', () => import('./lab-selectors.js'), 'make'],
+  ['paths', '📁', 'File paths', 'Relative and absolute paths on a pretend website folder: follow ../ step by step, then write paths for links and pictures.', 'labpaths', () => import('./lab-paths.js'), 'make'],
   ['forms', '🧾', 'Form builder', 'Write an HTML form, fill it in and see exactly what it sends: the name=value pairs, GET or POST, and what stops it sending.', 'labforms', () => import('./lab-forms.js'), 'make'],
   ['events', '🖱', 'JavaScript events', 'Click, type and move the mouse to see the events that fire, what each one carries, the addEventListener code, and how clicks bubble.', 'labevents', () => import('./lab-events.js'), 'make'],
   ['http', '📡', 'HTTP and JSON', 'Send GET, POST, PUT and DELETE to a pretend school API, read status codes and JSON, and see it as fetch() code.', 'labhttp', () => import('./lab-http.js'), 'make'],
@@ -48,7 +53,7 @@ export const LABS = [
 ];
 
 /** The newest labs, marked New on the labs page. */
-const NEW_LABS = new Set(['bitwise', 'cookies', 'forms', 'events', 'git', 'http', 'html', 'memory']);
+const NEW_LABS = new Set(['strings', 'lists', 'types', 'selectors', 'paths', 'bitwise', 'cookies', 'forms', 'events']);
 
 /** Labs switched on in at least one of the user's classes (all of them with no classes). */
 async function labsOn(backend) {
@@ -88,7 +93,7 @@ export function labsView({ backend, page, lab }) {
         }
         none.hidden = shown > 0;
       };
-      return body.replaceChildren(h('p', { class: 'muted' }, 'Hands-on pages for the theory side of computer science. Use them in lessons, on the board, or to revise.'), find, none, ...groups);
+      return body.replaceChildren(h('p', { class: 'muted' }, 'Hands-on pages for the theory side of computer science. Use them in lessons, on the board, or to revise. ', h('a', { href: '#/whats-new', class: 'lab-whatsnew' }, '🆕 What’s new')), find, none, ...groups);
     }
     const [k, icon, name, , , load] = one;
     try {

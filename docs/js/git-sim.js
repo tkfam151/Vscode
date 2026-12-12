@@ -305,6 +305,7 @@ export function run(prev, line) {
         if (name === s.head) return { state: prev, out: [`error: Cannot delete branch '${name}': you are on it.`] };
         if (rest[0] === '-d' && s.branches[name] && !ancestors(s, headId(s)).has(s.branches[name])) return { state: prev, out: [`error: The branch '${name}' is not fully merged.`, `If you are sure you want to delete it, run 'git branch -D ${name}'.`] };
         delete s.branches[name];
+        if (rest[0] === '-d') s.done.deleted = true;
         return { state: s, out: [`Deleted branch ${name}.`] };
       }
       if (!okName(name)) return { state: prev, out: [`fatal: '${name}' is not a valid branch name.`] };
@@ -358,6 +359,7 @@ export function run(prev, line) {
       for (const f of list) {
         if (staged) {
           if (!(f in s.index) && !(f in head)) return { state: prev, out: [`error: pathspec '${f}' did not match any file(s) known to git`] };
+          if (!same(s.index[f], head[f])) s.done.unstaged = true;
           if (f in head) s.index[f] = head[f];
           else delete s.index[f];
         } else {
@@ -396,6 +398,9 @@ export const CHALLENGES = [
   ['Make a merge commit', 'Commit on main AND on another branch, then merge: the new commit has two parents', (s) => Object.values(s.commits).some((c) => c.parents.length === 2)],
   ['Fix a merge conflict', 'Change the same line on two branches, merge, edit the file to keep the right lines, git add it and git commit', (s) => !!s.done.resolved],
   ['Throw away a change with git restore', 'Change a committed file, then git restore <file> to put it back', (s) => !!s.done.restored],
+  ['Take a file back out of the staging area', 'Change a file, git add it, then git restore --staged <file> (the change stays in the folder)', (s) => !!s.done.unstaged],
+  ['Tidy up: delete a branch once it is merged', 'Merge a branch into main, then git branch -d <name>', (s) => !!s.done.deleted],
+  ['Merge two different branches into main', 'Make two branches, commit on each and on main, then merge both: two merge commits', (s) => Object.values(s.commits).filter((c) => c.parents.length === 2).length >= 2],
 ];
 
 /** A ready-made repository where merging feature into main gives a conflict. */

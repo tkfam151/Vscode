@@ -1,0 +1,41 @@
+// 🆕 What's new: the newest coding and website features, newest first, each with a link to try it.
+// Opened from the CS labs page (#/whats-new). Add a line at the top of NEWS when a feature ships.
+import { h } from './assignments.js';
+
+/** [date, icon, name, what it does, link]. Newest first. */
+export const NEWS = [
+  ['2026-12-12', '📦', 'Box model tab', 'In the CSS layout lab: drag margin, border and padding and see content-box against border-box.', '#/labs/layout'],
+  ['2026-12-12', '⏱', 'Big-O of your own code', 'In the algorithm speed lab: run your Python for growing n, count the steps and get a guess at its order.', '#/labs/speed'],
+  ['2026-12-12', '🎯', 'CSS selectors game', 'Write a selector that picks exactly the highlighted tags, over 10 levels.', '#/labs/selectors'],
+  ['2026-12-12', '📁', 'File paths lab', 'Relative and absolute paths on a pretend website folder, so links and pictures stop breaking.', '#/labs/paths'],
+  ['2026-12-12', '📋', 'JSON as a table', 'In the HTTP lab: any JSON reply shown as a table you can sort.', '#/labs/http'],
+  ['2026-12-12', '🏷', 'Types and casting lab', 'See the type of any Python value and what int(), float(), str() and bool() turn it into.', '#/labs/types'],
+  ['2026-12-12', '📚', 'Lists lab', 'Python list methods drawn as boxes, with indexes and what each method gives back.', '#/labs/lists'],
+  ['2026-12-12', '🔤', 'Strings lab', 'Python string methods to try, and slicing with positive and negative indexes drawn on the letters.', '#/labs/strings'],
+  ['2026-12-12', '🌿', 'More Git challenges', 'Unstage a file, delete a merged branch, and merge two branches into main.', '#/labs/git'],
+  ['2026-12-12', '✨', 'Smooth motion', 'Small animations on every page: ticks, ripples, shakes on errors and confetti when all checks pass.', ''],
+  ['2026-12-12', '🖱', 'JavaScript events lab', 'See events as they fire, with their facts, addEventListener code and bubbling.', '#/labs/events'],
+  ['2026-12-12', '🧾', 'Form builder lab', 'Write a form and see exactly what it sends with GET or POST.', '#/labs/forms'],
+  ['2026-12-12', '🍪', 'Cookies and sessions lab', 'A pretend login that shows the cookie and why session ids are safer.', '#/labs/cookies'],
+  ['2026-12-12', '🔧', 'Bitwise lab', 'AND, OR, XOR, NOT and shifts on clickable bits, plus flags and masks.', '#/labs/bitwise'],
+  ['2026-12-12', '♿', 'Accessibility checks', 'Check my page now points out missing alt text, labels and low-contrast text.', ''],
+  ['2026-12-12', '💉', 'SQL injection demo', 'In the SQL playground: break a pretend login, then fix it.', '#/labs/sql'],
+  ['2026-12-11', '🌿', 'Git playground', 'Real Git commands drawn as a picture of commits and branches.', '#/labs/git'],
+  ['2026-12-11', '📡', 'HTTP and JSON lab', 'Send requests to a pretend school API and read the replies.', '#/labs/http'],
+  ['2026-12-11', '📱', 'Device preview sizes', 'See a web page as a phone, tablet or laptop would show it.', ''],
+];
+
+export function whatsNewView({ page }) {
+  const days = [...new Set(NEWS.map((n) => n[0]))];
+  const nice = (d) => new Date(`${d}T12:00:00`).toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' });
+  return page(
+    h('h2', {}, '🆕 What’s new'),
+    h('p', {}, h('a', { href: '#/labs' }, '← CS labs')),
+    h('p', { class: 'muted' }, 'The newest coding and website features in ClassCode, newest first.'),
+    ...days.map((d) =>
+      h('section', { class: 'card wn-day' },
+        h('h3', {}, nice(d)),
+        h('ul', { class: 'wn-list' }, NEWS.filter((n) => n[0] === d).map(([, icon, name, text, link]) =>
+          h('li', {}, h('span', { class: 'wn-icon', 'aria-hidden': 'true' }, icon), h('div', {}, link ? h('a', { href: link }, h('b', {}, name)) : h('b', {}, name), h('div', { class: 'muted small' }, text))))))),
+  );
+}
