@@ -17,6 +17,7 @@ import { stepsCard } from './steps.js';
 import { clearSnapshots } from './offline.js';
 import { journalView, classJournalsView, kudosView, kudosCard, spotlightLine, portfolioView } from './student.js';
 import { featureOn, applyFeatures } from './features.js';
+import { installMotion } from './motion.js';
 import { schoolSettingsView } from './orgs.js';
 // mark an element as part of a feature a school can switch off
 const feat = (key, el) => (el && (el.dataset.feature = key), el);
@@ -2051,3 +2052,6 @@ try {
 if (me && !school && me.orgId && me.role !== 'student') homeOrg = await backend.getOrg(me.orgId).catch(() => null);
 render();
 loadTheme();
+
+// ✨ smooth motion on this page (motion.js)
+installMotion();

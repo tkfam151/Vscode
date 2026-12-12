@@ -19,6 +19,7 @@
 /* global Terminal, FitAddon, monaco, require, marked */
 
 import { applyReading } from './aids.js';
+import { installMotion } from './motion.js';
 import { DATASETS } from './datasets.js';
 import { watchFocus } from './term.js';
 import { askChecklist, peerHelpers } from './teach.js';
@@ -3397,3 +3398,6 @@ function addedLines(a, b) {
   }
   return out;
 }
+
+// ✨ smooth motion on this page (motion.js)
+installMotion();
