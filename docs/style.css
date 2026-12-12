@@ -2997,3 +2997,6 @@ tr.sel td { background: color-mix(in srgb, var(--primary) 8%, #fff); font-weight
 .rs-frame { height: 300px; border: 0; transform-origin: 0 0; display: block; background: #fff; }
 .rs-media { list-style: none; padding-left: 0; margin: 4px 0; }
 .rs-media li.on { font-weight: 600; }
+
+/* form builder lab */
+.fm-frame { width: 100%; min-height: 260px; border: 1px solid var(--line, #dee2e6); border-radius: 8px; background: #fff; }
