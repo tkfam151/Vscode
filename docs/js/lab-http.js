@@ -4,7 +4,7 @@
 // shows it as a tree; clicking a value gives the code to reach it. Nothing leaves the browser.
 import { h } from './assignments.js';
 import { panel, best, labTabs } from './labs.js';
-import { newApi, request, rawRequest, asCode, parseJSON, accessPath, splitUrl, STATUS, CHALLENGES } from './http-sim.js';
+import { newApi, request, rawRequest, asCode, parseJSON, accessPath, splitUrl, STATUS, CHALLENGES, runApiTests, SAMPLE_TESTS } from './http-sim.js';
 
 const DONE = 'classcode_lab_http_done';
 const EXAMPLES = [
@@ -118,9 +118,50 @@ function jsonTab() {
     ta, out);
 }
 
+// 🧪 API tests: write a request and "expect" lines, run them all, see which pass.
+const TESTS_KEY = 'classcode_lab_http_tests';
+function testsTab() {
+  const ta = h('textarea', { class: 'mono', rows: 14, spellcheck: 'false', autocapitalize: 'off', 'aria-label': 'Tests' }, localStorage.getItem(TESTS_KEY) || SAMPLE_TESTS);
+  const out = h('div', { 'aria-live': 'polite' });
+  const run = () => {
+    try {
+      localStorage.setItem(TESTS_KEY, ta.value);
+    } catch {}
+    const tests = runApiTests(ta.value);
+    const all = tests.flatMap((t) => t.checks);
+    const pass = all.filter((c) => c.ok).length;
+    out.replaceChildren(
+      h('p', { class: `ht-status small ${pass === all.length && all.length ? 'ok' : 'bad'}` }, all.length ? `${pass === all.length ? '✅' : '❌'} ${pass} of ${all.length} checks passed.` : 'Write a request line, then some expect lines.'),
+      ...tests.map((t) => h('div', { class: 'ht-test' },
+        h('div', { class: 'mono small' }, h('b', {}, t.title), t.status ? h('span', { class: 'muted' }, `  →  ${t.status} ${STATUS[t.status]?.[0] || ''}`) : ''),
+        h('ul', { class: 'small ht-checks' }, t.checks.map((c) => h('li', { class: c.ok ? 'ok-line' : 'error' }, c.ok ? '✓ ' : '✗ ', h('code', {}, c.text), c.ok ? '' : h('span', {}, c.problem ? `: ${c.problem}` : `: got ${c.got}`)))),
+      )),
+    );
+  };
+  run();
+  ta.onkeydown = (e) => e.key === 'Enter' && (e.ctrlKey || e.metaKey) && (e.preventDefault(), run());
+  return panel('🧪 API tests',
+    h('p', { class: 'small muted' }, 'Programmers write tests that call an API and check the answer. Each test is a request, then expect lines. The tests run in order on a fresh copy of the pretend API, so a POST changes what later tests see.'),
+    ta,
+    h('div', { class: 'row' }, h('button', { class: 'btn primary', type: 'button', onclick: run, title: 'Ctrl+Enter' }, '▶ Run the tests'), h('button', { class: 'btn', type: 'button', onclick: () => ((ta.value = SAMPLE_TESTS), run()) }, 'Start again')),
+    out,
+    h('details', { class: 'small' }, h('summary', {}, 'What you can write'), h('table', { class: 'grid-table small mono' }, [
+      ['GET /api/students/1', 'a request (GET, POST, PUT or DELETE)'],
+      ['header Authorization: Bearer letmein', 'a header for that request'],
+      ['body {"name": "Kai", "class": "7A"}', 'JSON to send with POST or PUT'],
+      ['expect status == 200', 'the status code'],
+      ['expect body.length == 5', 'how many items came back'],
+      ['expect body[0].name == "Ploy"', 'a value (text in double quotes)'],
+      ['expect body.id exists', 'a field is there (or missing)'],
+      ['expect body.length >= 3', 'also != > < >= <='],
+    ].map(([a, b]) => h('tr', {}, h('td', {}, a), h('td', { class: 'muted' }, b))))),
+  );
+}
+
 export function lab() {
   return labTabs([
     ['📡 Requests', requestTab],
     ['🧾 JSON', jsonTab],
+    ['🧪 Tests', testsTab],
   ]);
 }

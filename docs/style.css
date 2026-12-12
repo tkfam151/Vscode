@@ -2980,3 +2980,7 @@ tr.sel td { background: color-mix(in srgb, var(--primary) 8%, #fff); font-weight
 /* heaps in the data structures lab */
 .ds-steps { margin: 6px 0; padding-left: 20px; }
 .ds-heaparr { grid-template-columns: repeat(auto-fill, minmax(44px, 1fr)); }
+
+/* API tests in the HTTP lab */
+.ht-test { border-left: 3px solid var(--line, #dee2e6); padding: 2px 0 2px 10px; margin: 8px 0; }
+.ht-checks { list-style: none; padding-left: 0; margin: 4px 0; }
