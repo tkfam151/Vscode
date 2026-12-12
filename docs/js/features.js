@@ -180,6 +180,7 @@ export const FEATURES = [
   ['milestones', '🚩 Project milestones', 'Split a long project into dated stages; students hand in each stage with a note, and the teacher sees everyone\'s progress and replies to each stage.'],
   ['cslabs', '🧪 CS labs', 'Hands-on computer science theory pages (switch each lab below on or off).'],
   ['labbases', '🔢 Lab: number bases', 'Binary, hex and denary, flipping bits, binary addition and shifts, negative numbers and overflow, and a 60-second drill.'],
+  ['labbitwise', '🔧 Lab: bitwise', 'AND, OR, XOR, NOT and shifts on clickable bits, flags and masks (set, clear, toggle, check), and a drill.'],
   ['labdata', '🖼 Lab: pictures, sound and text as data', 'Pixels and colour depth, file sizes, sound sampling, and characters as codes.'],
   ['labfilters', '🎞 Lab: image filters', 'Filters and kernels on a picture, with the maths for one pixel; your own picture stays on the device.'],
   ['labsort', '📶 Lab: sorting and searching', 'Step through sorting and searching methods and guess each step.'],

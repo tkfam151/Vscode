@@ -1,0 +1,83 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { bitOp, toBits, heapPush, heapPop, loginQuery, looksInjected, newSite, visit, closeBrowser, activeMedia, formRequest } from '../docs/js/lab-kit.js';
+import { runApiTests, SAMPLE_TESTS } from '../docs/js/http-sim.js';
+
+test('bitwise', () => {
+  assert.equal(bitOp('AND', 0b1100, 0b1010), 0b1000);
+  assert.equal(bitOp('OR', 0b1100, 0b1010), 0b1110);
+  assert.equal(bitOp('XOR', 0b1100, 0b1010), 0b0110);
+  assert.equal(bitOp('NOT', 0b00001111, 0), 0b11110000);
+  assert.equal(bitOp('SHL', 0b10000001, 1), 0b00000010);
+  assert.equal(bitOp('SHR', 13, 2), 3);
+  assert.equal(toBits(5, 8), '00000101');
+});
+
+test('heaps', () => {
+  let h = [];
+  for (const v of [5, 3, 8, 1, 9, 2]) h = heapPush(h, v).heap;
+  assert.equal(h[0], 1);
+  const out = [];
+  while (h.length) {
+    const r = heapPop(h);
+    out.push(r.top);
+    h = r.heap;
+  }
+  assert.deepEqual(out, [1, 2, 3, 5, 8, 9]);
+  const mx = heapPush(heapPush([], 4, true).heap, 7, true);
+  assert.equal(mx.heap[0], 7);
+  assert.match(mx.steps.join(' '), /swap/);
+  assert.equal(heapPop([]).top, undefined);
+});
+
+test('sql injection text', () => {
+  assert.equal(loginQuery('ploy', 'x'), "SELECT * FROM Users WHERE Username = 'ploy' AND Password = 'x';");
+  assert.ok(looksInjected("' OR '1'='1"));
+  assert.ok(!looksInjected('ploy'));
+});
+
+test('cookies and sessions', () => {
+  let s = newSite();
+  let r = visit(s, {}, { path: '/login', form: { user: 'ploy', pass: 'cat123' } });
+  assert.equal(r.status, 302);
+  assert.ok(r.jar.sid);
+  r = visit(r.site, r.jar, { path: '/' });
+  assert.equal(r.who, 'ploy');
+  assert.match(r.req.join('\n'), /Cookie: sid=/);
+  assert.equal(visit(r.site, r.jar, { path: '/secret' }).status, 403);
+  // a made-up session id gets nobody
+  assert.equal(visit(r.site, { sid: { value: 'abc' } }, { path: '/' }).who, null);
+  // the unsafe way: change the cookie and you are admin
+  const bad = visit(newSite(), { user: { value: 'admin' } }, { path: '/secret', mode: 'name' });
+  assert.equal(bad.status, 200);
+  assert.deepEqual(closeBrowser(r.jar), {});
+  const kept = visit(newSite(), {}, { path: '/login', form: { user: 'sam', pass: 'dog456', remember: 'on' } });
+  assert.ok(closeBrowser(kept.jar).sid);
+  const out = visit(r.site, r.jar, { path: '/logout' });
+  assert.deepEqual(out.jar, {});
+  assert.equal(visit(s, {}, { path: '/login', form: { user: 'ploy', pass: 'no' } }).status, 401);
+});
+
+test('media queries', () => {
+  const css = '@media (max-width: 600px) { a{} } @media (min-width: 601px) and (max-width: 900px) { b{} }';
+  assert.deepEqual(activeMedia(css, 500).map((x) => x.active), [true, false]);
+  assert.deepEqual(activeMedia(css, 700).map((x) => x.active), [false, true]);
+});
+
+test('forms', () => {
+  assert.equal(formRequest({ method: 'get', action: '/search', pairs: [['q', 'cats & dogs']] }).url, '/search?q=cats+%26+dogs');
+  const p = formRequest({ method: 'POST', action: '/join', pairs: [['name', 'Ploy'], ['year', '7']] });
+  assert.equal(p.body, 'name=Ploy&year=7');
+  assert.match(p.lines.join('\n'), /Content-Length: 16/);
+});
+
+test('api tests', () => {
+  const r = runApiTests(SAMPLE_TESTS);
+  assert.equal(r.length, 3);
+  assert.ok(r.every((t) => t.checks.every((c) => c.ok)), JSON.stringify(r, null, 1));
+  const bad = runApiTests('GET /api/students/1\nexpect body.name == "Sam"\nexpect nonsense');
+  assert.equal(bad[0].checks[0].ok, false);
+  assert.equal(bad[0].checks[0].got, '"Ploy"');
+  assert.ok(bad[0].checks[1].problem);
+  assert.ok(runApiTests('expect status == 200')[0].checks[0].problem);
+});

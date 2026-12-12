@@ -2963,3 +2963,16 @@ tr.sel td { background: color-mix(in srgb, var(--primary) 8%, #fff); font-weight
 .pv-sizes .icon[aria-pressed=true] { background: var(--pill-bg); }
 .pv-sizes[hidden] { display: none; }
 #preview { overflow: hidden; }
+
+/* bitwise lab */
+.bw-grid { display: grid; grid-template-columns: auto auto 1fr; gap: 6px 10px; align-items: center; margin: 8px 0; }
+.bw-row { display: flex; gap: 3px; }
+.bw-bit { width: 30px; height: 34px; font: 600 15px ui-monospace, monospace; border: 1px solid var(--line, #ccc); border-radius: 6px; background: #fff; cursor: pointer; }
+.bw-bit.on { background: #dbeafe; border-color: #3b82f6; }
+.bw-row.res .bw-bit { background: #f0fdf4; }
+.bw-row.res .bw-bit.on { background: #bbf7d0; border-color: #16a34a; }
+.bw-bit:disabled { cursor: default; color: inherit; }
+.bw-shift { width: 70px; }
+.bw-q { font-size: 1.3em; margin: 4px 0; }
+.bw-ans { width: 100px; }
+.bw-log { max-height: 160px; overflow: auto; }

@@ -6,6 +6,7 @@ import { featureOn } from './features.js';
 
 export const LABS = [
   ['bases', '🔢', 'Number bases', 'Binary, hex and denary: flip bits, add in binary, negative numbers, overflow and a timed drill.', 'labbases', () => import('./lab-bases.js')],
+  ['bitwise', '🔧', 'Bitwise lab', 'AND, OR, XOR, NOT and shifts on two numbers’ bits, flags and masks for on/off settings, and a quick drill.', 'labbitwise', () => import('./lab-bitwise.js')],
   ['data', '🖼', 'Pictures, sound and text as data', 'Draw pixels and see the binary, colour depth and file size, sound sampling, and characters as codes.', 'labdata', () => import('./lab-data.js')],
   ['filters', '🎞', 'Image filters', 'Greyscale, invert, blur, sharpen and edge detection on a picture, with the pixel maths for any spot you click.', 'labfilters', () => import('./lab-filters.js')],
   ['sort', '📶', 'Sorting and searching', 'Step through bubble, insertion and merge sort, linear and binary search. Guess each step.', 'labsort', () => import('./lab-sort.js')],
