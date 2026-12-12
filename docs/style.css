@@ -2976,3 +2976,7 @@ tr.sel td { background: color-mix(in srgb, var(--primary) 8%, #fff); font-weight
 .bw-q { font-size: 1.3em; margin: 4px 0; }
 .bw-ans { width: 100px; }
 .bw-log { max-height: 160px; overflow: auto; }
+
+/* heaps in the data structures lab */
+.ds-steps { margin: 6px 0; padding-left: 20px; }
+.ds-heaparr { grid-template-columns: repeat(auto-fill, minmax(44px, 1fr)); }

@@ -198,7 +198,7 @@ export const FEATURES = [
   ['lablife', '🧬 Lab: Game of Life', 'Conway\u2019s cellular automaton with patterns, other rules and the rules written in Python.'],
   ['labpseudo', '📝 Lab: pseudocode runner', 'Run exam-style pseudocode, step through it and see a trace table.'],
   ['labcpu', '🖥 Lab: tiny CPU', 'The fetch–decode–execute cycle with registers and memory.'],
-  ['labstructures', '🧱 Lab: data structures', 'Stacks, queues, linked lists and binary trees.'],
+  ['labstructures', '🧱 Lab: data structures', 'Stacks, queues, linked lists, binary trees and heaps (priority queues).'],
   ['labrecursion', '🌀 Lab: recursion view', 'The call stack and call tree of a recursive Python function.'],
   ['labmemory', '🧠 Lab: memory diagrams', 'Python stepped line by line with names drawn pointing at their objects: lists, dictionaries and class objects.'],
   ['labsql', '🗃 Lab: SQL playground', 'Query sample tables, with challenges, and a pretend login to break with SQL injection and then fix.'],

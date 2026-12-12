@@ -2,6 +2,7 @@
 // and a binary search tree with traversals.
 import { h } from './assignments.js';
 import { panel, labTabs, svg } from './labs.js';
+import { heapPush, heapPop } from './lab-kit.js';
 
 const SIZE = 8;
 const say = (el, text, bad) => ((el.textContent = text), (el.className = `small ${bad ? 'error' : 'ok-line'}`));
@@ -233,11 +234,61 @@ function tree() {
   );
 }
 
+// ⛰ A binary heap kept in a list: the smallest (or biggest) item is always at the top, which
+// makes it a priority queue. Each add or take shows the swaps.
+function heap() {
+  let items = [];
+  let max = false;
+  const val = h('input', { type: 'number', placeholder: 'A number', 'aria-label': 'Value' });
+  const steps = h('ol', { class: 'small ds-steps' });
+  const pic = h('div', { class: 'table-wrap' });
+  const arr = h('div', { class: 'ds-queue ds-heaparr' });
+  const kind = h('select', { 'aria-label': 'Heap kind', onchange: () => ((max = kind.value === 'max'), (items = []), (steps.innerHTML = ''), draw()) }, h('option', { value: 'min' }, 'Min-heap (smallest on top)'), h('option', { value: 'max' }, 'Max-heap (biggest on top)'));
+  const draw = () => {
+    arr.replaceChildren(...Array.from({ length: Math.max(8, items.length) }, (_, i) => h('div', { class: `ds-slot${i < items.length ? ' full' : ''}${i === 0 && items.length ? ' top' : ''}` }, h('span', { class: 'ds-i' }, String(i)), items[i] ?? '')));
+    if (!items.length) return pic.replaceChildren(h('p', { class: 'muted small' }, 'Add some numbers. Try 40, 15, 30, 5, 50, 10.'));
+    const depth = Math.floor(Math.log2(items.length)) + 1;
+    const W = Math.max(320, 2 ** (depth - 1) * 56);
+    const at = (i) => {
+      const d = Math.floor(Math.log2(i + 1));
+      const k = i + 1 - 2 ** d;
+      return [((k + 0.5) * W) / 2 ** d, 30 + d * 60];
+    };
+    const g = svg('svg', { viewBox: `0 0 ${W} ${depth * 60 + 10}`, width: W, class: 'ds-tree', role: 'img', 'aria-label': 'The heap as a tree' });
+    items.forEach((_, i) => i && g.append(svg('line', { x1: at(i)[0], y1: at(i)[1], x2: at((i - 1) >> 1)[0], y2: at((i - 1) >> 1)[1], stroke: '#adb5bd' })));
+    items.forEach((v, i) => g.append(svg('circle', { cx: at(i)[0], cy: at(i)[1], r: 18, class: i ? '' : 'ds-tlit', fill: '#e7f5ff', stroke: '#74c0fc', 'stroke-width': 2 }), svg('text', { x: at(i)[0], y: at(i)[1] + 5, 'text-anchor': 'middle', 'font-size': 14, 'font-weight': 700 }, String(v))));
+    pic.replaceChildren(g);
+  };
+  const show = (lines) => steps.replaceChildren(...lines.map((t) => h('li', {}, t)));
+  const add = () => {
+    if (val.value === '') return show(['Type a number first.']);
+    if (items.length >= 15) return show(['This heap is full (15 items) so the drawing fits.']);
+    const r = heapPush(items, Number(val.value), max);
+    items = r.heap;
+    show(r.steps);
+    val.value = '';
+    val.focus();
+    draw();
+  };
+  val.onkeydown = (e) => e.key === 'Enter' && add();
+  draw();
+  return panel(
+    '⛰ Heap (priority queue)',
+    h('div', { class: 'row' }, kind, val, h('button', { class: 'btn primary', type: 'button', onclick: add }, 'Add'), h('button', { class: 'btn', type: 'button', onclick: () => { const r = heapPop(items, max); items = r.heap; show(r.steps); draw(); } }, max ? 'Take the biggest' : 'Take the smallest')),
+    steps,
+    pic,
+    h('div', { class: 'small muted' }, 'The same heap as a list: the children of position i are at 2i + 1 and 2i + 2, and its parent is at (i − 1) // 2.'),
+    arr,
+    h('p', { class: 'muted small' }, 'Used for priority queues, such as the next-closest place in Dijkstra’s algorithm, and in heap sort. In Python: import heapq, heapq.heappush(h, x), heapq.heappop(h).'),
+  );
+}
+
 export function lab() {
   return labTabs([
     ['Stack', stack],
     ['Queue', queue],
     ['Linked list', linked],
     ['Binary tree', tree],
+    ['Heap', heap],
   ]);
 }
