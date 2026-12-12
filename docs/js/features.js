@@ -201,7 +201,7 @@ export const FEATURES = [
   ['labstructures', '🧱 Lab: data structures', 'Stacks, queues, linked lists and binary trees.'],
   ['labrecursion', '🌀 Lab: recursion view', 'The call stack and call tree of a recursive Python function.'],
   ['labmemory', '🧠 Lab: memory diagrams', 'Python stepped line by line with names drawn pointing at their objects: lists, dictionaries and class objects.'],
-  ['labsql', '🗃 Lab: SQL playground', 'Query sample tables, with challenges.'],
+  ['labsql', '🗃 Lab: SQL playground', 'Query sample tables, with challenges, and a pretend login to break with SQL injection and then fix.'],
   ['labdatasci', '📊 Lab: data lab', 'CSV data as a table, summaries and charts, and Python to explore it.'],
   ['spritemaker', '👾 Sprite maker', 'Pixel-art sprites with animation frames, saved as PNG, sprite sheet or Python game-kit code (in the CS labs).'],
   ['labgit', '🌿 Lab: Git playground', 'A pretend terminal for real Git commands: commits, branches, merges and conflicts drawn as you go, with challenges.'],
