@@ -55,6 +55,7 @@ import { Session, commandFor } from './shell.js';
 import { applyBrand } from './brand.js';
 import { materialsPanel, noteHtml } from './materials.js';
 import { chatBox, requestView } from './help.js';
+import { aiHelperPanel } from './aihelper.js';
 import { answer, STUDENT_TOPICS } from './faq.js';
 import { studentPoll } from './live.js';
 import { lessonPlayer } from './lessons.js';
@@ -1006,6 +1007,19 @@ async function main() {
 
   // ------------------------------------------------------------------- help --
   // The help robot (stored answers, nothing sent anywhere) and help requests to the class's teachers.
+  // the open file, for the AI helper
+  function openFile() {
+    return active && !isDataUrl(vfs.get(active) || '') ? { path: active, code: vfs.get(active) || '' } : null;
+  }
+  const aiOn = () => on('aihelper') && typeof backend.aiHelper === 'function';
+  // Teachers (and teachers' own spaces) get a Help tab with just the AI helper.
+  function setupAiOnly() {
+    $('viewHelp').hidden = false;
+    $('viewHelp').title = 'The AI helper';
+    let ai = null;
+    $('viewHelp').addEventListener('click', () => (ai ? ai.refresh() : $('helpView').append((ai = aiHelperPanel({ backend, getFile: openFile })).el)));
+  }
+
   function setupHelp() {
     $('viewHelp').hidden = false;
     const box = $('helpView');
@@ -1027,8 +1041,10 @@ async function main() {
     const pick = (which) => {
       botPane.hidden = which !== 'bot';
       askPane.hidden = which !== 'ask';
+      aiPane.hidden = which !== 'ai';
       botTab.classList.toggle('active', which === 'bot');
       askTab.classList.toggle('active', which === 'ask');
+      aiTab.classList.toggle('active', which === 'ai');
       if (which === 'ask') {
         unread(false);
         load();
@@ -1036,6 +1052,16 @@ async function main() {
     };
     botTab.onclick = () => pick('bot');
     askTab.onclick = () => pick('ask');
+    // ✨ the AI helper (a third tab, when the school hasn't switched it off)
+    const aiTab = el('button', { class: 'seg', type: 'button' }, '✨ AI helper');
+    const aiPane = el('div', { class: 'help-pane', hidden: true });
+    let ai = null;
+    aiTab.hidden = !aiOn();
+    aiTab.onclick = () => {
+      pick('ai');
+      if (!ai) aiPane.append((ai = aiHelperPanel({ backend, getFile: openFile })).el);
+      else ai.refresh();
+    };
 
     // the robot
     let lastQuestion = '';
@@ -1110,7 +1136,7 @@ async function main() {
     );
     msg.addEventListener('keydown', (ev) => ev.key === 'Enter' && (ev.ctrlKey || ev.metaKey) && form.requestSubmit());
     askPane.append(form, el('div', { class: 'small muted help-mine' }, 'My requests'), list);
-    box.append(el('div', { class: 'segs help-segs' }, botTab, askTab), botPane, askPane);
+    box.append(el('div', { class: 'segs help-segs' }, botTab, askTab, aiTab), botPane, askPane, aiPane);
     if (on('helpers') && info.classId) box.append(peerHelpers({ backend, classId: info.classId, me: user }));
 
     let sig = '';
@@ -2448,6 +2474,7 @@ async function main() {
 
     // ---- sidebar: the help robot and help requests (students) ----
     if (!isStarter && info.role === 'student' && !ownTeacherSpace && on('help')) setupHelp();
+    else if (!isStarter && aiOn()) setupAiOnly();
 
     // ---- sidebar: the student's assignments ----
     if (info.role === 'student' && !ownTeacherSpace && on('assignments')) setupWork();
