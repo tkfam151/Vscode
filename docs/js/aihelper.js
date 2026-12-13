@@ -46,18 +46,44 @@ const download = (name, text) => {
 };
 
 /**
- * Files the AI wrote in its answer: code blocks whose first line is the language and file=PATH
- * (```python file=capstone/main.py). -> [{ path, lang, code }]
+ * Files the AI wrote in its answer: code blocks whose first line is the language and file=PATH,
+ * fenced with three or more backticks (````python file=capstone/main.py) and closed by a line of the same fence.
+ * In a three-backtick block, a ```lang line inside opens a block of the file's own, closed by the next bare ```.
+ * -> [{ path, lang, code }], plus { path, cut: true } for a file whose block never closed (the answer was cut off).
  */
+const FILE_OPEN = /^(`{3,})([\w+#.-]*)[ \t]+file=["']?([^\s"'`]+)["']?.*$/;
 export function fileBlocks(text) {
   const out = [];
-  const re = /```([\w+#.-]*)[ \t]+file=["']?([^\s"'`]+)["']?[^\n]*\n([\s\S]*?)```/g;
-  for (let m; (m = re.exec(String(text || ''))); ) out.push({ lang: m[1], path: m[2].replace(/^\.?\/+/, ''), code: m[3] });
+  const lines = String(text || '').split('\n');
+  for (let i = 0; i < lines.length; i++) {
+    const m = FILE_OPEN.exec(lines[i].trimEnd());
+    if (!m) continue;
+    const fence = m[1];
+    const path = m[3].replace(/^\.?\/+/, '');
+    let inner = false;
+    let j = i + 1;
+    for (; j < lines.length; j++) {
+      const t = lines[j].trimEnd();
+      if (fence.length > 3) {
+        if (t === fence) break;
+      } else if (t === '```') {
+        if (!inner) break;
+        inner = false;
+      } else if (/^```[\w+#.-]+$/.test(t)) inner = true;
+    }
+    if (j >= lines.length) {
+      out.push({ lang: m[2], path, code: '', cut: true });
+      break;
+    }
+    out.push({ lang: m[2], path, code: lines.slice(i + 1, j).join('\n') + '\n' });
+    i = j;
+  }
   return out;
 }
 
 /** The same answer with each file block's name shown above it (so Markdown keeps the language). */
-export const labelFileBlocks = (text) => String(text || '').replace(/```([\w+#.-]*)[ \t]+file=["']?([^\s"'`]+)["']?[^\n]*\n/g, (_, lang, path) => `**📄 ${path.replace(/^\.?\/+/, '')}**\n\n\`\`\`${lang}\n`);
+export const labelFileBlocks = (text) =>
+  String(text || '').replace(/^(`{3,})([\w+#.-]*)[ \t]+file=["']?([^\s"'`]+)["']?[^\n]*$/gm, (_, fence, lang, path) => `**📄 ${path.replace(/^\.?\/+/, '')}**\n\n${fence}${lang}`);
 
 const TEACHER_INTRO =
   "Hi! I'm ClassCode's ✨ **AI helper**. Ask me to explain an idea, write an example or an exercise, make a marking guide, or fix some code. You can add a 📄 PDF, and save code from my answers as a file.";
@@ -137,6 +163,10 @@ export function aiHelperPanel({ backend, getFile, forTeachers = false, staff = f
     const done = [];
     const bad = [];
     for (const b of blocks) {
+      if (b.cut) {
+        bad.push(`${b.path} (the answer was cut off before this file ended, so ask for it on its own)`);
+        continue;
+      }
       try {
         const old = workspace.write(b.path, b.code);
         done.push({ path: b.path, old, isNew: old === undefined });

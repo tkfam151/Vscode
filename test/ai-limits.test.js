@@ -104,3 +104,22 @@ test('file blocks in an answer are found and labelled', async () => {
   assert.doesNotMatch(shown, /file=/);
   assert.deepEqual(fileBlocks('no code'), []);
 });
+
+test('file blocks may hold code blocks of their own, and a cut-off file is reported', async () => {
+  const { fileBlocks, labelFileBlocks } = await import('../docs/js/aihelper.js');
+  const readme = '# Capstone\n\n## Run it\n```bash\npython main.py\n```\n\n## Files\n```\nmain.py\n```\nDone.\n';
+  const four = `Made it.\n\n\`\`\`\`markdown file=README.md\n${readme}\`\`\`\`\n\nThen:\n\`\`\`\`python file=main.py\nprint(1)\n\`\`\`\``;
+  assert.deepEqual(fileBlocks(four), [
+    { lang: 'markdown', path: 'README.md', code: readme },
+    { lang: 'python', path: 'main.py', code: 'print(1)\n' },
+  ]);
+  assert.match(labelFileBlocks(four), /\*\*📄 README\.md\*\*\n\n````markdown\n# Capstone/);
+  // three backticks: a ```bash block inside is kept, and the bare ``` after it closes that block, not the file
+  const three = '```md file=NOTES.md\nRun:\n```bash\nls\n```\nend\n```\n';
+  assert.deepEqual(fileBlocks(three), [{ lang: 'md', path: 'NOTES.md', code: 'Run:\n```bash\nls\n```\nend\n' }]);
+  // the answer stopped before the file ended
+  assert.deepEqual(fileBlocks('````python file=a.py\nprint(1)\n````\n````md file=GUIDE.md\n# Half'), [
+    { lang: 'python', path: 'a.py', code: 'print(1)\n' },
+    { lang: 'md', path: 'GUIDE.md', code: '', cut: true },
+  ]);
+});
