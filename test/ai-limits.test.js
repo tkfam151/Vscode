@@ -59,3 +59,8 @@ test('file names for saved code', async () => {
   assert.equal(fileNameFor('js'), 'ai_code.js');
   assert.equal(fileNameFor(''), 'ai_code.txt');
 });
+
+test('PDF text is ignored for unknown roles', () => {
+  const m = buildMessages({ role: 'starter', question: 'q', pdf: { name: 'a.pdf', text: 'SECRET' } });
+  assert.ok(!m.at(-1).content.includes('SECRET'));
+});

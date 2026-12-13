@@ -70,7 +70,7 @@ export function buildMessages({ role, history = [], question, file, code, pdf })
   let q = cut(question, 4000).trim();
   if (code && String(code).trim()) q += `\n\nMy open file${file ? ` (${cut(file, 120)})` : ''}:\n\`\`\`\n${cut(code, 8000)}\n\`\`\``;
   // a PDF's text: teachers, admins and owners only
-  if (role !== 'student' && pdf && typeof pdf.text === 'string' && pdf.text.trim()) {
+  if (['teacher', 'admin', 'owner'].includes(role) && pdf && typeof pdf.text === 'string' && pdf.text.trim()) {
     q += `\n\nAttached PDF${pdf.name ? ` (${cut(pdf.name, 120)})` : ''}:\n"""\n${cut(pdf.text, MAX_PDF_CHARS)}\n"""`;
   }
   msgs.push({ role: 'user', content: q });
