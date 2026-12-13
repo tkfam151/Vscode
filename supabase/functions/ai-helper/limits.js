@@ -10,6 +10,9 @@ export const TIME_ZONE = 'Asia/Bangkok';
 /** NVIDIA model on build.nvidia.com (OpenAI-compatible chat API). */
 export const MODEL = 'nvidia/nemotron-3.5-super-vl-120b-a12b';
 
+/** Most PDF text sent with a question (teachers and owners only), in characters. */
+export const MAX_PDF_CHARS = 30000;
+
 /** Longest reply, in tokens. */
 export const MAX_REPLY = 1500;
 
@@ -57,7 +60,7 @@ const SYSTEM = {
  * and (optionally) the file the person has open. Long text is cut.
  * history: [{ role: 'user'|'model', text }]
  */
-export function buildMessages({ role, history = [], question, file, code }) {
+export function buildMessages({ role, history = [], question, file, code, pdf }) {
   const cut = (s, n) => String(s ?? '').slice(0, n);
   const msgs = [{ role: 'system', content: role === 'student' ? SYSTEM.student : SYSTEM.staff }];
   for (const m of (Array.isArray(history) ? history : []).slice(-8)) {
@@ -66,6 +69,10 @@ export function buildMessages({ role, history = [], question, file, code }) {
   }
   let q = cut(question, 4000).trim();
   if (code && String(code).trim()) q += `\n\nMy open file${file ? ` (${cut(file, 120)})` : ''}:\n\`\`\`\n${cut(code, 8000)}\n\`\`\``;
+  // a PDF's text: teachers, admins and owners only
+  if (role !== 'student' && pdf && typeof pdf.text === 'string' && pdf.text.trim()) {
+    q += `\n\nAttached PDF${pdf.name ? ` (${cut(pdf.name, 120)})` : ''}:\n"""\n${cut(pdf.text, MAX_PDF_CHARS)}\n"""`;
+  }
   msgs.push({ role: 'user', content: q });
   return msgs;
 }

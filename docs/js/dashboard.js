@@ -796,7 +796,7 @@ function teacherHome() {
   // ✨ the AI helper for teachers, admins and owners (opens when clicked)
   const aiFold =
     featureOn(org?.features, 'aihelper') && typeof backend.aiHelper === 'function'
-      ? h('details', { class: 'card ai-home' }, h('summary', {}, h('strong', {}, '✨ AI helper'), h('span', { class: 'muted small' }, ' Ask NVIDIA Nemotron for examples, exercises, marking guides or help with code')))
+      ? h('details', { class: 'card ai-home' }, h('summary', {}, h('strong', {}, '✨ AI helper'), h('span', { class: 'muted small' }, ' Ask NVIDIA Nemotron for examples, exercises, marking guides or help with code. Add a PDF, and download code as a file.')))
       : '';
   if (aiFold) aiFold.addEventListener('toggle', () => aiFold.open && !aiFold.querySelector('.ai-chat') && aiFold.append(aiHelperPanel({ backend, forTeachers: true }).el));
 

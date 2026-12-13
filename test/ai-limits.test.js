@@ -43,3 +43,19 @@ test('tokens line in the AI helper panel', async () => {
   assert.equal(tokensLine({ limit: 30000, left: 12345 }), '12,345 of 30,000 AI tokens left today');
   assert.match(tokensLine({ limit: 30000, left: 0 }), /No AI tokens left today/);
 });
+
+test('PDF text goes only with teachers\' and owners\' questions', () => {
+  const pdf = { name: 'unit.pdf', text: 'Loops worksheet' };
+  assert.match(buildMessages({ role: 'teacher', question: 'q', pdf }).at(-1).content, /unit\.pdf[\s\S]*Loops worksheet/);
+  assert.match(buildMessages({ role: 'owner', question: 'q', pdf }).at(-1).content, /Loops worksheet/);
+  assert.doesNotMatch(buildMessages({ role: 'student', question: 'q', pdf }).at(-1).content, /Loops worksheet/);
+  assert.equal(buildMessages({ role: 'teacher', question: 'q', pdf: { text: 'x'.repeat(50000) } }).at(-1).content.length < 31000, true);
+});
+
+test('file names for saved code', async () => {
+  const { fileNameFor } = await import('../docs/js/aihelper.js');
+  assert.equal(fileNameFor('python'), 'ai_code.py');
+  assert.equal(fileNameFor('html', 2), 'ai_code_2.html');
+  assert.equal(fileNameFor('js'), 'ai_code.js');
+  assert.equal(fileNameFor(''), 'ai_code.txt');
+});

@@ -529,6 +529,8 @@ table.code-lines { border: 0; border-radius: 0; font: 13px/1.5 ui-monospace, Men
 .ai-foot { display: flex; justify-content: space-between; align-items: center; gap: 6px; padding: 0 8px 8px; }
 .ai-off { padding: 10px; }
 .ai-home summary { cursor: pointer; }
+.save-code { position: absolute; top: 4px; right: 52px; font-size: 11px; padding: 1px 6px; border: 1px solid var(--line); background: var(--card); border-radius: 4px; cursor: pointer; }
+.ai-pdf { align-items: center; gap: 6px; flex-wrap: wrap; }
 .ai-home .ai-chat { margin-top: 8px; }
 .ai-home .ai-msgs { max-height: 50vh; }
 .ai-note { padding: 0 10px 8px; margin: 0; }

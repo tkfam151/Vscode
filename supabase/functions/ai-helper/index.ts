@@ -10,7 +10,8 @@
 // Request (POST, JSON, from the signed-in person's browser):
 //   { action: 'ping' }       for setup checks: deployed, and is the key set?
 //   { action: 'status' }     -> { role, limit, used, left }   (limit/left null = no limit)
-//   { action: 'ask', question, history?: [{ role: 'user'|'model', text }], file?, code? }
+//   { action: 'ask', question, history?: [{ role: 'user'|'model', text }], file?, code?, pdf?: { name, text } }
+//                            pdf: teachers, admins and owners only (students' is ignored)
 //                            -> { reply, tokens, used, left, limit }
 //
 // Deploy: see the ✨ AI helper bullet in README.md (supabase functions deploy ai-helper).
@@ -18,7 +19,7 @@
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { MODEL, TIME_ZONE, limitFor, dayIn, tokensLeft, replyTokens, usedTokens, buildMessages } from './limits.js';
 
-const VERSION = 1;
+const VERSION = 2;
 const NVIDIA_URL = 'https://integrate.api.nvidia.com/v1/chat/completions';
 
 const CORS = {
@@ -88,7 +89,7 @@ Deno.serve(async (req: Request) => {
     if (left === 0) fail(429, `You've used today's ${limit.toLocaleString('en')} AI tokens. They come back at midnight.`);
     if (!nvidiaKey) fail(500, 'The AI helper is not set up yet (the NVIDIA key is missing). Ask your ClassCode admin.');
 
-    const messages = buildMessages({ role: me.role, history: body.history, question, file: body.file, code: body.code });
+    const messages = buildMessages({ role: me.role, history: body.history, question, file: body.file, code: body.code, pdf: body.pdf });
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), 90000);
     let res: Response;
