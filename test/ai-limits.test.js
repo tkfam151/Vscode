@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { DAILY_TOKENS, limitFor, dayIn, tokensLeft, replyTokens, usedTokens, buildMessages, MAX_REPLY } from '../supabase/functions/ai-helper/limits.js';
+import { DAILY_TOKENS, limitFor, dayIn, tokensLeft, replyTokens, usedTokens, buildMessages, MAX_REPLY, MAX_REPLY_EDIT, workspaceText, isStaff } from '../supabase/functions/ai-helper/limits.js';
 
 test('daily limits by role', () => {
   assert.equal(limitFor('student'), 30000);
@@ -63,4 +63,44 @@ test('file names for saved code', async () => {
 test('PDF text is ignored for unknown roles', () => {
   const m = buildMessages({ role: 'starter', question: 'q', pdf: { name: 'a.pdf', text: 'SECRET' } });
   assert.ok(!m.at(-1).content.includes('SECRET'));
+});
+
+test('workspace files go only to staff, with the editing rules', () => {
+  const ws = { name: 'model workspace of Domain Expansion', files: [{ path: 'main.py', code: 'print(1)' }] };
+  const t = buildMessages({ role: 'teacher', question: 'make a file', workspace: ws });
+  assert.match(t[0].content, /file=PATH/);
+  assert.match(t.at(-1).content, /Domain Expansion/);
+  assert.match(t.at(-1).content, /--- main\.py ---\nprint\(1\)/);
+  for (const role of ['student', 'starter', undefined]) {
+    const m = buildMessages({ role, question: 'q', workspace: ws });
+    assert.doesNotMatch(m[0].content, /file=PATH/);
+    assert.doesNotMatch(m.at(-1).content, /print\(1\)/);
+  }
+  assert.ok(isStaff('owner') && !isStaff('student'));
+});
+
+test('workspace text is capped and lists an empty workspace', () => {
+  assert.match(workspaceText([], 'X'), /no files yet/);
+  const big = workspaceText(Array.from({ length: 10 }, (_, i) => ({ path: `f${i}.py`, code: 'x'.repeat(5000) })));
+  assert.ok(big.length < 26000);
+  assert.match(big, /f9\.py --- \(not shown\)/);
+});
+
+test('reply size is larger when the AI writes files', () => {
+  assert.equal(replyTokens(null, MAX_REPLY_EDIT), MAX_REPLY_EDIT);
+  assert.equal(replyTokens(100, MAX_REPLY_EDIT), 100);
+  assert.equal(replyTokens(null), MAX_REPLY);
+});
+
+test('file blocks in an answer are found and labelled', async () => {
+  const { fileBlocks, labelFileBlocks } = await import('../docs/js/aihelper.js');
+  const reply = 'Here it is.\n\n```python file=capstone/main.py\nprint("hi")\n```\n\nAnd:\n```md file="./README.md"\n# Read me\n```\n```python\nnot a file\n```';
+  assert.deepEqual(fileBlocks(reply), [
+    { lang: 'python', path: 'capstone/main.py', code: 'print("hi")\n' },
+    { lang: 'md', path: 'README.md', code: '# Read me\n' },
+  ]);
+  const shown = labelFileBlocks(reply);
+  assert.match(shown, /\*\*📄 capstone\/main\.py\*\*\n\n```python\nprint/);
+  assert.doesNotMatch(shown, /file=/);
+  assert.deepEqual(fileBlocks('no code'), []);
 });

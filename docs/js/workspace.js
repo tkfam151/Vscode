@@ -1021,7 +1021,24 @@ async function main() {
     vfs.set(path, text);
     openFile(path);
   };
-  const aiPanel = () => aiHelperPanel({ backend, getFile: aiOpenFile, staff: aiStaff, saveFile: aiStaff && !isStarter ? aiSave : undefined });
+  // in their own or model workspace, the AI can see the files and make or change them (Undo in the panel)
+  const aiWorkspace =
+    aiStaff && (isStarter || ownTeacherSpace)
+      ? {
+          name: isStarter ? `model workspace of ${info.className}` : `${info.className}, my workspace`,
+          list: () => vfs.paths().filter((p) => !isDataUrl(vfs.get(p) || '')).map((p) => ({ path: p, code: vfs.get(p) || '' })),
+          write: (name, text) => {
+            const path = clean(name);
+            if (!path || badName(path) || vfs.isDir(path)) throw new Error('that file name is not allowed');
+            const old = vfs.get(path);
+            vfs.set(path, text);
+            openFile(path);
+            return old;
+          },
+          remove: (path) => vfs.delete(path),
+        }
+      : undefined;
+  const aiPanel = () => aiHelperPanel({ backend, getFile: aiOpenFile, staff: aiStaff, saveFile: aiStaff ? aiSave : undefined, workspace: aiWorkspace });
   // Teachers (and teachers' own spaces) get a Help tab with just the AI helper.
   function setupAiOnly() {
     $('viewHelp').hidden = false;
@@ -2484,7 +2501,7 @@ async function main() {
 
     // ---- sidebar: the help robot and help requests (students) ----
     if (!isStarter && info.role === 'student' && !ownTeacherSpace && on('help')) setupHelp();
-    else if (!isStarter && aiOn()) setupAiOnly();
+    else if (aiOn() && (!isStarter || aiStaff)) setupAiOnly();
 
     // ---- sidebar: the student's assignments ----
     if (info.role === 'student' && !ownTeacherSpace && on('assignments')) setupWork();
