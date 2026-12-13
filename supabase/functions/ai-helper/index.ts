@@ -13,7 +13,7 @@
 //   { action: 'ask', question, history?: [{ role: 'user'|'model', text }], file?, code?, pdf?: { name, text } }
 //                            pdf: teachers, admins and owners only (students' is ignored)
 //                            workspace?: { name, files: [{ path, code }] }: teachers, admins and owners in their own
-//                            or model workspace; the reply may then hold ```lang file=PATH blocks the page saves
+//                            or model workspace; the reply may then hold ````lang file=PATH blocks the page saves
 //                            -> { reply, tokens, used, left, limit }
 //
 // Deploy: see the ✨ AI helper bullet in README.md (supabase functions deploy ai-helper).
@@ -21,7 +21,7 @@
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { MODEL, TIME_ZONE, MAX_REPLY, MAX_REPLY_EDIT, isStaff, limitFor, dayIn, tokensLeft, replyTokens, usedTokens, buildMessages } from './limits.js';
 
-const VERSION = 3;
+const VERSION = 4;
 const NVIDIA_URL = 'https://integrate.api.nvidia.com/v1/chat/completions';
 
 const CORS = {
@@ -94,7 +94,7 @@ Deno.serve(async (req: Request) => {
     const edit = isStaff(me.role) && Array.isArray(body.workspace?.files);
     const messages = buildMessages({ role: me.role, history: body.history, question, file: body.file, code: body.code, pdf: body.pdf, workspace: edit ? body.workspace : null });
     const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), 90000);
+    const timer = setTimeout(() => ctrl.abort(), edit ? 140000 : 90000);
     let res: Response;
     try {
       res = await fetch(NVIDIA_URL, {

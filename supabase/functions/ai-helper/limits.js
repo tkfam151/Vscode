@@ -18,7 +18,7 @@ export const MAX_WORKSPACE_CHARS = 20000;
 
 /** Longest reply, in tokens (a reply that writes files may be longer). */
 export const MAX_REPLY = 1500;
-export const MAX_REPLY_EDIT = 4000;
+export const MAX_REPLY_EDIT = 6000;
 
 /** The daily limit for a role (unknown roles get the student limit). */
 export function limitFor(role) {
@@ -47,8 +47,9 @@ export const isStaff = (role) => STAFF.includes(role);
 
 const EDIT_PROMPT =
   ' You are working inside the teacher\'s ClassCode workspace, and you can create and change its files. ' +
-  'To write a file, put its whole new content in one code block whose first line is the language and file=PATH, for example ```python file=capstone/main.py . ' +
+  'To write a file, put its whole new content in one code block fenced with FOUR backticks: the first line is ````python file=capstone/main.py (the language and file=PATH) and the block ends with a line of four backticks ````, so the file itself may hold ``` code blocks. ' +
   'ClassCode saves every such block into the workspace for you, so write complete files (never parts or "rest unchanged" notes), use short paths with letters, numbers, _ - . and /, and only write the files that are asked for. ' +
+  'Everything must fit in one answer: write a few files at most and keep them focused; if more are needed, write the main ones and say which to ask for next. ' +
   'Before the blocks, say in a sentence or two what you are making; after them, say what each file is for.';
 
 
