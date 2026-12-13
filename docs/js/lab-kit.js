@@ -546,3 +546,113 @@ export function boxSizes({ width, padding, border, margin, borderBox }) {
   const outer = borderBox ? width : width + 2 * padding + 2 * border;
   return { content: Math.max(0, borderBox ? width - 2 * padding - 2 * border : width), outer, space: outer + 2 * margin };
 }
+
+// ---- HTML opening tags with their attributes (for the semantic and tab-order checks) ----
+/** Every opening tag in order: [{ tag, attrs, line, text }], text being the words right after it. */
+export function htmlTags(html) {
+  const src = String(html).replace(/<!--[\s\S]*?-->/g, (m) => m.replace(/[^\n]/g, ' '));
+  const out = [];
+  const re = /<([a-zA-Z][a-zA-Z0-9-]*)\b([^>]*)>([^<]*)/g;
+  let m;
+  while ((m = re.exec(src))) {
+    const attrs = {};
+    for (const a of m[2].matchAll(/([a-zA-Z_:][-a-zA-Z0-9_:.]*)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>/]+)))?/g)) attrs[a[1].toLowerCase()] = a[2] ?? a[3] ?? a[4] ?? '';
+    out.push({ tag: m[1].toLowerCase(), attrs, line: src.slice(0, m.index).split('\n').length, text: m[3].trim().replace(/\s+/g, ' ').slice(0, 40) });
+  }
+  return out;
+}
+const SEMANTIC_HINTS = [
+  [/^(header|top|masthead|banner)$/, 'header'],
+  [/^(nav|navbar|menu|navigation)$/, 'nav'],
+  [/^(main|content|main-content)$/, 'main'],
+  [/^(footer|bottom)$/, 'footer'],
+  [/^(article|post|story)$/, 'article'],
+  [/^(sidebar|aside)$/, 'aside'],
+];
+/** Plain-English notes on how semantic a page's HTML is: [{ ok, text }]. */
+export function semanticChecks(html) {
+  const tags = htmlTags(html);
+  const has = (t) => tags.some((x) => x.tag === t);
+  const out = [];
+  for (const t of ['header', 'nav', 'main', 'footer']) out.push({ ok: has(t), text: has(t) ? `Has a <${t}>.` : `No <${t}>. ${{ header: 'Put the top of the page (logo, title) in <header>.', nav: 'Put the menu links in <nav>.', main: 'Put the main content in <main>, once per page.', footer: 'Put the bottom of the page in <footer>.' }[t]}` });
+  for (const x of tags) {
+    if (x.tag !== 'div' && x.tag !== 'span') continue;
+    const names = `${x.attrs.class || ''} ${x.attrs.id || ''}`.toLowerCase().split(/\s+/).filter(Boolean);
+    for (const n of names) {
+      const hit = SEMANTIC_HINTS.find(([re]) => re.test(n));
+      if (hit) out.push({ ok: false, text: `Line ${x.line}: <${x.tag} ${x.attrs.id === n ? 'id' : 'class'}="${n}"> could be a <${hit[1]}>.` });
+    }
+  }
+  const heads = tags.filter((x) => /^h[1-6]$/.test(x.tag)).map((x) => [Number(x.tag[1]), x.line]);
+  const ones = heads.filter(([n]) => n === 1).length;
+  if (heads.length && !ones) out.push({ ok: false, text: 'No <h1>. Each page should have one main heading.' });
+  if (ones > 1) out.push({ ok: false, text: `${ones} <h1> headings. Usually a page has just one.` });
+  for (let i = 1; i < heads.length; i++) if (heads[i][0] > heads[i - 1][0] + 1) out.push({ ok: false, text: `Line ${heads[i][1]}: <h${heads[i][0]}> comes after <h${heads[i - 1][0]}>, skipping a level.` });
+  const divs = tags.filter((x) => x.tag === 'div').length;
+  const sem = tags.filter((x) => ['header', 'nav', 'main', 'footer', 'article', 'section', 'aside'].includes(x.tag)).length;
+  if (divs >= 6 && sem === 0) out.push({ ok: false, text: `${divs} <div>s and no semantic tags: screen readers and search engines can’t tell the parts apart.` });
+  return out;
+}
+
+/** The order the Tab key visits a page's controls: [{ tag, line, label, tabindex }]. */
+export function focusOrder(html) {
+  const focusable = (x) => {
+    if ('disabled' in x.attrs) return false;
+    if (x.attrs.tabindex !== undefined) return Number(x.attrs.tabindex) >= 0;
+    if (x.tag === 'a') return 'href' in x.attrs;
+    if (x.tag === 'input') return (x.attrs.type || '').toLowerCase() !== 'hidden';
+    return ['button', 'select', 'textarea', 'summary'].includes(x.tag);
+  };
+  const list = htmlTags(html).map((x, i) => ({ ...x, i })).filter(focusable);
+  const pos = list.filter((x) => Number(x.attrs.tabindex) > 0).sort((a, b) => Number(a.attrs.tabindex) - Number(b.attrs.tabindex) || a.i - b.i);
+  const rest = list.filter((x) => !(Number(x.attrs.tabindex) > 0));
+  return [...pos, ...rest].map((x) => ({ tag: x.tag, line: x.line, tabindex: x.attrs.tabindex ?? null, label: x.text || x.attrs['aria-label'] || x.attrs.placeholder || x.attrs.value || x.attrs.name || x.attrs.href || '' }));
+}
+
+// ---- CSS specificity ----
+/** [ids, classes/attributes/pseudo-classes, tags/pseudo-elements] for one selector. */
+export function specificity(selector) {
+  let s = String(selector).trim();
+  let extra = [0, 0, 0];
+  // :not(), :is() and :has() count their most specific argument; :where() counts nothing.
+  s = s.replace(/:where\((?:[^()]|\([^()]*\))*\)/g, '');
+  s = s.replace(/:(not|is|has)\(((?:[^()]|\([^()]*\))*)\)/g, (_, __, inner) => {
+    const best = inner.split(',').map((x) => specificity(x)).sort((a, b) => b[0] - a[0] || b[1] - a[1] || b[2] - a[2])[0];
+    extra = extra.map((v, i) => v + best[i]);
+    return '';
+  });
+  s = s.replace(/"[^"]*"|'[^']*'/g, '""');
+  const a = (s.match(/#[\w-]+/g) || []).length;
+  const pseudoEl = (s.match(/::[\w-]+|:(before|after|first-line|first-letter)\b/g) || []).length;
+  const b = (s.match(/\.[\w-]+/g) || []).length + (s.match(/\[[^\]]*\]/g) || []).length + (s.replace(/::[\w-]+|:(before|after|first-line|first-letter)\b/g, '').match(/:[\w-]+(\([^)]*\))?/g) || []).length;
+  const c = (s.replace(/\[[^\]]*\]|"[^"]*"|:[\w-]+(\([^)]*\))?|[#.][\w-]+/g, ' ').match(/(^|[\s>+~(])[a-zA-Z][\w-]*/g) || []).length + pseudoEl;
+  return [a + extra[0], b + extra[1], c + extra[2]];
+}
+/** Which of two selectors wins: 1 for the first, 2 for the second, 0 for a tie (then the later rule wins). */
+export function specificityWinner(x, y) {
+  const [p, q] = [specificity(x), specificity(y)];
+  for (let i = 0; i < 3; i++) if (p[i] !== q[i]) return p[i] > q[i] ? 1 : 2;
+  return 0;
+}
+
+// ---- Python range() and sets ----
+/** The numbers range(start, stop, step) gives, up to `max` of them. */
+export function rangeValues(start, stop, step = 1, max = 200) {
+  if (!step) throw new Error('range() arg 3 must not be zero');
+  const out = [];
+  for (let i = start; step > 0 ? i < stop : i > stop; i += step) {
+    out.push(i);
+    if (out.length >= max) break;
+  }
+  return out;
+}
+/** Python set operations on two arrays: | & - ^. */
+export function setOp(a, b, op) {
+  const A = [...new Set(a)];
+  const B = new Set(b);
+  if (op === '|') return [...A, ...[...B].filter((x) => !A.includes(x))];
+  if (op === '&') return A.filter((x) => B.has(x));
+  if (op === '-') return A.filter((x) => !B.has(x));
+  if (op === '^') return [...A.filter((x) => !B.has(x)), ...[...B].filter((x) => !A.includes(x))];
+  throw new Error(`Unknown set operation ${op}`);
+}

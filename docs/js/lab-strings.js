@@ -118,9 +118,47 @@ function sliceTab() {
     panel('🤔 What does this slice give?', quiz));
 }
 
+// 🧵 f-strings: one value with a format spec, run in real Python, drawn on a ruler so the
+// width, alignment and padding can be counted.
+const SPECS = [
+  ['', 'as it is'], [':>10', 'right, 10 wide'], [':<10', 'left, 10 wide'], [':^10', 'centred, 10 wide'], [':*^10', 'centred, filled with *'],
+  [':.2f', '2 decimal places'], [':8.1f', '8 wide, 1 decimal place'], [':,', 'commas in thousands'], [':05d', 'zeros in front, 5 wide'],
+  [':%', 'as a percentage'], [':.0%', 'percentage, no decimals'], [':b', 'in binary'], [':x', 'in hex'], [':e', 'scientific'],
+];
+function fstringTab() {
+  const val = h('input', { class: 'mono', value: '3.14159', 'aria-label': 'The value x' });
+  const spec = h('input', { class: 'mono st-num', value: ':>10', 'aria-label': 'Format spec' });
+  const out = h('div', { 'aria-live': 'polite' });
+  const run = async () => {
+    const sp = spec.value.trim();
+    const expr = `f'{x${sp}}'`;
+    out.replaceChildren(h('p', { class: 'muted small' }, 'Running Python…'));
+    try {
+      const [r] = await evalPy(`x = ${val.value.trim() || '0'}`, [expr]);
+      if (r.error) return out.replaceChildren(h('p', { class: 'mono' }, expr), h('p', { class: 'error' }, r.error));
+      const text = r.repr.slice(1, -1).replace(/\\'/g, "'");
+      out.replaceChildren(
+        h('p', { class: 'mono' }, `print(${expr})`),
+        h('div', { class: 'st-strip' }, [...text].map((ch, i) => h('div', { class: `st-cell${ch === ' ' ? '' : ' on'}` }, h('span', { class: 'st-i' }, String(i + 1)), h('span', { class: 'st-ch' }, ch === ' ' ? '␣' : ch)))),
+        h('p', { class: 'small muted' }, `${text.length} character${text.length === 1 ? '' : 's'}. ␣ is a space added for padding.`),
+      );
+    } catch (e) {
+      out.replaceChildren(h('p', { class: 'error' }, e.message));
+    }
+  };
+  val.onkeydown = spec.onkeydown = (e) => e.key === 'Enter' && run();
+  run();
+  return panel('🧵 f-strings: formatting numbers and text',
+    h('p', { class: 'small muted' }, 'Inside the braces, after a colon: fill, alignment (< ^ >), width, then .2f for decimals. Try x = 3.14159, 42, 1234567 or \'Hi\'.'),
+    h('div', { class: 'row' }, h('label', { class: 'small' }, 'x = ', val), h('label', { class: 'small mono' }, "f'{x", spec, "}'"), h('button', { class: 'btn small', type: 'button', onclick: run }, 'Show')),
+    h('div', { class: 'row git-chips' }, SPECS.map(([sp, tip]) => h('button', { type: 'button', class: 'chip mono', title: tip, onclick: () => ((spec.value = sp), run()) }, sp || '{x}'))),
+    out);
+}
+
 export function lab() {
   return labTabs([
     ['🔤 Methods', methodsTab],
     ['✂ Slicing', sliceTab],
+    ['🧵 f-strings', fstringTab],
   ]);
 }

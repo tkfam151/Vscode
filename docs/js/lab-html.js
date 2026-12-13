@@ -3,7 +3,7 @@
 // runs no scripts.
 import { h } from './assignments.js';
 import { panel, best } from './labs.js';
-import { tagProblems } from './lab-kit.js';
+import { tagProblems, semanticChecks, focusOrder } from './lab-kit.js';
 
 const KEY = 'classcode_lab_html_done';
 const START = `<h1>My class</h1>
@@ -38,6 +38,8 @@ export function lab() {
   const treeBox = h('div', { class: 'tr-tree' });
   const probs = h('div', { 'aria-live': 'polite' });
   const clist = h('ol', { class: 'git-challenges' });
+  const semBox = h('div', { 'aria-live': 'polite' });
+  const tabBox = h('div', {});
   const draw = () => {
     const doc = new DOMParser().parseFromString(ta.value, 'text/html');
     const p = tagProblems(ta.value);
@@ -50,6 +52,13 @@ export function lab() {
       t?.classList?.toggle('tr-hl', on);
     };
     treeBox.replaceChildren(h('ul', {}, tree(doc.body, hover)));
+    // 🏛 semantic HTML and ⌨ tab order, from the same HTML
+    const sem = semanticChecks(ta.value);
+    semBox.replaceChildren(h('ul', { class: 'sm-list small' }, sem.map((x) => h('li', { class: x.ok ? 'ok' : 'bad' }, x.ok ? '✅ ' : '💡 ', x.text))));
+    const order = focusOrder(ta.value);
+    tabBox.replaceChildren(order.length
+      ? h('ol', { class: 'tb-list small' }, order.map((x) => h('li', {}, h('span', { class: 'mono' }, `<${x.tag}>`), ` ${x.label || '(no label)'}`, h('span', { class: 'muted' }, ` · line ${x.line}${x.tabindex != null ? ` · tabindex=${x.tabindex}` : ''}`), x.label ? '' : h('span', { class: 'error' }, ' ⚠ a screen reader has nothing to read out'))))
+      : h('p', { class: 'muted small' }, 'Nothing here can be reached with the Tab key. Links need an href; buttons, inputs, selects and text areas can be reached.'));
     probs.replaceChildren(p.length ? h('ul', { class: 'ht-status bad small tr-probs' }, p.map((x) => h('li', {}, x))) : h('p', { class: 'ht-status ok small' }, '✅ Every tag is closed in the right order.'));
     had ||= p.length > 0;
     CHALLENGES.forEach(([, , ok], i) => ok(doc, p, had) && done.add(i));
@@ -67,5 +76,7 @@ export function lab() {
       ta, probs,
       h('div', { class: 'tr-two' }, h('div', {}, h('h4', {}, 'The tree (DOM)'), treeBox), h('div', {}, h('h4', {}, 'The page'), frame))),
     panel('🎯 Challenges', clist),
+    panel('🏛 Semantic HTML', h('p', { class: 'small muted' }, 'Tags like header, nav, main and footer tell screen readers and search engines what each part of the page is. Suggestions for the HTML above:'), semBox),
+    panel('⌨ Tab order', h('p', { class: 'small muted' }, 'People who use a keyboard move through a page with the Tab key. This is the order they would visit the links, buttons and boxes above. A positive tabindex jumps the queue, which is usually a mistake.'), tabBox),
   );
 }

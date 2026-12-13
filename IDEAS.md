@@ -62,15 +62,30 @@ Dec 12, built in chat on request (not counted toward the 1000):
 - 🔍 **Search and share preview** in Check my page.
 - ⏳ **Async JavaScript lab** (`labasync`, Making things, next to JavaScript events).
 
+Dec 13 (features 41 to 50 of 1000):
+
+41. 🔁 **Loops lab** (`labloops`): range() number line, nested-loop grid, how-many-times quiz.
+42. 🐍 **Exceptions lab** (`labexceptions`): which lines run in try / except / else / finally.
+43. 📖 **Dictionaries lab** (`labdicts`): key → value table, methods in real Python, quiz.
+44. 🗂 **Files lab** (`labfiles`): write, append and read stepped through with the file's contents.
+45. 🧵 **f-strings tab** in the strings lab.
+46. 🔵 **Sets tab** (Venn diagram) in the lists lab.
+47. ▦ **2D lists tab** in the lists lab.
+48. 🏛 **Semantic HTML suggestions** in the HTML tree lab.
+49. ⌨ **Tab order** in the HTML tree lab.
+50. ⚖ **Which CSS rule wins?** (specificity) in the selectors game.
+
+Skipped: a functions lab (the recursion view and memory diagrams already show calls and local names) and a Python truth table (the Boolean algebra lab already makes truth tables).
+
 ## Next, best first
 
-41. 🔁 **Loops lab**: for and while loops stepped through with a trace table and a "how many times?" quiz.
-42. 📖 **Dictionaries lab**: keys and values drawn as a table, get, items, adding and deleting, and a quiz.
-43. 🧩 **Functions lab**: parameters, return values and local vs global names drawn for a call.
-44. 🗂 **Python files lab**: open, read, write and append on a pretend file, with what the file holds after each line.
-45. 🐍 **Exceptions lab**: try, except, else and finally, with which lines run for each error.
-46. 🔎 **Semantic HTML checker**: point out div soup and suggest header, nav, main, footer and article.
-47. 🖼 **CSS specificity calculator**: type two selectors and see which wins and why.
-48. 🧮 **Truth table quiz from Python conditions**: `and`, `or`, `not` on real variables.
-49. 🧵 **String formatting lab**: f-strings with widths, decimals and alignment, shown on a ruler.
-50. 🌐 **Accessibility keyboard test**: tab through a page and see the focus order drawn.
+51. 🧩 **Classes lab**: make objects from a class and see each object's attributes, with methods changing them.
+52. 🔐 **Input validation lab**: range, length, type and format checks on a form, as exam questions ask.
+53. 🗃 **SQL UPDATE and DELETE**: a tab in the SQL playground, with WHERE mistakes shown.
+54. 🌐 **Web page speed**: image sizes and file counts, and what makes a page slow to load.
+55. 🧪 **Python unit tests with assert**: in the exceptions lab, AssertionError and why tests use it.
+56. 🧱 **CSS position**: static, relative, absolute, fixed and sticky with a box to drag.
+57. 🔢 **Two's complement drill** in the number bases lab, if not already covered.
+58. 🗺 **Sitemap builder**: draw a site's pages and links, then check for pages nothing links to.
+59. 📝 **Comments and docstrings**: in the strings lab, help() on your own function.
+60. 🎲 **random module tab**: randint, choice and shuffle, with a seed to repeat results.

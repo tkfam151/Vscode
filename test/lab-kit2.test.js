@@ -141,3 +141,49 @@ test('box model sizes', async () => {
   assert.deepEqual(boxSizes({ width: 200, padding: 20, border: 5, margin: 10, borderBox: false }), { content: 200, outer: 250, space: 270 });
   assert.deepEqual(boxSizes({ width: 200, padding: 20, border: 5, margin: 10, borderBox: true }), { content: 150, outer: 200, space: 220 });
 });
+
+test('html tags, semantic checks and tab order', async () => {
+  const { htmlTags, semanticChecks, focusOrder } = await import('../docs/js/lab-kit.js');
+  const t = htmlTags('<div class="nav" id=top>\n<a href="/">Home</a><!-- <b> --></div>');
+  assert.deepEqual(t.map((x) => x.tag), ['div', 'a']);
+  assert.equal(t[0].attrs.id, 'top');
+  assert.equal(t[1].line, 2);
+  const s = semanticChecks('<div id="header"><h1>Hi</h1></div><h3>Skip</h3><main></main>');
+  assert.ok(s.some((x) => /could be a <header>/.test(x.text)));
+  assert.ok(s.some((x) => /skipping a level/.test(x.text)));
+  assert.ok(s.some((x) => x.ok && /<main>/.test(x.text)));
+  assert.ok(s.some((x) => !x.ok && /No <nav>/.test(x.text)));
+  const f = focusOrder('<a>no href</a><input type="hidden"><button>Go</button><input tabindex="2" name="b"><a href="/x">X</a><input tabindex="1" name="a"><button disabled>No</button><div tabindex="-1">no</div><div tabindex="0">yes</div>');
+  assert.deepEqual(f.map((x) => x.label), ['a', 'b', 'Go', 'X', 'yes']);
+});
+
+test('css specificity', async () => {
+  const { specificity, specificityWinner } = await import('../docs/js/lab-kit.js');
+  assert.deepEqual(specificity('p'), [0, 0, 1]);
+  assert.deepEqual(specificity('.warning'), [0, 1, 0]);
+  assert.deepEqual(specificity('#title'), [1, 0, 0]);
+  assert.deepEqual(specificity('ul li a'), [0, 0, 3]);
+  assert.deepEqual(specificity('nav > a:hover'), [0, 1, 2]);
+  assert.deepEqual(specificity('a[href^="https"]'), [0, 1, 1]);
+  assert.deepEqual(specificity('#main .card p::first-line'), [1, 1, 2]);
+  assert.deepEqual(specificity('.card:not(.done)'), [0, 2, 0]);
+  assert.deepEqual(specificity('li:nth-child(2n+1)'), [0, 1, 1]);
+  assert.deepEqual(specificity(':where(#x) p'), [0, 0, 1]);
+  assert.deepEqual(specificity('*'), [0, 0, 0]);
+  assert.equal(specificityWinner('#a', '.b.c.d'), 1);
+  assert.equal(specificityWinner('p', 'div p'), 2);
+  assert.equal(specificityWinner('.a', '.b'), 0);
+});
+
+test('range values and set operations', async () => {
+  const { rangeValues, setOp } = await import('../docs/js/lab-kit.js');
+  assert.deepEqual(rangeValues(0, 5), [0, 1, 2, 3, 4]);
+  assert.deepEqual(rangeValues(2, 10, 3), [2, 5, 8]);
+  assert.deepEqual(rangeValues(10, 0, -3), [10, 7, 4, 1]);
+  assert.deepEqual(rangeValues(5, 1), []);
+  assert.throws(() => rangeValues(0, 5, 0));
+  assert.deepEqual(setOp([1, 2, 3], [2, 3, 4], '|'), [1, 2, 3, 4]);
+  assert.deepEqual(setOp([1, 2, 3], [2, 3, 4], '&'), [2, 3]);
+  assert.deepEqual(setOp([1, 2, 3], [2, 3, 4], '-'), [1]);
+  assert.deepEqual(setOp([1, 2, 3], [2, 3, 4], '^'), [1, 4]);
+});

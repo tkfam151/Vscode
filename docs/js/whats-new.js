@@ -4,6 +4,14 @@ import { h } from './assignments.js';
 
 /** [date, icon, name, what it does, link]. Newest first. */
 export const NEWS = [
+  ['2026-12-13', '⚖', 'Which CSS rule wins?', 'In the selectors game: two selectors scored by specificity, and which one styles the tag.', '#/labs/selectors'],
+  ['2026-12-13', '⌨', 'Tab order and semantic HTML', 'In the HTML tree lab: the order the Tab key visits your page, and tips for header, nav, main and footer.', '#/labs/html'],
+  ['2026-12-13', '▦', 'Sets and 2D lists', 'In the lists lab: a Venn diagram for set operations, and grid[row][col] on a grid.', '#/labs/lists'],
+  ['2026-12-13', '🧵', 'f-strings', 'In the strings lab: widths, decimals and alignment on a ruler.', '#/labs/strings'],
+  ['2026-12-13', '🗂', 'Files lab', 'Write, append and read a pretend file step by step.', '#/labs/files'],
+  ['2026-12-13', '🐍', 'Exceptions lab', 'See which lines run in try, except, else and finally.', '#/labs/exceptions'],
+  ['2026-12-13', '📖', 'Dictionaries lab', 'Keys and values drawn as a table, with methods run in real Python.', '#/labs/dicts'],
+  ['2026-12-13', '🔁', 'Loops lab', 'range() on a number line, nested loops on a grid, and a quiz.', '#/labs/loops'],
   ['2026-12-12', '⏳', 'Async JavaScript lab', 'Guess the order setTimeout, promises and await print, then watch the event loop step by step.', '#/labs/async'],
   ['2026-12-12', '🔍', 'Search and share preview', 'Check my page now shows how the page looks in a search result and when its link is shared, with tips.', ''],
   ['2026-12-12', '🧨', 'Cross-site scripting demo', 'In the SQL playground: post a comment that would run code, then fix it by escaping.', '#/labs/sql'],
