@@ -40,6 +40,18 @@ try:
     print('Age', check(int(age)))
 except ValueError as e:
     print('Problem:', e)`],
+  'Test with assert': ['mark', ['72', '150', '-3'], `def grade(mark):
+    assert 0 <= mark <= 100, 'mark must be 0 to 100'
+    if mark >= 80:
+        return 'A'
+    return 'B or below'
+assert grade(90) == 'A'
+assert grade(50) == 'B or below'
+print('Tests passed')
+try:
+    print(grade(int(mark)))
+except AssertionError as e:
+    print('Caught:', e)`],
 };
 
 const ERRORS = [
@@ -52,6 +64,7 @@ const ERRORS = [
   ['IndexError', 'A list index past the end, like names[7] in a list of 3.'],
   ['KeyError', 'A dictionary key that isn’t there.'],
   ['FileNotFoundError', 'Opening a file to read that doesn’t exist.'],
+  ['AssertionError', 'An assert line was False. Tests use assert to check a function gives the right answer.'],
   ['AttributeError', 'A method the value doesn’t have, like a number’s .upper().'],
 ];
 

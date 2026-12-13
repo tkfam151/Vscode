@@ -3,6 +3,7 @@
 import { h } from './assignments.js';
 import { panel, labTabs, best, rand } from './labs.js';
 import { evalPy } from './py-eval.js';
+import { truthyTab } from './lab-pytabs.js';
 
 const EXAMPLES = ['7', '7.0', "'7'", 'True', 'None', '[1, 2]', '(1, 2)', "{'a': 1}", '{1, 2}', '3 / 2', '3 // 2', "'3' + '4'", "3 * 'ab'", "int('12') + 1", '2 ** 0.5'];
 const TYPE_TEXT = {
@@ -94,5 +95,6 @@ export function lab() {
     ['🏷 Types', typeTab],
     ['🔄 Casting', castTab],
     ['🤔 Quiz', quizTab],
+    ['🤔 Truthy', truthyTab],
   ]);
 }

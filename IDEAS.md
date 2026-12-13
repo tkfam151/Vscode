@@ -77,15 +77,24 @@ Dec 13 (features 41 to 50 of 1000):
 
 Skipped: a functions lab (the recursion view and memory diagrams already show calls and local names) and a Python truth table (the Boolean algebra lab already makes truth tables).
 
+## Done Dec 13 evening (51 to 60)
+
+51. 🧩 Classes lab (labclasses). 52. 🔐 Input validation lab (labvalidate). 53. 🤔 Truthy and falsy tab in the types lab (SQL UPDATE and DELETE were already in the SQL playground). 54. 🌐 Web page speed lab (labpagespeed). 55. ✅ assert example in the exceptions lab. 56. 📍 CSS position tab in the CSS layout lab. 57. 🔀 Sort by key tab in the lists lab (two's complement was already in the number bases lab). 58. 🗺 Sitemap checker lab (labsitemap). 59. 📝 Docstrings tab in the strings lab. 60. 🎲 random module tab in the loops lab.
+
 ## Next, best first
 
-51. 🧩 **Classes lab**: make objects from a class and see each object's attributes, with methods changing them.
-52. 🔐 **Input validation lab**: range, length, type and format checks on a form, as exam questions ask.
-53. 🗃 **SQL UPDATE and DELETE**: a tab in the SQL playground, with WHERE mistakes shown.
-54. 🌐 **Web page speed**: image sizes and file counts, and what makes a page slow to load.
-55. 🧪 **Python unit tests with assert**: in the exceptions lab, AssertionError and why tests use it.
-56. 🧱 **CSS position**: static, relative, absolute, fixed and sticky with a box to drag.
-57. 🔢 **Two's complement drill** in the number bases lab, if not already covered.
-58. 🗺 **Sitemap builder**: draw a site's pages and links, then check for pages nothing links to.
-59. 📝 **Comments and docstrings**: in the strings lab, help() on your own function.
-60. 🎲 **random module tab**: randint, choice and shuffle, with a seed to repeat results.
+61. 🧮 **Functions and scope tab**: local and global variables drawn as boxes, and what return gives back.
+62. 🔎 **Linear vs binary search race**: same list, count the comparisons side by side.
+63. 🗄 **SQL JOIN picture**: two tables with lines between matching rows for INNER and LEFT JOIN.
+64. 🖼 **Image file size calculator**: width × height × colour depth, and sound sample rate × bits × seconds.
+65. 🧱 **CSS grid areas tab**: name areas and see the page layout change.
+66. ♿ **Colour contrast checker**: two colours, the contrast ratio and whether it passes for text.
+67. 🔐 **Password strength meter**: length, character sets and time to guess by brute force.
+68. 📦 **Python tuples and unpacking tab** in the lists lab.
+69. 🧭 **Pseudocode to Python flashcards**: exam pseudocode lines and the Python they become.
+70. 🌍 **Character sets lab**: ASCII and Unicode codes for any text, and bits per character.
+71. 🧾 **Trace table builder**: step a short program and fill the trace table, then check it.
+72. 📡 **Packet switching race**: one message split into packets taking different routes.
+73. 🗂 **JSON vs CSV tab** in the files lab: the same data both ways.
+74. 🕹 **Keyboard events playground**: keydown key and code for anything you press.
+75. 🧪 **Unit tests for your own function**: write assert lines and see which pass.
