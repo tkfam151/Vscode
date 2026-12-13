@@ -4,6 +4,7 @@ import { h } from './assignments.js';
 
 /** [date, icon, name, what it does, link]. Newest first. */
 export const NEWS = [
+  ['2026-12-13', '✨', 'AI helper', "In the workspace's Help tab: ask an AI about your code or an error and get hints. Students have 30,000 AI tokens a day, teachers 60,000.", ''],
   ['2026-12-13', '⚖', 'Which CSS rule wins?', 'In the selectors game: two selectors scored by specificity, and which one styles the tag.', '#/labs/selectors'],
   ['2026-12-13', '⌨', 'Tab order and semantic HTML', 'In the HTML tree lab: the order the Tab key visits your page, and tips for header, nav, main and footer.', '#/labs/html'],
   ['2026-12-13', '▦', 'Sets and 2D lists', 'In the lists lab: a Venn diagram for set operations, and grid[row][col] on a grid.', '#/labs/lists'],

@@ -50,6 +50,8 @@
 //     streamPost(classId, { body, kind, question, publishAt, pinned }), streamDelete(id), streamPin(id, on), streamComment(postId, body), streamDeleteComment(id),
 //     streamAnswer(postId, answer) student, streamSettings(classId, mode) / streamMute(classId, studentId, muted) teachers
 //   Private comments on an assignment: privateThread(assignmentId, studentId?) / privateComment(assignmentId, body, studentId?) the student and the class's teachers
+//   AI helper: aiHelper({ action: 'status' }) -> { role, limit, used, left }   aiHelper({ action: 'ask', question, history, file, code }) -> { reply, tokens, limit, used, left }
+//     limit/left null = no limit (owners). Daily limits in supabase/functions/ai-helper/limits.js. Demo mode throws.
 //   Peer helpers: listHelpers(classId) -> [{ studentId, name, topic, since }] class;  setHelper(classId, topic | null) student
 //   Common errors: logError(classId, kind) student;  classErrors(classId, minutes) -> [{ kind, n, students: [name] }] teachers
 //   Loans: listLoans(classId) / addLoan(classId, { studentId, item, note, dueAt }) / returnLoan(id, back) / deleteLoan(id)   teachers

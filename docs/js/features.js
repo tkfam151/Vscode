@@ -9,6 +9,7 @@ export const FEATURES = [
   ['present', '📽 Present mode', 'Teachers show PDFs, pictures and notes full screen on the board, page by page, with a pen to write on worksheets.'],
   ['documents', '✍️ Documents to sign', 'Agreements and forms students sign on their phone or iPad.'],
   ['help', '🙋 Help robot & Ask a teacher', 'The Help tab and help requests on the class page.'],
+  ['aihelper', '✨ AI helper', 'An AI chat in the workspace\'s Help tab that explains code and errors and gives hints. Each person has a daily token allowance (students 30,000, teachers 60,000).'],
   ['hand', '✋ Raise hand', 'The "Ask for help" button in the workspace.'],
   ['handnote', '✋ Help note', 'Raising a hand asks "what are you stuck on?" (optional) and can add the last error; the teacher sees it next to ✋ on the class page.'],
   ['messages', '📢 Class messages', 'Messages from the teacher that pop up for the class.'],

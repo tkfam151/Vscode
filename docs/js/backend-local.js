@@ -2297,6 +2297,11 @@ export function create({ tryDemo = false } = {}) {
       save(db);
     },
 
+    // ---- ✨ AI helper: needs the online version (an NVIDIA key on Supabase) ----
+    async aiHelper() {
+      throw new Error('The AI helper works on the online ClassCode site, not in demo mode.');
+    },
+
     // ---- help requests ----
     async askTeacher({ workspaceId, message, filePath = null, line = null }) {
       need('student');

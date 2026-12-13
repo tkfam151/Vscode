@@ -7658,3 +7658,30 @@ begin
 end $$;
 revoke all on function public.assignment_insights(uuid) from public, anon;
 grant execute on function public.assignment_insights(uuid) to authenticated;
+
+-- ------------------------------------------------- v35: ✨ AI helper tokens --
+-- Tokens each person used with the AI helper, one row a day (the ai-helper Edge
+-- Function writes it with the service role; the daily limits are in
+-- supabase/functions/ai-helper/limits.js). People can read only their own rows.
+create table if not exists public.ai_usage (
+  user_id uuid not null references auth.users (id) on delete cascade,
+  day date not null,
+  tokens integer not null default 0 check (tokens >= 0),
+  requests integer not null default 0 check (requests >= 0),
+  updated_at timestamptz not null default now(),
+  primary key (user_id, day)
+);
+alter table public.ai_usage enable row level security;
+drop policy if exists "read own ai usage" on public.ai_usage;
+create policy "read own ai usage" on public.ai_usage for select to authenticated using (user_id = (select auth.uid()));
+revoke all on public.ai_usage from anon, authenticated;
+grant select on public.ai_usage to authenticated;
+
+create or replace function public.ai_add_usage(p_user uuid, p_day date, p_tokens integer) returns integer
+language sql security definer set search_path = '' as $$
+  insert into public.ai_usage as u (user_id, day, tokens, requests) values (p_user, p_day, greatest(coalesce(p_tokens, 0), 0), 1)
+  on conflict (user_id, day) do update set tokens = u.tokens + excluded.tokens, requests = u.requests + 1, updated_at = now()
+  returning tokens;
+$$;
+revoke all on function public.ai_add_usage(uuid, date, integer) from public, anon, authenticated;
+grant execute on function public.ai_add_usage(uuid, date, integer) to service_role;

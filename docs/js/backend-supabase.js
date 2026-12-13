@@ -61,6 +61,19 @@ export function create(url, anonKey) {
     throw new Error(message);
   };
 
+  // ✨ AI helper (supabase/functions/ai-helper)
+  const aiCall = async (body) => {
+    const { data, error } = await sb.functions.invoke('ai-helper', { body });
+    if (!error) return data;
+    let message = error.message;
+    try {
+      message = (await error.context.json()).error || message;
+    } catch {
+      if (error.name === 'FunctionsFetchError' || error.context?.status === 404) message = 'The AI helper is not set up yet. Ask your ClassCode admin.';
+    }
+    throw new Error(message);
+  };
+
   const profile = async (authUser) => {
     if (!authUser) return null;
     const row = ok(await sb.from('profiles').select('*').eq('id', authUser.id).maybeSingle());
@@ -136,6 +149,9 @@ export function create(url, anonKey) {
     watchSession(fn) {
       sb.auth.onAuthStateChange((event, session) => session && (event === 'TOKEN_REFRESHED' || event === 'SIGNED_IN') && fn(session.user.id, JSON.stringify({ access_token: session.access_token, refresh_token: session.refresh_token })));
     },
+
+    // ---- ✨ AI helper: { action: 'status' } -> { limit, used, left }; { action: 'ask', question, history, file, code } -> { reply, limit, used, left } ----
+    aiHelper: (body) => aiCall(body),
 
     // ---- admin: teacher accounts (supabase/functions/admin-users) ----
     async listStaff() {
