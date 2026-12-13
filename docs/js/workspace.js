@@ -1008,7 +1008,7 @@ async function main() {
   // ------------------------------------------------------------------- help --
   // The help robot (stored answers, nothing sent anywhere) and help requests to the class's teachers.
   // the open file, for the AI helper
-  function openFile() {
+  function aiOpenFile() {
     return active && !isDataUrl(vfs.get(active) || '') ? { path: active, code: vfs.get(active) || '' } : null;
   }
   const aiOn = () => on('aihelper') && typeof backend.aiHelper === 'function';
@@ -1017,7 +1017,7 @@ async function main() {
     $('viewHelp').hidden = false;
     $('viewHelp').title = 'The AI helper';
     let ai = null;
-    $('viewHelp').addEventListener('click', () => (ai ? ai.refresh() : $('helpView').append((ai = aiHelperPanel({ backend, getFile: openFile })).el)));
+    $('viewHelp').addEventListener('click', () => (ai ? ai.refresh() : $('helpView').append((ai = aiHelperPanel({ backend, getFile: aiOpenFile })).el)));
   }
 
   function setupHelp() {
@@ -1059,7 +1059,7 @@ async function main() {
     aiTab.hidden = !aiOn();
     aiTab.onclick = () => {
       pick('ai');
-      if (!ai) aiPane.append((ai = aiHelperPanel({ backend, getFile: openFile })).el);
+      if (!ai) aiPane.append((ai = aiHelperPanel({ backend, getFile: aiOpenFile })).el);
       else ai.refresh();
     };
 
