@@ -4,6 +4,16 @@ import { h } from './assignments.js';
 
 /** [date, icon, name, what it does, link]. Newest first. */
 export const NEWS = [
+  ['2026-12-14', '🔗', 'SQL joins lab', 'See which rows INNER, LEFT and RIGHT JOIN keep, and where NULL appears.', '#/labs/joins'],
+  ['2026-12-14', '🧮', 'Functions and scope', 'In the classes lab: local and global variables, return and None.', '#/labs/classes'],
+  ['2026-12-14', '📦', 'Tuples and unpacking', 'In the lists lab: x, y = point, swapping and *rest.', '#/labs/lists'],
+  ['2026-12-14', '⚡', 'List comprehensions', 'In the lists lab: one-line lists with if, map and filter.', '#/labs/lists'],
+  ['2026-12-14', '🔢', 'enumerate and zip', 'In the loops lab: index and item together, and two lists side by side.', '#/labs/loops'],
+  ['2026-12-14', '🧮', 'Counting with a dictionary', 'In the dictionaries lab: count votes and letters, and Counter.', '#/labs/dicts'],
+  ['2026-12-14', '🗂', 'JSON and CSV', 'In the files lab: the same data written both ways and read back.', '#/labs/files'],
+  ['2026-12-14', '🧪', 'Test your own function', 'In the exceptions lab: one assert per line, and which tests pass.', '#/labs/exceptions'],
+  ['2026-12-14', '🗺', 'CSS grid areas', 'In the CSS layout lab: name the parts of a page and draw the layout.', '#/labs/layout'],
+  ['2026-12-14', '✨', 'CSS transitions', 'In the CSS layout lab: duration and easing on a box you hover.', '#/labs/layout'],
   ['2026-12-13', '✏️', 'AI helper makes files in the model workspace', 'Teachers can ask the AI helper in a model workspace (or their own) to make or change files, and undo it.', ''],
   ['2026-12-13', '📄', 'PDFs and saving code in the AI helper', 'Teachers and owners can add a PDF to the AI helper and save code from its answers as a file.', ''],
   ['2026-12-13', '✨', 'AI helper on the teachers\' main page', 'Teachers open ✨ AI helper from the bottom corner of their main page to ask for examples, exercises and marking guides.', ''],

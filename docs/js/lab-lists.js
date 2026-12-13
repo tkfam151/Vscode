@@ -4,7 +4,7 @@ import { h } from './assignments.js';
 import { panel, labTabs, best, rand } from './labs.js';
 import { evalPy } from './py-eval.js';
 import { setOp } from './lab-kit.js';
-import { sortKeyTab } from './lab-pytabs.js';
+import { sortKeyTab, tupleTab, comprehensionTab } from './lab-pytabs.js';
 
 const START = '[5, 3, 8, 1]';
 const METHODS = [
@@ -183,5 +183,7 @@ export function lab() {
     ['🔵 Sets', setsTab],
     ['▦ 2D lists', gridTab],
     ['🔀 Sort by key', sortKeyTab],
+    ['📦 Tuples', tupleTab],
+    ['⚡ Comprehensions', comprehensionTab],
   ]);
 }

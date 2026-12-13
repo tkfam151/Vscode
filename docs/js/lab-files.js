@@ -3,6 +3,7 @@
 import { h } from './assignments.js';
 import { panel } from './labs.js';
 import { evalPy } from './py-eval.js';
+import { jsonCsvTab } from './lab-pytabs.js';
 
 const EXAMPLES = {
   'Write then read': "f = open('notes.txt', 'w')\nf.write('Hello\\n')\nf.write('Second line\\n')\nf.close()\nf = open('notes.txt', 'r')\nprint(f.read())\nf.close()",
@@ -56,5 +57,6 @@ export function lab() {
       h('p', { class: 'small muted' }, 'Run a program, then step through it to see what the file holds after each line. Mode w makes the file empty first, a adds to the end, and r reads. ↵ marks each new line (\\n).'),
       h('div', { class: 'row git-chips' }, Object.keys(EXAMPLES).map((k) => h('button', { type: 'button', class: 'chip', onclick: () => ((code.value = EXAMPLES[k]), run()) }, k))),
       code, h('button', { class: 'btn small', type: 'button', onclick: run }, '▶ Run and step through'), out),
-    panel('📖 Modes', h('table', { class: 'grid-table small' }, [['r', 'read (the file must already exist)'], ['w', 'write: makes a new empty file, wiping what was there'], ['a', 'append: adds to the end'], ['with open(…) as f:', 'closes the file for you at the end of the block']].map(([a, b]) => h('tr', {}, h('td', { class: 'mono' }, a), h('td', {}, b))))));
+    panel('📖 Modes', h('table', { class: 'grid-table small' }, [['r', 'read (the file must already exist)'], ['w', 'write: makes a new empty file, wiping what was there'], ['a', 'append: adds to the end'], ['with open(…) as f:', 'closes the file for you at the end of the block']].map(([a, b]) => h('tr', {}, h('td', { class: 'mono' }, a), h('td', {}, b))))),
+    jsonCsvTab());
 }
