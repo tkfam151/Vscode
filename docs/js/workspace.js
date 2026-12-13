@@ -1012,12 +1012,22 @@ async function main() {
     return active && !isDataUrl(vfs.get(active) || '') ? { path: active, code: vfs.get(active) || '' } : null;
   }
   const aiOn = () => on('aihelper') && typeof backend.aiHelper === 'function';
+  // teachers, admins and owners: add a PDF, and save code from an answer into this workspace
+  const aiStaff = ['teacher', 'admin', 'owner'].includes(user?.role);
+  const aiSave = (name, text) => {
+    const path = clean(name);
+    if (!path || badName(path) || vfs.isDir(path)) throw new Error('That file name is not allowed.');
+    if (vfs.has(path) && !confirm(`${path} already exists. Replace what is in it?`)) return;
+    vfs.set(path, text);
+    openFile(path);
+  };
+  const aiPanel = () => aiHelperPanel({ backend, getFile: aiOpenFile, staff: aiStaff, saveFile: aiStaff && !isStarter ? aiSave : undefined });
   // Teachers (and teachers' own spaces) get a Help tab with just the AI helper.
   function setupAiOnly() {
     $('viewHelp').hidden = false;
     $('viewHelp').title = 'The AI helper';
     let ai = null;
-    $('viewHelp').addEventListener('click', () => (ai ? ai.refresh() : $('helpView').append((ai = aiHelperPanel({ backend, getFile: aiOpenFile })).el)));
+    $('viewHelp').addEventListener('click', () => (ai ? ai.refresh() : $('helpView').append((ai = aiPanel()).el)));
   }
 
   function setupHelp() {
@@ -1059,7 +1069,7 @@ async function main() {
     aiTab.hidden = !aiOn();
     aiTab.onclick = () => {
       pick('ai');
-      if (!ai) aiPane.append((ai = aiHelperPanel({ backend, getFile: aiOpenFile })).el);
+      if (!ai) aiPane.append((ai = aiPanel()).el);
       else ai.refresh();
     };
 

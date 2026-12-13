@@ -25,7 +25,7 @@ export function safeMarkdown(md) {
     const btn = h('button', { class: 'copy-code', type: 'button', title: 'Copy code' }, 'Copy');
     btn.onclick = async () => {
       try {
-        await navigator.clipboard.writeText(pre.innerText.replace(/Copy$/, ''));
+        await navigator.clipboard.writeText((pre.querySelector('code') || pre).innerText.replace(/Copy$/, ''));
         btn.textContent = 'Copied ✓';
         setTimeout(() => (btn.textContent = 'Copy'), 1500);
       } catch {}

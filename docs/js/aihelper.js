@@ -1,7 +1,8 @@
 // ✨ AI helper: coding help from NVIDIA's Nemotron model, through the ai-helper
 // Edge Function (supabase/functions/ai-helper), with a daily token allowance per
 // person (students 30,000, teachers 60,000, owners no limit). Shown in the
-// workspace's Help tab.
+// workspace's Help tab, and on the teachers' main page. Teachers, admins and
+// owners can also add a PDF and save code from an answer as a file.
 
 import { h } from './assignments.js';
 import { chatBox } from './help.js';
@@ -13,14 +14,46 @@ export function tokensLine({ limit, left } = {}) {
   return left > 0 ? `${n(left)} of ${n(limit)} AI tokens left today` : `No AI tokens left today (${n(limit)} a day). They come back at midnight.`;
 }
 
+const EXT = { python: 'py', py: 'py', javascript: 'js', js: 'js', typescript: 'ts', ts: 'ts', html: 'html', css: 'css', json: 'json', sql: 'sql', java: 'java', c: 'c', cpp: 'cpp', 'c++': 'cpp', csharp: 'cs', lua: 'lua', bash: 'sh', sh: 'sh', shell: 'sh', markdown: 'md', md: 'md', xml: 'xml', yaml: 'yml', csv: 'csv' };
+
+/** A file name for code in a given language: ai_code.py, ai_code_2.html… */
+export function fileNameFor(lang, n = 1) {
+  const ext = EXT[String(lang || '').toLowerCase()] || 'txt';
+  return `ai_code${n > 1 ? `_${n}` : ''}.${ext}`;
+}
+
+/** The text of a PDF (first 40 pages, at most 30,000 characters), with pdf.js. */
+export async function pdfText(file) {
+  const pdfjs = await import(new URL('../vendor/pdfjs/pdf.min.mjs', import.meta.url).href);
+  pdfjs.GlobalWorkerOptions.workerSrc = new URL('../vendor/pdfjs/pdf.worker.min.mjs', import.meta.url).href;
+  const doc = await pdfjs.getDocument({ data: new Uint8Array(await file.arrayBuffer()), isEvalSupported: false }).promise;
+  let text = '';
+  const pages = Math.min(doc.numPages, 40);
+  for (let i = 1; i <= pages && text.length < 30000; i++) {
+    const page = await doc.getPage(i);
+    const c = await page.getTextContent();
+    text += `\n--- Page ${i} ---\n` + c.items.map((it) => it.str + (it.hasEOL ? '\n' : ' ')).join('');
+  }
+  return { pages: doc.numPages, text: text.slice(0, 30000).trim() };
+}
+
+const download = (name, text) => {
+  const a = h('a', { href: URL.createObjectURL(new Blob([text], { type: 'text/plain' })), download: name });
+  document.body.append(a);
+  a.click();
+  setTimeout(() => (URL.revokeObjectURL(a.href), a.remove()), 1000);
+};
+
 const TEACHER_INTRO =
-  "Hi! I'm ClassCode's ✨ **AI helper**. Ask me to explain an idea, write an example or an exercise, make a marking guide, or fix some code.";
+  "Hi! I'm ClassCode's ✨ **AI helper**. Ask me to explain an idea, write an example or an exercise, make a marking guide, or fix some code. You can add a 📄 PDF, and save code from my answers as a file.";
 
 /**
- * The AI helper chat. getFile() -> { path, code } for the open file, or null
- * (leave it out where there is no open file, e.g. the teachers' main page).
+ * The AI helper chat.
+ * getFile() -> { path, code } for the open file, or null (leave it out where there is no open file).
+ * staff: teachers, admins and owners: adds 📄 Add a PDF and 💾 Save as file.
+ * saveFile(path, code): where saved code goes (default: download it).
  */
-export function aiHelperPanel({ backend, getFile, forTeachers = false }) {
+export function aiHelperPanel({ backend, getFile, forTeachers = false, staff = forTeachers, saveFile }) {
   const left = h('span', { class: 'small muted' }, 'Checking your AI tokens…');
   const show = (s) => (left.textContent = tokensLine(s));
   const withFile = h('input', { type: 'checkbox', checked: true });
@@ -30,21 +63,84 @@ export function aiHelperPanel({ backend, getFile, forTeachers = false }) {
     fileText.textContent = f?.path ? ` Show the AI my open file (${f.path})` : ' (open a file to show it to the AI)';
     withFile.disabled = !f?.path;
   };
+
+  // 📄 a PDF (staff only): its text goes with each question until it is removed
+  let pdf = null;
+  const pdfInput = h('input', { type: 'file', accept: 'application/pdf,.pdf', hidden: true });
+  const pdfChip = h('span', { class: 'small muted' });
+  const pdfBtn = h('button', { class: 'btn small', type: 'button', onclick: () => pdfInput.click() }, '📄 Add a PDF');
+  const drawPdf = () => {
+    pdfChip.replaceChildren(
+      pdf
+        ? h('span', {}, `📄 ${pdf.name} (${pdf.pages} page${pdf.pages === 1 ? '' : 's'}, sent with each question) `, h('button', { class: 'icon', type: 'button', title: 'Remove the PDF', onclick: () => ((pdf = null), (pdfInput.value = ''), drawPdf()) }, '✕'))
+        : '',
+    );
+    pdfBtn.hidden = !!pdf;
+  };
+  pdfInput.onchange = async () => {
+    const f = pdfInput.files?.[0];
+    if (!f) return;
+    pdfChip.textContent = 'Reading the PDF…';
+    pdfBtn.hidden = true;
+    try {
+      if (f.size > 20 * 1024 * 1024) throw new Error('That PDF is too big (20 MB at most).');
+      const r = await pdfText(f);
+      if (!r.text) throw new Error("That PDF has no text the AI can read (it may be scanned pictures).");
+      pdf = { name: f.name, pages: r.pages, text: r.text };
+      drawPdf();
+    } catch (e) {
+      pdf = null;
+      pdfBtn.hidden = false;
+      pdfChip.textContent = e.message;
+    }
+  };
+
+  const extras = [getFile && h('label', { class: 'inline small ai-extras' }, withFile, fileText), staff && h('div', { class: 'row ai-pdf' }, pdfBtn, pdfChip, pdfInput)].filter(Boolean);
   const chat = chatBox({
-    intro: forTeachers ? TEACHER_INTRO : "Hi! I'm ClassCode's ✨ **AI helper**. Ask me about your code, an error, or an idea you don't understand. I'll give hints and explanations so you can fix it yourself.",
+    intro: forTeachers || staff ? TEACHER_INTRO : "Hi! I'm ClassCode's ✨ **AI helper**. Ask me about your code, an error, or an idea you don't understand. I'll give hints and explanations so you can fix it yourself.",
     suggestions: forTeachers
       ? ['Write 5 Python practice questions on loops', 'Explain recursion for Grade 7', 'Make a marking guide for a calculator program']
       : ['Why does my code not work?', 'Explain this error', 'Give me a hint for the next step'],
     placeholder: 'Ask the AI helper… (Enter to send)',
-    extras: getFile ? h('label', { class: 'inline small ai-extras' }, withFile, fileText) : null,
+    extras: extras.length ? h('div', { class: 'ai-extras' }, ...extras) : null,
     send: async (text, history) => {
       const f = withFile.checked ? getFile?.() : null;
-      const r = await backend.aiHelper({ action: 'ask', question: text, history, file: f?.path || null, code: f?.code || null });
+      const r = await backend.aiHelper({ action: 'ask', question: text, history, file: f?.path || null, code: f?.code || null, pdf: staff && pdf ? { name: pdf.name, text: pdf.text } : null });
       show(r);
       return r.reply;
     },
     footer: h('div', { class: 'ai-foot' }, left, h('span', { class: 'small muted' }, 'AI can be wrong: check what it says.')),
   });
+
+  // 💾 Save as file on each code block in an answer (staff only)
+  if (staff) {
+    let saved = 0;
+    const addSave = () => {
+      for (const pre of chat.el.querySelectorAll('.ai-msg.model pre:not([data-save])')) {
+        pre.dataset.save = '1';
+        const code = pre.querySelector('code');
+        const lang = /language-([\w+#-]+)/.exec(code?.className || '')?.[1] || '';
+        const btn = h('button', { class: 'save-code', type: 'button', title: saveFile ? 'Save this code as a file in your workspace' : 'Download this code as a file' }, saveFile ? '💾 Save as file' : '💾 Download');
+        btn.onclick = async () => {
+          const name = prompt('File name for this code:', fileNameFor(lang, saved + 1));
+          if (!name) return;
+          try {
+            const text = (code || pre).textContent;
+            if (saveFile) await saveFile(name.trim(), text);
+            else download(name.trim(), text);
+            saved++;
+            btn.textContent = '✓ Saved';
+            setTimeout(() => (btn.textContent = saveFile ? '💾 Save as file' : '💾 Download'), 2000);
+          } catch (e) {
+            alert(e.message);
+          }
+        };
+        pre.append(btn);
+      }
+    };
+    new MutationObserver(addSave).observe(chat.el, { childList: true, subtree: true });
+  }
+
   chat.input.addEventListener('focus', refreshFile);
   refreshFile();
   const status = () =>
