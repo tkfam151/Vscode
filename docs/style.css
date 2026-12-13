@@ -528,11 +528,8 @@ table.code-lines { border: 0; border-radius: 0; font: 13px/1.5 ui-monospace, Men
 .ai-input textarea { flex: 1; font-size: 13px; padding: 6px 8px; resize: none; }
 .ai-foot { display: flex; justify-content: space-between; align-items: center; gap: 6px; padding: 0 8px 8px; }
 .ai-off { padding: 10px; }
-.ai-home summary { cursor: pointer; }
 .save-code { position: absolute; top: 4px; right: 52px; font-size: 11px; padding: 1px 6px; border: 1px solid var(--line); background: var(--card); border-radius: 4px; cursor: pointer; }
 .ai-pdf { align-items: center; gap: 6px; flex-wrap: wrap; }
-.ai-home .ai-chat { margin-top: 8px; }
-.ai-home .ai-msgs { max-height: 50vh; }
 .ai-note { padding: 0 10px 8px; margin: 0; }
 .ai-log { display: flex; flex-direction: column; gap: 8px; }
 .ai-msg.log.user { align-self: stretch; max-width: none; white-space: pre-wrap; max-height: 260px; overflow: auto; }
@@ -541,6 +538,7 @@ table.code-lines { border: 0; border-radius: 0; font: 13px/1.5 ui-monospace, Men
 .guide-panel { width: min(360px, calc(100vw - 32px)); height: min(520px, calc(100vh - 90px)); background: var(--card); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 10px 30px rgba(20, 30, 60, .18); display: flex; flex-direction: column; overflow: hidden; }
 .guide-head { display: flex; justify-content: space-between; align-items: center; padding: 10px 12px; border-bottom: 1px solid var(--line); }
 .guide-panel .ai-msgs { background: var(--bg); }
+.guide-panel.ai-guide { width: min(420px, calc(100vw - 32px)); height: min(600px, calc(100vh - 90px)); }
 
 /* ---- help robot & help requests ---- */
 #helpView { overflow: hidden; }
