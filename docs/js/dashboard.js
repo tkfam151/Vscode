@@ -31,6 +31,7 @@ import { schoolDashboardView, bulkSetupView, activityView, applySchoolColor, hol
 import { classControlsCard, invitesCard, attendanceView } from './controls.js';
 import { timetableCard } from './timetable.js';
 import { guideWidget, helpRequestsCard } from './help.js';
+import { aiHelperPanel } from './aihelper.js';
 import { documentsCard, documentEditor, documentStatus, studentDocuments, signView } from './sign.js';
 import { applyBrand } from './brand.js';
 import { makeZip } from './zip.js';
@@ -792,10 +793,18 @@ function teacherHome() {
     h('button', { class: 'btn primary', type: 'submit' }, 'Create class'),
   );
 
+  // ✨ the AI helper for teachers, admins and owners (opens when clicked)
+  const aiFold =
+    featureOn(org?.features, 'aihelper') && typeof backend.aiHelper === 'function'
+      ? h('details', { class: 'card ai-home' }, h('summary', {}, h('strong', {}, '✨ AI helper'), h('span', { class: 'muted small' }, ' Ask NVIDIA Nemotron for examples, exercises, marking guides or help with code')))
+      : '';
+  if (aiFold) aiFold.addEventListener('toggle', () => aiFold.open && !aiFold.querySelector('.ai-chat') && aiFold.append(aiHelperPanel({ backend, forTeachers: true }).el));
+
   load().catch((e) => showError(err, e));
   return page(
     h('div', { class: 'row spread' }, h('h2', {}, isAdmin ? 'All classes' : 'My classes'), h('div', { class: 'row' }, h('a', { class: 'btn small', href: '#/labs', 'data-feature': 'cslabs', title: 'Hands-on computer science labs' }, '🧪 CS labs'), h('a', { class: 'btn small', href: '#/compare', 'data-feature': 'compareclasses', title: 'The same numbers side by side for your classes' }, '📊 Compare'), h('a', { class: 'btn small', href: '#/to-review', 'data-feature': 'toreview', title: 'Work waiting to be marked or returned, in all your classes' }, '📥 To review'), me.orgId && h('a', { class: 'btn small', href: '#/departments', 'data-feature': 'departments', title: "Your department's classes and shared links" }, '🧑‍🤝‍🧑 Department'), search)),
     termLine,
+    aiFold,
     (me.orgId || (isAdmin && school)) && kitSlotFrom('./schooltools.js', 'staffnotices', (m) => m.staffNoticesCard({ backend, orgId: me.orgId || school?.id || null, isAdmin })),
     guide,
     isAdmin && h('p', { class: 'muted' }, me.role === 'owner' ? (school ? `As the owner you can manage every class at ${school.name}.` : 'As the owner you can open and manage every class at every school and CCA.') : 'As an admin you can open and manage every class in your school or CCA.'),
