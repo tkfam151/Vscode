@@ -166,11 +166,11 @@ function wallRun(axis,fixed,t,out,pieces,extM){
 const SK={blk:null,slat:null,beige:null};
 // top wall (y=0, outside -y)
 SK.blk=mat.ext;SK.slat=mat.beige;SK.beige=mat.beige;
-wallRun('x',-.1,.1,-1,[[1.34,1.54,'w',0,WH,'blk'],[1.54,4.09,'g',.9,2.6,'blk'],[4.09,4.26,'w',0,WH,'blk'],[4.26,5.03,'d',0,2.2,'blk'],[5.03,5.67,'w',0,WH,'blk'],[5.67,6.99,'g',0,2.6,'slat'],[6.99,11.1,'w',0,WH,'beige']],mat.beige);
-box(4.26,5.03,-.06,-.03,0,2.2,mat.black,wallsG);box(4.5,4.75,-.07,-.065,1.35,1.75,mat.glass,wallsG,false);box(4.9,4.93,-.1,-.06,.95,1.25,mat.steel,wallsG);
-{const t=textTex('MENDOWA');box(3.95,5.6,-.34,-.13,2.28,2.8,mat.black,wallsG);const o=new THREE.Mesh(new THREE.PlaneGeometry(1.6,.3),new THREE.MeshStandardMaterial({map:t,emissive:'#fff',emissiveMap:t,emissiveIntensity:.35}));o.position.copy(P(4.775,-.345,2.54));o.rotation.y=Math.PI;wallsG.add(o)}
+wallRun('x',-.1,.1,-1,[[1.34,1.54,'w',0,WH,'blk'],[1.54,4.09,'g',.9,2.6,'blk'],[4.09,4.13,'w',0,WH,'blk'],[4.13,5.03,'d',0,2.4,'blk'],[5.03,5.67,'w',0,WH,'blk'],[5.67,6.99,'g',0,2.6,'slat'],[6.99,11.1,'w',0,WH,'beige']],mat.beige);
+box(4.16,5.0,-.06,-.03,0,2.37,mat.black,wallsG);box(4.45,4.7,-.07,-.065,1.4,1.85,mat.glass,wallsG,false);box(4.86,4.89,-.1,-.06,.95,1.35,mat.steel,wallsG);
+{const t=textTex('MENDOWA');box(3.95,5.6,-.34,-.13,2.45,2.95,mat.black,wallsG);const o=new THREE.Mesh(new THREE.PlaneGeometry(1.6,.3),new THREE.MeshStandardMaterial({map:t,emissive:'#fff',emissiveMap:t,emissiveIntensity:.35}));o.position.copy(P(4.775,-.345,2.7));o.rotation.y=Math.PI;wallsG.add(o)}
 // bottom wall (y=6.9, outside +y)
-wallRun('x',6.9,.1,1,[[-.1,1.3,'w'],[1.3,2.2,'d',0,2.2],[2.2,6.39,'g',.05,2.6],[6.39,8.15,'w'],[8.15,9.35,'g',.95,2.1],[9.35,9.5,'w'],[10.94,11.1,'w']],mat.beige);
+wallRun('x',6.9,.1,1,[[-.1,1.3,'w'],[1.3,2.2,'d',0,2.4],[2.2,6.39,'g',.05,2.6],[6.39,8.15,'w'],[8.15,9.35,'g',.95,2.1],[9.35,9.5,'w'],[10.94,11.1,'w']],mat.beige);
 // left wall (x=0, outside -x)
 wallRun('z',-.1,.1,-1,[[1.34,1.6,'w'],[1.6,4.01,'g',.75,2.6],[4.01,4.1,'w'],[4.1,6.05,'g',.75,2.6],[6.05,7.0,'w']],mat.beige);
 // right wall
@@ -287,8 +287,8 @@ const red=M('#c0262b',{roughness:.4}),yel=M('#e2b616',{roughness:.4}),grn=M('#1f
 // M-102: four ceiling cassette AC units
 for(const[x,y]of[[2.02,1.74],[5.02,1.74],[2.02,5.34],[5.02,5.34]]){box(x-.42,x+.42,y-.42,y+.42,WH-.04,WH,wht,ceilG,false);box(x-.25,x+.25,y-.25,y+.25,WH-.045,WH-.04,M('#cfd2d2'),ceilG,false);addTag('AC',P(x,y,WH-.1))}
 // FP-101: exit signs, smoke and heat detectors, extinguishers
-box(4.4,4.9,.02,.06,2.3,2.48,grn,svcG,false);addTag('EXIT',P(4.65,.1,2.55));
-box(1.5,2.0,6.84,6.88,2.3,2.48,grn,svcG,false);addTag('EXIT',P(1.75,6.8,2.55));
+box(4.33,4.83,.02,.06,2.52,2.68,grn,svcG,false);addTag('EXIT',P(4.58,.1,2.75));
+box(1.5,2.0,6.84,6.88,2.52,2.68,grn,svcG,false);addTag('EXIT',P(1.75,6.8,2.75));
 cyl(3.8,2.94,WH-.05,WH,.06,wht,ceilG);addTag('SD',P(3.8,2.94,WH-.1));
 for(const y of[2.34,5.34]){cyl(10.38,y,2.75,2.8,.05,wht,ceilG);addTag('HD',P(10.38,y,2.7))}
 for(const[x,y]of[[7.85,2.25],[.25,6.4]]){cyl(x,y,.1,.62,.075,red,svcG);cyl(x,y,.62,.7,.03,M('#222'),svcG);addTag('FE',P(x,y,.85))}
@@ -369,7 +369,7 @@ dim(1.28,2.48,2.08,2.48,'0.80');dim(2.59,1.1,3.29,1.1,'0.70');dim(3.59,6.6,4.29,
 // assumed or unresolved items: never build from these
 const ASM=[['Chair and stool design from render, no spec',.67,1.86,1.1],['Table base and top edge assumed',2.94,4.02,.95],['Wave screen size assumed',6.6,4.8,2.95],
  ['Beam size assumed (positions A-103)',3.8,3.26,2.6],['Pendant size assumed (positions A-103)',2.9,3.9,1.75],['Shelf 4 location assumed',7.97,1.45,1.95],
- ['Kitchen ceiling 2.8 m assumed',10.2,1.0,2.6],['Door height 2.2 m assumed',4.65,.2,2.0],['Slat spacing and facade panels assumed',6.3,-.3,2.0],
+ ['Kitchen ceiling 2.8 m assumed',10.2,1.0,2.6],['Door 900 × 2400: width per A-101, height assumed (survey)',4.58,.2,2.0],['Slat spacing and facade panels assumed',6.3,-.3,2.0],
  ['HOOD SIZE UNRESOLVED',8.9,3.2,2.3],['LPG CABINET SIZE UNRESOLVED',10.3,7.0,1.7],['Blind and window head heights assumed',0,5.0,2.3],
  ['Counter +750 is an OWNER CHANGE from ID-201 (+1050)',6.4,5.8,1.2],['Logo wall shelves assumed',7.4,.9,2.0],['Service positions schematic only',7.98,2.44,2.4]];
 for(const[t,x,y,h]of ASM)addTag(t,P(x,y,h),'a','asm');
@@ -410,7 +410,7 @@ for(const yc of[3.03,5.53]){table(4.8,yc,.6,.7);chair(4.8,yc-.62,0,1);chair(4.8,
 box(1.54,4.09,0,.45,.72,.76,mat.walnut);box(1.54,4.09,0,.05,0,.72,mat.panel);box(1.54,4.09,0,.08,.76,.9,mat.stone);for(const x of[1.70,2.32,2.95,3.57])chair(x,.78,0,-1);
 // counter stools
 for(let i=0;i<6;i++)chair(5.9,3.3+i*.6,1,0);
-addTag('32 seats',P(2.9,3.4,1.25),'z');addTag('Dining',P(1.5,3.6,.9),'z');addTag('Hot line',P(8.0,4.5,2.7),'z');addTag('Back kitchen',P(10.2,2.5,2.4),'z');addTag('Door 2',P(1.75,6.9,2.35),'z');addTag('Main entrance',P(4.65,0,2.35),'z');
+addTag('32 seats',P(2.9,3.4,1.25),'z');addTag('Dining',P(1.5,3.6,.9),'z');addTag('Hot line',P(8.0,4.5,2.7),'z');addTag('Back kitchen',P(10.2,2.5,2.4),'z');addTag('Door 2',P(1.75,6.9,2.35),'z');addTag('Main entrance',P(4.58,0,3.05),'z');
 
 /* lights */
 const hemi=new THREE.HemisphereLight('#ffe8c8','#5b4430',.95);S.add(hemi);
@@ -423,7 +423,7 @@ const V=[
  ['render-interior','Render match: dining','Same angle as the interior render on G-001',[.4,5.5,1.45],[7.2,3.0,1.4],1],
  ['plan','Plan from above','Matches sheet A-101',[5.5,3.6,15.5],[5.5,3.45,0],0],
  ['dollhouse-kitchen','Kitchen from above','All 27 equipment items',[13.5,9.5,7.5],[8.8,3.4,0],0],
- ['entrance','Main entrance','Looking in from the front door',[4.65,.4,1.6],[2.6,5.4,1.0],1],
+ ['entrance','Main entrance','Looking in from the front door',[4.58,.4,1.6],[2.6,5.4,1.0],1],
  ['dining-window','Window tables','Left window wall, 8 seats',[4.4,6.3,1.6],[.3,2.4,.8],1],
  ['dining-centre','Centre tables','Middle and right columns',[5.8,1.0,1.7],[2.0,5.6,.8],1],
  ['window-ledge','Window ledge seats','4 seats facing the window',[3.2,3.0,1.55],[2.6,0,1.1],1],
