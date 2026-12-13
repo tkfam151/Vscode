@@ -204,6 +204,37 @@ function boxModel() {
   return h('div', {}, h('p', { class: 'small muted' }, 'Every box has content, then padding (space inside), then a border, then margin (space outside). Green is padding, dark is the border, and the orange dashed area is margin.'), sliders, sizing, stage, out);
 }
 
+const POSITIONS = {
+  static: 'The normal place in the page. top and left do nothing.',
+  relative: 'Moved from where it would normally be. Its old space is kept, so nothing else moves.',
+  absolute: 'Taken out of the page and placed inside the nearest parent that has a position (the grey box here). Other boxes close the gap.',
+  fixed: 'Placed against the window, so it stays put when the box scrolls. In this lab it is held inside the grey box.',
+  sticky: 'Normal until you scroll past it, then it sticks at top. Scroll the grey box to see.',
+};
+function positionTab() {
+  const v = { position: 'relative', top: 20, left: 30 };
+  const stage = h('div', { class: 'ps-stage', tabindex: 0, 'aria-label': 'Example page, scrolls' });
+  const note = h('p', { 'aria-live': 'polite' });
+  const css = h('pre', { class: 'output small' });
+  const pick = h('div', { class: 'row git-chips' });
+  const slider = (key, max) => h('label', { class: 'small bm-slider' }, `${key} `, h('input', { type: 'range', min: 0, max, value: v[key], 'aria-label': key, oninput: (e) => ((v[key] = Number(e.target.value)), draw()) }), h('span', { class: 'mono', 'data-for': key }));
+  const sliders = h('div', { class: 'bm-sliders' }, slider('top', 120), slider('left', 200));
+  const draw = () => {
+    for (const s of sliders.querySelectorAll('[data-for]')) s.textContent = `${v[s.dataset.for]}px`;
+    pick.replaceChildren(...Object.keys(POSITIONS).map((k) => h('button', { type: 'button', class: `chip mono${k === v.position ? ' on' : ''}`, 'aria-pressed': String(k === v.position), onclick: () => ((v.position = k), draw()) }, k)));
+    const pos = v.position === 'fixed' ? 'absolute' : v.position;
+    stage.replaceChildren(h('div', { class: 'ps-inner' },
+      h('div', { class: 'ps-box' }, 'Box 1'),
+      h('div', { class: 'ps-box ps-me', style: `position:${pos};top:${v.top}px;left:${v.left}px` }, `Box 2: ${v.position}`),
+      h('div', { class: 'ps-box' }, 'Box 3'),
+      ...[4, 5, 6, 7].map((n) => h('div', { class: 'ps-box ps-faint' }, `Box ${n}`))));
+    note.textContent = POSITIONS[v.position];
+    css.textContent = `.box2 {\n  position: ${v.position};${v.position === 'static' ? '' : `\n  top: ${v.top}px;\n  left: ${v.left}px;`}\n}`;
+  };
+  draw();
+  return h('div', {}, h('p', { class: 'small muted' }, 'Pick a position for Box 2, then move it with top and left. Watch what happens to the boxes around it.'), pick, sliders, stage, note, css);
+}
+
 export function lab() {
   const challenges = () => {
     let i = 0;
@@ -241,6 +272,7 @@ export function lab() {
       ['🎯 Challenges', () => panel('🎯 Layout challenges', challenges())],
       ['📱 Responsive', () => panel('📱 Responsive pages with media queries', responsive())],
       ['📦 Box model', () => panel('📦 The box model: margin, border, padding', boxModel())],
+      ['📍 Position', () => panel('📍 CSS position: static, relative, absolute, fixed, sticky', positionTab())],
     ]),
     h('details', { class: 'card' }, h('summary', {}, '📖 What the properties do'), h('table', { class: 'grid-table small' }, [
       ['flex-direction', 'Which way the boxes go: in a row or a column (or reversed).'],

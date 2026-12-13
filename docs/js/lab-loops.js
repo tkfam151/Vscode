@@ -3,6 +3,7 @@
 import { h } from './assignments.js';
 import { panel, labTabs, best, rand } from './labs.js';
 import { rangeValues } from './lab-kit.js';
+import { randomTab } from './lab-pytabs.js';
 
 function rangeTab() {
   const box = (label, v) => h('input', { type: 'number', class: 'st-num', value: v, 'aria-label': label });
@@ -104,5 +105,6 @@ export function lab() {
     ['🔢 range()', rangeTab],
     ['▦ Nested', nestedTab],
     ['🤔 Quiz', quizTab],
+    ['🎲 random', randomTab],
   ]);
 }

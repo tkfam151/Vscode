@@ -187,3 +187,24 @@ test('range values and set operations', async () => {
   assert.deepEqual(setOp([1, 2, 3], [2, 3, 4], '-'), [1]);
   assert.deepEqual(setOp([1, 2, 3], [2, 3, 4], '^'), [1, 4]);
 });
+
+test('validation, page speed and sitemaps', async () => {
+  const { validateValue, pageLoad, sitemapCheck } = await import('../docs/js/lab-kit.js');
+  const age = { presence: true, type: 'integer', min: 11, max: 18 };
+  assert.ok(validateValue('13', age).every((c) => c.ok));
+  assert.equal(validateValue('', age).length, 1);
+  assert.equal(validateValue('', age)[0].ok, false);
+  assert.deepEqual(validateValue('9', age).filter((c) => !c.ok).map((c) => c.check), ['Range']);
+  assert.deepEqual(validateValue('12.5', age).filter((c) => !c.ok).map((c) => c.check), ['Type']);
+  assert.equal(validateValue('a@b.co', { format: 'email' })[0].ok, true);
+  assert.equal(validateValue('a@b', { format: 'email' })[0].ok, false);
+  assert.equal(validateValue('abc', { minLen: 8 })[0].ok, false);
+  const r = pageLoad([{ kb: 500 }, { kb: 500 }], 8, 100, 6);
+  assert.equal(r.totalKb, 1000);
+  assert.equal(r.rounds, 1);
+  assert.equal(r.seconds, 1.2);
+  const s = sitemapCheck({ 'index.html': ['about.html', 'shop.html'], 'about.html': ['index.html'], 'old.html': ['gone.html'], 'shop.html': ['cart.html'] });
+  assert.deepEqual(s.orphans, ['old.html']);
+  assert.deepEqual(s.broken, [['shop.html', 'cart.html'], ['old.html', 'gone.html']]);
+  assert.equal(s.reached.length, 3);
+});

@@ -656,3 +656,64 @@ export function setOp(a, b, op) {
   if (op === '^') return [...A.filter((x) => !B.has(x)), ...[...B].filter((x) => !A.includes(x))];
   throw new Error(`Unknown set operation ${op}`);
 }
+
+// ---- Input validation, page speed and sitemaps ----
+/**
+ * Checks one input against exam-style validation rules and returns [{ check, ok, why }].
+ * rules: { presence, type: 'integer'|'number'|'text', min, max, minLen, maxLen, format: 'email'|'postcode'|'date' }
+ */
+export function validateValue(value, rules = {}) {
+  const v = String(value ?? '');
+  const out = [];
+  const add = (check, ok, why) => out.push({ check, ok, why });
+  if (rules.presence) add('Presence', v.trim() !== '', 'Something must be typed.');
+  if (v.trim() === '') return out;
+  if (rules.type === 'integer') add('Type', /^-?\d+$/.test(v.trim()), 'Must be a whole number.');
+  if (rules.type === 'number') add('Type', v.trim() !== '' && !Number.isNaN(Number(v)), 'Must be a number.');
+  const n = Number(v);
+  const isNum = rules.type === 'integer' || rules.type === 'number';
+  if (isNum && rules.min != null) add('Range', !Number.isNaN(n) && n >= rules.min, `Must be at least ${rules.min}.`);
+  if (isNum && rules.max != null) add('Range', !Number.isNaN(n) && n <= rules.max, `Must be at most ${rules.max}.`);
+  if (rules.minLen != null) add('Length', v.length >= rules.minLen, `Must be at least ${rules.minLen} characters.`);
+  if (rules.maxLen != null) add('Length', v.length <= rules.maxLen, `Must be at most ${rules.maxLen} characters.`);
+  const FORMATS = {
+    email: [/^[^\s@]+@[^\s@]+\.[^\s@]+$/, 'Must look like name@place.com.'],
+    postcode: [/^\d{5}$/, 'Must be exactly 5 digits, like 10110.'],
+    date: [/^\d{2}\/\d{2}\/\d{4}$/, 'Must look like DD/MM/YYYY.'],
+  };
+  if (rules.format && FORMATS[rules.format]) add('Format', FORMATS[rules.format][0].test(v.trim()), FORMATS[rules.format][1]);
+  return out;
+}
+
+/**
+ * Roughly how long a page takes to load: each file costs one round trip plus its size over the line,
+ * and the browser fetches `parallel` files at a time. files: [{ name, kb }]. Returns { totalKb, seconds, rounds }.
+ */
+export function pageLoad(files, mbps, pingMs, parallel = 6) {
+  const totalKb = files.reduce((s, f) => s + (Number(f.kb) || 0), 0);
+  const rounds = Math.ceil(files.length / Math.max(1, parallel));
+  const transfer = (totalKb * 8) / 1000 / Math.max(0.01, mbps);
+  const seconds = Math.round((rounds * pingMs / 1000 + transfer + pingMs / 1000) * 100) / 100;
+  return { totalKb, seconds, rounds };
+}
+
+/**
+ * Checks a site map: pages is { 'index.html': ['about.html', …] }. Returns the pages you can reach from
+ * home, the ones nothing reaches (orphans) and links to pages that don't exist (broken).
+ */
+export function sitemapCheck(pages, home = 'index.html') {
+  const seen = new Set();
+  const broken = [];
+  const queue = pages[home] ? [home] : [];
+  while (queue.length) {
+    const p = queue.shift();
+    if (seen.has(p)) continue;
+    seen.add(p);
+    for (const to of pages[p] || []) {
+      if (!(to in pages)) broken.push([p, to]);
+      else if (!seen.has(to)) queue.push(to);
+    }
+  }
+  for (const [p, links] of Object.entries(pages)) if (!seen.has(p)) for (const to of links) if (!(to in pages)) broken.push([p, to]);
+  return { reached: [...seen], orphans: Object.keys(pages).filter((p) => !seen.has(p)), broken };
+}
