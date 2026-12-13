@@ -39,10 +39,9 @@
     const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(code.trim().toLowerCase()));
     return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('').slice(0, 16);
   }
-  async function open(k, remember) {
+  async function open(k) {
     const res = await fetch(k + '/index.html', { method: 'HEAD', cache: 'no-store' }).catch(() => null);
     if (!res || !res.ok) return false;
-    if (remember) sessionStorage.setItem('mendowa3d', k);
     const frame = document.getElementById('model');
     frame.src = k + '/index.html';
     document.body.classList.add('open');
@@ -54,10 +53,9 @@
     const err = document.getElementById('err');
     err.textContent = '';
     const code = document.getElementById('code').value;
-    if (!code.trim() || !(await open(await key(code), true))) err.textContent = 'รหัสไม่ถูกต้อง · Wrong passcode';
+    if (!code.trim() || !(await open(await key(code)))) err.textContent = 'รหัสไม่ถูกต้อง · Wrong passcode';
   });
-  const saved = sessionStorage.getItem('mendowa3d');
-  if (saved) open(saved, false).then((ok) => ok || sessionStorage.removeItem('mendowa3d'));
+  // Nothing is remembered: every visit or refresh asks for the passcode again.
 </script>
 </body>
 </html>
