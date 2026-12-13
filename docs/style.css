@@ -528,6 +528,9 @@ table.code-lines { border: 0; border-radius: 0; font: 13px/1.5 ui-monospace, Men
 .ai-input textarea { flex: 1; font-size: 13px; padding: 6px 8px; resize: none; }
 .ai-foot { display: flex; justify-content: space-between; align-items: center; gap: 6px; padding: 0 8px 8px; }
 .ai-off { padding: 10px; }
+.ai-home summary { cursor: pointer; }
+.ai-home .ai-chat { margin-top: 8px; }
+.ai-home .ai-msgs { max-height: 50vh; }
 .ai-note { padding: 0 10px 8px; margin: 0; }
 .ai-log { display: flex; flex-direction: column; gap: 8px; }
 .ai-msg.log.user { align-self: stretch; max-width: none; white-space: pre-wrap; max-height: 260px; overflow: auto; }

@@ -13,10 +13,14 @@ export function tokensLine({ limit, left } = {}) {
   return left > 0 ? `${n(left)} of ${n(limit)} AI tokens left today` : `No AI tokens left today (${n(limit)} a day). They come back at midnight.`;
 }
 
+const TEACHER_INTRO =
+  "Hi! I'm ClassCode's ✨ **AI helper**. Ask me to explain an idea, write an example or an exercise, make a marking guide, or fix some code.";
+
 /**
- * The AI helper chat. getFile() -> { path, code } for the open file, or null.
+ * The AI helper chat. getFile() -> { path, code } for the open file, or null
+ * (leave it out where there is no open file, e.g. the teachers' main page).
  */
-export function aiHelperPanel({ backend, getFile }) {
+export function aiHelperPanel({ backend, getFile, forTeachers = false }) {
   const left = h('span', { class: 'small muted' }, 'Checking your AI tokens…');
   const show = (s) => (left.textContent = tokensLine(s));
   const withFile = h('input', { type: 'checkbox', checked: true });
@@ -27,10 +31,12 @@ export function aiHelperPanel({ backend, getFile }) {
     withFile.disabled = !f?.path;
   };
   const chat = chatBox({
-    intro: "Hi! I'm ClassCode's ✨ **AI helper**. Ask me about your code, an error, or an idea you don't understand. I'll give hints and explanations so you can fix it yourself.",
-    suggestions: ['Why does my code not work?', 'Explain this error', 'Give me a hint for the next step'],
+    intro: forTeachers ? TEACHER_INTRO : "Hi! I'm ClassCode's ✨ **AI helper**. Ask me about your code, an error, or an idea you don't understand. I'll give hints and explanations so you can fix it yourself.",
+    suggestions: forTeachers
+      ? ['Write 5 Python practice questions on loops', 'Explain recursion for Grade 7', 'Make a marking guide for a calculator program']
+      : ['Why does my code not work?', 'Explain this error', 'Give me a hint for the next step'],
     placeholder: 'Ask the AI helper… (Enter to send)',
-    extras: h('label', { class: 'inline small ai-extras' }, withFile, fileText),
+    extras: getFile ? h('label', { class: 'inline small ai-extras' }, withFile, fileText) : null,
     send: async (text, history) => {
       const f = withFile.checked ? getFile?.() : null;
       const r = await backend.aiHelper({ action: 'ask', question: text, history, file: f?.path || null, code: f?.code || null });
