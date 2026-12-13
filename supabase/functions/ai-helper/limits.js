@@ -13,8 +13,12 @@ export const MODEL = 'nvidia/nemotron-3.5-super-vl-120b-a12b';
 /** Most PDF text sent with a question (teachers and owners only), in characters. */
 export const MAX_PDF_CHARS = 30000;
 
-/** Longest reply, in tokens. */
+/** Most workspace text sent with a question (teachers and owners editing their own or model workspace), in characters. */
+export const MAX_WORKSPACE_CHARS = 20000;
+
+/** Longest reply, in tokens (a reply that writes files may be longer). */
 export const MAX_REPLY = 1500;
+export const MAX_REPLY_EDIT = 4000;
 
 /** The daily limit for a role (unknown roles get the student limit). */
 export function limitFor(role) {
@@ -33,9 +37,20 @@ export function tokensLeft(limit, used) {
 }
 
 /** How long the reply may be, so one question can't go far past what is left. */
-export function replyTokens(left) {
-  return left == null ? MAX_REPLY : Math.max(1, Math.min(MAX_REPLY, left));
+export function replyTokens(left, max = MAX_REPLY) {
+  return left == null ? max : Math.max(1, Math.min(max, left));
 }
+
+const STAFF = ['teacher', 'admin', 'owner'];
+/** Teachers, admins and owners (PDFs, and making files in their workspace). */
+export const isStaff = (role) => STAFF.includes(role);
+
+const EDIT_PROMPT =
+  ' You are working inside the teacher\'s ClassCode workspace, and you can create and change its files. ' +
+  'To write a file, put its whole new content in one code block whose first line is the language and file=PATH, for example ```python file=capstone/main.py . ' +
+  'ClassCode saves every such block into the workspace for you, so write complete files (never parts or "rest unchanged" notes), use short paths with letters, numbers, _ - . and /, and only write the files that are asked for. ' +
+  'Before the blocks, say in a sentence or two what you are making; after them, say what each file is for.';
+
 
 /** Tokens a reply used: NVIDIA's own count, or a rough guess (4 characters a token). */
 export function usedTokens(usage, sentChars, replyChars) {
@@ -60,9 +75,10 @@ const SYSTEM = {
  * and (optionally) the file the person has open. Long text is cut.
  * history: [{ role: 'user'|'model', text }]
  */
-export function buildMessages({ role, history = [], question, file, code, pdf }) {
+export function buildMessages({ role, history = [], question, file, code, pdf, workspace }) {
   const cut = (s, n) => String(s ?? '').slice(0, n);
-  const msgs = [{ role: 'system', content: role === 'student' ? SYSTEM.student : SYSTEM.staff }];
+  const edit = isStaff(role) && workspace && Array.isArray(workspace.files);
+  const msgs = [{ role: 'system', content: role === 'student' ? SYSTEM.student : SYSTEM.staff + (edit ? EDIT_PROMPT : '') }];
   for (const m of (Array.isArray(history) ? history : []).slice(-8)) {
     if (!m || typeof m.text !== 'string' || !m.text.trim()) continue;
     msgs.push({ role: m.role === 'model' ? 'assistant' : 'user', content: cut(m.text, 4000) });
@@ -70,9 +86,25 @@ export function buildMessages({ role, history = [], question, file, code, pdf })
   let q = cut(question, 4000).trim();
   if (code && String(code).trim()) q += `\n\nMy open file${file ? ` (${cut(file, 120)})` : ''}:\n\`\`\`\n${cut(code, 8000)}\n\`\`\``;
   // a PDF's text: teachers, admins and owners only
-  if (['teacher', 'admin', 'owner'].includes(role) && pdf && typeof pdf.text === 'string' && pdf.text.trim()) {
+  if (isStaff(role) && pdf && typeof pdf.text === 'string' && pdf.text.trim()) {
     q += `\n\nAttached PDF${pdf.name ? ` (${cut(pdf.name, 120)})` : ''}:\n"""\n${cut(pdf.text, MAX_PDF_CHARS)}\n"""`;
   }
+  if (edit) q += `\n\n${workspaceText(workspace.files, workspace.name)}`;
   msgs.push({ role: 'user', content: q });
   return msgs;
+}
+
+/** The workspace's files as text for the model: every path, and contents up to MAX_WORKSPACE_CHARS in all. */
+export function workspaceText(files, name) {
+  const list = (Array.isArray(files) ? files : []).filter((f) => f && typeof f.path === 'string').slice(0, 300);
+  const head = `My workspace${name ? ` (${String(name).slice(0, 120)})` : ''} has ${list.length ? `${list.length} file${list.length === 1 ? '' : 's'}` : 'no files yet'}.`;
+  let budget = MAX_WORKSPACE_CHARS;
+  const parts = [];
+  for (const f of list) {
+    const text = typeof f.code === 'string' ? f.code : '';
+    const take = Math.min(text.length, Math.max(0, budget), 6000);
+    budget -= take;
+    parts.push(take ? `--- ${f.path} ---\n${text.slice(0, take)}${take < text.length ? '\n[…cut]' : ''}` : `--- ${f.path} --- (not shown)`);
+  }
+  return [head, ...parts].join('\n');
 }
