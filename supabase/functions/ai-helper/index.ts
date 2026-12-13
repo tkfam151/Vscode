@@ -13,7 +13,7 @@
 //   { action: 'ask', question, history?: [{ role: 'user'|'model', text }], file?, code?, pdf?: { name, text } }
 //                            pdf: teachers, admins and owners only (students' is ignored)
 //                            workspace?: { name, files: [{ path, code }] }: teachers, admins and owners in their own
-//                            or model workspace; the reply may then hold ```lang file=PATH blocks the page saves
+//                            or model workspace; the reply may then hold ````lang file=PATH blocks the page saves
 //                            -> { reply, tokens, used, left, limit }
 //
 // Deploy: see the ✨ AI helper bullet in README.md (supabase functions deploy ai-helper).
