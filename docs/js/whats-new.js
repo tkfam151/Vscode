@@ -5,7 +5,7 @@ import { h } from './assignments.js';
 /** [date, icon, name, what it does, link]. Newest first. */
 export const NEWS = [
   ['2026-12-13', '📄', 'PDFs and saving code in the AI helper', 'Teachers and owners can add a PDF to the AI helper and save code from its answers as a file.', ''],
-  ['2026-12-13', '✨', 'AI helper on the teachers\' main page', 'Teachers open ✨ AI helper on their main page to ask for examples, exercises and marking guides.', ''],
+  ['2026-12-13', '✨', 'AI helper on the teachers\' main page', 'Teachers open ✨ AI helper from the bottom corner of their main page to ask for examples, exercises and marking guides.', ''],
   ['2026-12-13', '✨', 'AI helper', "In the workspace's Help tab: ask an AI about your code or an error and get hints. Students have 30,000 AI tokens a day, teachers 60,000.", ''],
   ['2026-12-13', '🧩', 'Classes lab', 'Make objects from a class and watch their attributes change, step by step.', '#/labs/classes'],
   ['2026-12-13', '🔐', 'Input validation lab', 'Presence, type, range, length and format checks, and boundary test data.', '#/labs/validate'],

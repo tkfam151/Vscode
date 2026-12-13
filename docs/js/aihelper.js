@@ -151,3 +151,28 @@ export function aiHelperPanel({ backend, getFile, forTeachers = false, staff = f
   status();
   return { el: chat.el, refresh: () => (refreshFile(), status()) };
 }
+
+/**
+ * The ✨ AI helper as a button in the bottom corner (like the sign-in page's "Need help?"),
+ * for the teachers' main page. The chat opens in a panel above the button.
+ */
+export function aiCornerWidget({ backend }) {
+  let ai = null;
+  const panel = h('div', { class: 'guide-panel ai-guide', hidden: true, role: 'dialog', 'aria-label': 'AI helper' });
+  const head = h('div', { class: 'guide-head' }, h('strong', {}, '✨ AI helper'), h('button', { class: 'icon', title: 'Close', onclick: () => (panel.hidden = true) }, '✕'));
+  panel.append(head);
+  const btn = h(
+    'button',
+    {
+      class: 'guide-btn',
+      title: 'Ask NVIDIA Nemotron for examples, exercises, marking guides or help with code',
+      onclick: () => {
+        if (!ai) panel.append((ai = aiHelperPanel({ backend, forTeachers: true })).el);
+        panel.hidden = !panel.hidden;
+        if (!panel.hidden) panel.querySelector('textarea')?.focus();
+      },
+    },
+    '✨ AI helper',
+  );
+  return h('div', { class: 'guide' }, panel, btn);
+}
