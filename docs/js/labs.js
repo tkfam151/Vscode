@@ -14,6 +14,7 @@ export const LABS = [
   ['rsa', '🔑', 'Public-key encryption', 'RSA with small primes: make a public and a private key, lock and unlock a message, and see why big keys are safe.', 'labrsa', () => import('./lab-rsa.js')],
   ['network', '🌐', 'Network simulator', 'Send packets across a network, break links and watch them reroute, and see the protocol layers.', 'labnetwork', () => import('./lab-network.js')],
   ['address', '🔗', 'Web addresses and DNS', 'Take a URL apart (scheme, domain, path, query) and follow a DNS lookup from your computer to the server.', 'labaddress', () => import('./lab-address.js')],
+  ['pagespeed', '🌐', 'Web page speed', 'How long a page of files takes to load on different connections, and what squashing pictures or minifying saves.', 'labpagespeed', () => import('./lab-pagespeed.js')],
   ['compress', '🗜', 'Compression', 'Run-length encoding and building a Huffman tree, with the bits saved.', 'labcompress', () => import('./lab-compress.js')],
   ['logic', '⚡', 'Logic gates', 'Build circuits from AND, OR, NOT, XOR, NAND and NOR, see the truth table and expression, and solve challenges.', 'lablogic', () => import('./lab-logic.js')],
   ['graph', '🗺', 'Graph algorithms', 'Step through BFS, DFS, Dijkstra and A* on maps, watching the frontier and the shortest path.', 'labgraph', () => import('./lab-graph.js')],
@@ -37,6 +38,7 @@ export const LABS = [
   ['dicts', '📖', 'Dictionaries lab', 'A Python dictionary drawn as key → value rows: look up, add, change and remove keys in real Python, plus a quiz.', 'labdicts', () => import('./lab-dicts.js'), 'exam'],
   ['exceptions', '🐍', 'Exceptions lab', 'Run try, except, else and finally with different inputs and see which lines run, plus common errors in plain English.', 'labexceptions', () => import('./lab-exceptions.js'), 'exam'],
   ['files', '🗂', 'Files lab', 'Open, write, append and read a pretend file in real Python, step by step, with what the file holds after each line.', 'labfiles', () => import('./lab-files.js'), 'exam'],
+  ['classes', '🧩', 'Classes and objects', 'Make objects from a class in real Python, step through the lines and watch each object’s attributes change, plus a quiz.', 'labclasses', () => import('./lab-classes.js'), 'exam'],
   ['memory', '🧠', 'Memory diagrams', 'Step through Python and see each name as an arrow to its object, so shared lists and class objects make sense.', 'labmemory', () => import('./lab-memory.js'), 'exam'],
   ['schedule', '🗂', 'CPU scheduling', 'First come first served, shortest job, shortest remaining time and round robin as timelines, with the waiting times.', 'labschedule', () => import('./lab-schedule.js'), 'exam'],
   ['parse', '🌳', 'Tokeniser and parser', 'Split a line of code into tokens, see its syntax tree, then work it out in postfix on a stack.', 'labparse', () => import('./lab-parse.js'), 'exam'],
@@ -46,9 +48,11 @@ export const LABS = [
   ['chatbot', '🤖', 'Chatbot builder', 'Build a rule-based chatbot from keywords, patterns and replies, chat with it, and get it as Python. No AI.', 'chatbot', () => import('./lab-chatbot.js'), 'make'],
   ['git', '🌿', 'Git playground', 'Type real Git commands and watch commits, branches, merges and conflicts appear as a drawing, with challenges.', 'labgit', () => import('./lab-git.js'), 'make'],
   ['html', '🌲', 'HTML tree', 'Type HTML and see the tree of tags (the DOM) beside the page, with unclosed tags pointed out and challenges.', 'labhtml', () => import('./lab-html.js'), 'make'],
+  ['sitemap', '🗺', 'Sitemap checker', 'Write a site’s pages and links, see the map, and find orphan pages and broken links.', 'labsitemap', () => import('./lab-sitemap.js'), 'make'],
   ['selectors', '🎯', 'CSS selectors game', 'Write a CSS selector that picks exactly the starred tags of a small page, over 12 levels from p to :nth-child.', 'labselectors', () => import('./lab-selectors.js'), 'make'],
   ['paths', '📁', 'File paths', 'Relative and absolute paths on a pretend website folder: follow ../ step by step, then write paths for links and pictures.', 'labpaths', () => import('./lab-paths.js'), 'make'],
   ['forms', '🧾', 'Form builder', 'Write an HTML form, fill it in and see exactly what it sends: the name=value pairs, GET or POST, and what stops it sending.', 'labforms', () => import('./lab-forms.js'), 'make'],
+  ['validate', '🔐', 'Input validation', 'Presence, type, range, length and format checks on a form, and normal, boundary and erroneous test data.', 'labvalidate', () => import('./lab-validate.js'), 'make'],
   ['events', '🖱', 'JavaScript events', 'Click, type and move the mouse to see the events that fire, what each one carries, the addEventListener code, and how clicks bubble.', 'labevents', () => import('./lab-events.js'), 'make'],
   ['async', '⏳', 'Async JavaScript', 'Guess the order setTimeout, promises and await print, then step through the event loop with the call stack and both queues drawn.', 'labasync', () => import('./lab-async.js'), 'make'],
   ['http', '📡', 'HTTP and JSON', 'Send GET, POST, PUT and DELETE to a pretend school API, read status codes and JSON, and see it as fetch() code.', 'labhttp', () => import('./lab-http.js'), 'make'],
@@ -58,7 +62,7 @@ export const LABS = [
 ];
 
 /** The newest labs, marked New on the labs page. */
-const NEW_LABS = new Set(['loops', 'dicts', 'exceptions', 'files', 'async', 'strings', 'lists', 'types', 'selectors', 'paths']);
+const NEW_LABS = new Set(['classes', 'validate', 'sitemap', 'pagespeed', 'loops', 'dicts', 'exceptions', 'files', 'types', 'lists']);
 
 /** Labs switched on in at least one of the user's classes (all of them with no classes). */
 async function labsOn(backend) {

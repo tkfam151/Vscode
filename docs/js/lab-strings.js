@@ -4,6 +4,7 @@ import { h } from './assignments.js';
 import { panel, labTabs, best, rand } from './labs.js';
 import { sliceIndexes } from './lab-kit.js';
 import { evalPy } from './py-eval.js';
+import { docstringTab } from './lab-pytabs.js';
 
 const pyStr = (s) => `'${s.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'`;
 const METHODS = [
@@ -160,5 +161,6 @@ export function lab() {
     ['🔤 Methods', methodsTab],
     ['✂ Slicing', sliceTab],
     ['🧵 f-strings', fstringTab],
+    ['📝 Docstrings', docstringTab],
   ]);
 }

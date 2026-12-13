@@ -5,6 +5,16 @@ import { h } from './assignments.js';
 /** [date, icon, name, what it does, link]. Newest first. */
 export const NEWS = [
   ['2026-12-13', '✨', 'AI helper', "In the workspace's Help tab: ask an AI about your code or an error and get hints. Students have 30,000 AI tokens a day, teachers 60,000.", ''],
+  ['2026-12-13', '🧩', 'Classes lab', 'Make objects from a class and watch their attributes change, step by step.', '#/labs/classes'],
+  ['2026-12-13', '🔐', 'Input validation lab', 'Presence, type, range, length and format checks, and boundary test data.', '#/labs/validate'],
+  ['2026-12-13', '🗺', 'Sitemap checker', 'Plan a site’s links and find orphan pages and broken links.', '#/labs/sitemap'],
+  ['2026-12-13', '🌐', 'Web page speed lab', 'How file sizes and the connection change how long a page takes to load.', '#/labs/pagespeed'],
+  ['2026-12-13', '📍', 'CSS position', 'In the CSS layout lab: static, relative, absolute, fixed and sticky on a box you move.', '#/labs/layout'],
+  ['2026-12-13', '🤔', 'Truthy and falsy', 'In the types lab: what if treats as True or False, and or for defaults.', '#/labs/types'],
+  ['2026-12-13', '🔀', 'Sort by key', 'In the lists lab: sorted() with key=, lambda and reverse=True.', '#/labs/lists'],
+  ['2026-12-13', '📝', 'Docstrings', 'In the strings lab: comments, docstrings and help() on your own function.', '#/labs/strings'],
+  ['2026-12-13', '🎲', 'random module', 'In the loops lab: randint, choice, shuffle and seed.', '#/labs/loops'],
+  ['2026-12-13', '✅', 'Testing with assert', 'In the exceptions lab: assert checks a function, and AssertionError when it fails.', '#/labs/exceptions'],
   ['2026-12-13', '⚖', 'Which CSS rule wins?', 'In the selectors game: two selectors scored by specificity, and which one styles the tag.', '#/labs/selectors'],
   ['2026-12-13', '⌨', 'Tab order and semantic HTML', 'In the HTML tree lab: the order the Tab key visits your page, and tips for header, nav, main and footer.', '#/labs/html'],
   ['2026-12-13', '▦', 'Sets and 2D lists', 'In the lists lab: a Venn diagram for set operations, and grid[row][col] on a grid.', '#/labs/lists'],
