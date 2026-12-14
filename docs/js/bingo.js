@@ -153,6 +153,22 @@ async function gate() {
   await ensureRoom();
   app();
   host();
+  addEventListener('storage', syncTabs);
+}
+
+// 🗂 the game open in two tabs on one computer: each tab follows the other's newest change instead of
+// overwriting it, so a second tab can never wipe the numbers called
+function syncTabs(e) {
+  if (e.key !== KEY || !e.newValue) return;
+  let v;
+  try { v = JSON.parse(e.newValue); } catch { return; }
+  if (!v || typeof v !== 'object') return;
+  const room0 = S.room, calls = S.called.length;
+  for (const k of Object.keys(S)) if (!(k in v)) delete S[k];
+  Object.assign(S, v);
+  if (S.called.length !== calls || S.ended) stopAuto(); // the other tab is calling now
+  if (S.room !== room0) host();
+  if (tab !== 'cards') app();
 }
 
 // "Have a game code?": players type it to join
@@ -267,6 +283,8 @@ function newGameCode() {
 }
 
 let tab = 'call';
+// the big screen opens in its own window (a new one if this tab is itself that window)
+const openScreen = () => window.open(screenUrl(), window.name === 'cc-bingo-screen' ? '_blank' : 'cc-bingo-screen');
 let timer = null;
 const stopAuto = () => (clearInterval(timer), (timer = null));
 let repaint = () => {};
@@ -279,7 +297,7 @@ function app() {
     h('button', { class: `btn${tab === 'cards' ? ' on' : ''}`, onclick: () => (stopAuto(), (tab = 'cards'), app()) }, '🎟 Make cards'),
     h('button', { class: `btn${tab === 'players' ? ' on' : ''}`, onclick: () => (stopAuto(), (tab = 'players'), app()) }, '🏆 Players & leaderboard'),
     h('button', { class: 'btn', onclick: () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.()) }, '⛶ Full screen'),
-    h('button', { class: 'btn', title: 'Opens the room’s display (no controls) in a new window. On a TV or another computer, open the link from 🔗 Copy the big-screen link.', onclick: () => window.open(screenUrl(), 'cc-bingo-screen') }, '📺 Big screen'),
+    h('button', { class: 'btn', title: 'Opens the room’s display (no controls) in a new window. On a TV or another computer, open the link from 🔗 Copy the big-screen link.', onclick: () => openScreen() }, '📺 Big screen'),
     liveDot);
   root.replaceChildren(tabs, tab === 'call' ? (inLobby() ? lobbyView() : callerView()) : tab === 'cards' ? cardsView() : playersView());
 }
@@ -400,7 +418,7 @@ function lobbyView() {
       actions: h('div', { class: 'b-lobby-actions' },
         h('button', { class: 'btn primary b-start', onclick: start }, '▶ Start game'),
         h('div', { class: 'b-lobby-links' },
-          h('button', { class: 'btn small', onclick: () => window.open(screenUrl(), 'cc-bingo-screen') }, '📺 Open big screen'),
+          h('button', { class: 'btn small', onclick: () => openScreen() }, '📺 Open big screen'),
           h('a', { class: 'btn small', href: screenUrl(), onclick: copy(screenUrl(), '✅ Copied: open it on the TV') }, '🔗 Copy big-screen link'),
           h('a', { class: 'btn small', href: joinUrl(0), onclick: copy(joinUrl(0), '✅ Join link copied') }, '🔗 Copy join link'),
           h('button', { class: 'btn small', onclick: setGameCode }, '✏️ Set code'),
@@ -508,7 +526,7 @@ function callerView() {
   };
   const every = h('select', { 'aria-label': 'Seconds between calls', onchange: (e) => ((S.every = Number(e.target.value)), save(), timer && (stopAuto(), autoBtn.click())) },
     [5, 8, 12, 20, 30].map((s) => h('option', { value: s, selected: s === S.every }, `every ${s} s`)));
-  const tick = (text, key) => h('label', { class: 'small' }, h('input', { type: 'checkbox', checked: S[key], onchange: (e) => ((S[key] = e.target.checked), (soundOn = S.sound), (sayOn = S.say), save()) }), ` ${text}`);
+  const tick = (text, key) => h('label', { class: 'small b-tick' }, h('input', { type: 'checkbox', checked: S[key], onchange: (e) => ((S[key] = e.target.checked), (soundOn = S.sound), (sayOn = S.say), save()) }), ` ${text}`);
 
   // check a winner: by card number or by the numbers on it
   const checkByCard = () => {
