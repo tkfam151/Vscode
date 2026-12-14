@@ -40,6 +40,9 @@ final class RealtimeLink {
 
         void onLinkChanged(boolean connected);
 
+        /** 🖥 Share my screen: "share", "sf" (a picture) or "ss" (stop), sealed by the page. */
+        void onShare(String kind, JSONObject payload, RealtimeLink link);
+
         JSONObject info() throws JSONException;
     }
 
@@ -218,6 +221,8 @@ final class RealtimeLink {
                 JSONObject info = listener.info();
                 if (p != null && p.has("t")) info.put("t", p.get("t"));
                 announce(info);
+            } else if ((kind.equals("share") || kind.equals("sf") || kind.equals("ss")) && p != null) {
+                listener.onShare(kind, p, this);
             }
         } else if ((event.equals("phx_error") || event.equals("phx_close")) && ours) {
             throw new IOException("channel closed");
@@ -228,6 +233,13 @@ final class RealtimeLink {
     private void announce(JSONObject info) throws IOException, JSONException {
         send(new JSONObject().put("topic", topic).put("event", "broadcast")
                 .put("payload", new JSONObject().put("type", "broadcast").put("event", "board").put("payload", info))
+                .put("ref", nextRef()).put("join_ref", joinRef));
+    }
+
+    /** Sends a broadcast to the phones and computers on this board's channel. */
+    void broadcast(String event, JSONObject payload) throws IOException, JSONException {
+        send(new JSONObject().put("topic", topic).put("event", "broadcast")
+                .put("payload", new JSONObject().put("type", "broadcast").put("event", event).put("payload", payload))
                 .put("ref", nextRef()).put("join_ref", joinRef));
     }
 

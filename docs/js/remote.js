@@ -8,6 +8,7 @@
 // Nothing is saved on the server. The code stays on this phone.
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from '../config.js';
 import { startTestBoard, isTestCode } from './remote-test.js';
+import { newSid, startMessage, frameMessage, stopMessage, frameSize, liveKeys } from './screen-share.js';
 
 /* global supabase */
 
@@ -39,6 +40,8 @@ let subscribed = false;
 let lookTimer = null;
 let isStaff = false;
 let testBoard = null; // the pretend board (test code), instead of a real one
+const boardKeys = new Map(); // the board's sharing key -> when it was last heard
+let share = null; // 🖥 my screen on the board, while sharing
 
 const dot = (state) => ($('rm-dot').className = 'rm-dot' + (state ? ' ' + state : ''));
 const buzz = () => {
@@ -90,10 +93,23 @@ async function link() {
     const sent = Number(payload?.t);
     if (sent > 0) $('rm-rtt').textContent = `⏱ ${Math.max(0, Date.now() - sent)} ms`;
     lan = (Array.isArray(payload?.lan) ? payload.lan : []).map(String).find((a) => /^\d{1,3}(\.\d{1,3}){3}:\d{1,5}$/.test(a)) || null;
+    if (typeof payload?.key === 'string' && payload.key.length < 400) boardKeys.set(payload.key, Date.now());
     showFast();
+    showShare();
     if (first) {
       save('cc-remote-code', code);
       showControls();
+    }
+  });
+  channel.on('broadcast', { event: 'shared' }, ({ payload }) => {
+    if (!share || payload?.s !== share.sid) return;
+    if (!payload.ok) {
+      stopShare(payload.why === 'closed' ? 'Someone pressed Stop showing on the board.' : 'The board only shows the screens of teachers, admins and owners.');
+    } else if (!share.ok) {
+      share.ok = true;
+      clearTimeout(share.waiting);
+      shareNote(`🖥 Your screen is on ${board?.name || 'the board'}. Keep this tab open while you share.`);
+      startFrames();
     }
   });
   channel.subscribe((status) => {
@@ -129,6 +145,8 @@ function startTest() {
 }
 
 function unlink() {
+  stopShare();
+  boardKeys.clear();
   if (testBoard) {
     testBoard.stop();
     testBoard = null;
@@ -185,6 +203,7 @@ async function checkSignIn() {
   $('rm-who').hidden = !user;
   $('rm-who').textContent = !user ? '' : isStaff ? `👩‍🏫 ${user.email || 'Staff'}` : 'Student account: TAP only.';
   showFast();
+  showShare();
 }
 function showFast() {
   $('rm-fastbox').hidden = !(isStaff && lan && !testBoard);
@@ -215,6 +234,126 @@ $('rm-fast').onclick = async (e) => {
   }
   location.href = `http://${lan}/#${code}${extra}`;
 };
+
+// ---------------------------------------------------- 🖥 share my screen --
+// Teachers, admins and owners on a computer can show their screen on the board. The browser
+// asks which screen, window or tab; pictures go to the board about 3 times a second, sealed so
+// only the board can open them, and the board checks the sign-in first (screen-share.js,
+// ShareView.java). With the test code the screen shows on the pretend board instead.
+const canShare = () => !!navigator.mediaDevices?.getDisplayMedia;
+const shareNote = (msg) => ($('rm-sharenote').textContent = msg);
+const same = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
+
+function showShare() {
+  $('rm-sharebox').hidden = !(isStaff && (board || testBoard));
+  const b = $('rm-share');
+  b.classList.toggle('on', !!share);
+  b.textContent = share ? '⏹ Stop sharing' : '🖥 Share my screen to the board';
+  b.disabled = !share && !canShare();
+  if (!canShare()) shareNote("This browser can't share its screen (phones and tablets can't). Open classcode.net/remote on a computer, sign in and type the board's code.");
+}
+
+async function startShare() {
+  if (share || !isStaff || !canShare()) return;
+  const keys = testBoard ? [] : liveKeys(boardKeys);
+  if (!testBoard && !keys.length) return shareNote('The ClassCode app on this board is too old to show your screen. Update it on the board from classcode.net/apk, then try again.');
+  if (keys.length > 1) return shareNote('More than one board answered this code, so sharing is off to keep your screen private. Press New code on the board, then link again.');
+  let stream;
+  try {
+    stream = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 5 }, audio: false });
+  } catch {
+    return shareNote('Sharing was cancelled.');
+  }
+  const video = document.createElement('video');
+  video.muted = true;
+  video.playsInline = true;
+  video.srcObject = stream;
+  video.play().catch(() => {});
+  const me = (share = { sid: newSid(), stream, video, key: null, ok: false, n: 0, last: null, lastAt: 0, busy: false });
+  stream.getVideoTracks()[0]?.addEventListener('ended', () => share === me && stopShare('You stopped sharing.'));
+  showShare();
+  if (testBoard) {
+    video.className = 'rm-testshare';
+    $('rm-testhost').querySelector('.rm-testboard')?.append(video);
+    return shareNote('Test board: your screen shows on the pretend board. On a real board it fills the screen.');
+  }
+  const { data } = await getClient().auth.getSession();
+  const token = data?.session?.access_token;
+  if (share !== me) return;
+  if (!token) return stopShare('Sign in again, then share.');
+  const { key, msg } = await startMessage(keys[0], me.sid, token);
+  if (share !== me) return;
+  me.key = key;
+  channel.send({ type: 'broadcast', event: 'share', payload: msg });
+  shareNote(`Asking ${board?.name || 'the board'}…`);
+  me.waiting = setTimeout(() => {
+    if (share === me && !me.ok) stopShare("The board didn't answer. Check the ClassCode app on the board is up to date (classcode.net/apk).");
+  }, 12000);
+}
+
+// Pictures at most 100 KB (smaller or lower quality when the screen is busy); a picture that
+// hasn't changed is only sent again every 3 s. A worker keeps time, so it goes on in a background tab.
+function startFrames() {
+  const me = share;
+  const canvas = document.createElement('canvas');
+  const g = canvas.getContext('2d');
+  const tick = async () => {
+    const v = me.video;
+    if (share !== me || me.busy || !v.videoWidth) return;
+    me.busy = true;
+    try {
+      let jpeg = null;
+      for (const [max, q] of [[1280, 0.6], [1280, 0.4], [960, 0.4], [640, 0.4]]) {
+        const { w, h } = frameSize(v.videoWidth, v.videoHeight, max);
+        canvas.width = w;
+        canvas.height = h;
+        g.drawImage(v, 0, 0, w, h);
+        const blob = await new Promise((r) => canvas.toBlob(r, 'image/jpeg', q));
+        if (blob && blob.size <= 100000) {
+          jpeg = new Uint8Array(await blob.arrayBuffer());
+          break;
+        }
+      }
+      const now = Date.now();
+      if (!jpeg || share !== me || (me.last && now - me.lastAt < 3000 && same(me.last, jpeg))) return;
+      me.last = jpeg;
+      me.lastAt = now;
+      const payload = await frameMessage(me.key, me.sid, me.n++, jpeg);
+      if (share === me && subscribed) channel.send({ type: 'broadcast', event: 'sf', payload });
+    } finally {
+      me.busy = false;
+    }
+  };
+  try {
+    me.ticker = new Worker(URL.createObjectURL(new Blob(['setInterval(() => postMessage(0), 350)'], { type: 'text/javascript' })));
+    me.ticker.onmessage = tick;
+  } catch {
+    const id = setInterval(tick, 350);
+    me.ticker = { terminate: () => clearInterval(id) };
+  }
+}
+
+async function stopShare(msg) {
+  const me = share;
+  if (!me) return;
+  share = null;
+  clearTimeout(me.waiting);
+  me.ticker?.terminate();
+  me.stream.getTracks().forEach((t) => t.stop());
+  me.video.remove();
+  if (msg) shareNote(msg);
+  showShare();
+  const ch = channel;
+  if (me.key && ch && subscribed) {
+    try {
+      ch.send({ type: 'broadcast', event: 'ss', payload: await stopMessage(me.key, me.sid) });
+    } catch {
+      /* the board hides it by itself after 15 s */
+    }
+  }
+}
+
+$('rm-share').onclick = () => (share ? stopShare('You stopped sharing.') : startShare().catch(() => (stopShare(), shareNote('Sharing could not start.'))));
 
 // ---------------------------------------------------------------- screens --
 function showLogin(msg) {

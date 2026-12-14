@@ -111,6 +111,9 @@ public class MainActivity extends Activity {
                 button("Turn on screen view", v -> askForScreen(), false);
             }
 
+            text("🖥 Show a teacher's computer here", 18, true, INK);
+            text("Teachers, admins and owners can show their computer's screen on this board: on the computer, open classcode.net/remote, sign in, type this code and press 🖥 Share my screen. Tap ✕ Stop showing on the board to hide it.", 14, false, MUTED);
+
             List<String> ips = BoardService.addresses();
             if (s.port() > 0 && !ips.isEmpty()) {
                 text("Faster on the same Wi-Fi", 18, true, INK);
