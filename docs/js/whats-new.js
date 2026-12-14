@@ -4,6 +4,7 @@ import { h } from './assignments.js';
 
 /** [date, icon, name, what it does, link]. Newest first. */
 export const NEWS = [
+  ['2026-12-14', '🎉', 'Party games: draw and guess, and a quiz race', 'Owners open classcode.net/party and put the lobby on the TV. Players scan the QR code and type a name. In 🎨 Draw and guess one player draws a secret word on their phone while everyone else races to guess it. In 🧠 Quiz race everyone answers history, maths, Christmas and coding questions on their phones, and faster right answers score more.', ''],
   ['2026-12-14', '🖥', 'Share your screen to the smartboard', 'Teachers open classcode.net/remote on a computer, sign in, type the board\'s code and press Share my screen. It fills the board until they stop. Needs the latest board app.', ''],
   ['2026-12-14', '🎱', 'Number bingo', 'Owners run a bingo game at classcode.net/bingo: open a lobby where players’ names pop up as they join, press Start, call numbers, end a game or start again from any game number, open a 📺 big-screen page on the TV (no sign-in, no controls), print a different card for every guest, and watch the automatic leaderboard rank everyone live and record wins by itself. Players need no account: they scan the QR code or type the game code, type their name and play on their phone, or link their printed card.', ''],
   ['2026-12-14', '🔗', 'SQL joins lab', 'See which rows INNER, LEFT and RIGHT JOIN keep, and where NULL appears.', '#/labs/joins'],
