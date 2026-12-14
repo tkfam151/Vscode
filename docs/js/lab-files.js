@@ -3,6 +3,7 @@
 import { h } from './assignments.js';
 import { panel } from './labs.js';
 import { evalPy } from './py-eval.js';
+import { jsonCsvTab } from './lab-pytabs.js';
 import { press } from './keys.js';
 
 const EXAMPLES = {
