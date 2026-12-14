@@ -2,6 +2,7 @@
 // Boolean expression. Challenges check the circuit's truth table. Plus a truth-table quiz.
 import { h } from './assignments.js';
 import { panel, labTabs, svg, rand, best } from './labs.js';
+import { press } from './keys.js';
 
 export const GATES = {
   AND: [2, (a, b) => a && b],
@@ -116,7 +117,7 @@ function builder() {
       const [x2, y2] = w.to === 'Q' ? [OUT[0] - 30, OUT[1]] : inPos(g, w.port);
       const mx = (x1 + x2) / 2;
       const on = vOf(w.from);
-      kids.push(svg('path', { d: `M${x1},${y1} C${mx},${y1} ${mx},${y2} ${x2},${y2}`, class: `lg-wire${on ? ' on' : on === false ? ' off' : ''}`, onclick: () => ((c.wires = c.wires.filter((x) => x !== w)), save(), draw()) }, svg('title', {}, 'Click to remove this wire')));
+      kids.push(svg('path', { d: `M${x1},${y1} C${mx},${y1} ${mx},${y2} ${x2},${y2}`, class: `lg-wire${on ? ' on' : on === false ? ' off' : ''}`, ...press(null, `Wire from ${w.from} to ${w.to}: press to remove`), onclick: () => ((c.wires = c.wires.filter((x) => x !== w)), save(), draw()) }, svg('title', {}, 'Click to remove this wire')));
     }
     // inputs
     for (const n of names()) {
@@ -124,9 +125,9 @@ function builder() {
         svg(
           'g',
           { class: 'lg-in', transform: `translate(30,${INY[n]})` },
-          svg('rect', { x: -22, y: -18, width: 44, height: 36, rx: 8, class: `lg-switch${inputs[n] ? ' on' : ''}`, onclick: () => ((inputs[n] = !inputs[n]), draw()) }, svg('title', {}, `Switch ${n} ${inputs[n] ? 'off' : 'on'}`)),
+          svg('rect', { x: -22, y: -18, width: 44, height: 36, rx: 8, class: `lg-switch${inputs[n] ? ' on' : ''}`, ...press(`sw${n}`, `Switch ${n}, now ${inputs[n] ? 1 : 0}`), onclick: () => ((inputs[n] = !inputs[n]), draw()) }, svg('title', {}, `Switch ${n} ${inputs[n] ? 'off' : 'on'}`)),
           svg('text', { x: 0, y: 6, 'text-anchor': 'middle', class: 'lg-label' }, `${n}=${inputs[n] ? 1 : 0}`),
-          svg('circle', { cx: 40, cy: 0, r: 7, class: `lg-port out${picked === n ? ' picked' : ''}`, onclick: () => pick(n) }),
+          svg('circle', { cx: 40, cy: 0, r: 7, class: `lg-port out${picked === n ? ' picked' : ''}`, ...press(`o${n}`, `Output of ${n}`), onclick: () => pick(n) }),
         ),
       );
     }
@@ -137,19 +138,19 @@ function builder() {
         svg(
           'g',
           { class: 'lg-g', transform: `translate(${g.x},${g.y})` },
-          svg('g', { class: 'lg-body', onpointerdown: (e) => startDrag(e, g), ondblclick: () => remove(g) }, ...gateShape(g.type), svg('text', { x: -4, y: 4, 'text-anchor': 'middle', class: 'lg-gname' }, g.type), svg('title', {}, 'Drag to move · double-click to delete')),
+          svg('g', { class: 'lg-body', tabindex: '0', 'aria-label': `${g.type} gate: press Delete to remove`, onkeydown: (e) => (e.key === 'Delete' || e.key === 'Backspace') && (e.preventDefault(), remove(g)), onpointerdown: (e) => startDrag(e, g), ondblclick: () => remove(g) }, ...gateShape(g.type), svg('text', { x: -4, y: 4, 'text-anchor': 'middle', class: 'lg-gname' }, g.type), svg('title', {}, 'Drag to move · double-click to delete')),
           ...Array.from({ length: n }, (_, p) => {
             const [px, py] = inPos({ ...g, x: 0, y: 0 }, p);
-            return svg('g', {}, svg('line', { x1: px, y1: py, x2: px + 16, y2: py, class: 'lg-stub' }), svg('circle', { cx: px, cy: py, r: 7, class: 'lg-port in', onclick: () => join(g.id, p) }));
+            return svg('g', {}, svg('line', { x1: px, y1: py, x2: px + 16, y2: py, class: 'lg-stub' }), svg('circle', { cx: px, cy: py, r: 7, class: 'lg-port in', ...press(`i${g.id}-${p}`, `${g.type} gate input ${p + 1}`), onclick: () => join(g.id, p) }));
           }),
           svg('line', { x1: 32, y1: 0, x2: 46, y2: 0, class: 'lg-stub' }),
-          svg('circle', { cx: 46, cy: 0, r: 7, class: `lg-port out${picked === g.id ? ' picked' : ''}`, onclick: () => pick(g.id) }),
+          svg('circle', { cx: 46, cy: 0, r: 7, class: `lg-port out${picked === g.id ? ' picked' : ''}`, ...press(`o${g.id}`, `${g.type} gate output`), onclick: () => pick(g.id) }),
         ),
       );
     }
     // the lamp
     const q = evaluate(c, inputs);
-    kids.push(svg('g', { transform: `translate(${OUT[0]},${OUT[1]})` }, svg('circle', { cx: -30, cy: 0, r: 7, class: 'lg-port in', onclick: () => join('Q', 0) }), svg('circle', { cx: 0, cy: 0, r: 22, class: `lg-lamp${q ? ' on' : ''}` }), svg('text', { x: 0, y: 44, 'text-anchor': 'middle', class: 'lg-label' }, q == null ? 'Q = ?' : `Q=${q ? 1 : 0}`)));
+    kids.push(svg('g', { transform: `translate(${OUT[0]},${OUT[1]})` }, svg('circle', { cx: -30, cy: 0, r: 7, class: 'lg-port in', ...press('iQ', 'Lamp input'), onclick: () => join('Q', 0) }), svg('circle', { cx: 0, cy: 0, r: 22, class: `lg-lamp${q ? ' on' : ''}` }), svg('text', { x: 0, y: 44, 'text-anchor': 'middle', class: 'lg-label' }, q == null ? 'Q = ?' : `Q=${q ? 1 : 0}`)));
     board.replaceChildren(...kids);
     exprOut.textContent = `Q = ${expression(c)}`;
     drawTable();

@@ -1,6 +1,7 @@
 // 🗜 Compression: run-length encoding and Huffman coding, step by step, with the bits saved.
 import { h } from './assignments.js';
 import { panel, labTabs, svg } from './labs.js';
+import { press } from './keys.js';
 
 export function rle(text) {
   const runs = [];
@@ -14,7 +15,7 @@ function rlePanel() {
   const grid = h('div', { class: 'rle-grid' });
   let rows = ['00011000', '00111100', '01111110', '11011011', '11111111', '00100100', '01011010', '10100101'];
   const drawGrid = () => {
-    grid.replaceChildren(...rows.flatMap((r, ri) => [...r].map((b, ci) => h('div', { class: `px${b === '1' ? ' on' : ''}`, onclick: () => ((rows[ri] = r.slice(0, ci) + (b === '1' ? '0' : '1') + r.slice(ci + 1)), drawGrid(), drawPic()) }))));
+    grid.replaceChildren(...rows.flatMap((r, ri) => [...r].map((b, ci) => h('div', { class: `px${b === '1' ? ' on' : ''}`, ...press(`${ri}-${ci}`, `Row ${ri + 1}, column ${ci + 1}: ${b}`), onclick: () => ((rows[ri] = r.slice(0, ci) + (b === '1' ? '0' : '1') + r.slice(ci + 1)), drawGrid(), drawPic()) }))));
   };
   const pic = h('div', { class: 'small mono' });
   const drawPic = () => {

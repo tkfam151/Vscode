@@ -2,6 +2,7 @@
 // watch packets take other routes, arrive out of order, or get lost. Plus the protocol layers and IP addresses.
 import { h } from './assignments.js';
 import { panel, labTabs, svg } from './labs.js';
+import { press } from './keys.js';
 
 const NODES = {
   A: [50, 150, '💻', '192.168.1.10'],
@@ -45,7 +46,7 @@ function simulator() {
       ...LINKS.map(([x, y], i) => {
         const [x1, y1] = NODES[x];
         const [x2, y2] = NODES[y];
-        return svg('line', { x1, y1, x2, y2, class: `net-link${broken.has(i) ? ' broken' : ''}`, onclick: () => (broken.has(i) ? broken.delete(i) : broken.add(i), draw()) }, svg('title', {}, broken.has(i) ? 'Broken: click to fix' : 'Click to break this link'));
+        return svg('line', { x1, y1, x2, y2, class: `net-link${broken.has(i) ? ' broken' : ''}`, ...press(i, `Link ${x} to ${y}: ${broken.has(i) ? 'broken, press to fix' : 'press to break'}`), onclick: () => (broken.has(i) ? broken.delete(i) : broken.add(i), draw()) }, svg('title', {}, broken.has(i) ? 'Broken: click to fix' : 'Click to break this link'));
       }),
       ...Object.entries(NODES).map(([k, [x, y, icon, ip]]) =>
         icon

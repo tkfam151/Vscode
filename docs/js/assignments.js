@@ -19,6 +19,7 @@ import { isImage, imageUrl } from './media.js';
 import { fillTags, tagValues } from './email.js';
 import { featureOn, applyFeatures } from './features.js';
 import { shareButton, openQuestionBank, commentBank } from './library.js';
+import { pressable } from './keys.js';
 
 /** "Title | 2026-01-15" lines into milestone stages (at most 8). */
 export function parseStages(text) {
@@ -1201,6 +1202,7 @@ export function codeView(f, comments, onChange, editable) {
         const n = i + 1;
         const here = comments.filter((c) => c.path === f.path && c.line === n);
         const row = h('tr', { class: here.length ? 'has-comment' : '' }, h('td', { class: 'ln' }, String(n)), h('td', { class: 'src' }, text || ' '));
+        if (editable) pressable(row, { id: `line${n}`, label: `Comment on line ${n}` });
         if (editable)
           row.onclick = () => {
             const t = prompt(`Comment on line ${n} of ${f.path}:`);
