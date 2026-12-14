@@ -4,6 +4,7 @@ import { h } from './assignments.js';
 
 /** [date, icon, name, what it does, link]. Newest first. */
 export const NEWS = [
+  ['2026-12-14', '🖥', 'Share your screen to the smartboard', 'Teachers open classcode.net/remote on a computer, sign in, type the board\'s code and press Share my screen. It fills the board until they stop. Needs the latest board app.', ''],
   ['2026-12-14', '🎱', 'Number bingo for owners', 'Owners open classcode.net/bingo to call numbers on a big screen (auto-call, sound, spoken numbers), make a different card for every guest to print 2 to a page, and check a winning card by its number.', ''],
   ['2026-12-13', '✏️', 'AI helper makes files in the model workspace', 'Teachers can ask the AI helper in a model workspace (or their own) to make or change files, and undo it.', ''],
   ['2026-12-13', '📄', 'PDFs and saving code in the AI helper', 'Teachers and owners can add a PDF to the AI helper and save code from its answers as a file.', ''],
