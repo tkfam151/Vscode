@@ -424,6 +424,7 @@ function page(...content) {
       me.guestUntil && h('span', { class: 'pill wait', title: 'This guest account and everything it makes are deleted when the trial ends' }, `🎟 Guest trial · ${hoursLeft(me.guestUntil)} h left`),
       isAdminRole(me) && h('a', { class: 'navlink', href: '#' }, 'All classes'),
       me.role === 'owner' && h('a', { class: 'navlink', href: '#/orgs' }, 'Schools & CCAs'),
+      me.role === 'owner' && h('a', { class: 'navlink', href: 'bingo', title: 'Number bingo: call numbers and make cards' }, 'Bingo'),
       isAdminRole(me) && h('a', { class: 'navlink', href: '#/admin' }, me.role === 'owner' ? 'Staff' : 'Manage teachers'),
       me.role === 'admin' && me.orgId && h('a', { class: 'navlink', href: '#/school-settings' }, 'School settings'),
       isAdminRole(me) && h('a', { class: 'navlink', href: '#/school' }, 'Dashboard'),
@@ -1768,7 +1769,7 @@ function switchLearner(on) {
 
 function render() {
   learnerSwap();
-  // came from the smartboard remote's Sign in button: go back there once signed in
+  // came from the smartboard remote's (or 🎱 bingo's) Sign in button: go back there once signed in
   if (me && !me.mustChangePassword && !(me.guestUntil && Date.parse(me.guestUntil) < Date.now())) {
     let next = null;
     try {
@@ -1779,6 +1780,10 @@ function render() {
     }
     if (next === 'remote') {
       location.replace('remote.html');
+      return;
+    }
+    if (/^bingo(#s=\d{1,7}&c=\d{1,3})?$/.test(next || '')) {
+      location.replace(next);
       return;
     }
   }
