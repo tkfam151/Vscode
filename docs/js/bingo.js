@@ -226,6 +226,16 @@ async function setGameCode() {
   app();
 }
 
+// 🎲 like Blooket: a fresh random code for a new game; everyone joins again with it
+function newGameCode() {
+  if (!confirm('Make a new game code? Players join again with the new code, and printed cards made before carry the old one.')) return;
+  S.room = randId(6);
+  S.players = {};
+  save();
+  host();
+  app();
+}
+
 let tab = 'call';
 let timer = null;
 const stopAuto = () => (clearInterval(timer), (timer = null));
@@ -267,7 +277,7 @@ function host() {
     hello: () => sendState(),
     join: ({ pid, name, card }) => {
       if (!/^[a-z2-9]{16}$/.test(String(pid))) return;
-      const n = String(name || '').replace(/\s+/g, ' ').trim().slice(0, 30);
+      let n = String(name || '').replace(/\s+/g, ' ').trim().slice(0, 30);
       if (!n) return;
       let k = Math.round(Number(card)) || 0;
       if (k && !(k >= 1 && k <= S.guests)) return; // a printed card from this set
@@ -278,6 +288,9 @@ function host() {
         if (!k) return;
       }
       if (!S.players[pid] && playerCount() >= MAX_CARDS) return;
+      // like Blooket, a refresh is a new player: two players with one name get a number (Tonkla 2)
+      const taken = (x) => Object.entries(S.names).some(([c, v]) => Number(c) !== k && String(v).toLowerCase() === x.toLowerCase());
+      for (let i = 2; taken(n) && i < 100; i++) n = `${String(name).replace(/\s+/g, ' ').trim().slice(0, 26)} ${i}`;
       for (const [p, c] of Object.entries(S.players)) if (c === k && p !== pid) delete S.players[p]; // the card moved to this device
       S.players[pid] = k;
       S.names[k] = n;
@@ -471,7 +484,7 @@ function callerView() {
           h('button', { class: 'btn small', title: 'Start again from game 1, or from any game number', onclick: setGameNo }, '🔢 Game number'),
           tick('🔔 Sound', 'sound'), tick('🗣 Say numbers', 'say')),
         h('p', { class: 'muted small', style: 'margin:10px 0 4px' }, 'Last calls'), recent),
-      config.SUPABASE_URL && h('div', { class: 'b-join' }, qr(joinUrl(0)), h('strong', {}, '📱 Scan to play'), h('span', { class: 'b-code' }, gameCode()), h('span', { class: 'muted small' }, 'or type the code at classcode.net/bingo. Printed card? Scan the code on your card.'), h('button', { class: 'btn small', onclick: setGameCode }, '✏️ Set the game code'), h('a', { class: 'small', href: joinUrl(0), target: '_blank', rel: 'noopener', onclick: (e) => { e.preventDefault(); navigator.clipboard?.writeText(joinUrl(0)).then(() => (e.target.textContent = '✅ Link copied: send it to players far away'), () => {}); } }, '🔗 Copy the join link'), h('a', { class: 'small', href: screenUrl(), target: '_blank', rel: 'noopener', onclick: (e) => { e.preventDefault(); navigator.clipboard?.writeText(screenUrl()).then(() => (e.target.textContent = '✅ Copied: open it on the TV'), () => {}); } }, '📺 Copy the big-screen link'))),
+      config.SUPABASE_URL && h('div', { class: 'b-join' }, qr(joinUrl(0)), h('strong', {}, '📱 Scan to play'), h('span', { class: 'b-code' }, gameCode()), h('span', { class: 'muted small' }, 'or type the code at classcode.net/bingo. Printed card? Scan the code on your card.'), h('span', { class: 'b-row' }, h('button', { class: 'btn small', onclick: setGameCode }, '✏️ Set the game code'), h('button', { class: 'btn small', onclick: newGameCode }, '🎲 New code')), h('a', { class: 'small', href: joinUrl(0), target: '_blank', rel: 'noopener', onclick: (e) => { e.preventDefault(); navigator.clipboard?.writeText(joinUrl(0)).then(() => (e.target.textContent = '✅ Link copied: send it to players far away'), () => {}); } }, '🔗 Copy the join link'), h('a', { class: 'small', href: screenUrl(), target: '_blank', rel: 'noopener', onclick: (e) => { e.preventDefault(); navigator.clipboard?.writeText(screenUrl()).then(() => (e.target.textContent = '✅ Copied: open it on the TV'), () => {}); } }, '📺 Copy the big-screen link'))),
     board,
     h('div', { class: 'card', style: 'margin-top:12px' }, h('strong', {}, '🏆 Live leaderboard'), h('span', { class: 'muted small' }, ' · updates by itself as numbers are called; a line is a win'), livePanel),
     h('div', { class: 'card b-check' },
@@ -567,7 +580,13 @@ function playersView() {
         h('p', { class: 'muted small' }, `Set ${S.code}. 📱 means a player linked the card on their phone. You can type or fix a name here too.`),
         h('h3', {}, 'Printed cards'),
         h('div', { class: 'b-names' }, Array.from({ length: S.guests }, (_, i) => nameInput(i + 1))),
-        online.length > 0 && [h('h3', {}, 'Playing online'), h('div', { class: 'b-names' }, online.map(nameInput))]));
+        online.length > 0 && [h('h3', {}, 'Playing online'), h('p', { class: 'muted small' }, 'A player who refreshes their page joins again as a new player. 🗑 removes one who left.'),
+          h('div', { class: 'b-names' }, online.map((k) => h('span', {}, nameInput(k), ' ', h('button', { class: 'btn small', title: `Remove card ${k} (a player who left)`, onclick: () => {
+            if (!confirm(`Remove ${nameOf(k) || `card ${k}`} from this game?`)) return;
+            delete S.names[k];
+            for (const [p, c] of Object.entries(S.players)) if (c === k) delete S.players[p];
+            save(); sendState(); paint();
+          } }, '🗑'))))]));
   };
   repaint = () => document.activeElement?.closest?.('.b-names') || paint();
   paint();
@@ -654,19 +673,21 @@ document.addEventListener('keydown', (e) => {
 });
 
 // ============================================================== player side ==
-// No account: a random player id kept on this device, the name they type, and the card the
-// caller gives them (online) or the printed card they scanned.
+// No account, like Blooket: each time the page opens (a refresh too) the player is new: a fresh
+// random player id, the name they type, and the card the caller gives them (online) or the
+// printed card they scanned. Only the caller's key is kept on the device.
 
 async function playerView() {
   who.replaceChildren();
   const PKEY = `classcode_bingo_player_${joining.room}`;
   document.title = `Bingo ${joining.room.toUpperCase()} · ClassCode`;
-  const mine = (() => {
-    try { return JSON.parse(localStorage.getItem(PKEY)) || {}; } catch { return {}; }
-  })();
-  mine.pid ||= randId(16);
+  const KKEY = `classcode_bingo_key_${joining.room}`;
+  const mine = { pid: randId(16), key: (() => {
+    try { return localStorage.getItem(KKEY) || JSON.parse(localStorage.getItem(PKEY))?.key || ''; } catch { return ''; }
+  })() };
+  localStorage.removeItem(PKEY); // players used to be kept on the device; now a refresh starts a new player
   if (joining.card) mine.card = joining.card;
-  const keep = () => localStorage.setItem(PKEY, JSON.stringify(mine));
+  const keep = () => mine.key && localStorage.setItem(KKEY, mine.key);
   keep();
   // the caller's key: from the QR code, or else the first one this game code showed (kept here)
   if (joining.key) mine.key = joining.key;
@@ -725,7 +746,7 @@ async function playerView() {
     const { lines, full } = cardWins(card, called);
     body.replaceChildren(
       h('h2', { style: 'margin:4px 0' }, game.title),
-      h('p', { class: 'muted small', style: 'margin:0' }, `${mine.name} · Card ${k} · Game ${game.game}`),
+      h('p', { class: 'muted small', style: 'margin:0' }, `${String(game.names?.[k] || mine.name).slice(0, 30)} · Card ${k} · Game ${game.game}`),
       game.ended ? h('div', { class: 'b-now' }, `🏁 Game ${game.game} is over`) : h('div', { class: 'b-now' }, n ? callName(n) : 'Waiting for the first number…'),
       h('p', { class: 'muted small', style: 'margin:0' }, `${called.length} of ${MAX} called${called.length > 1 ? ` · before: ${called.slice(-4, -1).reverse().map(callName).join(', ')}` : ''}`),
       h('div', { class: 'bcard', style: 'width:auto;max-width:420px;margin:10px auto' }, cardTable(card, called, dabs, (x) => {
