@@ -1,10 +1,17 @@
-// 🎱 classcode.net/bingo: a number bingo caller and card maker for ClassCode owners.
-// GitHub Pages serves bingo.html at /bingo. The game, names and leaderboard are kept in the
-// caller's browser (localStorage): no database. Each printed card has a QR code that opens
-// that card on an owner's phone (bingo#s=<set>&c=<card>): it shows the numbers called live,
-// takes the player's name and can call BINGO. Phone and caller talk over a Supabase Realtime
-// broadcast channel (nothing is stored) whose name is made from the owner's account and the
-// set code, so only that owner's signed-in devices find it. Pure parts: bingo-kit.js (tested).
+// 🎱 classcode.net/bingo: a number bingo game. The owner signs in, makes cards and calls the
+// numbers; players need no account. GitHub Pages serves bingo.html at /bingo.
+//
+// Players join by scanning a QR code: the one on the caller's screen (play online: they get a
+// card on their own device) or the one printed on a card (play onsite: it links that card to
+// their name). Both open bingo#j=<room>&k=<key>[&c=<card>].
+//
+// How it stays safe with no database: the game, names and wins are kept in the caller's
+// browser (localStorage). Caller and players talk over a Supabase Realtime broadcast channel
+// (nothing is stored on the server) named from a random room code. Only the caller can call
+// numbers: it signs every game update with a private key that never leaves its browser, and
+// players' devices check the signature with the public key from the QR code, so a message from
+// anyone else is ignored. Players can only send their name, which card they hold, and "BINGO".
+// Pure parts are in bingo-kit.js (tested).
 
 import { backend } from './backend.js';
 import * as config from '../config.js';
@@ -27,66 +34,34 @@ const h = (tag, attrs = {}, ...kids) => {
   return el;
 };
 const newCode = () => 1000 + Math.floor(Math.random() * 99000);
-const link = new URLSearchParams(location.hash.slice(1)); // a card's QR code: #s=<set>&c=<card>
-const linked = { set: Math.round(Number(link.get('s'))) || 0, card: Math.round(Number(link.get('c'))) || 0 };
+const randId = (n) => [...crypto.getRandomValues(new Uint8Array(n))].map((b) => 'abcdefghijkmnpqrstuvwxyz23456789'[b % 32]).join('');
+const b64 = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const unb64 = (s) => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
+const ECDSA = { name: 'ECDSA', namedCurve: 'P-256' };
+const SIGN = { name: 'ECDSA', hash: 'SHA-256' };
+const MAX_CARDS = 500;
+// game updates list players by a tag made from their id, so no one can copy another player's id
+const tags = new Map();
+const tagOf = async (pid) => {
+  if (!tags.has(pid)) tags.set(pid, b64(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`classcode-bingo:${pid}`))).slice(0, 16));
+  return tags.get(pid);
+};
+
+// a player's QR code: #j=<room>&k=<public key>[&c=<printed card>]
+const link = new URLSearchParams(location.hash.slice(1));
+const joining = /^[a-z2-9]{20}$/.test(link.get('j') || '') && /^[\w-]{80,100}$/.test(link.get('k') || '') ? { room: link.get('j'), key: link.get('k'), card: Math.round(Number(link.get('c'))) || 0 } : null;
 
 applyBrand();
 
-// ---- who may use it: owners only ----
-let me = null;
-async function gate() {
-  me = await backend.init().catch(() => null);
-  who.replaceChildren();
-  if (!me) return signInView();
-  who.append(`${me.displayName || me.email} · `, h('a', { href: '#', onclick: async (e) => (e.preventDefault(), await backend.signOut().catch(() => {}), gate()) }, 'Sign out'));
-  if (me.role !== 'owner') {
-    root.replaceChildren(h('div', { class: 'center' }, h('div', { class: 'card auth' }, h('h1', {}, '🎱 Bingo'), h('p', {}, 'Bingo is for ClassCode owners only.'), h('p', { class: 'muted small' }, `You're signed in as ${me.email || me.displayName}. Sign out and sign in with an owner account to use it.`), h('a', { class: 'btn', href: './' }, 'Go to ClassCode'))));
-    return;
-  }
-  if (linked.set > 0 && linked.card > 0 && linked.card <= 500) phoneCard();
-  else (app(), host());
-}
-
-function signInView() {
-  const email = h('input', { type: 'email', placeholder: 'Email', autocomplete: 'username', required: true });
-  const pass = h('input', { type: 'password', placeholder: 'Password', autocomplete: 'current-password', required: true });
-  const err = h('p', { class: 'error', role: 'alert', hidden: true });
-  root.replaceChildren(
-    h('div', { class: 'center' },
-      h('form', { class: 'card auth', onsubmit: async (e) => {
-        e.preventDefault();
-        err.hidden = true;
-        try { await backend.signIn({ email: email.value, password: pass.value }); gate(); } catch (x) { err.textContent = x.message || String(x); err.hidden = false; }
-      } },
-        h('h1', {}, '🎱 Bingo'),
-        h('p', { class: 'muted' }, linked.card ? `Card ${linked.card}: an owner signs in to link it to the game.` : 'For ClassCode owners. Sign in to call numbers and make cards.'),
-        email, pass, err,
-        h('button', { class: 'btn primary wide', type: 'submit' }, 'Sign in'),
-        h('a', { class: 'btn wide', href: './', onclick: () => { try { sessionStorage.setItem('cc-next', `bingo${linked.card ? `#s=${linked.set}&c=${linked.card}` : ''}`); } catch {} } }, config.GOOGLE_SIGN_IN ? 'Sign in with Google or another way' : 'Sign in on ClassCode'))));
-}
-
-// ---- the game, kept in this browser ----
-const load = () => {
-  try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; }
-};
-const S = { called: [], code: newCode(), guests: 20, title: 'ClassCode Bingo', sound: true, say: true, every: 8, game: 1, names: {}, wins: [], ...load() };
-const save = () => localStorage.setItem(KEY, JSON.stringify(S));
-const nameOf = (k) => S.names[k] || '';
-const label = (k) => (nameOf(k) ? `Card ${k} · ${nameOf(k)}` : `Card ${k}`);
-
-// ---- live link between the caller and owners' phones (Realtime broadcast, nothing stored) ----
+// ---- live channel (Realtime broadcast; nothing stored) ----
 let rt = null;
 let room = null;
-const roomName = async (code) => {
-  const bytes = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`classcode-bingo:${me.id}:${code}`)));
-  return `bingo:${[...bytes.slice(0, 12)].map((b) => b.toString(16).padStart(2, '0')).join('')}`;
-};
-async function joinRoom(code, on) {
+function joinRoom(code, on) {
   if (!config.SUPABASE_URL || !window.supabase || !crypto.subtle) return null;
   rt ||= supabase.createClient(config.SUPABASE_URL, config.SUPABASE_ANON_KEY, { auth: { persistSession: false, autoRefreshToken: false, storageKey: 'cc-bingo-live' }, realtime: { vsn: '1.0.0' } });
   if (room) rt.removeChannel(room.ch);
-  const ch = rt.channel(await roomName(code), { config: { broadcast: { self: false, ack: false } } });
-  for (const [event, fn] of Object.entries(on)) ch.on('broadcast', { event }, ({ payload }) => fn(payload || {}));
+  const ch = rt.channel(`bingo:${code}`, { config: { broadcast: { self: false, ack: false } } });
+  for (const [event, fn] of Object.entries(on)) if (event !== 'status') ch.on('broadcast', { event }, ({ payload }) => fn(payload || {}));
   const r = { ch, ok: false, send: (event, payload) => r.ok && ch.send({ type: 'broadcast', event, payload }) };
   room = r;
   ch.subscribe((status) => {
@@ -96,9 +71,12 @@ async function joinRoom(code, on) {
   return r;
 }
 
+// ---- sound ----
 let audio;
+let soundOn = true;
+let sayOn = true;
 const ding = () => {
-  if (!S.sound) return;
+  if (!soundOn) return;
   try {
     audio ||= new AudioContext();
     [660, 990].forEach((f, i) => {
@@ -116,9 +94,9 @@ const ding = () => {
   } catch {}
 };
 const say = (text) => {
-  if (!S.say || !window.speechSynthesis) return;
+  if (!sayOn || !window.speechSynthesis) return;
   speechSynthesis.cancel();
-  setTimeout(() => speechSynthesis.speak(new SpeechSynthesisUtterance(text)), S.sound ? 450 : 0);
+  setTimeout(() => speechSynthesis.speak(new SpeechSynthesisUtterance(text)), soundOn ? 450 : 0);
 };
 
 // QR codes (docs/vendor/qrcode)
@@ -136,15 +114,89 @@ const qr = (text) => {
   svg.innerHTML = `<rect x="-2" y="-2" width="${n + 4}" height="${n + 4}" fill="#fff"/><path d="${d}" fill="#000"/>`;
   return svg;
 };
-const cardUrl = (k) => `${location.origin}/bingo#s=${S.code}&c=${k}`;
+
+// a card as a table; called numbers are shaded, tapped ones (player's own dabs) ringed
+function cardTable(card, called = [], dabs = null, onDab = null) {
+  return h('table', {},
+    h('tr', {}, [...LETTERS].map((L) => h('th', {}, L))),
+    [0, 1, 2, 3, 4].map((r) => h('tr', {}, card.map((col) => {
+      const n = col[r];
+      if (n === 0) return h('td', { class: 'free' }, 'FREE');
+      return h('td', { class: `${called.includes(n) ? 'hit' : ''}${dabs?.has(n) ? ' dab' : ''}`.trim() || null, onclick: onDab ? () => onDab(n) : null }, String(n));
+    }))));
+}
+
+if (joining) playerView();
+else gate();
+
+// =============================================================== owner side ==
+
+async function gate() {
+  const me = await backend.init().catch(() => null);
+  who.replaceChildren();
+  if (!me) return signInView();
+  who.append(`${me.displayName || me.email} · `, h('a', { href: '#', onclick: async (e) => (e.preventDefault(), await backend.signOut().catch(() => {}), gate()) }, 'Sign out'));
+  if (me.role !== 'owner') {
+    root.replaceChildren(h('div', { class: 'center' }, h('div', { class: 'card auth' }, h('h1', {}, '🎱 Bingo'), h('p', {}, 'Running a bingo game is for ClassCode owners only. Players join by scanning the QR code on the game screen or on their card.'), h('p', { class: 'muted small' }, `You're signed in as ${me.email || me.displayName}.`), h('a', { class: 'btn', href: './' }, 'Go to ClassCode'))));
+    return;
+  }
+  await ensureRoom();
+  app();
+  host();
+}
+
+function signInView() {
+  const email = h('input', { type: 'email', placeholder: 'Email', autocomplete: 'username', required: true });
+  const pass = h('input', { type: 'password', placeholder: 'Password', autocomplete: 'current-password', required: true });
+  const err = h('p', { class: 'error', role: 'alert', hidden: true });
+  root.replaceChildren(
+    h('div', { class: 'center' },
+      h('form', { class: 'card auth', onsubmit: async (e) => {
+        e.preventDefault();
+        err.hidden = true;
+        try { await backend.signIn({ email: email.value, password: pass.value }); gate(); } catch (x) { err.textContent = x.message || String(x); err.hidden = false; }
+      } },
+        h('h1', {}, '🎱 Bingo'),
+        h('p', { class: 'muted' }, 'For ClassCode owners: sign in to make cards and call numbers. Players don’t sign in: they scan the QR code on the game screen or on their card.'),
+        email, pass, err,
+        h('button', { class: 'btn primary wide', type: 'submit' }, 'Sign in'),
+        h('a', { class: 'btn wide', href: './', onclick: () => { try { sessionStorage.setItem('cc-next', 'bingo'); } catch {} } }, config.GOOGLE_SIGN_IN ? 'Sign in with Google or another way' : 'Sign in on ClassCode'))));
+}
+
+// ---- the game, kept in the caller's browser ----
+const load = () => {
+  try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; }
+};
+// names: card -> name; players: player id -> card; wins: [{ card, name, game, at }]
+const S = { called: [], code: newCode(), guests: 20, title: 'ClassCode Bingo', sound: true, say: true, every: 8, game: 1, names: {}, players: {}, wins: [], seq: 0, ...load() };
+const save = () => localStorage.setItem(KEY, JSON.stringify(S));
+const nameOf = (k) => S.names[k] || '';
+const label = (k) => (nameOf(k) ? `Card ${k} · ${nameOf(k)}` : `Card ${k}`);
+soundOn = S.sound;
+sayOn = S.say;
+
+// a new room and signing key for each set of cards (printed QR codes carry them)
+let signKey = null;
+async function ensureRoom(fresh = false) {
+  if (fresh || !S.room || !S.priv || !S.pub) {
+    const kp = await crypto.subtle.generateKey(ECDSA, true, ['sign', 'verify']);
+    S.room = randId(20);
+    S.priv = await crypto.subtle.exportKey('jwk', kp.privateKey);
+    S.pub = b64(await crypto.subtle.exportKey('raw', kp.publicKey));
+    S.players = {};
+    save();
+  }
+  signKey = await crypto.subtle.importKey('jwk', S.priv, ECDSA, false, ['sign']);
+}
+const joinUrl = (k) => `${location.origin}/bingo#j=${S.room}&k=${S.pub}${k ? `&c=${k}` : ''}`;
 
 let tab = 'call';
 let timer = null;
 const stopAuto = () => (clearInterval(timer), (timer = null));
 let repaint = () => {};
-let shout = null; // a phone's "BINGO!" waiting on the caller
+let shout = null; // a player's "BINGO!" waiting on the caller
+const liveDot = h('span', { class: 'muted small' });
 
-const liveDot = h('span', { class: 'muted small', title: 'Phones that scan a card’s QR code link here' });
 function app() {
   repaint = () => {};
   const tabs = h('div', { class: 'b-tabs' },
@@ -156,26 +208,50 @@ function app() {
   root.replaceChildren(tabs, tab === 'call' ? callerView() : tab === 'cards' ? cardsView() : playersView());
 }
 
-// the caller is the host: phones say hello, set names and call BINGO; it answers with the game
-const sendState = () => room?.send('state', { called: S.called, title: S.title, game: S.game, names: S.names });
-async function host() {
+// the signed game update every player's device shows
+let sending = Promise.resolve();
+const sendState = () =>
+  (sending = sending.then(async () => {
+    if (!room?.ok || !signKey) return;
+    S.seq += 1;
+    save();
+    const players = {};
+    for (const [pid, k] of Object.entries(S.players)) players[await tagOf(pid)] = k;
+    const body = JSON.stringify({ room: S.room, seq: S.seq, code: S.code, title: S.title, game: S.game, called: S.called, names: S.names, players, board: leaderboard(S.wins).slice(0, 10) });
+    const sig = b64(await crypto.subtle.sign(SIGN, signKey, new TextEncoder().encode(body)));
+    room.send('state', { body, sig });
+  }).catch(() => {}));
+
+const playerCount = () => Object.keys(S.players).length;
+function host() {
   liveDot.textContent = '';
-  await joinRoom(S.code, {
-    status: (ok) => ((liveDot.textContent = ok ? '🟢 Phones can link' : ''), ok && sendState()),
+  joinRoom(S.room, {
+    status: (ok) => ((liveDot.textContent = ok ? `🟢 Live · ${playerCount()} player${playerCount() === 1 ? '' : 's'}` : config.SUPABASE_URL ? '🔴 Not live' : ''), ok && sendState()),
     hello: () => sendState(),
-    name: ({ card, name }) => {
-      const k = Math.round(Number(card));
-      if (!(k >= 1 && k <= S.guests)) return;
-      const n = String(name || '').trim().slice(0, 40);
-      if (n) S.names[k] = n;
-      else delete S.names[k];
+    join: ({ pid, name, card }) => {
+      if (!/^[a-z2-9]{16}$/.test(String(pid))) return;
+      const n = String(name || '').replace(/\s+/g, ' ').trim().slice(0, 30);
+      if (!n) return;
+      let k = Math.round(Number(card)) || 0;
+      if (k && !(k >= 1 && k <= S.guests)) return; // a printed card from this set
+      if (!k) k = S.players[pid] && S.players[pid] > S.guests ? S.players[pid] : 0; // already playing online
+      if (!k) {
+        const used = new Set(Object.values(S.players));
+        for (let x = S.guests + 1; x <= MAX_CARDS && !k; x++) if (!used.has(x) && !S.names[x]) k = x;
+        if (!k) return;
+      }
+      if (!S.players[pid] && playerCount() >= MAX_CARDS) return;
+      for (const [p, c] of Object.entries(S.players)) if (c === k && p !== pid) delete S.players[p]; // the card moved to this device
+      S.players[pid] = k;
+      S.names[k] = n;
       save();
+      liveDot.textContent = `🟢 Live · ${playerCount()} player${playerCount() === 1 ? '' : 's'}`;
       sendState();
       repaint();
     },
-    bingo: ({ card }) => {
-      const k = Math.round(Number(card));
-      if (!(k >= 1 && k <= S.guests)) return;
+    bingo: ({ pid }) => {
+      const k = S.players[String(pid)];
+      if (!k) return;
       shout = k;
       ding();
       say(`Bingo from ${nameOf(k) || `card ${k}`}!`);
@@ -190,6 +266,7 @@ const recordWin = (k) => {
   if (S.wins.some((w) => w.card === k && w.game === S.game)) return;
   S.wins.push({ card: k, name: nameOf(k) || `Card ${k}`, game: S.game, at: Date.now() });
   save();
+  sendState();
 };
 
 function callerView() {
@@ -248,12 +325,12 @@ function callerView() {
   };
   const every = h('select', { 'aria-label': 'Seconds between calls', onchange: (e) => ((S.every = Number(e.target.value)), save(), timer && (stopAuto(), autoBtn.click())) },
     [5, 8, 12, 20, 30].map((s) => h('option', { value: s, selected: s === S.every }, `every ${s} s`)));
-  const tick = (text, key) => h('label', { class: 'small' }, h('input', { type: 'checkbox', checked: S[key], onchange: (e) => ((S[key] = e.target.checked), save()) }), ` ${text}`);
+  const tick = (text, key) => h('label', { class: 'small' }, h('input', { type: 'checkbox', checked: S[key], onchange: (e) => ((S[key] = e.target.checked), (soundOn = S.sound), (sayOn = S.say), save()) }), ` ${text}`);
 
-  // check a winner: by card number (cards from Make cards) or by the numbers on it
+  // check a winner: by card number or by the numbers on it
   const checkByCard = () => {
     const k = Number(cardNo.value);
-    if (!Number.isInteger(k) || k < 1 || k > 500) return result.replaceChildren(h('p', { class: 'b-no' }, 'Type the number printed on the card.'));
+    if (!Number.isInteger(k) || k < 1 || k > MAX_CARDS) return result.replaceChildren(h('p', { class: 'b-no' }, 'Type the number of the card.'));
     showCard(k);
   };
   const checkByNumbers = () => {
@@ -274,7 +351,7 @@ function callerView() {
         h('div', { class: 'b-row' },
           h('button', { class: 'btn small', onclick: () => (S.called.pop(), save(), paint(), sendState()) }, '↶ Undo last'),
           h('button', { class: 'btn small danger', onclick: () => {
-            if (S.called.length && !confirm('Start a new game? The numbers called so far are cleared (names and wins stay).')) return;
+            if (S.called.length && !confirm('Start a new game? The numbers called so far are cleared (players, names and wins stay).')) return;
             stopAuto();
             if (S.called.length) S.game += 1;
             S.called = [];
@@ -282,45 +359,46 @@ function callerView() {
             save(); paint(); sendState();
           } }, 'New game'),
           tick('🔔 Sound', 'sound'), tick('🗣 Say numbers', 'say')),
-        h('p', { class: 'muted small', style: 'margin:10px 0 4px' }, 'Last calls'), recent)),
+        h('p', { class: 'muted small', style: 'margin:10px 0 4px' }, 'Last calls'), recent),
+      config.SUPABASE_URL && h('div', { class: 'b-join' }, qr(joinUrl(0)), h('strong', {}, '📱 Scan to play'), h('span', { class: 'muted small' }, 'Online: get a card on your phone. Printed card: scan the code on your card instead.'), h('a', { class: 'small', href: joinUrl(0), target: '_blank', rel: 'noopener', onclick: (e) => { e.preventDefault(); navigator.clipboard?.writeText(joinUrl(0)).then(() => (e.target.textContent = '✅ Link copied: send it to players far away'), () => {}); } }, '🔗 Copy the join link'))),
     board,
     h('div', { class: 'card b-check' },
       h('strong', {}, '🏆 Check a winner'),
       h('div', { class: 'b-row' }, cardNo, h('button', { class: 'btn', onclick: checkByCard }, 'Check card'), nums, h('button', { class: 'btn', onclick: checkByNumbers }, 'Check numbers')),
-      h('p', { class: 'muted small', style: 'margin:0' }, `Card numbers check against card set ${S.code} (Make cards).`),
+      h('p', { class: 'muted small', style: 'margin:0' }, `Card numbers are from card set ${S.code}: printed cards are 1-${S.guests}, online players get the numbers after that.`),
       result));
   repaint = () => paint();
   paint();
   return view;
 }
 
-// a card as a table; called numbers are shaded
-function cardTable(card, called = []) {
-  return h('table', {},
-    h('tr', {}, [...LETTERS].map((L) => h('th', {}, L))),
-    [0, 1, 2, 3, 4].map((r) => h('tr', {}, card.map((col) => (col[r] === 0 ? h('td', { class: 'free' }, 'FREE') : h('td', { class: called.includes(col[r]) ? 'hit' : null }, String(col[r])))))));
-}
 const cardBox = (card, k) =>
   h('div', { class: 'bcard' },
     h('div', { class: 't' }, S.title),
     cardTable(card),
-    h('div', { class: 'f' }, h('span', {}, h('strong', {}, `Card ${k}`), ` · Set ${S.code}`, h('br'), 'Name: ______________', h('br'), 'Scan to link this card'), qr(cardUrl(k))));
+    h('div', { class: 'f' }, h('span', {}, h('strong', {}, `Card ${k}`), ` · Set ${S.code}`, h('br'), 'Name: ______________', config.SUPABASE_URL && [h('br'), 'Scan to link your card']), config.SUPABASE_URL && qr(joinUrl(k))));
 
 function cardsView() {
-  const guests = h('input', { type: 'number', min: 1, max: 500, value: S.guests, style: 'width:100px' });
+  const guests = h('input', { type: 'number', min: 1, max: 400, value: S.guests, style: 'width:100px' });
   const title = h('input', { value: S.title, maxlength: 40, style: 'width:220px' });
   const code = h('input', { type: 'number', min: 1, value: S.code, style: 'width:110px' });
   const preview = h('div', { class: 'b-cards' });
   const printArea = document.getElementById('print');
-  const make = () => {
+  const make = async () => {
     const oldCode = S.code;
-    S.guests = Math.max(1, Math.min(500, Math.round(Number(guests.value) || 1)));
+    S.guests = Math.max(1, Math.min(400, Math.round(Number(guests.value) || 1)));
     S.title = title.value.trim() || 'ClassCode Bingo';
     S.code = Math.max(1, Math.round(Number(code.value) || newCode()));
     guests.value = S.guests;
     code.value = S.code;
-    if (S.code !== oldCode) ((S.names = {}), host()); // names belong to a set of cards
+    if (S.code !== oldCode) {
+      // a new set: new cards, so a new room and QR codes; names and players belong to the old set
+      S.names = {};
+      await ensureRoom(true);
+      host();
+    }
     save();
+    sendState();
     const cards = makeCards(S.code, S.guests);
     preview.replaceChildren(...cards.map((c, i) => cardBox(c, i + 1)));
     const sheets = [];
@@ -330,18 +408,18 @@ function cardsView() {
   const view = h('div', {},
     h('div', { class: 'card' },
       h('h2', { style: 'margin-top:0' }, '🎟 Make bingo cards'),
-      h('p', { class: 'muted' }, 'One different card for each guest: B 1-15, I 16-30, N 31-45, G 46-60, O 61-75, free centre. They print 2 to an A4 page (landscape). Each card has its number, set code and a QR code: an owner scans it on their phone to add the player’s name and follow the game on that card.'),
+      h('p', { class: 'muted' }, 'A different card for each guest playing onsite: B 1-15, I 16-30, N 31-45, G 46-60, O 61-75, free centre. They print 2 to an A4 page (landscape). Each card has its number, set code and a QR code: the player scans it and types their name to link the card to the game. Players online scan the QR code on the Call numbers screen and get their own card.'),
       h('div', { class: 'b-row' },
-        h('label', {}, 'Guests ', guests),
+        h('label', {}, 'Printed cards ', guests),
         h('label', {}, 'Title ', title),
         h('label', {}, 'Set code ', code),
         h('button', { class: 'btn small', onclick: () => {
-          if (Object.keys(S.names).length && !confirm('A new set makes new cards, and clears the names given to these cards.')) return;
+          if ((Object.keys(S.names).length || playerCount()) && !confirm('A new set makes new cards and new QR codes. Players and names from this set are cleared.')) return;
           code.value = newCode();
           make();
         } }, 'New set'),
         h('button', { class: 'btn', onclick: make }, 'Make cards'),
-        h('button', { class: 'btn primary', onclick: () => (make(), window.print()) }, '🖨 Print'))),
+        h('button', { class: 'btn primary', onclick: () => make().then(() => window.print()) }, '🖨 Print'))),
     preview);
   make();
   return view;
@@ -350,89 +428,144 @@ function cardsView() {
 function playersView() {
   const list = h('div', {});
   const paint = () => {
-    const board = leaderboard(S.wins);
+    const lead = leaderboard(S.wins);
+    const online = [...new Set(Object.values(S.players))].filter((k) => k > S.guests).sort((a, b) => a - b);
+    const linkedCards = new Set(Object.values(S.players));
+    const nameInput = (k) => h('label', {}, `Card ${k}${linkedCards.has(k) ? ' 📱' : ''} `, h('input', { value: nameOf(k), maxlength: 30, placeholder: 'Name', onchange: (e) => {
+      const n = e.target.value.trim();
+      if (n) S.names[k] = n;
+      else delete S.names[k];
+      save();
+      sendState();
+    } }));
     list.replaceChildren(
       h('div', { class: 'card' },
         h('h2', { style: 'margin-top:0' }, '🏆 Leaderboard'),
-        board.length
-          ? h('ol', { class: 'b-lead' }, board.map((p) => h('li', {}, h('strong', {}, p.name), ` · ${p.wins} win${p.wins === 1 ? '' : 's'}`)))
-          : h('p', { class: 'muted' }, 'No wins yet. When a card is checked and has bingo, press 🏆 Record the win.'),
+        lead.length
+          ? h('ol', { class: 'b-lead' }, lead.map((p) => h('li', {}, h('strong', {}, p.name), ` · ${p.wins} win${p.wins === 1 ? '' : 's'}`)))
+          : h('p', { class: 'muted' }, 'No wins yet. When a card is checked and has bingo, press 🏆 Record the win. Players see the leaderboard on their phones.'),
         S.wins.length > 0 && h('p', { class: 'muted small' }, S.wins.slice(-8).reverse().map((w) => `Game ${w.game}: ${w.name} (card ${w.card})`).join(' · ')),
-        S.wins.length > 0 && h('button', { class: 'btn small danger', onclick: () => confirm('Clear the leaderboard?') && ((S.wins = []), save(), paint()) }, 'Clear leaderboard')),
+        S.wins.length > 0 && h('button', { class: 'btn small danger', onclick: () => confirm('Clear the leaderboard?') && ((S.wins = []), save(), sendState(), paint()) }, 'Clear leaderboard')),
       h('div', { class: 'card', style: 'margin-top:12px' },
-        h('h2', { style: 'margin-top:0' }, '🙋 Players'),
-        h('p', { class: 'muted small' }, `Names for the cards in set ${S.code}. Scanning a card’s QR code on an owner’s phone fills these in too.`),
-        h('div', { class: 'b-names' }, Array.from({ length: S.guests }, (_, i) => i + 1).map((k) =>
-          h('label', {}, `Card ${k} `, h('input', { value: nameOf(k), maxlength: 40, placeholder: 'Name', onchange: (e) => {
-            const n = e.target.value.trim();
-            if (n) S.names[k] = n;
-            else delete S.names[k];
-            save();
-            sendState();
-          } }))))));
+        h('h2', { style: 'margin-top:0' }, `🙋 Players (${playerCount()} linked)`),
+        h('p', { class: 'muted small' }, `Set ${S.code}. 📱 means a player linked the card on their phone. You can type or fix a name here too.`),
+        h('h3', {}, 'Printed cards'),
+        h('div', { class: 'b-names' }, Array.from({ length: S.guests }, (_, i) => nameInput(i + 1))),
+        online.length > 0 && [h('h3', {}, 'Playing online'), h('div', { class: 'b-names' }, online.map(nameInput))]));
   };
   repaint = () => document.activeElement?.closest?.('.b-names') || paint();
   paint();
   return list;
 }
 
-// ---- a card's QR code opened on an owner's phone: the card, live ----
-function phoneCard() {
-  const k = linked.card;
-  const card = makeCards(linked.set, k)[k - 1];
-  let called = [];
-  let title = 'ClassCode Bingo';
-  let names = {};
-  const status = h('p', { class: 'muted small' }, 'Linking to the caller…');
-  const head = h('h2', { style: 'margin:4px 0' });
-  const now = h('p', { class: 'b-now' });
-  const box = h('div', { class: 'bcard', style: 'width:auto;max-width:420px;margin:10px auto' });
-  const name = h('input', { maxlength: 40, placeholder: 'Player’s name', style: 'flex:1' });
-  const msg = h('p', { class: 'muted small' });
-  const bingoBtn = h('button', { class: 'btn primary b-next', style: 'width:100%' });
-  const paint = () => {
-    const { lines, full } = cardWins(card, called);
-    head.textContent = `${title} · Card ${k}${names[k] ? ` · ${names[k]}` : ''}`;
-    const n = called.at(-1);
-    now.textContent = n ? `Last call: ${callName(n)} · ${called.length} of ${MAX}` : 'Waiting for the first number…';
-    box.replaceChildren(cardTable(card, called), h('div', { class: 'f' }, h('span', {}, `Card ${k}`), h('span', {}, `Set ${linked.set}`)));
-    bingoBtn.disabled = !(full || lines.length);
-    bingoBtn.textContent = full ? '📣 BINGO! Full house' : lines.length ? `📣 BINGO! ${lines.join(', ')}` : '📣 BINGO! (no full line yet)';
-  };
-  bingoBtn.onclick = () => (room?.send('bingo', { card: k }), (msg.textContent = room?.ok ? 'Sent to the caller.' : 'Not linked to the caller yet.'));
-  root.replaceChildren(
-    h('div', { style: 'max-width:460px;margin:0 auto;text-align:center' },
-      head, status, now, box,
-      h('div', { class: 'b-row' }, name, h('button', { class: 'btn', onclick: () => {
-        room?.send('name', { card: k, name: name.value });
-        names[k] = name.value.trim();
-        msg.textContent = room?.ok ? 'Name sent to the caller.' : 'Not linked to the caller yet.';
-        paint();
-      } }, 'Save name')),
-      bingoBtn, msg,
-      h('p', { class: 'muted small' }, 'Numbers that have been called are shaded. This page follows the game on the caller’s screen.')));
-  paint();
-  joinRoom(linked.set, {
-    status: (ok) => {
-      status.textContent = ok ? 'Looking for the caller… (open classcode.net/bingo on the caller’s screen)' : 'Not linked: check the internet connection.';
-      if (ok) room.send('hello', { card: k });
-    },
-    state: (p) => {
-      called = Array.isArray(p.called) ? p.called.map(Number).filter((x) => x >= 1 && x <= MAX) : [];
-      title = String(p.title || title).slice(0, 40);
-      names = p.names && typeof p.names === 'object' ? p.names : {};
-      if (document.activeElement !== name) name.value = names[k] || '';
-      status.textContent = `🟢 Linked to the caller · Game ${Number(p.game) || 1}`;
-      paint();
-    },
-  }).then((r) => r || (status.textContent = 'Live linking needs the ClassCode server.'));
-}
-
 // Space or Enter calls the next number on the caller (not while typing)
 document.addEventListener('keydown', (e) => {
-  if (tab !== 'call' || linked.card || !(e.key === ' ' || e.key === 'Enter') || e.target.closest?.('input, select, textarea, button, a')) return;
+  if (joining || tab !== 'call' || !(e.key === ' ' || e.key === 'Enter') || e.target.closest?.('input, select, textarea, button, a')) return;
   e.preventDefault();
   root.querySelector('.b-next')?.click();
 });
 
-gate();
+// ============================================================== player side ==
+// No account: a random player id kept on this device, the name they type, and the card the
+// caller gives them (online) or the printed card they scanned.
+
+async function playerView() {
+  who.replaceChildren();
+  const PKEY = `classcode_bingo_player_${joining.room}`;
+  const mine = (() => {
+    try { return JSON.parse(localStorage.getItem(PKEY)) || {}; } catch { return {}; }
+  })();
+  mine.pid ||= randId(16);
+  if (joining.card) mine.card = joining.card;
+  const keep = () => localStorage.setItem(PKEY, JSON.stringify(mine));
+  keep();
+  let verifyKey = null;
+  try {
+    verifyKey = await crypto.subtle.importKey('raw', unb64(joining.key), ECDSA, false, ['verify']);
+  } catch {}
+  if (!verifyKey || !config.SUPABASE_URL) {
+    root.replaceChildren(h('div', { class: 'center' }, h('div', { class: 'card auth' }, h('h1', {}, '🎱 Bingo'), h('p', {}, 'This bingo link isn’t complete. Scan the QR code again.'))));
+    return;
+  }
+  let game = null; // the last checked update from the caller
+  let lastSeq = 0;
+  const dabs = new Set(mine.dabs || []);
+  const status = h('p', { class: 'muted small' }, 'Connecting…');
+  const body = h('div', {});
+  const myTag = await tagOf(mine.pid);
+  const myCard = () => (game?.players?.[myTag] ? Number(game.players[myTag]) : 0);
+  const join = () => mine.name && room?.send('join', { pid: mine.pid, name: mine.name, card: mine.card || 0 });
+
+  const nameForm = () => {
+    const name = h('input', { maxlength: 30, placeholder: 'Your name', value: mine.name || '', required: true, autocomplete: 'nickname' });
+    return h('form', { class: 'card auth', style: 'margin:20px auto', onsubmit: (e) => {
+      e.preventDefault();
+      mine.name = name.value.replace(/\s+/g, ' ').trim().slice(0, 30);
+      if (!mine.name) return;
+      mine.editing = false;
+      keep();
+      join();
+      paint();
+    } },
+      h('h1', {}, '🎱 Bingo'),
+      h('p', {}, mine.card ? `You have printed card ${mine.card}. Type your name to link it to the game.` : 'Type your name to get a bingo card on this device.'),
+      name,
+      h('button', { class: 'btn primary wide', type: 'submit' }, mine.card ? 'Link my card' : 'Get my card'));
+  };
+
+  const paint = () => {
+    if (!mine.name || mine.editing) return body.replaceChildren(nameForm());
+    const k = myCard();
+    const n = game?.called?.at(-1);
+    if (!game || !k) {
+      body.replaceChildren(h('div', { class: 'card', style: 'text-align:center' }, h('p', {}, `Hi ${mine.name}! Waiting for the game screen…`), h('p', { class: 'muted small' }, 'The game starts when the person running it has classcode.net/bingo open.')));
+      return;
+    }
+    const card = makeCards(Number(game.code), k)[k - 1];
+    const called = game.called;
+    const { lines, full } = cardWins(card, called);
+    body.replaceChildren(
+      h('h2', { style: 'margin:4px 0' }, game.title),
+      h('p', { class: 'muted small', style: 'margin:0' }, `${mine.name} · Card ${k} · Game ${game.game}`),
+      h('div', { class: 'b-now' }, n ? callName(n) : 'Waiting for the first number…'),
+      h('p', { class: 'muted small', style: 'margin:0' }, `${called.length} of ${MAX} called${called.length > 1 ? ` · before: ${called.slice(-4, -1).reverse().map(callName).join(', ')}` : ''}`),
+      h('div', { class: 'bcard', style: 'width:auto;max-width:420px;margin:10px auto' }, cardTable(card, called, dabs, (x) => {
+        dabs.has(x) ? dabs.delete(x) : dabs.add(x);
+        mine.dabs = [...dabs];
+        keep();
+        paint();
+      })),
+      h('button', { class: 'btn primary b-next', style: 'width:100%', disabled: !(full || lines.length), onclick: (e) => {
+        room?.send('bingo', { pid: mine.pid });
+        e.target.textContent = '📣 Sent! Wait for the caller to check your card';
+      } }, full ? '📣 BINGO! Full house' : lines.length ? `📣 BINGO! (${lines.join(', ')})` : '📣 BINGO! (finish a line first)'),
+      game.board?.length > 0 && h('div', { class: 'card', style: 'margin-top:12px;text-align:left' }, h('strong', {}, '🏆 Leaderboard'), h('ol', {}, game.board.map((p) => h('li', {}, `${String(p.name).slice(0, 30)} · ${Number(p.wins) || 0}`)))),
+      h('p', { class: 'muted small' }, 'Called numbers are shaded for you; tap a number to mark it yourself. ', h('a', { href: '#', onclick: (e) => (e.preventDefault(), (mine.editing = true), paint()) }, 'Change name')));
+  };
+
+  root.replaceChildren(h('div', { style: 'max-width:460px;margin:0 auto;text-align:center' }, status, body));
+  paint();
+  let retry = null;
+  joinRoom(joining.room, {
+    status: (ok) => {
+      status.textContent = ok ? (game ? '🟢 Live' : 'Looking for the game screen…') : 'Not connected: check the internet.';
+      if (ok) (room.send('hello', {}), join());
+    },
+    state: async ({ body: text, sig }) => {
+      try {
+        if (typeof text !== 'string' || typeof sig !== 'string' || text.length > 200000) return;
+        if (!(await crypto.subtle.verify(SIGN, verifyKey, unb64(sig), new TextEncoder().encode(text)))) return; // not from the caller
+        const g = JSON.parse(text);
+        if (g.room !== joining.room || !(g.seq > lastSeq)) return;
+        lastSeq = g.seq;
+        game = { ...g, called: (Array.isArray(g.called) ? g.called : []).map(Number).filter((x) => x >= 1 && x <= MAX) };
+        if (mine.lastGame !== game.game) ((mine.lastGame = game.game), dabs.clear(), (mine.dabs = []), keep());
+        status.textContent = '🟢 Live';
+        // the caller hasn't linked us yet (it may have missed our message): ask again soon
+        clearTimeout(retry);
+        if (mine.name && !mine.editing && (!myCard() || (mine.card && myCard() !== mine.card))) retry = setTimeout(join, 3000);
+        if (document.activeElement?.tagName !== 'INPUT') paint();
+      } catch {}
+    },
+  });
+}
