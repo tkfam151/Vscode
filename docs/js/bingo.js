@@ -190,7 +190,7 @@ const load = () => {
   try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; }
 };
 // names: card -> name; players: player id -> card; wins: [{ card, name, game, at }]
-const S = { called: [], code: newCode(), guests: 20, title: 'ClassCode Bingo', sound: true, say: true, every: 8, game: 1, names: {}, players: {}, wins: [], seq: 0, ...load() };
+const S = { called: [], code: newCode(), guests: 20, title: 'ClassCode Bingo', sound: true, say: true, every: 8, game: 1, round: 1, ended: false, names: {}, players: {}, wins: [], seq: 0, ...load() };
 const save = () => localStorage.setItem(KEY, JSON.stringify(S));
 const nameOf = (k) => S.names[k] || '';
 const label = (k) => (nameOf(k) ? `Card ${k} · ${nameOf(k)}` : `Card ${k}`);
@@ -254,7 +254,7 @@ const sendState = () =>
     const players = {};
     for (const [pid, k] of Object.entries(S.players)) players[await tagOf(pid)] = k;
     const live = liveBoard().slice(0, 10).map(({ name, card, hits, need, lines, full }) => ({ name, card, hits, need, lines, full }));
-    const body = JSON.stringify({ room: S.room, seq: S.seq, code: S.code, title: S.title, game: S.game, called: S.called, names: S.names, players, board: leaderboard(S.wins).slice(0, 10), live, count: Object.keys(S.players).length, shout: S.shout ? label(S.shout) : '' });
+    const body = JSON.stringify({ room: S.room, seq: S.seq, code: S.code, title: S.title, game: S.game, round: S.round, ended: !!S.ended, called: S.called, names: S.names, players, board: leaderboard(S.wins).slice(0, 10), live, count: Object.keys(S.players).length, shout: S.shout ? label(S.shout) : '' });
     const sig = b64(await crypto.subtle.sign(SIGN, signKey, new TextEncoder().encode(body)));
     room.send('state', { body, sig, pub: S.pub });
   }).catch(() => {}));
@@ -288,7 +288,7 @@ function host() {
     },
     bingo: ({ pid }) => {
       const k = S.players[String(pid)];
-      if (!k) return;
+      if (!k || S.ended) return;
       S.shout = k;
       save();
       sendState();
@@ -344,6 +344,33 @@ function callerView() {
   const alertBox = h('div', {});
   const board = h('div', { class: 'b-board', 'aria-label': 'Numbers called' });
   const livePanel = h('div', {});
+  const nextBtn = h('button', { class: 'btn primary b-next', onclick: () => next(), title: 'Space or Enter' }, 'Next number');
+  // start a game numbered n: the called numbers (and players' marks) are cleared; names, cards and earlier wins stay
+  const startGame = (n) => {
+    stopAuto();
+    S.wins = S.wins.filter((w) => w.game < n); // wins from this game number on belong to the old run
+    S.game = n;
+    S.round = (Number(S.round) || 1) + 1;
+    S.called = [];
+    S.shout = null;
+    S.ended = false;
+    save(); paint(); sendState();
+  };
+  const endBtn = h('button', { class: 'btn small', title: 'Stop this game: no more numbers are called and everyone sees the final leaderboard', onclick: () => {
+    if (!confirm(`End game ${S.game}? No more numbers are called, and everyone sees the final leaderboard.`)) return;
+    stopAuto();
+    S.ended = true;
+    S.shout = null;
+    save(); paint(); sendState();
+    say(`Game ${S.game} is over`);
+  } }, '🏁 End game');
+  const setGameNo = () => {
+    const v = prompt('Start which game number? Type 1 to start again from game 1. The numbers called are cleared, and wins recorded for that game number and later are removed. Players, names and cards stay.', String(S.game));
+    if (v == null) return;
+    const n = Math.round(Number(v));
+    if (!Number.isInteger(n) || n < 1 || n > 999) return alert('Type a game number from 1 to 999.');
+    startGame(n);
+  };
   const cells = {};
   [...LETTERS].forEach((L, r) => {
     board.append(h('div', { class: 'h' }, L));
@@ -367,7 +394,10 @@ function callerView() {
     const n = S.called.at(-1);
     ball.replaceChildren(...(n ? [h('div', { class: 'l' }, letterFor(n)), h('div', { class: 'n' }, String(n))] : [h('div', { class: 'w' }, 'Press Next number to start')]));
     if (pop) (ball.classList.remove('pop'), void ball.offsetWidth, ball.classList.add('pop'));
-    count.textContent = S.called.length >= MAX ? `All ${MAX} numbers are out.` : `Game ${S.game} · ${S.called.length} of ${MAX} called`;
+    count.textContent = S.ended ? `🏁 Game ${S.game} has ended · ${S.called.length} called. Press New game to play again.` : S.called.length >= MAX ? `All ${MAX} numbers are out.` : `Game ${S.game} · ${S.called.length} of ${MAX} called`;
+    nextBtn.disabled = !!S.ended;
+    autoBtn.disabled = !!S.ended;
+    endBtn.disabled = !!S.ended;
     recent.replaceChildren(...S.called.slice(-6, -1).reverse().map((x) => h('span', {}, callName(x))));
     for (let x = 1; x <= MAX; x++) cells[x].className = `c${S.called.includes(x) ? ' on' : ''}${x === n ? ' last' : ''}`;
     autoBtn.textContent = timer ? '⏸ Stop auto-call' : '▶ Auto-call';
@@ -379,6 +409,7 @@ function callerView() {
       : []));
   };
   const next = () => {
+    if (S.ended) return stopAuto(), paint();
     const n = drawNext(S.called);
     if (n == null) return stopAuto(), paint();
     S.called.push(n);
@@ -422,18 +453,22 @@ function callerView() {
         h('h2', {}, S.title),
         count,
         h('div', { class: 'b-row' },
-          h('button', { class: 'btn primary b-next', onclick: next, title: 'Space or Enter' }, 'Next number'),
+          nextBtn,
           autoBtn, every),
         h('div', { class: 'b-row' },
           h('button', { class: 'btn small', onclick: () => (S.called.pop(), save(), autoWins(), paint(), sendState()) }, '↶ Undo last'),
           h('button', { class: 'btn small danger', onclick: () => {
             if (S.called.length && !confirm('Start a new game? The numbers called so far are cleared (players, names and wins stay).')) return;
             stopAuto();
-            if (S.called.length) S.game += 1;
+            if (S.called.length || S.ended) S.game += 1;
+            S.round = (Number(S.round) || 1) + 1;
             S.called = [];
             S.shout = null;
+            S.ended = false;
             save(); paint(); sendState();
           } }, 'New game'),
+          endBtn,
+          h('button', { class: 'btn small', title: 'Start again from game 1, or from any game number', onclick: setGameNo }, '🔢 Game number'),
           tick('🔔 Sound', 'sound'), tick('🗣 Say numbers', 'say')),
         h('p', { class: 'muted small', style: 'margin:10px 0 4px' }, 'Last calls'), recent),
       config.SUPABASE_URL && h('div', { class: 'b-join' }, qr(joinUrl(0)), h('strong', {}, '📱 Scan to play'), h('span', { class: 'b-code' }, gameCode()), h('span', { class: 'muted small' }, 'or type the code at classcode.net/bingo. Printed card? Scan the code on your card.'), h('button', { class: 'btn small', onclick: setGameCode }, '✏️ Set the game code'), h('a', { class: 'small', href: joinUrl(0), target: '_blank', rel: 'noopener', onclick: (e) => { e.preventDefault(); navigator.clipboard?.writeText(joinUrl(0)).then(() => (e.target.textContent = '✅ Link copied: send it to players far away'), () => {}); } }, '🔗 Copy the join link'), h('a', { class: 'small', href: screenUrl(), target: '_blank', rel: 'noopener', onclick: (e) => { e.preventDefault(); navigator.clipboard?.writeText(screenUrl()).then(() => (e.target.textContent = '✅ Copied: open it on the TV'), () => {}); } }, '📺 Copy the big-screen link'))),
@@ -579,12 +614,13 @@ async function screenView() {
     if (n && n !== paint.last) ball.classList.add('pop');
     paint.last = n;
     view.replaceChildren(
-      G.shout ? h('div', { class: 'card b-shout' }, `📣 BINGO! ${String(G.shout).slice(0, 60)} · checking…`) : '',
+      G.ended ? h('div', { class: 'card b-shout' }, `🏁 Game ${Number(G.game) || 1} is over!${live[0] && (live[0].lines || live[0].full) ? ` Winner: ${live[0].name}` : ''}`)
+        : G.shout ? h('div', { class: 'card b-shout' }, `📣 BINGO! ${String(G.shout).slice(0, 60)} · checking…`) : '',
       h('div', { class: 'b-screen-top' },
         ball,
         h('div', { class: 'b-screen-mid' },
           h('h1', {}, String(G.title || 'ClassCode Bingo').slice(0, 40)),
-          h('p', { class: 'b-screen-count' }, G.called.length >= MAX ? `All ${MAX} numbers are out` : `Game ${Number(G.game) || 1} · ${G.called.length} of ${MAX} called`),
+          h('p', { class: 'b-screen-count' }, G.ended ? `Game ${Number(G.game) || 1} · ended after ${G.called.length} numbers` : G.called.length >= MAX ? `All ${MAX} numbers are out` : `Game ${Number(G.game) || 1} · ${G.called.length} of ${MAX} called`),
           h('div', { class: 'b-last' }, G.called.slice(-6, -1).reverse().map((x) => h('span', {}, callName(x)))),
           live.length > 0 && h('div', { class: 'b-screen-lead' }, h('strong', {}, '🏆 Live leaderboard'), liveList(live, 6)),
           board.length > 0 && h('div', { class: 'b-screen-lead' }, h('strong', {}, '🏆 Wins'), h('ol', {}, board.map((p) => h('li', {}, `${String(p.name).slice(0, 30)} · ${Number(p.wins) || 0}`))))),
@@ -690,7 +726,7 @@ async function playerView() {
     body.replaceChildren(
       h('h2', { style: 'margin:4px 0' }, game.title),
       h('p', { class: 'muted small', style: 'margin:0' }, `${mine.name} · Card ${k} · Game ${game.game}`),
-      h('div', { class: 'b-now' }, n ? callName(n) : 'Waiting for the first number…'),
+      game.ended ? h('div', { class: 'b-now' }, `🏁 Game ${game.game} is over`) : h('div', { class: 'b-now' }, n ? callName(n) : 'Waiting for the first number…'),
       h('p', { class: 'muted small', style: 'margin:0' }, `${called.length} of ${MAX} called${called.length > 1 ? ` · before: ${called.slice(-4, -1).reverse().map(callName).join(', ')}` : ''}`),
       h('div', { class: 'bcard', style: 'width:auto;max-width:420px;margin:10px auto' }, cardTable(card, called, dabs, (x) => {
         dabs.has(x) ? dabs.delete(x) : dabs.add(x);
@@ -698,7 +734,7 @@ async function playerView() {
         keep();
         paint();
       })),
-      h('button', { class: 'btn primary b-next', style: 'width:100%', disabled: !(full || lines.length), onclick: (e) => {
+      h('button', { class: 'btn primary b-next', style: 'width:100%', disabled: !!game.ended || !(full || lines.length), onclick: (e) => {
         room?.send('bingo', { pid: mine.pid });
         e.target.textContent = '📣 Sent! Wait for the caller to check your card';
       } }, full ? '📣 BINGO! Full house' : lines.length ? `📣 BINGO! (${lines.join(', ')})` : '📣 BINGO! (finish a line first)'),
@@ -725,7 +761,8 @@ async function playerView() {
         if (g.room !== joining.room || !(g.seq > lastSeq)) return;
         lastSeq = g.seq;
         game = { ...g, called: (Array.isArray(g.called) ? g.called : []).map(Number).filter((x) => x >= 1 && x <= MAX) };
-        if (mine.lastGame !== game.game) ((mine.lastGame = game.game), dabs.clear(), (mine.dabs = []), keep());
+        const round = `${game.game}:${Number(game.round) || 1}`; // a new or reset game clears my marks
+        if (mine.lastGame !== round) ((mine.lastGame = round), dabs.clear(), (mine.dabs = []), keep());
         status.textContent = '🟢 Live';
         // the caller hasn't linked us yet (it may have missed our message): ask again soon
         clearTimeout(retry);
