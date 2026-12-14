@@ -49,7 +49,14 @@ const tagOf = async (pid) => {
 
 // a player's QR code: #j=<room>&k=<public key>[&c=<printed card>]
 const link = new URLSearchParams(location.hash.slice(1));
-const joining = /^[a-z2-9]{20}$/.test(link.get('j') || '') && /^[\w-]{80,100}$/.test(link.get('k') || '') ? { room: link.get('j'), key: link.get('k'), card: Math.round(Number(link.get('c'))) || 0 } : null;
+// a game code players can also type: classcode.net/bingo?code=XXXX (QR codes add the caller's key and a printed card)
+const CODE_RE = /^[a-z0-9]{4,20}$/i;
+const typed = new URLSearchParams(location.search).get('code') || link.get('j') || '';
+const joining = CODE_RE.test(typed) ? { room: typed.toLowerCase(), key: /^[\w-]{80,100}$/.test(link.get('k') || '') ? link.get('k') : '', card: Math.round(Number(link.get('c'))) || 0 } : null;
+const bigScreen = !joining && location.hash === '#screen';
+// who may run a game (make cards, call numbers): owners for now. Add roles here to widen it.
+const HOST_ROLES = ['owner'];
+const canHost = (u) => HOST_ROLES.includes(u?.role);
 
 applyBrand();
 
@@ -136,13 +143,26 @@ async function gate() {
   who.replaceChildren();
   if (!me) return signInView();
   who.append(`${me.displayName || me.email} · `, h('a', { href: '#', onclick: async (e) => (e.preventDefault(), await backend.signOut().catch(() => {}), gate()) }, 'Sign out'));
-  if (me.role !== 'owner') {
-    root.replaceChildren(h('div', { class: 'center' }, h('div', { class: 'card auth' }, h('h1', {}, '🎱 Bingo'), h('p', {}, 'Running a bingo game is for ClassCode owners only. Players join by scanning the QR code on the game screen or on their card.'), h('p', { class: 'muted small' }, `You're signed in as ${me.email || me.displayName}.`), h('a', { class: 'btn', href: './' }, 'Go to ClassCode'))));
+  if (!canHost(me)) {
+    root.replaceChildren(h('div', { class: 'center' }, h('div', { class: 'card auth' }, h('h1', {}, '🎱 Bingo'), h('p', {}, 'Running a bingo game is for ClassCode owners only. Players join by scanning the QR code on the game screen or on their card.'), h('p', { class: 'muted small' }, `You're signed in as ${me.email || me.displayName}.`), codeBox(), h('a', { class: 'btn', href: './' }, 'Go to ClassCode'))));
     return;
   }
   await ensureRoom();
+  if (bigScreen) return screenView();
   app();
   host();
+}
+
+// "Have a game code?": players type it to join
+function codeBox() {
+  const code = h('input', { placeholder: 'Game code', maxlength: 20, autocapitalize: 'characters', style: 'text-transform:uppercase' });
+  const err = h('p', { class: 'error', hidden: true }, 'A game code is 4-20 letters and numbers.');
+  return h('form', { class: 'b-codebox', onsubmit: (e) => {
+    e.preventDefault();
+    const c = code.value.trim();
+    if (!CODE_RE.test(c)) return (err.hidden = false);
+    location.href = `bingo?code=${encodeURIComponent(c.toUpperCase())}`;
+  } }, h('strong', {}, '🙋 Playing? Type the game code'), h('div', { class: 'b-row' }, code, h('button', { class: 'btn primary', type: 'submit' }, 'Join')), err);
 }
 
 function signInView() {
@@ -160,7 +180,8 @@ function signInView() {
         h('p', { class: 'muted' }, 'For ClassCode owners: sign in to make cards and call numbers. Players don’t sign in: they scan the QR code on the game screen or on their card.'),
         email, pass, err,
         h('button', { class: 'btn primary wide', type: 'submit' }, 'Sign in'),
-        h('a', { class: 'btn wide', href: './', onclick: () => { try { sessionStorage.setItem('cc-next', 'bingo'); } catch {} } }, config.GOOGLE_SIGN_IN ? 'Sign in with Google or another way' : 'Sign in on ClassCode'))));
+        h('a', { class: 'btn wide', href: './', onclick: () => { try { sessionStorage.setItem('cc-next', 'bingo'); } catch {} } }, config.GOOGLE_SIGN_IN ? 'Sign in with Google or another way' : 'Sign in on ClassCode'),
+        codeBox())));
 }
 
 // ---- the game, kept in the caller's browser ----
@@ -178,23 +199,35 @@ sayOn = S.say;
 // a new room and signing key for each set of cards (printed QR codes carry them)
 let signKey = null;
 async function ensureRoom(fresh = false) {
-  if (fresh || !S.room || !S.priv || !S.pub) {
+  const changed = fresh || !S.priv || !S.pub || !S.room;
+  if (!S.priv || !S.pub) {
     const kp = await crypto.subtle.generateKey(ECDSA, true, ['sign', 'verify']);
-    S.room = randId(20);
     S.priv = await crypto.subtle.exportKey('jwk', kp.privateKey);
     S.pub = b64(await crypto.subtle.exportKey('raw', kp.publicKey));
-    S.players = {};
-    save();
   }
+  if (!S.room) S.room = randId(6);
+  if (fresh) S.players = {};
+  if (changed) save();
   signKey = await crypto.subtle.importKey('jwk', S.priv, ECDSA, false, ['sign']);
 }
-const joinUrl = (k) => `${location.origin}/bingo#j=${S.room}&k=${S.pub}${k ? `&c=${k}` : ''}`;
+const gameCode = () => String(S.room || '').toUpperCase();
+const joinUrl = (k) => `${location.origin}/bingo?code=${gameCode()}#k=${S.pub}${k ? `&c=${k}` : ''}`;
+// the host picks the game code; players type it or scan it
+async function setGameCode() {
+  const c = (prompt('Game code for players to type (4-20 letters and numbers). Printed cards made before carry the old code, so print them again after a change.', gameCode()) || '').trim();
+  if (!c || c.toLowerCase() === S.room) return;
+  if (!CODE_RE.test(c)) return alert('A game code is 4-20 letters and numbers, e.g. TONKLA16.');
+  S.room = c.toLowerCase();
+  S.players = {};
+  save();
+  host();
+  app();
+}
 
 let tab = 'call';
 let timer = null;
 const stopAuto = () => (clearInterval(timer), (timer = null));
 let repaint = () => {};
-let shout = null; // a player's "BINGO!" waiting on the caller
 const liveDot = h('span', { class: 'muted small' });
 
 function app() {
@@ -204,6 +237,7 @@ function app() {
     h('button', { class: `btn${tab === 'cards' ? ' on' : ''}`, onclick: () => (stopAuto(), (tab = 'cards'), app()) }, '🎟 Make cards'),
     h('button', { class: `btn${tab === 'players' ? ' on' : ''}`, onclick: () => (stopAuto(), (tab = 'players'), app()) }, '🏆 Players & leaderboard'),
     h('button', { class: 'btn', onclick: () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.()) }, '⛶ Full screen'),
+    h('button', { class: 'btn', title: 'Opens a display for the projector or TV; keep calling numbers here', onclick: () => window.open('bingo#screen', 'cc-bingo-screen') }, '📺 Big screen'),
     liveDot);
   root.replaceChildren(tabs, tab === 'call' ? callerView() : tab === 'cards' ? cardsView() : playersView());
 }
@@ -219,7 +253,7 @@ const sendState = () =>
     for (const [pid, k] of Object.entries(S.players)) players[await tagOf(pid)] = k;
     const body = JSON.stringify({ room: S.room, seq: S.seq, code: S.code, title: S.title, game: S.game, called: S.called, names: S.names, players, board: leaderboard(S.wins).slice(0, 10) });
     const sig = b64(await crypto.subtle.sign(SIGN, signKey, new TextEncoder().encode(body)));
-    room.send('state', { body, sig });
+    room.send('state', { body, sig, pub: S.pub });
   }).catch(() => {}));
 
 const playerCount = () => Object.keys(S.players).length;
@@ -252,7 +286,8 @@ function host() {
     bingo: ({ pid }) => {
       const k = S.players[String(pid)];
       if (!k) return;
-      shout = k;
+      S.shout = k;
+      save();
       ding();
       say(`Bingo from ${nameOf(k) || `card ${k}`}!`);
       if (tab !== 'call') ((tab = 'call'), app());
@@ -302,10 +337,10 @@ function callerView() {
     recent.replaceChildren(...S.called.slice(-6, -1).reverse().map((x) => h('span', {}, callName(x))));
     for (let x = 1; x <= MAX; x++) cells[x].className = `c${S.called.includes(x) ? ' on' : ''}${x === n ? ' last' : ''}`;
     autoBtn.textContent = timer ? '⏸ Stop auto-call' : '▶ Auto-call';
-    alertBox.replaceChildren(...(shout
-      ? [h('div', { class: 'card b-shout' }, h('strong', {}, `📣 BINGO! ${label(shout)}`), ' ',
-          h('button', { class: 'btn small primary', onclick: () => { stopAuto(); cardNo.value = shout; showCard(shout); shout = null; paint(); } }, 'Check it'), ' ',
-          h('button', { class: 'btn small', onclick: () => ((shout = null), paint()) }, 'Dismiss'))]
+    alertBox.replaceChildren(...(S.shout
+      ? [h('div', { class: 'card b-shout' }, h('strong', {}, `📣 BINGO! ${label(S.shout)}`), ' ',
+          h('button', { class: 'btn small primary', onclick: () => { stopAuto(); cardNo.value = S.shout; showCard(S.shout); S.shout = null; save(); paint(); } }, 'Check it'), ' ',
+          h('button', { class: 'btn small', onclick: () => ((S.shout = null), save(), paint()) }, 'Dismiss'))]
       : []));
   };
   const next = () => {
@@ -355,12 +390,12 @@ function callerView() {
             stopAuto();
             if (S.called.length) S.game += 1;
             S.called = [];
-            shout = null;
+            S.shout = null;
             save(); paint(); sendState();
           } }, 'New game'),
           tick('🔔 Sound', 'sound'), tick('🗣 Say numbers', 'say')),
         h('p', { class: 'muted small', style: 'margin:10px 0 4px' }, 'Last calls'), recent),
-      config.SUPABASE_URL && h('div', { class: 'b-join' }, qr(joinUrl(0)), h('strong', {}, '📱 Scan to play'), h('span', { class: 'muted small' }, 'Online: get a card on your phone. Printed card: scan the code on your card instead.'), h('a', { class: 'small', href: joinUrl(0), target: '_blank', rel: 'noopener', onclick: (e) => { e.preventDefault(); navigator.clipboard?.writeText(joinUrl(0)).then(() => (e.target.textContent = '✅ Link copied: send it to players far away'), () => {}); } }, '🔗 Copy the join link'))),
+      config.SUPABASE_URL && h('div', { class: 'b-join' }, qr(joinUrl(0)), h('strong', {}, '📱 Scan to play'), h('span', { class: 'b-code' }, gameCode()), h('span', { class: 'muted small' }, 'or type the code at classcode.net/bingo. Printed card? Scan the code on your card.'), h('button', { class: 'btn small', onclick: setGameCode }, '✏️ Set the game code'), h('a', { class: 'small', href: joinUrl(0), target: '_blank', rel: 'noopener', onclick: (e) => { e.preventDefault(); navigator.clipboard?.writeText(joinUrl(0)).then(() => (e.target.textContent = '✅ Link copied: send it to players far away'), () => {}); } }, '🔗 Copy the join link'))),
     board,
     h('div', { class: 'card b-check' },
       h('strong', {}, '🏆 Check a winner'),
@@ -458,9 +493,48 @@ function playersView() {
   return list;
 }
 
+// ---- 📺 the big screen (bingo#screen): a display for the projector or TV ----
+// It shows what the caller tab saves in this browser and follows it as it changes; numbers are
+// called from the caller tab, so the laptop can keep the controls while the screen shows this.
+function screenView() {
+  document.body.classList.add('b-screen-page');
+  const view = h('div', { class: 'b-screen' });
+  const paint = () => {
+    const n = S.called.at(-1);
+    const cells = [];
+    [...LETTERS].forEach((L, r) => {
+      cells.push(h('div', { class: 'h' }, L));
+      for (let x = r * 15 + 1; x <= r * 15 + 15; x++) cells.push(h('div', { class: `c${S.called.includes(x) ? ' on' : ''}${x === n ? ' last' : ''}` }, String(x)));
+    });
+    const lead = leaderboard(S.wins).slice(0, 5);
+    view.replaceChildren(
+      S.shout ? h('div', { class: 'card b-shout' }, `📣 BINGO! ${label(S.shout)} · checking…`) : '',
+      h('div', { class: 'b-screen-top' },
+        h('div', { class: 'b-ball' }, ...(n ? [h('div', { class: 'l' }, letterFor(n)), h('div', { class: 'n' }, String(n))] : [h('div', { class: 'w' }, 'Get ready!')])),
+        h('div', { class: 'b-screen-mid' },
+          h('h1', {}, S.title),
+          h('p', { class: 'b-screen-count' }, S.called.length >= MAX ? `All ${MAX} numbers are out` : `Game ${S.game} · ${S.called.length} of ${MAX} called`),
+          h('div', { class: 'b-last' }, S.called.slice(-6, -1).reverse().map((x) => h('span', {}, callName(x)))),
+          lead.length > 0 && h('div', { class: 'b-screen-lead' }, h('strong', {}, '🏆 Leaderboard'), h('ol', {}, lead.map((p) => h('li', {}, `${p.name} · ${p.wins}`))))),
+        config.SUPABASE_URL && h('div', { class: 'b-join' }, qr(joinUrl(0)), h('strong', {}, 'Scan to play'), h('span', {}, 'or go to classcode.net/bingo'), h('span', { class: 'b-code' }, gameCode()), h('span', { class: 'muted small' }, `${Object.keys(S.players).length} playing`))),
+      h('div', { class: 'b-board' }, cells),
+      h('button', { class: 'btn small b-screen-fs', onclick: () => document.documentElement.requestFullscreen?.() }, '⛶ Full screen'));
+  };
+  window.addEventListener('storage', (e) => {
+    if (e.key !== KEY) return;
+    const last = S.called.at(-1);
+    Object.assign(S, load());
+    paint();
+    if (S.called.at(-1) && S.called.at(-1) !== last) view.querySelector('.b-ball')?.classList.add('pop');
+  });
+  who.replaceChildren();
+  root.replaceChildren(view);
+  paint();
+}
+
 // Space or Enter calls the next number on the caller (not while typing)
 document.addEventListener('keydown', (e) => {
-  if (joining || tab !== 'call' || !(e.key === ' ' || e.key === 'Enter') || e.target.closest?.('input, select, textarea, button, a')) return;
+  if (joining || bigScreen || tab !== 'call' || !(e.key === ' ' || e.key === 'Enter') || e.target.closest?.('input, select, textarea, button, a')) return;
   e.preventDefault();
   root.querySelector('.b-next')?.click();
 });
@@ -472,6 +546,7 @@ document.addEventListener('keydown', (e) => {
 async function playerView() {
   who.replaceChildren();
   const PKEY = `classcode_bingo_player_${joining.room}`;
+  document.title = `Bingo ${joining.room.toUpperCase()} · ClassCode`;
   const mine = (() => {
     try { return JSON.parse(localStorage.getItem(PKEY)) || {}; } catch { return {}; }
   })();
@@ -479,12 +554,22 @@ async function playerView() {
   if (joining.card) mine.card = joining.card;
   const keep = () => localStorage.setItem(PKEY, JSON.stringify(mine));
   keep();
+  // the caller's key: from the QR code, or else the first one this game code showed (kept here)
+  if (joining.key) mine.key = joining.key;
+  keep();
   let verifyKey = null;
-  try {
-    verifyKey = await crypto.subtle.importKey('raw', unb64(joining.key), ECDSA, false, ['verify']);
-  } catch {}
-  if (!verifyKey || !config.SUPABASE_URL) {
-    root.replaceChildren(h('div', { class: 'center' }, h('div', { class: 'card auth' }, h('h1', {}, '🎱 Bingo'), h('p', {}, 'This bingo link isn’t complete. Scan the QR code again.'))));
+  const useKey = async (k) => {
+    try {
+      verifyKey = await crypto.subtle.importKey('raw', unb64(k), ECDSA, false, ['verify']);
+      mine.key = k;
+      keep();
+    } catch {
+      verifyKey = null;
+    }
+  };
+  if (mine.key) await useKey(mine.key);
+  if (!config.SUPABASE_URL) {
+    root.replaceChildren(h('div', { class: 'center' }, h('div', { class: 'card auth' }, h('h1', {}, '🎱 Bingo'), h('p', {}, 'Playing needs the ClassCode server.'))));
     return;
   }
   let game = null; // the last checked update from the caller
@@ -551,9 +636,10 @@ async function playerView() {
       status.textContent = ok ? (game ? '🟢 Live' : 'Looking for the game screen…') : 'Not connected: check the internet.';
       if (ok) (room.send('hello', {}), join());
     },
-    state: async ({ body: text, sig }) => {
+    state: async ({ body: text, sig, pub }) => {
       try {
         if (typeof text !== 'string' || typeof sig !== 'string' || text.length > 200000) return;
+        if (!verifyKey && typeof pub === 'string' && /^[\w-]{80,100}$/.test(pub)) await useKey(pub); // typed code: trust the first caller
         if (!(await crypto.subtle.verify(SIGN, verifyKey, unb64(sig), new TextEncoder().encode(text)))) return; // not from the caller
         const g = JSON.parse(text);
         if (g.room !== joining.room || !(g.seq > lastSeq)) return;
