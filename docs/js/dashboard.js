@@ -425,6 +425,7 @@ function page(...content) {
       isAdminRole(me) && h('a', { class: 'navlink', href: '#' }, 'All classes'),
       me.role === 'owner' && h('a', { class: 'navlink', href: '#/orgs' }, 'Schools & CCAs'),
       me.role === 'owner' && h('a', { class: 'navlink', href: 'bingo', title: 'Number bingo: call numbers and make cards' }, 'Bingo'),
+      me.role === 'owner' && h('a', { class: 'navlink', href: 'party', title: 'Party games: draw and guess, and a quiz race' }, 'Party'),
       isAdminRole(me) && h('a', { class: 'navlink', href: '#/admin' }, me.role === 'owner' ? 'Staff' : 'Manage teachers'),
       me.role === 'admin' && me.orgId && h('a', { class: 'navlink', href: '#/school-settings' }, 'School settings'),
       isAdminRole(me) && h('a', { class: 'navlink', href: '#/school' }, 'Dashboard'),
@@ -1784,6 +1785,10 @@ function render() {
     }
     if (/^bingo(#s=\d{1,7}&c=\d{1,3})?$/.test(next || '')) {
       location.replace(next);
+      return;
+    }
+    if (next === 'party') {
+      location.replace('party');
       return;
     }
   }
