@@ -146,7 +146,8 @@ async function gate() {
   if (!me) return signInView();
   who.append(`${me.displayName || me.email} · `, h('a', { href: '#', onclick: async (e) => (e.preventDefault(), await backend.signOut().catch(() => {}), gate()) }, 'Sign out'));
   if (!canHost(me)) {
-    root.replaceChildren(h('div', { class: 'center' }, h('div', { class: 'card auth' }, h('h1', {}, '🎱 Bingo'), h('p', {}, 'Running a bingo game is for ClassCode owners only. Players join by scanning the QR code on the game screen or on their card.'), h('p', { class: 'muted small' }, `You're signed in as ${me.email || me.displayName}.`), codeBox(), h('a', { class: 'btn', href: './' }, 'Go to ClassCode'))));
+    playPage();
+    root.replaceChildren(h('div', { class: 'b-playwrap' }, codeBox(), h('div', { class: 'card auth b-hostcard' }, h('h2', {}, 'Hosting a game?'), h('p', { class: 'muted small' }, `Running a bingo game is for ClassCode owners. You're signed in as ${me.email || me.displayName}.`), h('a', { class: 'btn wide', href: './' }, 'Go to ClassCode'))));
     return;
   }
   await ensureRoom();
@@ -156,33 +157,41 @@ async function gate() {
 
 // "Have a game code?": players type it to join
 function codeBox() {
-  const code = h('input', { placeholder: 'Game code', maxlength: 20, autocapitalize: 'characters', style: 'text-transform:uppercase' });
-  const err = h('p', { class: 'error', hidden: true }, 'A game code is 4-20 letters and numbers.');
-  return h('form', { class: 'b-codebox', onsubmit: (e) => {
+  const code = h('input', { class: 'b-bigin', placeholder: 'Game code', 'aria-label': 'Game code', maxlength: 20, autocapitalize: 'characters', autocomplete: 'off', spellcheck: 'false' });
+  const err = h('p', { class: 'b-joinerr', hidden: true }, 'A game code is 4-20 letters and numbers. Check it on the big screen.');
+  return h('form', { class: 'b-joincard', onsubmit: (e) => {
     e.preventDefault();
     const c = code.value.trim();
     if (!CODE_RE.test(c)) return (err.hidden = false);
     location.href = `bingo?code=${encodeURIComponent(c.toUpperCase())}`;
-  } }, h('strong', {}, '🙋 Playing? Type the game code'), h('div', { class: 'b-row' }, code, h('button', { class: 'btn primary', type: 'submit' }, 'Join')), err);
+  } },
+    h('div', { class: 'b-brand' }, '🎱 ClassCode Bingo'),
+    h('h1', {}, 'Join a game'),
+    code, err,
+    h('button', { class: 'btn b-go', type: 'submit' }, 'Join'),
+    h('p', { class: 'b-joinnote' }, 'No account needed. The code is on the big screen.'));
 }
+const playPage = () => document.body.classList.add('b-play-page');
 
 function signInView() {
   const email = h('input', { type: 'email', placeholder: 'Email', autocomplete: 'username', required: true });
   const pass = h('input', { type: 'password', placeholder: 'Password', autocomplete: 'current-password', required: true });
   const err = h('p', { class: 'error', role: 'alert', hidden: true });
+  playPage();
   root.replaceChildren(
-    h('div', { class: 'center' },
-      h('form', { class: 'card auth', onsubmit: async (e) => {
+    h('div', { class: 'b-playwrap' },
+      codeBox(),
+      h('form', { class: 'card auth b-hostcard', onsubmit: async (e) => {
         e.preventDefault();
         err.hidden = true;
         try { await backend.signIn({ email: email.value, password: pass.value }); gate(); } catch (x) { err.textContent = x.message || String(x); err.hidden = false; }
       } },
-        h('h1', {}, '🎱 Bingo'),
-        h('p', { class: 'muted' }, 'For ClassCode owners: sign in to make cards and call numbers. Players don’t sign in: they scan the QR code on the game screen or on their card.'),
+        h('h2', {}, 'Hosting a game?'),
+        h('p', { class: 'muted small' }, 'ClassCode owners sign in here to open a game, make cards and call numbers.'),
         email, pass, err,
         h('button', { class: 'btn primary wide', type: 'submit' }, 'Sign in'),
         h('a', { class: 'btn wide', href: './', onclick: () => { try { sessionStorage.setItem('cc-next', 'bingo'); } catch {} } }, config.GOOGLE_SIGN_IN ? 'Sign in with Google or another way' : 'Sign in on ClassCode'),
-        codeBox())));
+        )));
 }
 
 // ---- the game, kept in the caller's browser ----
@@ -778,7 +787,8 @@ async function playerView() {
 
   const nameForm = () => {
     const name = h('input', { maxlength: 30, placeholder: 'Your name', value: mine.name || '', required: true, autocomplete: 'nickname' });
-    return h('form', { class: 'card auth', style: 'margin:20px auto', onsubmit: (e) => {
+    name.className = 'b-bigin b-namein';
+    return h('form', { class: 'b-joincard', onsubmit: (e) => {
       e.preventDefault();
       mine.name = name.value.replace(/\s+/g, ' ').trim().slice(0, 30);
       if (!mine.name) return;
@@ -787,20 +797,26 @@ async function playerView() {
       join();
       paint();
     } },
-      h('h1', {}, '🎱 Bingo'),
-      h('p', {}, mine.card ? `You have printed card ${mine.card}. Type your name to link it to the game.` : 'Type your name to get a bingo card on this device.'),
+      h('div', { class: 'b-brand' }, '🎱 ClassCode Bingo'),
+      h('div', { class: 'b-chip' }, `Game ${joining.room.toUpperCase()}`),
+      h('h1', {}, 'What’s your name?'),
+      h('p', { class: 'b-joinnote' }, mine.card ? `You have printed card ${mine.card}. Your name links it to the game.` : 'You get your own bingo card on this device.'),
       name,
-      h('button', { class: 'btn primary wide', type: 'submit' }, mine.card ? 'Link my card' : 'Get my card'));
+      h('button', { class: 'btn b-go', type: 'submit' }, mine.card ? 'Link my card' : 'Join game'));
   };
 
   const paint = () => {
+    body.className = '';
     if (!mine.name || mine.editing) return body.replaceChildren(nameForm());
     const k = myCard();
     const n = game?.called?.at(-1);
     if (!game || !k) {
-      body.replaceChildren(h('div', { class: 'card', style: 'text-align:center' }, h('p', {}, `Hi ${mine.name}! Waiting for the game screen…`), h('p', { class: 'muted small' }, 'The game starts when the person running it has classcode.net/bingo open.')));
+      body.replaceChildren(h('div', { class: 'b-joincard' }, h('div', { class: 'b-brand' }, '🎱 ClassCode Bingo'), h('div', { class: 'b-chip' }, `Game ${joining.room.toUpperCase()}`), h('h1', {}, `Hi ${mine.name}!`),
+        lost ? [h('p', { class: 'b-joinerr' }, `We can’t find game ${joining.room.toUpperCase()} right now.`), h('p', { class: 'b-joinnote' }, 'Check the code on the big screen. If it’s right, keep this page open: you join as soon as the host opens the game.'), h('a', { class: 'btn wide', href: 'bingo' }, 'Type another code')]
+          : [h('div', { class: 'b-dots' }, h('span', {}), h('span', {}), h('span', {})), h('p', { class: 'b-joinnote' }, 'Joining the game…')]));
       return;
     }
+    body.className = 'b-playcard';
     const card = makeCards(Number(game.code), k)[k - 1];
     const called = game.called;
     const { lines, full } = cardWins(card, called);
@@ -827,7 +843,10 @@ async function playerView() {
       h('p', { class: 'muted small' }, 'Called numbers are shaded for you; tap a number to mark it yourself. ', h('a', { href: '#', onclick: (e) => (e.preventDefault(), (mine.editing = true), paint()) }, 'Change name')));
   };
 
-  root.replaceChildren(h('div', { style: 'max-width:460px;margin:0 auto;text-align:center' }, status, body));
+  playPage();
+  root.replaceChildren(h('div', { class: 'b-playcol' }, status, body));
+  let lost = false; // no game has answered for a while: the code may be wrong
+  setTimeout(() => { if (!game) ((lost = true), paint()); }, 9000);
   paint();
   let retry = null;
   joinRoom(joining.room, {
@@ -843,6 +862,7 @@ async function playerView() {
         const g = JSON.parse(text);
         if (g.room !== joining.room || !(g.seq > lastSeq)) return;
         lastSeq = g.seq;
+        lost = false;
         game = { ...g, called: (Array.isArray(g.called) ? g.called : []).map(Number).filter((x) => x >= 1 && x <= MAX) };
         const round = `${game.game}:${Number(game.round) || 1}`; // a new or reset game clears my marks
         if (mine.lastGame !== round) ((mine.lastGame = round), dabs.clear(), (mine.dabs = []), keep());
