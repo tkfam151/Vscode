@@ -41,6 +41,11 @@ input { font: inherit; color: inherit; background: var(--bg); border: 1px solid 
 input:focus-visible, .btn:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
 /* keyboard users always see where they are */
 a:focus-visible, button:focus-visible, select:focus-visible, textarea:focus-visible, summary:focus-visible, [tabindex]:focus-visible, [role="button"]:focus-visible { outline: 2px solid var(--primary, #2563eb); outline-offset: 2px; }
+/* ⌨ skip link (js/keys.js): hidden until Tab reaches it */
+.skip-link { position: fixed; left: 8px; top: -60px; z-index: 10000; padding: 8px 14px; border-radius: 8px; background: var(--primary, #2563eb); color: #fff; font: 600 14px system-ui, sans-serif; text-decoration: none; }
+.skip-link:focus { top: 8px; }
+circle[data-press]:focus-visible, rect[data-press]:focus-visible, path[data-press]:focus-visible, line[data-press]:focus-visible, g[data-press]:focus-visible { outline: none; stroke: var(--primary, #2563eb); stroke-width: 4; }
+.set-input:focus-visible, .ls-edit:focus-visible { box-shadow: 0 0 0 2px var(--primary, #2563eb); border-radius: 4px; }
 
 .btn { font: inherit; font-weight: 600; cursor: pointer; display: inline-block; text-decoration: none; text-align: center; color: var(--text); background: var(--card); border: 1px solid var(--line); border-radius: 6px; padding: 7px 13px; white-space: nowrap; }
 .btn:hover { border-color: var(--muted); }

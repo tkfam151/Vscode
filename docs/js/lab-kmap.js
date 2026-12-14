@@ -2,6 +2,7 @@
 // the K-map with the groups circled, and the simplest sum of products. Laws on a cheat sheet.
 import { h } from './assignments.js';
 import { panel } from './labs.js';
+import { press } from './keys.js';
 
 /** Parses A.B + NOT C, A AND (B OR C)', A ⊕ B … into a function of the variables. */
 export function parseBool(src) {
@@ -150,7 +151,7 @@ export function lab() {
         h('tr', {}, h('th', {}, bin(code(r, rowsV.length), rowsV.length)), Array.from({ length: cN }, (_, c) => {
           const m = cellM(r, c);
           const gs = sop.map((p, gi) => [p, gi]).filter(([p]) => inTerm(p, m));
-          return h('td', { class: `km-cell${ones.has(m) ? ' one' : ''}`, title: `minterm ${m}`, style: gs.length ? `box-shadow:${gs.map(([, gi], j) => `inset 0 0 0 ${3 + j * 3}px ${COLS[gi % COLS.length]}`).join(',')}` : '', onclick: () => (ones.has(m) ? ones.delete(m) : ones.add(m), (expr.value = ''), draw()) }, ones.has(m) ? '1' : '0');
+          return h('td', { class: `km-cell${ones.has(m) ? ' one' : ''}`, title: `minterm ${m}`, ...press(m, `Minterm ${m}: ${ones.has(m) ? 1 : 0}`), style: gs.length ? `box-shadow:${gs.map(([, gi], j) => `inset 0 0 0 ${3 + j * 3}px ${COLS[gi % COLS.length]}`).join(',')}` : '', onclick: () => (ones.has(m) ? ones.delete(m) : ones.add(m), (expr.value = ''), draw()) }, ones.has(m) ? '1' : '0');
         })),
       ),
     );

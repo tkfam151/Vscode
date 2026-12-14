@@ -5,6 +5,7 @@
 // Teachers write them and see who got how far (and every bug explanation).
 
 import { h } from './assignments.js';
+import { press } from './keys.js';
 
 const errorBox = () => h('p', { class: 'error', role: 'alert', hidden: true });
 const showError = (box, e) => {
@@ -128,7 +129,7 @@ export function puzzlesView({ backend, page, classId, kind, me }) {
       const drawCode = () =>
         view.replaceChildren(
           ...lines(code.value).map((l, i) =>
-            h('div', { class: 'bug-line' + (bugs.some((b) => b.line === i + 1) ? ' planted' : ''), title: 'Click to mark this line as a bug', onclick: () => (bugs.some((b) => b.line === i + 1) || bugs.push({ line: i + 1, note: '' }), draw()) }, h('span', { class: 'ln' }, String(i + 1)), l || ' '),
+            h('div', { class: 'bug-line' + (bugs.some((b) => b.line === i + 1) ? ' planted' : ''), title: 'Click to mark this line as a bug', ...press(`p${i}`), onclick: () => (bugs.some((b) => b.line === i + 1) || bugs.push({ line: i + 1, note: '' }), draw()) }, h('span', { class: 'ln' }, String(i + 1)), l || ' '),
           ),
         );
       code.oninput = drawCode;
@@ -251,7 +252,7 @@ export function puzzlesView({ backend, page, classId, kind, me }) {
         'pre',
         { class: 'bug-code' },
         ...lines(x.body.code).map((l, i) =>
-          h('div', { class: 'bug-line' + (found.get(i + 1) === true ? ' found' : found.get(i + 1) === false ? ' miss' : ''), onclick: () => !done && !found.has(i + 1) && pick(i + 1), title: found.has(i + 1) ? (found.get(i + 1) ? 'Bug found' : 'Not a bug') : 'Report a bug on this line' }, h('span', { class: 'ln' }, String(i + 1)), l || ' '),
+          h('div', { class: 'bug-line' + (found.get(i + 1) === true ? ' found' : found.get(i + 1) === false ? ' miss' : ''), ...(found.has(i + 1) || done ? {} : press(`b${i}`)), onclick: () => !done && !found.has(i + 1) && pick(i + 1), title: found.has(i + 1) ? (found.get(i + 1) ? 'Bug found' : 'Not a bug') : 'Report a bug on this line' }, h('span', { class: 'ln' }, String(i + 1)), l || ' '),
         ),
       ),
       form,
