@@ -69,6 +69,7 @@ import { offlineStore, isNetworkError, saveSnapshot, loadSnapshot } from './offl
 import { pythonHints } from './codehints.js';
 import { hiddenChecksBox } from './challenge.js';
 import { ttStatus, closedMessage } from './timetable.js';
+import { pressable } from './keys.js';
 
 applyBrand();
 
@@ -403,6 +404,8 @@ async function main() {
   });
   const editor = monaco.editor.create($('editor'), {
     model: null,
+    // Tab types an indent here, so say how to leave the editor with the keyboard
+    ariaLabel: 'Code editor. To move out with the keyboard, press Ctrl+M (on a Mac, Ctrl+Shift+M), then Tab.',
     theme: 'vs',
     automaticLayout: true,
     minimap: { enabled: false },
@@ -543,6 +546,8 @@ async function main() {
         };
         tab.append(name, x);
         tab.onclick = () => p !== active && openFile(p);
+        pressable(tab, { id: `tab:${p}`, label: `Open ${p}` });
+        if (p === active) tab.setAttribute('aria-current', 'true');
         tab.onauxclick = (ev) => ev.button === 1 && closeTab(p);
         if (p === active) requestAnimationFrame(() => tab.scrollIntoView({ block: 'nearest', inline: 'nearest' }));
         return tab;
@@ -758,6 +763,8 @@ async function main() {
             open ? collapsed.add(p) : collapsed.delete(p);
             renderFiles();
           };
+          pressable(li, { id: `file:${p}`, label: `Folder ${p}, ${open ? 'open' : 'closed'}` });
+          li.setAttribute('aria-expanded', String(open));
           li.onclick = () => {
             if (selected?.dir && selected.path === p) open ? collapsed.add(p) : collapsed.delete(p);
             else collapsed.delete(p);
@@ -768,6 +775,7 @@ async function main() {
           if (open) walk(p, depth + 1);
         } else {
           if (!selected?.dir && p === active) li.className = 'active';
+          pressable(li, { id: `file:${p}`, label: p });
           li.onclick = () => {
             if (isTeacher) $('follow').checked = false;
             openFile(p);
@@ -1517,6 +1525,7 @@ async function main() {
           stop();
           show(i);
         };
+        pressable(li);
         return li;
       }),
     );
@@ -2560,6 +2569,7 @@ async function main() {
           mark.textContent = f.line.slice(f.at, f.at + q.length);
           li.append(ln, (startAt ? '…' : '') + f.line.slice(startAt, f.at).trimStart(), mark, f.line.slice(f.at + q.length, f.at + q.length + 80));
           li.title = `${path}:${f.n}`;
+          pressable(li);
           li.onclick = () => {
             if (isTeacher) $('follow').checked = false;
             openFile(path);

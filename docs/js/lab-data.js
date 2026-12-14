@@ -1,6 +1,7 @@
 // 🖼 Pictures, sound and text as data: pixels and colour depth, sound sampling, and character codes.
 import { h } from './assignments.js';
 import { panel, labTabs } from './labs.js';
+import { press } from './keys.js';
 
 const size = (bits) => {
   const B = bits / 8;
@@ -35,7 +36,7 @@ function pixels() {
     pal.replaceChildren(...P.map((c, i) => h('button', { type: 'button', class: `px-swatch${i === colour ? ' on' : ''}`, style: `background:${c}`, title: `Colour ${i} = ${i.toString(2).padStart(depth, '0')}`, onclick: () => ((colour = i), draw()) }, h('span', {}, i.toString(2).padStart(depth, '0')))));
     canvas.style.gridTemplateColumns = `repeat(${w}, 1fr)`;
     canvas.style.aspectRatio = `${w} / ${hgt}`;
-    canvas.replaceChildren(...grid.map((v, i) => h('div', { class: 'px', style: `background:${P[v]}`, onpointerdown: (e) => (e.preventDefault(), (painting = true), paint(i)), onpointerenter: () => painting && paint(i) })));
+    canvas.replaceChildren(...grid.map((v, i) => h('div', { class: 'px', style: `background:${P[v]}`, ...press(i, `Pixel ${i + 1}`, true), onpointerdown: (e) => (e.preventDefault(), (painting = true), paint(i)), onpointerenter: () => painting && paint(i) })));
     codes.textContent = Array.from({ length: hgt }, (_, r) => grid.slice(r * w, r * w + w).map((v) => v.toString(2).padStart(depth, '0')).join(depth > 1 ? ' ' : '')).join('\n');
     const bits = w * hgt * depth;
     info.replaceChildren(h('b', {}, 'File size: '), `${w} × ${hgt} pixels × ${depth} bit${depth > 1 ? 's' : ''} = `, size(bits), h('span', { class: 'muted small' }, ' (plus a little metadata: width, height and colour depth)'));

@@ -17,6 +17,7 @@ import { backend } from './backend.js';
 import * as config from '../config.js';
 import { applyBrand } from './brand.js';
 import { LETTERS, MAX, letterFor, callName, drawNext, checkCard, makeCards, cardWins, leaderboard, cardProgress, standings, standingText } from './bingo-kit.js';
+import { press } from './keys.js';
 
 const root = document.getElementById('bingo');
 const who = document.getElementById('who');
@@ -132,7 +133,7 @@ function cardTable(card, called = [], dabs = null, onDab = null) {
     [0, 1, 2, 3, 4].map((r) => h('tr', {}, card.map((col) => {
       const n = col[r];
       if (n === 0) return h('td', { class: 'free' }, 'FREE');
-      return h('td', { class: `${called.includes(n) ? 'hit' : ''}${dabs?.has(n) ? ' dab' : ''}`.trim() || null, onclick: onDab ? () => onDab(n) : null }, String(n));
+      return h('td', { class: `${called.includes(n) ? 'hit' : ''}${dabs?.has(n) ? ' dab' : ''}`.trim() || null, onclick: onDab ? () => onDab(n) : null, ...(onDab ? press(`n${n}`, `${letterFor(n)} ${n}`) : {}) }, String(n));
     }))));
 }
 

@@ -3,6 +3,7 @@
 import { h } from './assignments.js';
 import { panel } from './labs.js';
 import { evalPy } from './py-eval.js';
+import { press } from './keys.js';
 
 const EXAMPLES = {
   'Write then read': "f = open('notes.txt', 'w')\nf.write('Hello\\n')\nf.write('Second line\\n')\nf.close()\nf = open('notes.txt', 'r')\nprint(f.read())\nf.close()",
@@ -31,7 +32,7 @@ export function lab() {
     const r = res[at];
     const file = r.after === undefined || r.after === 'None' ? null : r.after;
     out.replaceChildren(
-      h('div', { class: 'fl-steps mono' }, steps.map((s, i) => h('div', { class: `fl-step${i === at ? ' now' : i < at ? ' done' : ''}`, onclick: () => ((at = i), show()) }, s))),
+      h('div', { class: 'fl-steps mono' }, steps.map((s, i) => h('div', { class: `fl-step${i === at ? ' now' : i < at ? ' done' : ''}`, ...press(i), onclick: () => ((at = i), show()) }, s))),
       h('div', { class: 'row' }, h('button', { class: 'btn small', type: 'button', disabled: at === 0, onclick: () => (at--, show()) }, '◀ Back'), h('span', { class: 'small' }, `Step ${at + 1} of ${steps.length}`), h('button', { class: 'btn small', type: 'button', disabled: at >= steps.length - 1, onclick: () => (at++, show()) }, 'Next ▶')),
       r.printed ? h('pre', { class: 'output small' }, `Printed:\n${r.printed}`) : '',
       r.error ? h('p', { class: 'error' }, r.error) : r.repr !== undefined && r.repr !== 'None' ? h('p', { class: 'small' }, 'Gives back ', h('b', { class: 'mono' }, r.repr)) : '',

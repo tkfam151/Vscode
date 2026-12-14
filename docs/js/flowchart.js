@@ -3,6 +3,8 @@
 // function as its own small chart). Click a shape to jump to its line.
 // It reads the code's layout (indents), so it works even when the code has errors.
 
+import { pressable } from './keys.js';
+
 const SVG = 'http://www.w3.org/2000/svg';
 
 // ---------------------------------------------------------------- parsing --
@@ -113,6 +115,7 @@ function shape(node, kind) {
       if (node.n) {
         grp.append(make('title', {}, `Line ${node.n}: ${node.text}`));
         grp.addEventListener('click', () => onClick?.(node.n));
+        pressable(grp, { label: `Go to line ${node.n}: ${node.text}` });
       }
       grp.append(s, t);
       g.append(grp);
