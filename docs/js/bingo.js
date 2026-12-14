@@ -33,6 +33,8 @@ const h = (tag, attrs = {}, ...kids) => {
   for (const c of kids.flat()) if (c != null && c !== false) el.append(c);
   return el;
 };
+// Like replaceChildren, but skips false and null, so `cond && h(...)` never shows the word "false".
+const put = (el, ...kids) => el.replaceChildren(...kids.flat().filter((c) => c != null && c !== false));
 const newCode = () => 1000 + Math.floor(Math.random() * 99000);
 const randId = (n) => [...crypto.getRandomValues(new Uint8Array(n))].map((b) => 'abcdefghijkmnpqrstuvwxyz23456789'[b % 32]).join('');
 const b64 = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
@@ -153,6 +155,22 @@ async function gate() {
   await ensureRoom();
   app();
   host();
+  addEventListener('storage', syncTabs);
+}
+
+// 🗂 the game open in two tabs on one computer: each tab follows the other's newest change instead of
+// overwriting it, so a second tab can never wipe the numbers called
+function syncTabs(e) {
+  if (e.key !== KEY || !e.newValue) return;
+  let v;
+  try { v = JSON.parse(e.newValue); } catch { return; }
+  if (!v || typeof v !== 'object') return;
+  const room0 = S.room, calls = S.called.length;
+  for (const k of Object.keys(S)) if (!(k in v)) delete S[k];
+  Object.assign(S, v);
+  if (S.called.length !== calls || S.ended) stopAuto(); // the other tab is calling now
+  if (S.room !== room0) host();
+  if (tab !== 'cards') app();
 }
 
 // "Have a game code?": players type it to join
@@ -261,12 +279,16 @@ function newGameCode() {
   if (!confirm('Make a new game code? Players join again with the new code, and printed cards made before carry the old one.')) return;
   S.room = randId(6);
   S.players = {};
+  // names on online-only cards belonged to the old code; printed cards keep theirs
+  for (const k of Object.keys(S.names)) if (Number(k) > S.guests) delete S.names[k];
   save();
   host();
   app();
 }
 
 let tab = 'call';
+// the big screen opens in its own window (a new one if this tab is itself that window)
+const openScreen = () => window.open(screenUrl(), window.name === 'cc-bingo-screen' ? '_blank' : 'cc-bingo-screen');
 let timer = null;
 const stopAuto = () => (clearInterval(timer), (timer = null));
 let repaint = () => {};
@@ -279,7 +301,7 @@ function app() {
     h('button', { class: `btn${tab === 'cards' ? ' on' : ''}`, onclick: () => (stopAuto(), (tab = 'cards'), app()) }, '🎟 Make cards'),
     h('button', { class: `btn${tab === 'players' ? ' on' : ''}`, onclick: () => (stopAuto(), (tab = 'players'), app()) }, '🏆 Players & leaderboard'),
     h('button', { class: 'btn', onclick: () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.()) }, '⛶ Full screen'),
-    h('button', { class: 'btn', title: 'Opens the room’s display (no controls) in a new window. On a TV or another computer, open the link from 🔗 Copy the big-screen link.', onclick: () => window.open(screenUrl(), 'cc-bingo-screen') }, '📺 Big screen'),
+    h('button', { class: 'btn', title: 'Opens the room’s display (no controls) in a new window. On a TV or another computer, open the link from 🔗 Copy the big-screen link.', onclick: () => openScreen() }, '📺 Big screen'),
     liveDot);
   root.replaceChildren(tabs, tab === 'call' ? (inLobby() ? lobbyView() : callerView()) : tab === 'cards' ? cardsView() : playersView());
 }
@@ -400,7 +422,7 @@ function lobbyView() {
       actions: h('div', { class: 'b-lobby-actions' },
         h('button', { class: 'btn primary b-start', onclick: start }, '▶ Start game'),
         h('div', { class: 'b-lobby-links' },
-          h('button', { class: 'btn small', onclick: () => window.open(screenUrl(), 'cc-bingo-screen') }, '📺 Open big screen'),
+          h('button', { class: 'btn small', onclick: () => openScreen() }, '📺 Open big screen'),
           h('a', { class: 'btn small', href: screenUrl(), onclick: copy(screenUrl(), '✅ Copied: open it on the TV') }, '🔗 Copy big-screen link'),
           h('a', { class: 'btn small', href: joinUrl(0), onclick: copy(joinUrl(0), '✅ Join link copied') }, '🔗 Copy join link'),
           h('button', { class: 'btn small', onclick: setGameCode }, '✏️ Set code'),
@@ -461,7 +483,7 @@ function callerView() {
     const { lines, full } = cardWins(card, S.called);
     const won = full || lines.length > 0;
     const done = S.wins.some((w) => w.card === k && w.game === S.game);
-    result.replaceChildren(
+    put(result,
       h('p', { class: won ? 'b-ok' : 'b-no' }, full ? `✅ ${label(k)}: full house!` : won ? `✅ ${label(k)} has bingo: ${lines.join(', ')}.` : `❌ ${label(k)} has no full line yet.`),
       won && h('button', { class: 'btn small primary', disabled: done, onclick: () => (recordWin(k), showCard(k)) }, done ? '🏆 Win recorded' : '🏆 Record the win'),
       h('div', { class: 'bcard', style: 'margin-top:8px' }, cardTable(card, S.called), h('div', { class: 'f' }, h('span', {}, label(k)), h('span', {}, `Set ${S.code}`))));
@@ -508,7 +530,7 @@ function callerView() {
   };
   const every = h('select', { 'aria-label': 'Seconds between calls', onchange: (e) => ((S.every = Number(e.target.value)), save(), timer && (stopAuto(), autoBtn.click())) },
     [5, 8, 12, 20, 30].map((s) => h('option', { value: s, selected: s === S.every }, `every ${s} s`)));
-  const tick = (text, key) => h('label', { class: 'small' }, h('input', { type: 'checkbox', checked: S[key], onchange: (e) => ((S[key] = e.target.checked), (soundOn = S.sound), (sayOn = S.say), save()) }), ` ${text}`);
+  const tick = (text, key) => h('label', { class: 'small b-tick' }, h('input', { type: 'checkbox', checked: S[key], onchange: (e) => ((S[key] = e.target.checked), (soundOn = S.sound), (sayOn = S.say), save()) }), ` ${text}`);
 
   // check a winner: by card number or by the numbers on it
   const checkByCard = () => {
@@ -627,7 +649,7 @@ function playersView() {
       save();
       sendState();
     } }));
-    list.replaceChildren(
+    put(list,
       h('div', { class: 'card', style: 'margin-bottom:12px' },
         h('h2', { style: 'margin-top:0' }, `🏆 Live leaderboard · game ${S.game}`),
         h('p', { class: 'muted small' }, 'Ranked by itself from the numbers called: full house, then lines, then fewest numbers to go. A line is recorded as a win automatically.'),
@@ -705,7 +727,7 @@ async function screenView() {
     const ball = h('div', { class: 'b-ball' }, ...(n ? [h('div', { class: 'l' }, letterFor(n)), h('div', { class: 'n' }, String(n))] : [h('div', { class: 'w' }, 'Get ready!')]));
     if (n && n !== paint.last) ball.classList.add('pop');
     paint.last = n;
-    view.replaceChildren(
+    put(view,
       G.ended ? h('div', { class: 'b-screen-banner over' }, `🏁 Game ${Number(G.game) || 1} is over!${live[0] && (live[0].lines || live[0].full) ? ` 🏆 ${live[0].name} wins` : ''}`)
         : live[0] && (live[0].lines || live[0].full) ? h('div', { class: 'b-screen-banner win' }, `🎉 BINGO! ${live.filter((p) => p.lines || p.full).map((p) => p.name).slice(0, 3).join(', ')}`)
         : G.shout ? h('div', { class: 'b-screen-banner' }, `📣 ${String(G.shout).slice(0, 60)} shouted BINGO!`) : '',
@@ -849,7 +871,7 @@ async function playerView() {
     const call = h('div', { class: `b-pcall${n && n !== paint.lastCall ? ' pop' : ''}` },
       n ? [h('span', { class: 'l' }, letterFor(n)), h('span', { class: 'n' }, String(n))] : h('span', { class: 'w' }, 'Get ready…'));
     paint.lastCall = n;
-    body.replaceChildren(
+    put(body,
       h('div', { class: 'b-ptop' }, h('span', { class: 'b-me' }, h('span', { class: 'b-avatar sm' }, (myName.match(/\p{L}|\p{N}/u)?.[0] || '🙂').toUpperCase()), myName), h('span', { class: 'b-chip' }, `Card ${k} · Game ${game.game}`)),
       game.ended
         ? h('div', { class: 'b-over' }, h('strong', {}, `🏁 Game ${game.game} is over`), live[0] && (live[0].lines || live[0].full) ? h('span', {}, `🏆 ${live[0].name} won!`) : h('span', {}, 'Thanks for playing!'))
