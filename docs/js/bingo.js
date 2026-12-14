@@ -294,7 +294,7 @@ const sendState = () =>
     const players = {};
     for (const [pid, k] of Object.entries(S.players)) players[await tagOf(pid)] = k;
     const live = liveBoard().slice(0, 10).map(({ name, card, hits, need, lines, full }) => ({ name, card, hits, need, lines, full }));
-    const body = JSON.stringify({ room: S.room, seq: S.seq, code: S.code, title: S.title, game: S.game, round: S.round, ended: !!S.ended, lobby: inLobby(), called: S.called, names: S.names, players, board: leaderboard(S.wins).slice(0, 10), live, count: Object.keys(S.players).length, shout: S.shout ? label(S.shout) : '' });
+    const body = JSON.stringify({ room: S.room, seq: S.seq, code: S.code, title: S.title, guests: S.guests, game: S.game, round: S.round, ended: !!S.ended, lobby: inLobby(), called: S.called, names: S.names, players, board: leaderboard(S.wins).slice(0, 10), live, count: Object.keys(S.players).length, shout: S.shout ? label(S.shout) : '' });
     const sig = b64(await crypto.subtle.sign(SIGN, signKey, new TextEncoder().encode(body)));
     room.send('state', { body, sig, pub: S.pub });
   }).catch(() => {}));
@@ -682,7 +682,11 @@ async function screenView() {
   const code = joining.room.toUpperCase();
   const paint = () => {
     if (!G) {
-      view.replaceChildren(h('div', { class: 'center' }, h('div', { class: 'card auth', style: 'text-align:center' }, h('h1', {}, '🎱 Bingo'), h('p', { class: 'b-code' }, code), h('p', { class: 'muted' }, config.SUPABASE_URL ? 'Waiting for the game… It starts when the host has classcode.net/bingo open.' : 'The big screen needs the ClassCode server.'))));
+      view.replaceChildren(h('div', { class: 'b-screen-wait' }, h('div', { class: 'b-joincard' },
+        h('div', { class: 'b-brand' }, '🎱 ClassCode Bingo'),
+        h('div', { class: 'b-lobby-code' }, h('span', {}, 'Game code'), h('strong', {}, code)),
+        config.SUPABASE_URL ? [h('div', { class: 'b-dots' }, h('span', {}), h('span', {}), h('span', {})), h('p', { class: 'b-joinnote' }, 'Waiting for the host… This screen fills in by itself when the game opens on classcode.net/bingo.')]
+          : h('p', { class: 'b-joinerr' }, 'The big screen needs the ClassCode server.'))));
       return;
     }
     if (G.lobby) {
@@ -702,8 +706,9 @@ async function screenView() {
     if (n && n !== paint.last) ball.classList.add('pop');
     paint.last = n;
     view.replaceChildren(
-      G.ended ? h('div', { class: 'card b-shout' }, `🏁 Game ${Number(G.game) || 1} is over!${live[0] && (live[0].lines || live[0].full) ? ` Winner: ${live[0].name}` : ''}`)
-        : G.shout ? h('div', { class: 'card b-shout' }, `📣 BINGO! ${String(G.shout).slice(0, 60)} · checking…`) : '',
+      G.ended ? h('div', { class: 'b-screen-banner over' }, `🏁 Game ${Number(G.game) || 1} is over!${live[0] && (live[0].lines || live[0].full) ? ` 🏆 ${live[0].name} wins` : ''}`)
+        : live[0] && (live[0].lines || live[0].full) ? h('div', { class: 'b-screen-banner win' }, `🎉 BINGO! ${live.filter((p) => p.lines || p.full).map((p) => p.name).slice(0, 3).join(', ')}`)
+        : G.shout ? h('div', { class: 'b-screen-banner' }, `📣 ${String(G.shout).slice(0, 60)} shouted BINGO!`) : '',
       h('div', { class: 'b-screen-top' },
         ball,
         h('div', { class: 'b-screen-mid' },
@@ -816,31 +821,54 @@ async function playerView() {
           : [h('div', { class: 'b-dots' }, h('span', {}), h('span', {}), h('span', {})), h('p', { class: 'b-joinnote' }, 'Joining the game…')]));
       return;
     }
+    const myName = String(game.names?.[k] || mine.name).slice(0, 30);
+    const changeName = h('a', { class: 'b-link', href: '#', onclick: (e) => (e.preventDefault(), (mine.editing = true), paint()) }, 'Change name');
+    if (game.lobby && !game.ended) {
+      // 🎉 joined, waiting for the host to press Start
+      const count = joinedNames(game.players, game.names).length;
+      body.className = '';
+      body.replaceChildren(h('div', { class: 'b-joincard b-wait' },
+        h('div', { class: 'b-brand' }, '🎱 ClassCode Bingo'),
+        h('div', { class: 'b-chip' }, `Game ${joining.room.toUpperCase()}`),
+        h('div', { class: 'b-avatar' }, (myName.match(/\p{L}|\p{N}/u)?.[0] || '🙂').toUpperCase()),
+        h('h1', {}, `You’re in, ${myName}!`),
+        h('div', { class: 'b-dots' }, h('span', {}), h('span', {}), h('span', {})),
+        h('p', { class: 'b-joinnote' }, 'Waiting for the host to start the game. Keep this page open.'),
+        h('div', { class: 'b-waitcount' }, h('strong', {}, String(count)), ` player${count === 1 ? '' : 's'} joined`),
+        k <= Number(game.guests || 0) || mine.card ? h('p', { class: 'b-joinnote' }, `Your printed card is card ${k}.`) : '',
+        changeName));
+      return;
+    }
     body.className = 'b-playcard';
     const card = makeCards(Number(game.code), k)[k - 1];
     const called = game.called;
     const { lines, full } = cardWins(card, called);
+    const won = full || lines.length > 0;
+    const live = (Array.isArray(game.live) ? game.live : []).slice(0, 10).map((p) => ({ name: String(p?.name || ''), need: Number(p?.need) || 0, lines: Number(p?.lines) || 0, full: !!p?.full })).filter((p) => p.name);
+    const confetti = () => h('div', { class: 'b-confetti', 'aria-hidden': 'true' }, Array.from({ length: 14 }, (_, i) => h('i', { style: `--x:${(i * 37) % 100}%;--d:${(i % 5) * 0.12}s;--c:${['#2563eb', '#f59e0b', '#1e3a8a', '#5eead4', '#fda4af'][i % 5]}` })));
+    const call = h('div', { class: `b-pcall${n && n !== paint.lastCall ? ' pop' : ''}` },
+      n ? [h('span', { class: 'l' }, letterFor(n)), h('span', { class: 'n' }, String(n))] : h('span', { class: 'w' }, 'Get ready…'));
+    paint.lastCall = n;
     body.replaceChildren(
-      h('h2', { style: 'margin:4px 0' }, game.title),
-      h('p', { class: 'muted small', style: 'margin:0' }, `${String(game.names?.[k] || mine.name).slice(0, 30)} · Card ${k} · Game ${game.game}`),
-      game.ended ? h('div', { class: 'b-now' }, `🏁 Game ${game.game} is over`)
-        : game.lobby ? h('div', { class: 'b-in' }, h('strong', {}, "🎉 You're in!"), h('span', {}, 'Watch the big screen. The game starts soon.'))
-        : h('div', { class: 'b-now' }, n ? callName(n) : 'Waiting for the first number…'),
-      h('p', { class: 'muted small', style: 'margin:0' }, `${called.length} of ${MAX} called${called.length > 1 ? ` · before: ${called.slice(-4, -1).reverse().map(callName).join(', ')}` : ''}`),
-      h('div', { class: 'bcard', style: 'width:auto;max-width:420px;margin:10px auto' }, cardTable(card, called, dabs, (x) => {
+      h('div', { class: 'b-ptop' }, h('span', { class: 'b-me' }, h('span', { class: 'b-avatar sm' }, (myName.match(/\p{L}|\p{N}/u)?.[0] || '🙂').toUpperCase()), myName), h('span', { class: 'b-chip' }, `Card ${k} · Game ${game.game}`)),
+      game.ended
+        ? h('div', { class: 'b-over' }, h('strong', {}, `🏁 Game ${game.game} is over`), live[0] && (live[0].lines || live[0].full) ? h('span', {}, `🏆 ${live[0].name} won!`) : h('span', {}, 'Thanks for playing!'))
+        : won ? h('div', { class: 'b-win' }, confetti(), h('strong', {}, full ? '🎉 Full house!' : '🎉 BINGO!'), h('span', {}, lines.length ? lines.join(' · ') : 'Every number is called'))
+        : call,
+      h('div', { class: 'b-plast' }, called.length ? [h('span', { class: 'muted small' }, `${called.length} of ${MAX} called`), ...called.slice(-5, -1).reverse().map((x) => h('span', { class: 'b-pill' }, callName(x)))] : h('span', { class: 'muted small' }, 'Numbers you have are shaded for you.')),
+      h('div', { class: 'bcard b-mycard' }, cardTable(card, called, dabs, (x) => {
         dabs.has(x) ? dabs.delete(x) : dabs.add(x);
         mine.dabs = [...dabs];
         keep();
         paint();
       })),
-      h('button', { class: 'btn primary b-next', style: 'width:100%', disabled: !!game.ended || !(full || lines.length), onclick: (e) => {
+      !game.ended && h('button', { class: 'btn b-go b-bingo', disabled: !won, onclick: (e) => {
         room?.send('bingo', { pid: mine.pid });
-        e.target.textContent = '📣 Sent! Wait for the caller to check your card';
-      } }, full ? '📣 BINGO! Full house' : lines.length ? `📣 BINGO! (${lines.join(', ')})` : '📣 BINGO! (finish a line first)'),
-      Array.isArray(game.live) && game.live.length > 0 && h('div', { class: 'card', style: 'margin-top:12px;text-align:left' }, h('strong', {}, '🏆 Live leaderboard'),
-        liveList(game.live.slice(0, 10).map((p) => ({ name: String(p?.name || ''), need: Number(p?.need) || 0, lines: Number(p?.lines) || 0, full: !!p?.full })).filter((p) => p.name))),
-      game.board?.length > 0 && h('div', { class: 'card', style: 'margin-top:12px;text-align:left' }, h('strong', {}, '🏆 Wins'), h('ol', {}, game.board.map((p) => h('li', {}, `${String(p.name).slice(0, 30)} · ${Number(p.wins) || 0}`)))),
-      h('p', { class: 'muted small' }, 'Called numbers are shaded for you; tap a number to mark it yourself. ', h('a', { href: '#', onclick: (e) => (e.preventDefault(), (mine.editing = true), paint()) }, 'Change name')));
+        e.target.textContent = '📣 Sent! The host is checking';
+      } }, won ? '📣 Shout BINGO!' : 'Finish a line to shout BINGO'),
+      live.length > 0 && h('div', { class: 'b-pboard' }, h('strong', {}, '🏆 Live leaderboard'), liveList(live)),
+      game.board?.length > 0 && h('div', { class: 'b-pboard' }, h('strong', {}, '🏅 Wins so far'), h('ol', { class: 'b-lead' }, game.board.map((p) => h('li', {}, `${String(p.name).slice(0, 30)} · ${Number(p.wins) || 0}`)))),
+      h('p', { class: 'muted small', style: 'margin:10px 0 0' }, 'Tap a number to mark it yourself. ', changeName));
   };
 
   playPage();
