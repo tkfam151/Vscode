@@ -53,3 +53,27 @@ test('bingo leaderboard', async () => {
     { name: 'Ben', wins: 1 },
   ]);
 });
+
+test('automatic leaderboard ranks cards by how close they are', async () => {
+  const { makeCards, cardProgress, standings, standingText } = await import('../docs/js/bingo-kit.js');
+  const [a, b] = makeCards(7, 2);
+  const row1 = a.map((col) => col[0]); // top row of card a: B, I, N, G, O
+  const p0 = cardProgress(a, []);
+  assert.equal(p0.hits, 0);
+  assert.equal(p0.need, 4); // the middle row, column N and both diagonals have the FREE square
+  const p1 = cardProgress(a, row1);
+  assert.equal(p1.lines, 1);
+  assert.equal(p1.need, 0);
+  assert.equal(p1.hits, 5);
+  assert.equal(standingText(p1), '🏆 BINGO');
+  const all = Array.from({ length: 75 }, (_, i) => i + 1);
+  assert.equal(cardProgress(b, all).full, true);
+  assert.equal(standingText(cardProgress(b, all)), '🏆 Full house');
+  const rows = standings([
+    { name: 'Zoe', card: 3, ...p0 },
+    { name: 'Ann', card: 1, ...p1 },
+    { name: 'Bo', card: 2, ...cardProgress(b, row1.slice(0, 1)) },
+  ]);
+  assert.equal(rows[0].name, 'Ann');
+  assert.equal(standingText(rows.at(-1)).endsWith('to go'), true);
+});

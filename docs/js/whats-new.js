@@ -5,7 +5,7 @@ import { h } from './assignments.js';
 /** [date, icon, name, what it does, link]. Newest first. */
 export const NEWS = [
   ['2026-12-14', '🖥', 'Share your screen to the smartboard', 'Teachers open classcode.net/remote on a computer, sign in, type the board\'s code and press Share my screen. It fills the board until they stop. Needs the latest board app.', ''],
-  ['2026-12-14', '🎱', 'Number bingo', 'Owners run a bingo game at classcode.net/bingo: call numbers on a big screen, print a different card for every guest, and keep a leaderboard. Players need no account: they scan a QR code, type their name and play on their phone, or link their printed card.', ''],
+  ['2026-12-14', '🎱', 'Number bingo', 'Owners run a bingo game at classcode.net/bingo: call numbers, end a game or start again from any game number, open a 📺 big-screen page on the TV (no sign-in, no controls), print a different card for every guest, and watch the automatic leaderboard rank everyone live and record wins by itself. Players need no account: they scan the QR code or type the game code, type their name and play on their phone, or link their printed card.', ''],
   ['2026-12-13', '✏️', 'AI helper makes files in the model workspace', 'Teachers can ask the AI helper in a model workspace (or their own) to make or change files, and undo it.', ''],
   ['2026-12-13', '📄', 'PDFs and saving code in the AI helper', 'Teachers and owners can add a PDF to the AI helper and save code from its answers as a file.', ''],
   ['2026-12-13', '✨', 'AI helper on the teachers\' main page', 'Teachers open ✨ AI helper from the bottom corner of their main page to ask for examples, exercises and marking guides.', ''],
