@@ -62,6 +62,7 @@ public class BoardService extends AccessibilityService implements RealtimeLink.L
     private volatile int port;
     private volatile boolean failed;
     private RealtimeLink link;
+    private ShareView share;
     private WifiManager.WifiLock fastWifi, awakeWifi;
 
     // ---------------------------------------------------------------- settings --
@@ -198,6 +199,18 @@ public class BoardService extends AccessibilityService implements RealtimeLink.L
         changed();
     }
 
+    // ------------------------------------------------------ 🖥 share my screen --
+    @Override
+    public void onShare(String kind, JSONObject payload, final RealtimeLink from) {
+        ShareView v = share;
+        if (v != null) v.handle(kind, payload, (event, p) -> {
+            try {
+                from.broadcast(event, p);
+            } catch (Exception ignored) {
+            }
+        });
+    }
+
     @Override
     public void onLinkChanged(boolean connected) {
         changed();
@@ -208,7 +221,11 @@ public class BoardService extends AccessibilityService implements RealtimeLink.L
         int[] s = screenSize();
         JSONArray lan = new JSONArray();
         if (port > 0) for (String ip : addresses()) lan.put(ip + ":" + port);
-        return new JSONObject().put("name", boardName(this)).put("w", s[0]).put("h", s[1]).put("lan", lan);
+        JSONObject info = new JSONObject().put("name", boardName(this)).put("w", s[0]).put("h", s[1]).put("lan", lan);
+        ShareView v = share;
+        String key = v == null ? null : v.publicKey();
+        if (key != null) info.put("key", key); // teachers on a computer can share their screen here
+        return info;
     }
 
     static String boardName(Context c) {
@@ -250,6 +267,7 @@ public class BoardService extends AccessibilityService implements RealtimeLink.L
     protected void onServiceConnected() {
         super.onServiceConnected();
         instance = this;
+        if (share == null) share = new ShareView(this);
         if (isOn(this)) startRemote();
         changed();
     }
@@ -321,6 +339,7 @@ public class BoardService extends AccessibilityService implements RealtimeLink.L
 
     void stopRemote() {
         keepWifiAwake(false);
+        if (share != null) share.stop();
         if (link != null) link.stop();
         link = null;
         final RemoteServer s = server;
