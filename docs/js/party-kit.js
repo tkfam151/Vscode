@@ -133,13 +133,13 @@ export function pickQuestions(n, kinds, rand = Math.random) {
 export const plain = (s) =>
   String(s || '').toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, ' ').trim().replace(/^(a|an|the) /, '');
 const squash = (s) => plain(s).replace(/ /g, '');
-const single = (s) => s.replace(/(es|s)$/, '');
 
 /** Is the guess the word? Spaces, case, "a"/"the" and a plural s don't matter. */
 export function isRight(guess, word) {
   const g = squash(guess);
   const w = squash(word);
-  return !!g && (g === w || single(g) === single(w));
+  const plural = (a, b) => a === `${b}s` || a === `${b}es`;
+  return !!g && (g === w || plural(g, w) || plural(w, g));
 }
 
 /** Letters to change to turn a into b (Levenshtein distance). */

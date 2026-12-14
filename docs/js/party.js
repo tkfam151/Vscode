@@ -749,7 +749,7 @@ async function host() {
     const quiz = D.kind === 'quiz';
     bar1.replaceChildren(h('strong', { class: 'p-ctitle' }, quiz ? '🧠 Quiz race' : '🎨 Draw and guess'), live,
       h('button', { class: 'btn primary', onclick: skip, title: quiz ? 'Move on now' : 'End this turn now' }, quiz ? (D.phase === 'q' ? '⏩ Show the answer' : '▶ Next') : D.phase === 'reveal' ? '▶ Next turn' : '⏭ Skip this turn'),
-      quiz && h('label', { class: 'p-tick' }, h('input', { type: 'checkbox', checked: S.auto, onchange: (e) => ((S.auto = e.target.checked), save()) }), ' Move on by itself'),
+      quiz ? h('label', { class: 'p-tick' }, h('input', { type: 'checkbox', checked: S.auto, onchange: (e) => ((S.auto = e.target.checked), save()) }), ' Move on by itself') : '',
       h('button', { class: 'btn small danger', onclick: () => confirm('End this game now and show the final scores?') && finish() }, '🏁 End game'),
       ...links, sound);
   };
@@ -967,9 +967,9 @@ async function playerView() {
     const t = dv.board.tool;
     const pick = (c, w) => () => ((t.c = c), (t.w = w), paintTools());
     dv.tools.replaceChildren(
-      K.INK.slice(0, 8).map((c, i) => h('button', { class: `p-sw${t.c === i ? ' on' : ''}`, style: `--sw:${c}`, 'aria-label': `Colour ${i + 1}`, onclick: pick(i, t.w === 3 ? 1 : t.w) })),
+      ...K.INK.slice(0, 8).map((c, i) => h('button', { class: `p-sw${t.c === i ? ' on' : ''}`, style: `--sw:${c}`, 'aria-label': `Colour ${i + 1}`, onclick: pick(i, t.w === 3 ? 1 : t.w) })),
       h('button', { class: `p-tool${t.c === 8 ? ' on' : ''}`, title: 'Rubber', 'aria-label': 'Rubber', onclick: pick(8, 3) }, '🧽'),
-      [0, 1, 2].map((w) => h('button', { class: `p-size${t.w === w ? ' on' : ''}`, 'aria-label': `Pen size ${w + 1}`, onclick: pick(t.c === 8 ? 0 : t.c, w) }, h('i', { style: `width:${6 + w * 6}px;height:${6 + w * 6}px` }))),
+      ...[0, 1, 2].map((w) => h('button', { class: `p-size${t.w === w ? ' on' : ''}`, 'aria-label': `Pen size ${w + 1}`, onclick: pick(t.c === 8 ? 0 : t.c, w) }, h('i', { style: `width:${6 + w * 6}px;height:${6 + w * 6}px` }))),
       h('button', { class: 'p-tool', title: 'Undo', 'aria-label': 'Undo', onclick: () => sendOps([['u']]) }, '↶'),
       h('button', { class: 'p-tool', title: 'Clear', 'aria-label': 'Clear', onclick: () => confirm('Clear your drawing?') && sendOps([['c']]) }, '🗑'));
   };

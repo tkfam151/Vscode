@@ -42,6 +42,9 @@ test('party: guesses', () => {
   assert.ok(isRight('Piñata', 'pinata'));
   assert.ok(!isRight('', 'cat'));
   assert.ok(!isRight('dog', 'cat'));
+  assert.ok(isRight('birthday cakes', 'birthday cake'));
+  assert.ok(isRight('boxes', 'box'));
+  assert.ok(isRight('gift', 'gifts'));
   assert.equal(distance('kitten', 'sitting'), 3);
   assert.ok(isClose('snowmen', 'snowman'));
   assert.ok(isClose('reindear', 'reindeer'));
