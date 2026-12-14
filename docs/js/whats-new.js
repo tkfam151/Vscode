@@ -4,6 +4,7 @@ import { h } from './assignments.js';
 
 /** [date, icon, name, what it does, link]. Newest first. */
 export const NEWS = [
+  ['2026-12-14', '🎱', 'Number bingo for owners', 'Owners open classcode.net/bingo to call numbers on a big screen (auto-call, sound, spoken numbers), make a different card for every guest to print 2 to a page, and check a winning card by its number.', ''],
   ['2026-12-14', '🔗', 'SQL joins lab', 'See which rows INNER, LEFT and RIGHT JOIN keep, and where NULL appears.', '#/labs/joins'],
   ['2026-12-14', '🧮', 'Functions and scope', 'In the classes lab: local and global variables, return and None.', '#/labs/classes'],
   ['2026-12-14', '📦', 'Tuples and unpacking', 'In the lists lab: x, y = point, swapping and *rest.', '#/labs/lists'],

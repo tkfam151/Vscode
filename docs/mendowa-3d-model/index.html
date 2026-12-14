@@ -6,16 +6,28 @@
 <meta name="robots" content="noindex, nofollow">
 <title>Mendowa Ramen · 3D model</title>
 <style>
+  :root { color-scheme: light dark; --bg: light-dark(#f5f5f7, #000); --ink: light-dark(#1d1d1f, #f5f5f7); --mut: light-dark(#6e6e73, #a1a1a6);
+    --card: light-dark(rgba(255,255,255,.72), rgba(28,28,30,.72)); --line: light-dark(rgba(0,0,0,.08), rgba(255,255,255,.12));
+    --fill: light-dark(rgba(118,118,128,.12), rgba(118,118,128,.24)); --acc: light-dark(#0071e3, #0a84ff); --err: light-dark(#d70015, #ff453a); }
   html, body { margin: 0; height: 100%; }
-  body { font: 16px system-ui, -apple-system, "Segoe UI", "Noto Sans Thai", sans-serif; background: #f4f1ec; color: #2a2420; }
-  .gate { min-height: 100%; display: grid; place-items: center; padding: 24px; box-sizing: border-box; }
-  form { background: #fff; border-radius: 14px; box-shadow: 0 6px 30px rgba(0,0,0,.08); padding: 28px; width: 100%; max-width: 340px; box-sizing: border-box; }
-  h1 { font-size: 20px; margin: 0 0 4px; }
-  p { margin: 0 0 18px; color: #7a6f66; font-size: 14px; }
-  input { font: inherit; width: 100%; box-sizing: border-box; padding: 11px 12px; border: 1px solid #d8d0c7; border-radius: 8px; margin-bottom: 12px; }
-  input:focus { outline: 2px solid #b5452f; outline-offset: 1px; border-color: transparent; }
-  button { font: inherit; width: 100%; padding: 11px; border: 0; border-radius: 8px; background: #b5452f; color: #fff; cursor: pointer; }
-  .err { color: #b3261e; font-size: 14px; min-height: 20px; margin: -4px 0 8px; }
+  body { font: 15px/1.47 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", Inter, "Noto Sans Thai", system-ui, sans-serif;
+    background: var(--bg); color: var(--ink); -webkit-font-smoothing: antialiased; }
+  .gate { min-height: 100%; display: grid; place-items: center; padding: 24px; box-sizing: border-box;
+    background: radial-gradient(1200px 600px at 50% -10%, light-dark(rgba(0,113,227,.10), rgba(10,132,255,.16)), transparent 70%); }
+  form { background: var(--card); -webkit-backdrop-filter: saturate(180%) blur(20px); backdrop-filter: saturate(180%) blur(20px);
+    border: 1px solid var(--line); border-radius: 22px; box-shadow: 0 20px 60px light-dark(rgba(0,0,0,.10), rgba(0,0,0,.5));
+    padding: 36px 32px 30px; width: 100%; max-width: 360px; box-sizing: border-box; text-align: center; }
+  h1 { font-size: 24px; font-weight: 600; letter-spacing: -.02em; margin: 0 0 6px; }
+  p { margin: 0 0 24px; color: var(--mut); font-size: 14px; }
+  input { font: inherit; font-size: 17px; width: 100%; box-sizing: border-box; padding: 12px 16px; border: 0; border-radius: 12px;
+    background: var(--fill); color: var(--ink); margin-bottom: 10px; text-align: center; transition: box-shadow .15s; }
+  input::placeholder { color: var(--mut); }
+  input:focus { outline: none; box-shadow: 0 0 0 4px light-dark(rgba(0,113,227,.25), rgba(10,132,255,.35)); }
+  button { font: inherit; font-size: 17px; font-weight: 500; width: 100%; padding: 12px; border: 0; border-radius: 980px;
+    background: var(--acc); color: #fff; cursor: pointer; transition: filter .15s, transform .1s; }
+  button:hover { filter: brightness(1.08); }
+  button:active { transform: scale(.98); }
+  .err { color: var(--err); font-size: 13px; min-height: 18px; margin: 0 0 10px; }
   iframe { position: fixed; inset: 0; width: 100%; height: 100%; border: 0; display: none; }
   body.open .gate { display: none; }
   body.open iframe { display: block; }
@@ -24,11 +36,11 @@
 <body>
 <div class="gate">
   <form id="f" autocomplete="off">
-    <h1>Mendowa Ramen · 3D model</h1>
-    <p>ใส่รหัสผ่านเพื่อดูโมเดล · Enter the passcode to view</p>
+    <h1>Mendowa Ramen</h1>
+    <p>3D model · ใส่รหัสผ่านเพื่อดูโมเดล<br>Enter the passcode to view</p>
     <input id="code" type="password" placeholder="Passcode / รหัสผ่าน" autofocus>
     <div class="err" id="err"></div>
-    <button type="submit">เปิด · Open</button>
+    <button type="submit">เปิด · Continue</button>
   </form>
 </div>
 <iframe id="model" title="Mendowa Ramen 3D model" allow="fullscreen"></iframe>
