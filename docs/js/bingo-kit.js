@@ -108,3 +108,25 @@ export const leaderboard = (wins) => {
   }
   return [...by].map(([name, n]) => ({ name, wins: n })).sort((a, b) => b.wins - a.wins || a.name.localeCompare(b.name));
 };
+
+/** How far a card is: { hits (numbers called on it), need (fewest numbers still needed for a line), lines, full }. */
+export const cardProgress = (card, called) => {
+  const done = new Set(called);
+  const hit = (c, r) => card[c][r] === 0 || done.has(card[c][r]);
+  let hits = 0;
+  card.forEach((col, c) => col.forEach((n, r) => n && hit(c, r) && hits++));
+  const paths = [];
+  for (let i = 0; i < 5; i++) paths.push([0, 1, 2, 3, 4].map((c) => [c, i]), [0, 1, 2, 3, 4].map((r) => [i, r]));
+  paths.push([0, 1, 2, 3, 4].map((i) => [i, i]), [0, 1, 2, 3, 4].map((i) => [i, 4 - i]));
+  const need = Math.min(...paths.map((p) => p.filter(([c, r]) => !hit(c, r)).length));
+  const { lines, full } = cardWins(card, called);
+  return { hits, need, lines: lines.length, full };
+};
+
+/** The automatic leaderboard: rows [{ name, card, hits, need, lines, full }] ranked full house first,
+ *  then most lines, then fewest numbers to go, then most numbers marked, then name A-Z. */
+export const standings = (rows) =>
+  [...rows].sort((a, b) => Number(b.full) - Number(a.full) || b.lines - a.lines || a.need - b.need || b.hits - a.hits || String(a.name).localeCompare(String(b.name)) || a.card - b.card);
+
+/** One short line for a row of the automatic leaderboard. */
+export const standingText = (p) => (p.full ? '🏆 Full house' : p.lines ? `🏆 BINGO${p.lines > 1 ? ` ×${p.lines}` : ''}` : `${p.need} to go`);
