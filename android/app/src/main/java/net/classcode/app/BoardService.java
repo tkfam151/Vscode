@@ -108,8 +108,12 @@ public class BoardService extends AccessibilityService implements RealtimeLink.L
         prefs(c).edit().putBoolean("on", on).apply();
         BoardService s = instance;
         if (s != null) {
-            if (on) s.startRemote();
-            else s.stopRemote();
+            try {
+                if (on) s.startRemote();
+                else s.stopRemote();
+            } catch (Throwable t) {
+                Problems.save(c, t); // keep the service on
+            }
         }
     }
 
@@ -292,7 +296,11 @@ public class BoardService extends AccessibilityService implements RealtimeLink.L
     }
 
     private void shutdown() {
-        stopRemote();
+        try {
+            stopRemote();
+        } catch (Throwable t) {
+            Problems.save(this, t);
+        }
         if (instance == this) instance = null;
         changed();
     }
