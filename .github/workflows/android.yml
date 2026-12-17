@@ -88,4 +88,6 @@ jobs:
               echo "If an older ClassCode app is installed and this one won't install over it, uninstall the old one first."
             fi
           } > notes.md
-          gh release create "$TAG" ClassCode.apk --title "ClassCode app $VERSION" --notes-file notes.md --target "$GITHUB_SHA" --latest
+          # version.txt lets installed apps update themselves: "<versionCode> <version>"
+          echo "$VERSION" | awk -F. '{print $1*10000+$2*100+$3, $0}' > version.txt
+          gh release create "$TAG" ClassCode.apk version.txt --title "ClassCode app $VERSION" --notes-file notes.md --target "$GITHUB_SHA" --latest

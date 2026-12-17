@@ -267,6 +267,7 @@ public class BoardService extends AccessibilityService implements RealtimeLink.L
     protected void onServiceConnected() {
         super.onServiceConnected();
         Problems.watch(this);
+        Updater.schedule(this);
         instance = this;
         try {
             if (share == null) share = new ShareView(this);
