@@ -293,18 +293,43 @@ async function startShare() {
 
 // Pictures at most 60 KB (smaller or lower quality when the screen is busy), about 4 a second; a picture that
 // hasn't changed is only sent again every 3 s. A worker keeps time, so it goes on in a background tab.
+// Pictures come straight from the shared screen (ImageCapture), which keeps going when this tab is in
+// the background, where a <video> can pause. A picture is only sent over the open connection and only
+// when the last ones have left: when the phone falls behind, old pictures are dropped, never queued
+// (a queue, or the slow web fallback a closed connection uses, is what made sharing lag and stay slow).
+function shareSocket() {
+  const rt = channel?.socket;
+  return rt?.conn || rt?.socketAdapter?.getSocket?.()?.conn || null;
+}
+
+function roomToSend() {
+  if (!subscribed || !channel?.socket?.isConnected?.()) return false;
+  const ws = shareSocket();
+  return !ws || !(ws.bufferedAmount > 120000);
+}
+
 function startFrames() {
   const me = share;
   const canvas = document.createElement('canvas');
   const g = canvas.getContext('2d');
+  const track = me.stream.getVideoTracks()[0];
+  try {
+    me.cap = track && 'ImageCapture' in window ? new ImageCapture(track) : null;
+  } catch {
+    me.cap = null;
+  }
+  const source = () => (me.bmp ? me.bmp : me.video.videoWidth ? me.video : null);
   const tick = async () => {
-    const v = me.video;
-    if (share !== me || me.busy || !v.videoWidth) return;
+    const v = source();
+    if (share !== me || me.busy || !v) return;
+    if (!roomToSend()) return;
     me.busy = true;
     try {
+      const vw = v.videoWidth || v.width;
+      const vh = v.videoHeight || v.height;
       let jpeg = null;
       for (const [max, q] of [[1280, 0.5], [960, 0.5], [960, 0.35], [640, 0.35]]) {
-        const { w, h } = frameSize(v.videoWidth, v.videoHeight, max);
+        const { w, h } = frameSize(vw, vh, max);
         canvas.width = w;
         canvas.height = h;
         g.drawImage(v, 0, 0, w, h);
@@ -319,11 +344,34 @@ function startFrames() {
       me.last = jpeg;
       me.lastAt = now;
       const payload = await frameMessage(me.key, me.sid, me.n++, jpeg);
-      if (share === me && subscribed) channel.send({ type: 'broadcast', event: 'sf', payload });
+      if (share === me && roomToSend()) channel.send({ type: 'broadcast', event: 'sf', payload });
     } finally {
       me.busy = false;
     }
   };
+  // each new picture of the screen is drawn as soon as it arrives
+  if (me.cap) {
+    (async () => {
+      while (share === me && me.cap) {
+        try {
+          const b = await me.cap.grabFrame();
+          if (share !== me) {
+            b.close?.();
+            break;
+          }
+          const old = me.bmp;
+          me.bmp = b;
+          if (old && !me.busy) old.close?.();
+          tick();
+        } catch {
+          if (share !== me || track?.readyState === 'ended') break;
+          me.cap = null; // this browser can't: the <video> is used instead
+          me.bmp?.close?.();
+          me.bmp = null;
+        }
+      }
+    })();
+  }
   try {
     me.ticker = new Worker(URL.createObjectURL(new Blob(['setInterval(() => postMessage(0), 250)'], { type: 'text/javascript' })));
     me.ticker.onmessage = tick;
@@ -333,12 +381,23 @@ function startFrames() {
   }
 }
 
+// Back on this tab: send a fresh picture straight away
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden && share) {
+    share.last = null;
+    share.video.play?.().catch(() => {});
+  }
+});
+
 async function stopShare(msg) {
   const me = share;
   if (!me) return;
   share = null;
   clearTimeout(me.waiting);
   me.ticker?.terminate();
+  me.cap = null;
+  me.bmp?.close?.();
+  me.bmp = null;
   me.stream.getTracks().forEach((t) => t.stop());
   me.video.remove();
   if (msg) shareNote(msg);
