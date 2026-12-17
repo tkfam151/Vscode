@@ -73,8 +73,31 @@ public class MainActivity extends Activity {
     @Override
     protected void onStop() {
         super.onStop();
-        stopShowOnly();
+        if (!overApps()) stopShowOnly(); // allowed over other apps: keep listening for a share
         Updater.listener = null;
+    }
+
+    @Override
+    protected void onDestroy() {
+        super.onDestroy();
+        stopShowOnly();
+    }
+
+    /** 🪟 True when "Display over other apps" is allowed for ClassCode. */
+    private boolean overApps() {
+        return Build.VERSION.SDK_INT < 23 || Settings.canDrawOverlays(this);
+    }
+
+    private void askOverApps() {
+        if (Build.VERSION.SDK_INT >= 23) {
+            try {
+                startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + getPackageName())));
+                return;
+            } catch (ActivityNotFoundException ignored) {
+                // Google TV can hide this screen
+            }
+        }
+        open(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", getPackageName(), null)));
     }
 
     @Override
@@ -86,7 +109,8 @@ public class MainActivity extends Activity {
     // ------------------------------------------------------- show-only mode --
     private void startShowOnly() {
         if (showLink != null || BoardService.instance != null) return;
-        if (showShare == null) showShare = new ShareView(this);
+        // with "Display over other apps" the shared screen also shows over other apps
+        showShare = new ShareView(overApps() ? getApplicationContext() : this);
         final ShareView share = showShare;
         showLink = new RealtimeLink(RealtimeLink.SUPABASE_URL, RealtimeLink.SUPABASE_KEY, BoardService.code(this), new RealtimeLink.Listener() {
             @Override
@@ -170,6 +194,12 @@ public class MainActivity extends Activity {
                 BoardService.newCode(this);
                 show();
             }, false);
+            text("🪟 Display over other apps", 18, true, INK);
+            if (overApps()) text("✅ Allowed: a shared screen shows even when another app is open, while ClassCode keeps running.", 14, false, GREEN);
+            else {
+                text("Allow it so a shared screen also shows over other apps. Turn on ClassCode Remote on the next screen.", 14, false, MUTED);
+                button("Allow display over other apps", v -> askOverApps(), false);
+            }
             installButton();
             updateSection();
             return;

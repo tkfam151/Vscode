@@ -291,7 +291,7 @@ async function startShare() {
   }, 12000);
 }
 
-// Pictures at most 100 KB (smaller or lower quality when the screen is busy); a picture that
+// Pictures at most 60 KB (smaller or lower quality when the screen is busy), about 4 a second; a picture that
 // hasn't changed is only sent again every 3 s. A worker keeps time, so it goes on in a background tab.
 function startFrames() {
   const me = share;
@@ -303,13 +303,13 @@ function startFrames() {
     me.busy = true;
     try {
       let jpeg = null;
-      for (const [max, q] of [[1280, 0.6], [1280, 0.4], [960, 0.4], [640, 0.4]]) {
+      for (const [max, q] of [[1280, 0.5], [960, 0.5], [960, 0.35], [640, 0.35]]) {
         const { w, h } = frameSize(v.videoWidth, v.videoHeight, max);
         canvas.width = w;
         canvas.height = h;
         g.drawImage(v, 0, 0, w, h);
         const blob = await new Promise((r) => canvas.toBlob(r, 'image/jpeg', q));
-        if (blob && blob.size <= 100000) {
+        if (blob && blob.size <= 60000) {
           jpeg = new Uint8Array(await blob.arrayBuffer());
           break;
         }
@@ -325,10 +325,10 @@ function startFrames() {
     }
   };
   try {
-    me.ticker = new Worker(URL.createObjectURL(new Blob(['setInterval(() => postMessage(0), 350)'], { type: 'text/javascript' })));
+    me.ticker = new Worker(URL.createObjectURL(new Blob(['setInterval(() => postMessage(0), 250)'], { type: 'text/javascript' })));
     me.ticker.onmessage = tick;
   } catch {
-    const id = setInterval(tick, 350);
+    const id = setInterval(tick, 250);
     me.ticker = { terminate: () => clearInterval(id) };
   }
 }
