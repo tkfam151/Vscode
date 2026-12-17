@@ -160,7 +160,14 @@ public class MainActivity extends Activity {
         if (Updater.front == this) Updater.front = null;
     }
 
+    /** Draws the page again, keeping the TV remote on the same control. */
     private void show() {
+        int keep = Focus.index(page);
+        build();
+        Focus.restore(page, keep);
+    }
+
+    private void build() {
         page.removeAllViews();
         text("📺 ClassCode Remote", 28, true, INK);
         String problem = Problems.last(this);
@@ -312,6 +319,7 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         lp.topMargin = dp(10);
         page.addView(v, lp);
+        Focus.mark(v);
     }
 
     private void text(CharSequence s, float sp, boolean bold, int color) {

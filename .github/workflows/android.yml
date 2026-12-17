@@ -88,9 +88,14 @@ jobs:
               echo "If an older ClassCode app is installed and this one won't install over it, uninstall the old one first."
             fi
           } > notes.md
-          # version.txt lets installed apps update themselves: "<versionCode> <version>"
-          echo "$VERSION" | awk -F. '{print $1*10000+$2*100+$3, $0}' > version.txt
-          gh release create "$TAG" ClassCode.apk version.txt --title "ClassCode app $VERSION" --notes-file notes.md --target "$GITHUB_SHA" --latest
+          # version.txt lets installed apps update themselves: "<versionCode> <version>".
+          # Only with the saved signing key: a build signed with a temporary key can't install over the last one.
+          FILES="ClassCode.apk"
+          if [ "$SIGNING" = "saved" ]; then
+            echo "$VERSION" | awk -F. '{print $1*10000+$2*100+$3, $0}' > version.txt
+            FILES="ClassCode.apk version.txt"
+          fi
+          gh release create "$TAG" $FILES --title "ClassCode app $VERSION" --notes-file notes.md --target "$GITHUB_SHA" --latest
 
       # A copy on classcode.net/ClassCode.apk: a short direct link for TV apps like Downloader.
       - name: Copy to the website
