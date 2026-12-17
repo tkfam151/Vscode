@@ -124,7 +124,7 @@ final class Updater {
         if (got == null || !c.getPackageName().equals(got.packageName)) throw new IOException("the download isn't the ClassCode app");
         if (code(got) <= mine) throw new IOException("the download isn't newer");
         if (got.signatures != null && got.signatures.length > 0 && !same(got.signatures, me.signatures))
-            throw new IOException("the download isn't signed like this app, so it wasn't installed");
+            throw new IOException("the new version is signed with a different key than this one. Uninstall ClassCode Remote, then install it again from classcode.net/ClassCode.apk (only needed once)");
         // Android itself also refuses an update signed with a different key.
 
         say(c, "⏳ Installing version " + name + "…");
@@ -232,7 +232,7 @@ final class Updater {
             }
             if (code != 200) {
                 c.disconnect();
-                throw new IOException(code == 404 ? "no update file yet" : "GitHub answered " + code);
+                throw new IOException(code == 404 ? "automatic updates aren't switched on for ClassCode yet (no signing key)" : "GitHub answered " + code);
             }
             return c;
         }
