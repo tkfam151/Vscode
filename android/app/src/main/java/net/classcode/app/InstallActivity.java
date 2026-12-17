@@ -93,6 +93,7 @@ public class InstallActivity extends Activity {
         button("Download and install", v -> download(), false);
         text("If Android stops it: turn on Install unknown apps for ClassCode Remote (Settings → Apps → Security & restrictions on Google TV, or the button below), then try again.", 14, false, MUTED);
         button("Allow installing apps", v -> allowInstalls(), false);
+        Focus.restore(page, 0);
         handle(getIntent());
     }
 
@@ -365,6 +366,7 @@ public class InstallActivity extends Activity {
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         lp.topMargin = dp(10);
         page.addView(v, lp);
+        Focus.mark(v);
     }
 
     private TextView text(CharSequence s, float sp, boolean bold, int color) {
