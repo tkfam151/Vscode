@@ -181,7 +181,11 @@ final class ShareView {
             }
         }
         image.setImageBitmap(b);
+        anyFrameAt = SystemClock.uptimeMillis();
     }
+
+    /** When any shared screen last showed a picture (the auto-updater waits while one is on). */
+    static volatile long anyFrameAt;
 
     private void hide() {
         if (view == null) return;
