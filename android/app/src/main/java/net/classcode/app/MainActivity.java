@@ -22,6 +22,9 @@ import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import org.json.JSONArray;
+import org.json.JSONObject;
+
 import java.util.List;
 
 /**
@@ -34,10 +37,15 @@ public class MainActivity extends Activity {
 
     private static final int SCREEN_REQUEST = 7;
     private LinearLayout page;
+    // Without the accessibility service (a TV, or a board that won't turn it on), the app itself
+    // still links to classcode.net/remote while it is open, so teachers can share their screen here.
+    private RealtimeLink showLink;
+    private ShareView showShare;
 
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
+        Problems.watch(this);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         ScrollView scroll = new ScrollView(this);
         scroll.setBackgroundColor(0xFFF8FAFC);
@@ -60,6 +68,64 @@ public class MainActivity extends Activity {
     }
 
     @Override
+    protected void onStop() {
+        super.onStop();
+        stopShowOnly();
+    }
+
+    @Override
+    public void onBackPressed() {
+        if (showShare != null && showShare.showing()) showShare.stop();
+        else super.onBackPressed();
+    }
+
+    // ------------------------------------------------------- show-only mode --
+    private void startShowOnly() {
+        if (showLink != null || BoardService.instance != null) return;
+        if (showShare == null) showShare = new ShareView(this);
+        final ShareView share = showShare;
+        showLink = new RealtimeLink(RealtimeLink.SUPABASE_URL, RealtimeLink.SUPABASE_KEY, BoardService.code(this), new RealtimeLink.Listener() {
+            @Override
+            public void onTouch(String action, float x, float y) {
+                // tapping needs the accessibility service
+            }
+
+            @Override
+            public void onLinkChanged(boolean connected) {
+                runOnUiThread(MainActivity.this::show);
+            }
+
+            @Override
+            public void onShare(String kind, JSONObject payload, RealtimeLink from) {
+                share.handle(kind, payload, (event, p) -> {
+                    try {
+                        from.broadcast(event, p);
+                    } catch (Exception ignored) {
+                    }
+                });
+            }
+
+            @Override
+            public JSONObject info() throws org.json.JSONException {
+                android.util.DisplayMetrics m = new android.util.DisplayMetrics();
+                getWindowManager().getDefaultDisplay().getRealMetrics(m);
+                JSONObject info = new JSONObject().put("name", BoardService.boardName(MainActivity.this))
+                        .put("w", m.widthPixels).put("h", m.heightPixels).put("lan", new JSONArray());
+                String key = share.publicKey();
+                if (key != null) info.put("key", key);
+                return info;
+            }
+        });
+        showLink.start();
+    }
+
+    private void stopShowOnly() {
+        if (showLink != null) showLink.stop();
+        showLink = null;
+        if (showShare != null) showShare.stop();
+    }
+
+    @Override
     protected void onPause() {
         super.onPause();
         BoardService.listener = null;
@@ -68,6 +134,15 @@ public class MainActivity extends Activity {
     private void show() {
         page.removeAllViews();
         text("📺 ClassCode Remote", 28, true, INK);
+        String problem = Problems.last(this);
+        if (problem != null) {
+            text("⚠ The app stopped last time. Please send a photo of this to whoever set up ClassCode:", 16, true, RED);
+            text(problem, 12, false, MUTED);
+            button("Hide this message", v -> {
+                Problems.clear(this);
+                show();
+            }, false);
+        }
         text("Tap this board from a phone. On the phone, go to classcode.net/remote and type the code shown here.", 16, false, MUTED);
         BoardService s = BoardService.instance;
         if (s == null) {
@@ -76,8 +151,23 @@ public class MainActivity extends Activity {
             button("Open Accessibility settings", v -> open(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)), true);
             text("If Android says it's a restricted setting: open App info, tap ⋮ at the top, choose Allow restricted settings, then try again.", 14, false, MUTED);
             button("Open App info", v -> open(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", getPackageName(), null))), false);
+
+            // Some TVs (Google TV) never let it be turned on. Showing a teacher's screen still works.
+            startShowOnly();
+            text("🖥 Show a teacher's screen (no switch needed)", 20, true, INK);
+            text("While this app is open, a teacher, admin or owner can show their computer's screen here: on the computer, open classcode.net/remote, sign in, type this code and press 🖥 Share my screen. Press Back (or ✕ Stop showing) to hide it. Tapping from a phone needs the switch above.", 16, false, INK);
+            text(BoardService.spaced(BoardService.code(this)), 48, true, INK);
+            RealtimeLink l = showLink;
+            if (l != null && l.connected()) text("🟢 Ready for a shared screen.", 16, true, GREEN);
+            else text("⏳ Connecting to ClassCode… The board needs internet.", 16, true, RED);
+            button("New code", v -> {
+                stopShowOnly();
+                BoardService.newCode(this);
+                show();
+            }, false);
             return;
         }
+        stopShowOnly(); // the accessibility service links now
 
         Switch on = new Switch(this);
         on.setText("Let phones tap this board");

@@ -149,7 +149,7 @@ public class BoardService extends AccessibilityService implements RealtimeLink.L
     }
 
     /** Asks ClassCode whether this sign-in belongs to a teacher, admin or owner. */
-    boolean checkStaff(String token) {
+    static boolean checkStaff(String token) {
         if (token == null || token.length() > 8192 || !token.matches("[A-Za-z0-9._~+/=-]+")) return false;
         HttpURLConnection c = null;
         try {
@@ -266,9 +266,15 @@ public class BoardService extends AccessibilityService implements RealtimeLink.L
     @Override
     protected void onServiceConnected() {
         super.onServiceConnected();
+        Problems.watch(this);
         instance = this;
-        if (share == null) share = new ShareView(this);
-        if (isOn(this)) startRemote();
+        try {
+            if (share == null) share = new ShareView(this);
+            if (isOn(this)) startRemote();
+        } catch (Throwable t) {
+            // keep the service on: the problem is shown in the ClassCode app
+            Problems.save(this, t);
+        }
         changed();
     }
 
