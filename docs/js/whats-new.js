@@ -4,6 +4,7 @@ import { h } from './assignments.js';
 
 /** [date, icon, name, what it does, link]. Newest first. */
 export const NEWS = [
+  ['2026-12-17', '📦', 'Install APK and APKM files on the board', 'The ClassCode board app (2.4.2) can install an APK, or an APKM bundle a TV can\'t open by itself, from a downloaded file or a link. Android asks before each install.', ''],
   ['2026-12-17', '📺', 'Share your screen to a Google TV', 'The ClassCode board app (2.4.1) can show a teacher\'s shared screen while it is open, even on TVs that won\'t turn on the Remote switch.', ''],
   ['2026-12-14', '⌨', 'Use ClassCode with just the keyboard', 'Press Tab for a Skip to main content link on every page. The file list, editor tabs, search results, flowcharts, bug hunts, bingo cards and lab grids now work with Tab, Enter and Space, and Escape closes dialog boxes.', ''],
   ['2026-12-14', '🎉', 'Party games: draw and guess, and a quiz race', 'Owners open classcode.net/party and put the lobby on the TV. Players scan the QR code and type a name. In 🎨 Draw and guess one player draws a secret word on their phone while everyone else races to guess it. In 🧠 Quiz race everyone answers history, maths, Christmas and coding questions on their phones, and faster right answers score more.', ''],
