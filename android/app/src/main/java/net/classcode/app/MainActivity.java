@@ -165,6 +165,7 @@ public class MainActivity extends Activity {
                 BoardService.newCode(this);
                 show();
             }, false);
+            installButton();
             return;
         }
         stopShowOnly(); // the accessibility service links now
@@ -215,6 +216,14 @@ public class MainActivity extends Activity {
         }
         text("Anyone with the code can tap this screen, so only share it with people you trust. Tap New code to unlink every phone. To stop completely, turn ClassCode Remote off in Accessibility settings.", 14, false, MUTED);
         button("Open Accessibility settings", v -> open(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)), false);
+        installButton();
+    }
+
+    /** 📦 APK and APKM installer (APKM bundles don't open on a TV by themselves). */
+    private void installButton() {
+        text("📦 Install an app", 18, true, INK);
+        text("Install an APK or APKM file you downloaded, or one from a link.", 14, false, MUTED);
+        button("Install an APK or APKM", v -> open(new Intent(this, InstallActivity.class)), false);
     }
 
     // ------------------------------------------------------------ screen view --
