@@ -1,5 +1,6 @@
 package net.classcode.app;
 
+import android.app.Activity;
 import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
@@ -26,13 +27,15 @@ import org.json.JSONObject;
  * the board checks the sign-in is a teacher, admin or owner and answers "shared", then the page
  * sends sealed JPEG pictures ("sf") until it sends "ss" (stop). The pictures are shown full
  * screen over everything, with a Stop button, until the teacher stops or none come for 15 s.
+ * From the accessibility service it covers every app; from the ClassCode app itself (a TV or
+ * board where the service can't be turned on) it covers the app's own screen.
  */
 final class ShareView {
     interface Reply {
         void send(String event, JSONObject payload);
     }
 
-    private final BoardService service;
+    private final Context service;
     private final Handler main = new Handler(Looper.getMainLooper());
     private ShareCrypto crypto;
     private volatile String sid;
@@ -41,7 +44,7 @@ final class ShareView {
     private FrameLayout view;
     private ImageView image;
 
-    ShareView(BoardService service) {
+    ShareView(Context service) {
         this.service = service;
         try {
             crypto = new ShareCrypto();
@@ -71,7 +74,7 @@ final class ShareView {
                 final byte[] k = crypto.sessionKey(bytes(p, "k"));
                 final String token = new String(ShareCrypto.open(k, bytes(p, "iv"), bytes(p, "c"), "start:" + s), "UTF-8");
                 new Thread(() -> {
-                    boolean ok = service.checkStaff(token);
+                    boolean ok = BoardService.checkStaff(token);
                     if (ok) {
                         key = k;
                         lastN = -1;
@@ -108,6 +111,11 @@ final class ShareView {
             reply.send("shared", new JSONObject().put("s", s).put("ok", ok).put("why", why));
         } catch (Exception ignored) {
         }
+    }
+
+    /** True while a shared screen is on show (main thread). */
+    boolean showing() {
+        return view != null;
     }
 
     /** Hides the shared screen and forgets the share. Any thread. */
@@ -148,6 +156,7 @@ final class ShareView {
             bg.setCornerRadius(dp(18));
             bg.setColor(0x99000000);
             close.setBackground(bg);
+            close.setFocusable(true); // a TV remote's arrows and OK can press it
             close.setOnClickListener(v -> {
                 String s = sid;
                 stop();
@@ -163,7 +172,8 @@ final class ShareView {
                             | WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON,
                     PixelFormat.OPAQUE);
             try {
-                ((WindowManager) service.getSystemService(Context.WINDOW_SERVICE)).addView(view, lp);
+                if (service instanceof Activity) ((Activity) service).addContentView(view, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+                else ((WindowManager) service.getSystemService(Context.WINDOW_SERVICE)).addView(view, lp);
             } catch (Exception e) {
                 view = null;
                 image = null;
@@ -176,7 +186,9 @@ final class ShareView {
     private void hide() {
         if (view == null) return;
         try {
-            ((WindowManager) service.getSystemService(Context.WINDOW_SERVICE)).removeView(view);
+            if (service instanceof Activity) {
+                if (view.getParent() instanceof ViewGroup) ((ViewGroup) view.getParent()).removeView(view);
+            } else ((WindowManager) service.getSystemService(Context.WINDOW_SERVICE)).removeView(view);
         } catch (Exception ignored) {
         }
         view = null;
