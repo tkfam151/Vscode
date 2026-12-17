@@ -58,12 +58,15 @@ public class MainActivity extends Activity {
         outer.addView(page, new LinearLayout.LayoutParams(Math.min(dp(640), getResources().getDisplayMetrics().widthPixels), ViewGroup.LayoutParams.WRAP_CONTENT));
         scroll.addView(outer);
         setContentView(scroll);
+        Updater.schedule(this);
     }
 
     @Override
     protected void onResume() {
         super.onResume();
         BoardService.listener = this::show;
+        Updater.listener = this::show;
+        Updater.front = this;
         show();
     }
 
@@ -71,6 +74,7 @@ public class MainActivity extends Activity {
     protected void onStop() {
         super.onStop();
         stopShowOnly();
+        Updater.listener = null;
     }
 
     @Override
@@ -129,6 +133,7 @@ public class MainActivity extends Activity {
     protected void onPause() {
         super.onPause();
         BoardService.listener = null;
+        if (Updater.front == this) Updater.front = null;
     }
 
     private void show() {
@@ -166,6 +171,7 @@ public class MainActivity extends Activity {
                 show();
             }, false);
             installButton();
+            updateSection();
             return;
         }
         stopShowOnly(); // the accessibility service links now
@@ -217,6 +223,22 @@ public class MainActivity extends Activity {
         text("Anyone with the code can tap this screen, so only share it with people you trust. Tap New code to unlink every phone. To stop completely, turn ClassCode Remote off in Accessibility settings.", 14, false, MUTED);
         button("Open Accessibility settings", v -> open(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)), false);
         installButton();
+        updateSection();
+    }
+
+    /** 🔄 Updates by itself from the latest ClassCode release (see Updater). */
+    private void updateSection() {
+        text("🔄 Updates (version " + Updater.version(this) + ")", 18, true, INK);
+        Switch auto = new Switch(this);
+        auto.setText("Update by itself");
+        auto.setTextSize(16);
+        auto.setTextColor(INK);
+        auto.setChecked(Updater.isOn(this));
+        auto.setOnCheckedChangeListener((v, on) -> Updater.setOn(this, on));
+        add(auto);
+        String st = Updater.status(this);
+        text(st.isEmpty() ? "Checks every 6 hours and installs new versions. It waits while a teacher's screen is showing." : st, 14, false, MUTED);
+        button("Check for updates", v -> Updater.check(this, true), false);
     }
 
     /** 📦 APK and APKM installer (APKM bundles don't open on a TV by themselves). */
