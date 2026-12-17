@@ -89,15 +89,22 @@ public class MainActivity extends Activity {
     }
 
     private void askOverApps() {
-        if (Build.VERSION.SDK_INT >= 23) {
+        // Google TV can hide or break this screen, so try each way in turn
+        Intent[] ways = Build.VERSION.SDK_INT >= 23 ? new Intent[] {
+                new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + getPackageName())),
+                new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION),
+                new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", getPackageName(), null)),
+                new Intent(Settings.ACTION_SETTINGS)
+        } : new Intent[] {new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", getPackageName(), null))};
+        for (Intent i : ways) {
             try {
-                startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + getPackageName())));
+                startActivity(i);
                 return;
-            } catch (ActivityNotFoundException ignored) {
-                // Google TV can hide this screen
+            } catch (Exception ignored) {
+                // next way
             }
         }
-        open(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", getPackageName(), null)));
+        toast("This TV has no page for it. Use the adb line below from a computer.");
     }
 
     @Override
@@ -187,6 +194,7 @@ public class MainActivity extends Activity {
             button("Open Accessibility settings", v -> open(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)), true);
             text("If Android says it's a restricted setting: open App info, tap ⋮ at the top, choose Allow restricted settings, then try again.", 14, false, MUTED);
             button("Open App info", v -> open(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", getPackageName(), null))), false);
+            if (Build.VERSION.SDK_INT >= 33) text("If the switch turns itself off again (Google TV has no ⋮ menu), Android blocked it because the app came from a file. Allow it once from a computer with adb: adb shell appops set " + getPackageName() + " ACCESS_RESTRICTED_SETTINGS allow, then turn the switch on again.", 13, false, MUTED);
 
             // Some TVs (Google TV) never let it be turned on. Showing a teacher's screen still works.
             startShowOnly();
@@ -206,6 +214,7 @@ public class MainActivity extends Activity {
             else {
                 text("Allow it so a shared screen also shows over other apps. Turn on ClassCode Remote on the next screen.", 14, false, MUTED);
                 button("Allow display over other apps", v -> askOverApps(), false);
+                text("If that page shows an error (Google TV often hides it), allow it once from a computer with adb: adb shell appops set " + getPackageName() + " SYSTEM_ALERT_WINDOW allow", 13, false, MUTED);
             }
             installButton();
             updateSection();
