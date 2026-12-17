@@ -214,6 +214,7 @@ final class ShareView {
             FrameLayout.LayoutParams at = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.END);
             at.setMargins(dp(12), dp(12), dp(12), dp(12));
             view.addView(close, at);
+            Focus.mark(close);
             // 🪟 Without the accessibility service, "Display over other apps" shows it over any app.
             boolean overApps = !(service instanceof android.accessibilityservice.AccessibilityService);
             if (overApps) {
