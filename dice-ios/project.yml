@@ -1,0 +1,39 @@
+name: Dice
+options:
+  bundleIdPrefix: net.classcode
+  deploymentTarget:
+    iOS: "15.0"
+targets:
+  Dice:
+    type: application
+    platform: iOS
+    sources:
+      - Dice
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: net.classcode.dice
+        PRODUCT_NAME: Dice
+        MARKETING_VERSION: "1.0.0"
+        CURRENT_PROJECT_VERSION: "1"
+        TARGETED_DEVICE_FAMILY: "1,2"
+        SWIFT_VERSION: "5.0"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        GENERATE_INFOPLIST_FILE: NO
+    info:
+      path: Dice/Info.plist
+      properties:
+        CFBundleDisplayName: Dice
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
+        LSRequiresIPhoneOS: true
+        UILaunchScreen: {}
+        UIRequiresFullScreen: false
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        UISupportedInterfaceOrientations~ipad:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight

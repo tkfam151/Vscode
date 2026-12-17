@@ -1,0 +1,79 @@
+# Builds the small Dice app in dice-ios/ as an unsigned IPA (for SideStore / LiveContainer)
+# and publishes it as a release tagged dice-v<version>. The release is never marked
+# "latest", so classcode.net's releases/latest/download/ClassCode.apk link is not affected.
+# To publish a new build, raise dice-ios/version.txt.
+name: Dice iOS app
+
+on:
+  push:
+    paths:
+      - 'dice-ios/**'
+      - '.github/workflows/dice-ios.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: dice-ios-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  ipa:
+    name: Unsigned IPA
+    runs-on: macos-15
+    defaults:
+      run:
+        working-directory: dice-ios
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate the Xcode project
+        run: xcodegen generate
+
+      - name: Build (no code signing)
+        run: |
+          xcodebuild -project Dice.xcodeproj -scheme Dice -configuration Release \
+            -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build
+
+      - name: Package Dice.ipa
+        run: |
+          rm -rf Payload Dice.ipa
+          mkdir Payload
+          cp -R build/Build/Products/Release-iphoneos/Dice.app Payload/
+          zip -qry Dice.ipa Payload
+          echo "VERSION=$(tr -d '[:space:]' < version.txt)" >> "$GITHUB_ENV"
+
+      - name: Check the IPA
+        run: |
+          rm -rf check && mkdir check && cd check && unzip -q ../Dice.ipa
+          APP=Payload/Dice.app
+          plutil -lint "$APP/Info.plist"
+          for k in CFBundleIdentifier CFBundleExecutable CFBundleShortVersionString MinimumOSVersion; do
+            echo "$k = $(/usr/libexec/PlistBuddy -c "Print :$k" "$APP/Info.plist")"
+          done
+          EXE=$(/usr/libexec/PlistBuddy -c "Print :CFBundleExecutable" "$APP/Info.plist")
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/Info.plist")" = net.classcode.dice
+          file "$APP/$EXE" | tee /dev/stderr | grep -q arm64
+          ls -la "$APP"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Dice-ipa
+          path: dice-ios/Dice.ipa
+
+      - name: Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="dice-v$VERSION"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Release $TAG already exists. Raise dice-ios/version.txt to publish a new one."
+            exit 0
+          fi
+          printf 'Unsigned Dice app %s for SideStore or LiveContainer.\n\nOpen Dice.ipa on the iPad and share it to SideStore (or import it in LiveContainer).\n' "$VERSION" > notes.md
+          gh release create "$TAG" Dice.ipa --title "Dice app $VERSION (iPad)" --notes-file notes.md --target "$GITHUB_SHA" --latest=false
