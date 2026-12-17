@@ -87,15 +87,14 @@ final class ShareView {
             } else if (s.equals(sid)) {
                 byte[] k = key;
                 if (kind.equals("sf")) {
-                    long n = p.optLong("n", -1);
-                    if (n <= lastN) return;
-                    byte[] jpeg = ShareCrypto.open(k, bytes(p, "iv"), bytes(p, "c"), "f:" + s + ":" + n);
-                    lastN = n;
-                    lastFrame = SystemClock.uptimeMillis();
-                    final Bitmap b = BitmapFactory.decodeByteArray(jpeg, 0, jpeg.length);
-                    if (b != null) main.post(() -> {
-                        if (s.equals(sid)) show(b, reply);
-                    });
+                    // Hand the picture to the drawing thread, which always takes the newest one and skips
+                    // any it didn't get to: a slow board (a Chromecast) then stays live instead of lagging.
+                    synchronized (frames) {
+                        newest = p;
+                        newestReply = reply;
+                        frames.notify();
+                    }
+                    startDrawing();
                 } else if (kind.equals("ss")) {
                     ShareCrypto.open(k, bytes(p, "iv"), bytes(p, "c"), "stop:" + s);
                     stop();
@@ -111,6 +110,56 @@ final class ShareView {
             reply.send("shared", new JSONObject().put("s", s).put("ok", ok).put("why", why));
         } catch (Exception ignored) {
         }
+    }
+
+    // ---------------------------------------------------- newest-frame drawing --
+    private final Object frames = new Object();
+    private JSONObject newest;
+    private Reply newestReply;
+    private Thread drawer;
+
+    private synchronized void startDrawing() {
+        if (drawer != null) return;
+        drawer = new Thread(() -> {
+            while (true) {
+                JSONObject p;
+                Reply reply;
+                synchronized (frames) {
+                    while (newest == null) {
+                        try {
+                            frames.wait();
+                        } catch (InterruptedException e) {
+                            return;
+                        }
+                    }
+                    p = newest;
+                    reply = newestReply;
+                    newest = null;
+                }
+                try {
+                    draw(p, reply);
+                } catch (Throwable ignored) {
+                    // a bad picture: wait for the next one
+                }
+            }
+        }, "share-draw");
+        drawer.setDaemon(true);
+        drawer.start();
+    }
+
+    private void draw(JSONObject p, final Reply reply) throws Exception {
+        final String s = p.optString("s", "");
+        byte[] k = key;
+        if (k == null || !s.equals(sid)) return;
+        long n = p.optLong("n", -1);
+        if (n <= lastN) return;
+        byte[] jpeg = ShareCrypto.open(k, bytes(p, "iv"), bytes(p, "c"), "f:" + s + ":" + n);
+        lastN = n;
+        lastFrame = SystemClock.uptimeMillis();
+        final Bitmap b = BitmapFactory.decodeByteArray(jpeg, 0, jpeg.length);
+        if (b != null) main.post(() -> {
+            if (s.equals(sid)) show(b, reply);
+        });
     }
 
     /** True while a shared screen is on show (main thread). */
@@ -165,15 +214,28 @@ final class ShareView {
             FrameLayout.LayoutParams at = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.END);
             at.setMargins(dp(12), dp(12), dp(12), dp(12));
             view.addView(close, at);
+            // 🪟 Without the accessibility service, "Display over other apps" shows it over any app.
+            boolean overApps = !(service instanceof android.accessibilityservice.AccessibilityService);
+            if (overApps) {
+                // a TV remote's Back hides it
+                close.setOnKeyListener((v, code, e) -> {
+                    if (code == android.view.KeyEvent.KEYCODE_BACK && e.getAction() == android.view.KeyEvent.ACTION_UP) close.performClick();
+                    return code == android.view.KeyEvent.KEYCODE_BACK;
+                });
+            }
+            @SuppressWarnings("deprecation")
+            int type = !overApps ? WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY
+                    : android.os.Build.VERSION.SDK_INT >= 26 ? WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+                    : WindowManager.LayoutParams.TYPE_PHONE;
             WindowManager.LayoutParams lp = new WindowManager.LayoutParams(
-                    WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT,
-                    WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
-                    WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
+                    WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT, type,
+                    (overApps ? 0 : WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE) | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
                             | WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON,
                     PixelFormat.OPAQUE);
             try {
                 if (service instanceof Activity) ((Activity) service).addContentView(view, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
                 else ((WindowManager) service.getSystemService(Context.WINDOW_SERVICE)).addView(view, lp);
+                if (overApps) close.requestFocus();
             } catch (Exception e) {
                 view = null;
                 image = null;

@@ -107,14 +107,18 @@ final class RealtimeLink {
     }
 
     private void close() {
-        Socket s = socket;
+        final Socket s = socket;
         socket = null;
-        if (s != null) {
+        if (s == null) return;
+        Runnable shut = () -> {
             try {
                 s.close();
             } catch (IOException ignored) {
             }
-        }
+        };
+        // closing a TLS socket sends a goodbye over the network, which Android forbids on the main thread
+        if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) new Thread(shut, "realtime-close").start();
+        else shut.run();
     }
 
     private synchronized String nextRef() {
@@ -238,6 +242,17 @@ final class RealtimeLink {
 
     /** Sends a broadcast to the phones and computers on this board's channel. */
     void broadcast(String event, JSONObject payload) throws IOException, JSONException {
+        if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) {
+            // never use the network on the main thread (Android stops the app)
+            final JSONObject p = payload;
+            new Thread(() -> {
+                try {
+                    broadcast(event, p);
+                } catch (Exception ignored) {
+                }
+            }, "realtime-send").start();
+            return;
+        }
         send(new JSONObject().put("topic", topic).put("event", "broadcast")
                 .put("payload", new JSONObject().put("type", "broadcast").put("event", event).put("payload", payload))
                 .put("ref", nextRef()).put("join_ref", joinRef));
