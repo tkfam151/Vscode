@@ -1,6 +1,14 @@
 import SwiftUI
 import UIKit
 
+// ClassCode colours (classcode.net logo blue, navy like the ClassCode proposals)
+extension Color {
+    static let ccBlue = Color(red: 46/255, green: 130/255, blue: 178/255)     // #2E82B2 logo
+    static let ccPrimary = Color(red: 37/255, green: 99/255, blue: 235/255)   // #2563EB site buttons
+    static let ccNavyTop = Color(red: 15/255, green: 30/255, blue: 58/255)    // #0F1E3A
+    static let ccNavyBottom = Color(red: 30/255, green: 58/255, blue: 100/255) // #1E3A64
+}
+
 struct ContentView: View {
     @State private var diceCount = 1
     @State private var values = [6, 6]
@@ -16,12 +24,24 @@ struct ContentView: View {
             let dieSize = diceCount == 1 ? shortSide * 0.55 : shortSide * 0.38
 
             ZStack {
-                LinearGradient(colors: [Color(red: 0.10, green: 0.12, blue: 0.30),
-                                        Color(red: 0.32, green: 0.12, blue: 0.40)],
-                               startPoint: .topLeading, endPoint: .bottomTrailing)
+                LinearGradient(colors: [.ccNavyTop, .ccNavyBottom],
+                               startPoint: .top, endPoint: .bottom)
                     .ignoresSafeArea()
 
                 VStack(spacing: 24) {
+                    HStack(spacing: 12) {
+                        Image("ClassCodeLogo")
+                            .renderingMode(.template)
+                            .resizable()
+                            .scaledToFit()
+                            .frame(height: 34)
+                            .foregroundColor(.white)
+                        Text("ClassCode Dice")
+                            .font(.system(size: 26, weight: .bold, design: .rounded))
+                            .foregroundColor(.white)
+                    }
+                    .padding(.top, 4)
+
                     Picker("Dice", selection: $diceCount) {
                         Text("1 die").tag(1)
                         Text("2 dice").tag(2)
@@ -29,6 +49,7 @@ struct ContentView: View {
                     .pickerStyle(.segmented)
                     .frame(maxWidth: 280)
                     .disabled(rolling)
+                    .colorScheme(.dark)
 
                     Spacer(minLength: 0)
 
@@ -54,15 +75,20 @@ struct ContentView: View {
                     Button(action: roll) {
                         Text(rolling ? "Rolling…" : "Roll")
                             .font(.system(size: 28, weight: .heavy, design: .rounded))
-                            .foregroundColor(Color(red: 0.25, green: 0.10, blue: 0.35))
+                            .foregroundColor(.white)
                             .frame(maxWidth: 320)
                             .padding(.vertical, 18)
-                            .background(Color.white)
+                            .background(Color.ccPrimary)
                             .clipShape(Capsule())
                             .shadow(color: .black.opacity(0.3), radius: 8, y: 4)
                     }
                     .disabled(rolling)
-                    .padding(.bottom, 12)
+
+                    Text("classcode.net · Made by Piravich Chaisrisawatsuk (Tonkla)")
+                        .font(.system(size: 12, weight: .medium, design: .rounded))
+                        .foregroundColor(.white.opacity(0.55))
+                        .multilineTextAlignment(.center)
+                        .padding(.bottom, 4)
                 }
                 .padding(24)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -119,7 +145,7 @@ struct DieFace: View {
     var body: some View {
         GeometryReader { geo in
             let s = geo.size.width
-            let pip = s * 0.18
+            let pip = value == 1 ? s * 0.26 : s * 0.18
             let cell = s * 0.28
             let origin = s * 0.22
             ZStack(alignment: .topLeading) {
@@ -129,7 +155,7 @@ struct DieFace: View {
                 ForEach(0..<pips.count, id: \.self) { i in
                     let p = pips[i]
                     Circle()
-                        .fill(value == 1 ? Color.red : Color(white: 0.12))
+                        .fill(Color.ccBlue)
                         .frame(width: pip, height: pip)
                         .position(x: origin + CGFloat(p.0) * cell, y: origin + CGFloat(p.1) * cell)
                 }
