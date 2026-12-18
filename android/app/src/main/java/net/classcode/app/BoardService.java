@@ -66,6 +66,27 @@ public class BoardService extends AccessibilityService implements RealtimeLink.L
     private WifiManager.WifiLock fastWifi, awakeWifi;
 
     // ---------------------------------------------------------------- settings --
+    /** A short record of what the service did and when, shown in the app's checklist (last 15 lines). */
+    static void log(Context c, String what) {
+        try {
+            SharedPreferences p = prefs(c);
+            String when = new java.text.SimpleDateFormat("MM-dd HH:mm:ss", Locale.ROOT).format(new java.util.Date());
+            String all = p.getString("svclog", "") + when + " " + what + "\n";
+            String[] lines = all.split("\n");
+            if (lines.length > 15) {
+                StringBuilder b = new StringBuilder();
+                for (int i = lines.length - 15; i < lines.length; i++) b.append(lines[i]).append('\n');
+                all = b.toString();
+            }
+            p.edit().putString("svclog", all).commit();
+        } catch (Throwable ignored) {
+        }
+    }
+
+    static String log(Context c) {
+        return prefs(c).getString("svclog", "");
+    }
+
     static SharedPreferences prefs(Context c) {
         return c.getSharedPreferences("board", MODE_PRIVATE);
     }
@@ -270,14 +291,17 @@ public class BoardService extends AccessibilityService implements RealtimeLink.L
     @Override
     protected void onServiceConnected() {
         super.onServiceConnected();
-        Problems.watch(this);
-        Updater.schedule(this);
+        log(this, "switch turned on: service started");
         instance = this;
         try {
+            Problems.watch(this);
+            Updater.schedule(this);
             if (share == null) share = new ShareView(this);
             if (isOn(this)) startRemote();
+            log(this, "service ready");
         } catch (Throwable t) {
             // keep the service on: the problem is shown in the ClassCode app
+            log(this, "problem while starting: " + t);
             Problems.save(this, t);
         }
         changed();
@@ -285,6 +309,7 @@ public class BoardService extends AccessibilityService implements RealtimeLink.L
 
     @Override
     public boolean onUnbind(Intent intent) {
+        log(this, "Android stopped the service (switch off, app updated, or blocked)");
         shutdown();
         return super.onUnbind(intent);
     }
@@ -311,6 +336,7 @@ public class BoardService extends AccessibilityService implements RealtimeLink.L
 
     @Override
     public void onInterrupt() {
+        log(this, "interrupted by Android");
     }
 
     static void changed() {

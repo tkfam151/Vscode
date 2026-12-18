@@ -192,10 +192,19 @@ public class MainActivity extends Activity {
     }
 
     /** Draws the page again, keeping the TV remote on the same control. */
+    private boolean showing;
+
+    /** Rebuilds the page at most once per moment, however many things change at once (keeps a TV smooth). */
     private void show() {
-        int keep = Focus.index(page);
-        build();
-        Focus.restore(page, keep);
+        if (showing) return;
+        showing = true;
+        page.postDelayed(() -> {
+            showing = false;
+            if (isFinishing()) return;
+            int keep = Focus.index(page);
+            build();
+            Focus.restore(page, keep);
+        }, 150);
     }
 
     private void build() {
@@ -382,6 +391,25 @@ public class MainActivity extends Activity {
                 "Allow installing apps", () -> open(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + getPackageName()))));
         if (!serviceOn) row(overApps(), "Shows a shared screen over other apps", "Can't show over other apps yet",
                 "Allow display over other apps", this::askOverApps);
+        text("Installed by: " + installer() + " · Android " + Build.VERSION.RELEASE, 13, false, MUTED);
+        final String log = BoardService.log(this);
+        if (!log.isEmpty()) {
+            text("🧾 What the switch did:\n" + log.trim(), 12, false, MUTED);
+            button("📤 Share this with whoever set up ClassCode", v -> shareText("ClassCode Remote switch log",
+                    "Installed by: " + installer() + "\nAndroid " + Build.VERSION.RELEASE + ", " + Build.MODEL + ", app " + Updater.version(this) + "\n" + log), false);
+        }
+    }
+
+    private String installer() {
+        try {
+            String p = Build.VERSION.SDK_INT >= 30 ? getPackageManager().getInstallSourceInfo(getPackageName()).getInstallingPackageName()
+                    : getPackageManager().getInstallerPackageName(getPackageName());
+            if (p == null) return "a file or a computer";
+            if (p.equals("net.classcode.setup")) return "ClassCode Setup ✅";
+            return p;
+        } catch (Throwable t) {
+            return "unknown";
+        }
     }
 
     private void row(boolean ok, String yes, String no, String label, Runnable fix) {

@@ -4,6 +4,7 @@ import { h } from './assignments.js';
 
 /** [date, icon, name, what it does, link]. Newest first. */
 export const NEWS = [
+  ['2026-12-18', '🧾', 'See why the board switch turns off', 'The ClassCode board app (2.4.9) shows which app installed it and what its Remote switch did, with a Share button, and redraws less often so it stays smooth on a TV.', ''],
   ['2026-12-18', '✅', 'Board app setup checklist and crash logs', 'The ClassCode board app (2.4.8) lists what it needs with one button to each settings page, lets you share or copy a crash log, and Check for updates now finds the newest version and says what to do if it needs ClassCode Setup.', ''],
   ['2026-12-18', '🔓', 'The Remote switch stays on on Google TV', 'Install ClassCode Setup (classcode.net/ClassCodeSetup.apk) and use it to install the board app: Android then lets you turn on the ClassCode Remote switch, which turned itself off when installed from a downloaded file. The board app (2.4.7) also has a new look that fills the whole screen.', ''],
   ['2026-12-17', '🚀', 'Phone screen sharing stays fast', 'Sharing from a phone no longer lags and stays slow after you switch apps: old pictures are dropped instead of queued. The board app (2.4.6) also shows how to allow display over other apps, and the Remote switch, on TVs that hide those settings.', ''],
