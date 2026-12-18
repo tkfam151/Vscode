@@ -43,6 +43,7 @@ export const LABS = [
   ['schedule', '🗂', 'CPU scheduling', 'First come first served, shortest job, shortest remaining time and round robin as timelines, with the waiting times.', 'labschedule', () => import('./lab-schedule.js'), 'exam'],
   ['parse', '🌳', 'Tokeniser and parser', 'Split a line of code into tokens, see its syntax tree, then work it out in postfix on a stack.', 'labparse', () => import('./lab-parse.js'), 'exam'],
   ['sql', '🗃', 'SQL playground', 'Sample tables to query with SELECT, WHERE, ORDER BY, GROUP BY and JOIN, plus challenges.', 'labsql', () => import('./lab-sql.js'), 'exam'],
+  ['joins', '🔗', 'SQL joins', 'Two tables side by side: see which rows INNER, LEFT and RIGHT JOIN keep, and where NULLs appear.', 'labjoins', () => import('./lab-joins.js'), 'exam'],
   ['datalab', '📊', 'Data lab', 'Open a CSV or a sample, sort and filter it, see averages, draw charts and explore it with Python.', 'labdatasci', () => import('./lab-datalab.js'), 'make'],
   ['sprites', '👾', 'Sprite maker', 'Draw pixel-art sprites with animation frames, then save a PNG or sprite sheet, or code for the Python game kit.', 'spritemaker', () => import('./sprites.js'), 'make'],
   ['chatbot', '🤖', 'Chatbot builder', 'Build a rule-based chatbot from keywords, patterns and replies, chat with it, and get it as Python. No AI.', 'chatbot', () => import('./lab-chatbot.js'), 'make'],
@@ -62,7 +63,7 @@ export const LABS = [
 ];
 
 /** The newest labs, marked New on the labs page. */
-const NEW_LABS = new Set(['classes', 'validate', 'sitemap', 'pagespeed', 'loops', 'dicts', 'exceptions', 'files', 'types', 'lists']);
+const NEW_LABS = new Set(['joins', 'classes', 'lists', 'loops', 'dicts', 'files', 'exceptions', 'layout', 'validate', 'sitemap']);
 
 /** Labs switched on in at least one of the user's classes (all of them with no classes). */
 async function labsOn(backend) {

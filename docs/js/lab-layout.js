@@ -211,6 +211,55 @@ const POSITIONS = {
   fixed: 'Placed against the window, so it stays put when the box scrolls. In this lab it is held inside the grey box.',
   sticky: 'Normal until you scroll past it, then it sticks at top. Scroll the grey box to see.',
 };
+const AREA_LAYOUTS = {
+  'Header, sidebar, footer': '"head head"\n"side main"\n"foot foot"',
+  'Sidebar on the right': '"head head"\n"main side"\n"foot foot"',
+  'Phone (one column)': '"head"\n"main"\n"side"\n"foot"',
+  'Full-height sidebar': '"side head"\n"side main"\n"side foot"',
+};
+function gridAreasTab() {
+  const text = h('textarea', { class: 'mono', rows: 4, spellcheck: false, 'aria-label': 'grid-template-areas' });
+  text.value = Object.values(AREA_LAYOUTS)[0];
+  const stage = h('div', { class: 'ga-stage' });
+  const note = h('p', { 'aria-live': 'polite', class: 'small' });
+  const css = h('pre', { class: 'output small' });
+  const draw = () => {
+    const rows = text.value.split('\n').map((l) => l.trim()).filter(Boolean);
+    const cells = rows.map((r) => r.replace(/"/g, '').trim().split(/\s+/));
+    const cols = Math.max(...cells.map((r) => r.length));
+    const ok = cells.every((r) => r.length === cols);
+    stage.style.gridTemplateAreas = ok ? rows.map((r) => (r.startsWith('"') ? r : `"${r}"`)).join(' ') : '';
+    stage.style.gridTemplateColumns = cols === 1 ? '1fr' : `120px ${'1fr '.repeat(cols - 1)}`.trim();
+    const names = [...new Set(cells.flat())].filter((n) => n !== '.');
+    stage.replaceChildren(...names.map((n) => h('div', { class: 'ga-box', style: ok ? `grid-area:${n}` : '' }, n)));
+    note.className = ok ? 'small' : 'small error';
+    note.textContent = ok ? `${rows.length} rows and ${cols} column${cols === 1 ? '' : 's'}. Each name must make a rectangle, and a dot (.) leaves a cell empty.` : 'Every row needs the same number of names.';
+    css.textContent = `.page {\n  display: grid;\n  grid-template-areas:\n${rows.map((r) => `    ${r.startsWith('"') ? r : `"${r}"`}`).join('\n')};\n}\n${names.map((n) => `.${n} { grid-area: ${n}; }`).join('\n')}`;
+  };
+  text.oninput = draw;
+  draw();
+  return h('div', {}, h('p', { class: 'small muted' }, 'Name the parts of a page, then draw where they go: one line of names per row. Change the words and the layout follows.'),
+    h('div', { class: 'row git-chips' }, Object.entries(AREA_LAYOUTS).map(([k, v]) => h('button', { type: 'button', class: 'chip', onclick: () => ((text.value = v), draw()) }, k))), text, stage, note, css);
+}
+
+const EASES = ['ease', 'linear', 'ease-in', 'ease-out', 'ease-in-out', 'cubic-bezier(0.5, -0.6, 0.5, 1.6)'];
+function transitionTab() {
+  const v = { ms: 600, ease: 'ease', prop: 'all' };
+  const box = h('div', { class: 'tr-box', tabindex: 0 }, 'Hover or tap me');
+  const css = h('pre', { class: 'output small' });
+  const slider = h('label', { class: 'small bm-slider' }, 'duration ', h('input', { type: 'range', min: 0, max: 3000, step: 100, value: v.ms, 'aria-label': 'Duration in milliseconds', oninput: (e) => ((v.ms = Number(e.target.value)), draw()) }), h('span', { class: 'mono', 'data-ms': 1 }));
+  const eases = h('div', { class: 'row git-chips' });
+  const draw = () => {
+    slider.querySelector('[data-ms]').textContent = `${v.ms}ms`;
+    eases.replaceChildren(...EASES.map((e) => h('button', { type: 'button', class: `chip mono${e === v.ease ? ' on' : ''}`, 'aria-pressed': String(e === v.ease), onclick: () => ((v.ease = e), draw()) }, e.startsWith('cubic') ? 'bounce' : e)));
+    box.style.transition = `all ${v.ms}ms ${v.ease}`;
+    css.textContent = `.box {\n  transition: all ${v.ms}ms ${v.ease};\n}\n.box:hover {\n  transform: translateX(220px) rotate(8deg);\n  background: #f59f00;\n  border-radius: 50%;\n}`;
+  };
+  box.onclick = () => box.classList.toggle('go');
+  draw();
+  return h('div', {}, h('p', { class: 'small muted' }, 'A transition makes a change happen smoothly instead of all at once. Pick how long it takes and its easing (the speed curve), then hover over the box or tap it.'), slider, eases, h('div', { class: 'tr-track' }, box), css);
+}
+
 function positionTab() {
   const v = { position: 'relative', top: 20, left: 30 };
   const stage = h('div', { class: 'ps-stage', tabindex: 0, 'aria-label': 'Example page, scrolls' });
@@ -272,6 +321,8 @@ export function lab() {
       ['🎯 Challenges', () => panel('🎯 Layout challenges', challenges())],
       ['📱 Responsive', () => panel('📱 Responsive pages with media queries', responsive())],
       ['📦 Box model', () => panel('📦 The box model: margin, border, padding', boxModel())],
+      ['🗺 Grid areas', () => panel('🗺 Grid areas: name the parts of a page', gridAreasTab())],
+      ['✨ Transitions', () => panel('✨ CSS transitions: smooth changes', transitionTab())],
       ['📍 Position', () => panel('📍 CSS position: static, relative, absolute, fixed, sticky', positionTab())],
     ]),
     h('details', { class: 'card' }, h('summary', {}, '📖 What the properties do'), h('table', { class: 'grid-table small' }, [
