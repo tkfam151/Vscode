@@ -205,6 +205,12 @@ public class MainActivity extends Activity {
         if (problem != null) {
             text("⚠ The app stopped last time. Please send a photo of this to whoever set up ClassCode:", 16, true, RED);
             text(problem, 12, false, MUTED);
+            button("📤 Share this crash log", v -> shareText("ClassCode Remote crash log", problem), true);
+            button("📋 Copy the crash log", v -> {
+                android.content.ClipboardManager cm = (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+                if (cm != null) cm.setPrimaryClip(android.content.ClipData.newPlainText("ClassCode crash log", problem));
+                toast("Copied. Paste it in a message to whoever set up ClassCode.");
+            }, false);
             button("Hide this message", v -> {
                 Problems.clear(this);
                 show();
@@ -212,6 +218,7 @@ public class MainActivity extends Activity {
         }
         text("Tap this board from a phone. On the phone, go to classcode.net/remote and type the code shown here.", 16, false, MUTED);
         BoardService s = BoardService.instance;
+        checklist(s != null);
         if (s == null) {
             text("First: turn on ClassCode Remote", 20, true, INK);
             text("Android only lets an app tap the screen once you allow it. Open Accessibility settings, find ClassCode Remote (it may be under Downloaded apps or Installed services) and turn it on. Then come back here.", 16, false, INK);
@@ -357,6 +364,39 @@ public class MainActivity extends Activity {
         lp.topMargin = dp(10);
         page.addView(v, lp);
         Focus.mark(v);
+    }
+
+    /**
+     * ✅ Setup checklist: what the remote needs, each with its state and a button to the exact
+     * settings page. Android never lets an app turn these on by itself, so each is one tap for the owner.
+     */
+    private void checklist(boolean serviceOn) {
+        text("✅ Setup checklist", 20, true, INK);
+        boolean blocked = restricted();
+        row(!blocked, "Installed so its switch can be turned on", "Installed from a file, so Android blocks the switch: use ClassCode Setup (classcode.net/ClassCodeSetup.apk)",
+                null, null);
+        row(serviceOn, "ClassCode Remote switch is on (phones can tap this board)", "ClassCode Remote switch is off",
+                "Open Accessibility settings", () -> open(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)));
+        boolean installs = Build.VERSION.SDK_INT < 26 || getPackageManager().canRequestPackageInstalls();
+        row(installs, "Can install updates", "Can't install updates yet",
+                "Allow installing apps", () -> open(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + getPackageName()))));
+        if (!serviceOn) row(overApps(), "Shows a shared screen over other apps", "Can't show over other apps yet",
+                "Allow display over other apps", this::askOverApps);
+    }
+
+    private void row(boolean ok, String yes, String no, String label, Runnable fix) {
+        text((ok ? "✅ " : "⬜ ") + (ok ? yes : no), 15, !ok, ok ? GREEN : INK);
+        if (!ok && label != null) button(label, v -> fix.run(), false);
+    }
+
+    private void shareText(String subject, String body) {
+        Intent send = new Intent(Intent.ACTION_SEND).setType("text/plain")
+                .putExtra(Intent.EXTRA_SUBJECT, subject).putExtra(Intent.EXTRA_TEXT, body);
+        try {
+            startActivity(Intent.createChooser(send, subject));
+        } catch (Exception e) {
+            toast("This board can't share. Take a photo of the screen instead.");
+        }
     }
 
     /** Android 13+ blocks the Accessibility switch of an app installed from a downloaded file. */

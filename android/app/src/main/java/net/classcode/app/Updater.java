@@ -36,6 +36,33 @@ import java.util.Arrays;
  */
 final class Updater {
     private static final String BASE = "https://github.com/tkfam151/Vscode/releases/latest/download/";
+    private static final String RELEASES = "https://github.com/tkfam151/Vscode/releases/";
+    private static final String API = "https://api.github.com/repos/tkfam151/Vscode/releases?per_page=30";
+
+    /** {versionCode, version}: version.txt when it's there, else the newest app-v release tag. */
+    private static String[] newest() throws IOException {
+        long best = 0;
+        String bestName = null;
+        try {
+            org.json.JSONArray all = new org.json.JSONArray(text(API));
+            for (int i = 0; i < all.length(); i++) {
+                org.json.JSONObject r = all.getJSONObject(i);
+                String tag = r.optString("tag_name", "");
+                if (r.optBoolean("draft") || r.optBoolean("prerelease") || !tag.matches("app-v\\d+\\.\\d+\\.\\d+")) continue;
+                String[] p = tag.substring(5).split("\\.");
+                long code = Long.parseLong(p[0]) * 10000 + Long.parseLong(p[1]) * 100 + Long.parseLong(p[2]);
+                if (code > best) {
+                    best = code;
+                    bestName = tag.substring(5);
+                }
+            }
+        } catch (Exception e) {
+            // GitHub's list can be busy: fall back to version.txt
+        }
+        if (bestName != null) return new String[] {String.valueOf(best), bestName};
+        String[] v = text(BASE + "version.txt").trim().split("\\s+");
+        return new String[] {v[0], v.length > 1 ? v[1] : v[0]};
+    }
     private static final long EVERY = 6 * 3600_000L, FIRST = 60_000L;
     private static final Handler main = new Handler(Looper.getMainLooper());
     private static volatile boolean scheduled, running;
@@ -109,22 +136,23 @@ final class Updater {
         PackageManager pm = c.getPackageManager();
         PackageInfo me = pm.getPackageInfo(c.getPackageName(), PackageManager.GET_SIGNATURES);
         long mine = code(me);
-        String[] latest = text(BASE + "version.txt").trim().split("\\s+");
+        // the newest ClassCode Remote release (other apps' releases in the repo are skipped)
+        String[] latest = newest();
         long theirs = Long.parseLong(latest[0]);
-        String name = latest.length > 1 ? latest[1] : String.valueOf(theirs);
+        String name = latest[1];
         if (theirs <= mine) {
             say(c, "✅ Up to date (" + me.versionName + ")");
             return;
         }
         say(c, "⬇ Downloading version " + name + "…");
         File f = new File(c.getCacheDir(), "update.apk");
-        download(BASE + "ClassCode.apk", f);
+        download(RELEASES + "download/app-v" + name + "/ClassCode.apk", f);
 
         PackageInfo got = pm.getPackageArchiveInfo(f.getPath(), PackageManager.GET_SIGNATURES);
         if (got == null || !c.getPackageName().equals(got.packageName)) throw new IOException("the download isn't the ClassCode app");
         if (code(got) <= mine) throw new IOException("the download isn't newer");
         if (got.signatures != null && got.signatures.length > 0 && !same(got.signatures, me.signatures))
-            throw new IOException("the new version is signed with a different key than this one. Uninstall ClassCode Remote, then install it again from classcode.net/ClassCode.apk (only needed once)");
+            throw new IOException("version " + name + " is out, but it's signed with a different key than this one, so it can't install over it. Install it with ClassCode Setup (classcode.net/ClassCodeSetup.apk): it uninstalls this one and installs the new one. Only needed once");
         // Android itself also refuses an update signed with a different key.
 
         say(c, "⏳ Installing version " + name + "…");

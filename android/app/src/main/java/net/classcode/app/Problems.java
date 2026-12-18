@@ -28,8 +28,15 @@ final class Problems {
         try {
             StringWriter w = new StringWriter();
             t.printStackTrace(new PrintWriter(w));
-            String text = "Android " + Build.VERSION.RELEASE + ", " + Build.MODEL + "\n" + w;
-            if (text.length() > 1500) text = text.substring(0, 1500);
+            String version = "?";
+            try {
+                version = c.getPackageManager().getPackageInfo(c.getPackageName(), 0).versionName;
+            } catch (Throwable ignored) {
+            }
+            String when = new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss Z", java.util.Locale.ROOT).format(new java.util.Date());
+            String text = "ClassCode Remote " + version + ", " + when + "\nAndroid " + Build.VERSION.RELEASE + " (API " + Build.VERSION.SDK_INT + "), "
+                    + Build.MANUFACTURER + " " + Build.MODEL + ", thread " + Thread.currentThread().getName() + "\n" + w;
+            if (text.length() > 4000) text = text.substring(0, 4000);
             BoardService.prefs(c).edit().putString("problem", text).commit();
         } catch (Throwable ignored) {
         }
