@@ -53,4 +53,14 @@ final class ShareCrypto {
         c.updateAAD(aad.getBytes(UTF8));
         return c.doFinal(sealed);
     }
+
+    /** Seals bytes for a teacher's page: a fresh 12-byte iv, then AES-GCM with the label as extra data. */
+    static byte[][] seal(byte[] key, byte[] plain, String aad) throws GeneralSecurityException {
+        byte[] iv = new byte[12];
+        new java.security.SecureRandom().nextBytes(iv);
+        Cipher c = Cipher.getInstance("AES/GCM/NoPadding");
+        c.init(Cipher.ENCRYPT_MODE, new SecretKeySpec(key, "AES"), new GCMParameterSpec(128, iv));
+        c.updateAAD(aad.getBytes(UTF8));
+        return new byte[][] {iv, c.doFinal(plain)};
+    }
 }

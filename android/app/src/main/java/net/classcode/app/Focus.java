@@ -9,9 +9,9 @@ import android.view.ViewGroup;
 
 import java.util.ArrayList;
 
-/** 🎯 A thick blue ring and a little zoom on whatever a TV remote has selected. */
+/** 🎯 A clean blue ring (with a thin white line inside) and a small lift on whatever a TV remote has selected. */
 final class Focus {
-    private static final int RING = 0xFF0EA5E9;
+    private static final int RING = 0xFF2563EB;
 
     private Focus() {
     }
@@ -21,25 +21,26 @@ final class Focus {
         if (v == null || !v.isFocusable()) return;
         float d = v.getResources().getDisplayMetrics().density;
         GradientDrawable outer = new GradientDrawable();
-        outer.setCornerRadius(12 * d);
-        outer.setColor(0x220EA5E9);
-        outer.setStroke(Math.round(5 * d), RING);
+        outer.setCornerRadius(18 * d);
+        outer.setColor(Color.TRANSPARENT);
+        outer.setStroke(Math.round(3 * d), RING);
         // a thin white line inside, so the ring also stands out on blue buttons
         GradientDrawable inner = new GradientDrawable();
-        inner.setCornerRadius(8 * d);
+        inner.setCornerRadius(15 * d);
         inner.setColor(Color.TRANSPARENT);
         inner.setStroke(Math.round(2 * d), Color.WHITE);
         android.graphics.drawable.LayerDrawable ring = new android.graphics.drawable.LayerDrawable(new android.graphics.drawable.Drawable[] {outer, inner});
-        int in = Math.round(5 * d);
+        int in = Math.round(3 * d);
         ring.setLayerInset(1, in, in, in, in);
         StateListDrawable s = new StateListDrawable();
         s.addState(new int[] {android.R.attr.state_focused}, ring);
         s.addState(new int[] {}, new ColorDrawable(Color.TRANSPARENT));
         v.setForeground(s);
+        // no grey Android box on top of the ring
+        if (android.os.Build.VERSION.SDK_INT >= 26) v.setDefaultFocusHighlightEnabled(false);
         View.OnFocusChangeListener before = v.getOnFocusChangeListener();
         v.setOnFocusChangeListener((view, has) -> {
-            view.animate().scaleX(has ? 1.05f : 1f).scaleY(has ? 1.05f : 1f).setDuration(120).start();
-            view.setElevation(has ? 8 * d : 0);
+            view.animate().scaleX(has ? 1.03f : 1f).scaleY(has ? 1.03f : 1f).setDuration(110).start();
             if (before != null) before.onFocusChange(view, has);
         });
     }
