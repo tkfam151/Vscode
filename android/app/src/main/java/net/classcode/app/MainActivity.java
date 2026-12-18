@@ -47,15 +47,39 @@ public class MainActivity extends Activity {
         super.onCreate(state);
         Problems.watch(this);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        // ClassCode look: a navy-to-blue background over the whole screen, the app on a white card
+        GradientDrawable sky = new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[] {0xFF0B1F4D, 0xFF1E3A8A, 0xFF2563EB});
+        getWindow().setBackgroundDrawable(sky);
         ScrollView scroll = new ScrollView(this);
-        scroll.setBackgroundColor(0xFFF8FAFC);
+        scroll.setBackgroundColor(Color.TRANSPARENT);
         scroll.setFillViewport(true);
         LinearLayout outer = new LinearLayout(this);
+        outer.setOrientation(LinearLayout.VERTICAL);
         outer.setGravity(Gravity.CENTER_HORIZONTAL);
+        outer.setPadding(dp(24), dp(28), dp(24), dp(28));
+        TextView brand = new TextView(this);
+        brand.setText("ClassCode");
+        brand.setTextSize(22);
+        brand.setTypeface(Typeface.DEFAULT_BOLD);
+        brand.setTextColor(Color.WHITE);
+        brand.setLetterSpacing(0.04f);
+        brand.setPadding(0, 0, 0, dp(14));
+        outer.addView(brand);
         page = new LinearLayout(this);
         page.setOrientation(LinearLayout.VERTICAL);
-        page.setPadding(dp(24), dp(24), dp(24), dp(32));
-        outer.addView(page, new LinearLayout.LayoutParams(Math.min(dp(640), getResources().getDisplayMetrics().widthPixels), ViewGroup.LayoutParams.WRAP_CONTENT));
+        page.setPadding(dp(32), dp(24), dp(32), dp(32));
+        GradientDrawable card = new GradientDrawable();
+        card.setColor(Color.WHITE);
+        card.setCornerRadius(dp(24));
+        page.setBackground(card);
+        if (Build.VERSION.SDK_INT >= 21) page.setElevation(dp(12));
+        outer.addView(page, new LinearLayout.LayoutParams(cardWidth(), ViewGroup.LayoutParams.WRAP_CONTENT));
+        TextView foot = new TextView(this);
+        foot.setText("classcode.net/remote");
+        foot.setTextSize(14);
+        foot.setTextColor(0xCCFFFFFF);
+        foot.setPadding(0, dp(14), 0, 0);
+        outer.addView(foot);
         scroll.addView(outer);
         setContentView(scroll);
         Updater.schedule(this);
@@ -176,7 +200,7 @@ public class MainActivity extends Activity {
 
     private void build() {
         page.removeAllViews();
-        text("📺 ClassCode Remote", 28, true, INK);
+        text("📺 ClassCode Remote", 30, true, INK);
         String problem = Problems.last(this);
         if (problem != null) {
             text("⚠ The app stopped last time. Please send a photo of this to whoever set up ClassCode:", 16, true, RED);
@@ -192,7 +216,11 @@ public class MainActivity extends Activity {
             text("First: turn on ClassCode Remote", 20, true, INK);
             text("Android only lets an app tap the screen once you allow it. Open Accessibility settings, find ClassCode Remote (it may be under Downloaded apps or Installed services) and turn it on. Then come back here.", 16, false, INK);
             button("Open Accessibility settings", v -> open(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)), true);
-            text("If Android says it's a restricted setting: open App info, tap ⋮ at the top, choose Allow restricted settings, then try again.", 14, false, MUTED);
+            if (restricted()) {
+                text("⚠ Android is blocking this switch, so it turns itself off again: ClassCode Remote was installed from a downloaded file (for example with Downloader).", 16, true, RED);
+                text("Fix it once: install ClassCode Setup from classcode.net/ClassCodeSetup.apk, open it, and follow its 3 steps (uninstall this app, allow installs, install). Then the switch stays on.", 15, false, INK);
+            }
+            text("If Android says it's a restricted setting: open App info, tap ⋮ at the top, choose Allow restricted settings, then try again. Google TV has no ⋮ menu: use ClassCode Setup.", 14, false, MUTED);
             button("Open App info", v -> open(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", getPackageName(), null))), false);
             if (Build.VERSION.SDK_INT >= 33) text("If the switch turns itself off again (Google TV has no ⋮ menu), Android blocked it because the app came from a file. Allow it once from a computer with adb: adb shell appops set " + getPackageName() + " ACCESS_RESTRICTED_SETTINGS allow, then turn the switch on again.", 13, false, MUTED);
 
@@ -331,12 +359,53 @@ public class MainActivity extends Activity {
         Focus.mark(v);
     }
 
+    /** Android 13+ blocks the Accessibility switch of an app installed from a downloaded file. */
+    private boolean restricted() {
+        if (Build.VERSION.SDK_INT < 33) return false;
+        try {
+            android.app.AppOpsManager ops = (android.app.AppOpsManager) getSystemService(APP_OPS_SERVICE);
+            int mode = ops.unsafeCheckOpNoThrow("android:access_restricted_settings", android.os.Process.myUid(), getPackageName());
+            return mode == android.app.AppOpsManager.MODE_ERRORED;
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    private int cardWidth() {
+        return Math.min(dp(760), getResources().getDisplayMetrics().widthPixels - dp(48));
+    }
+
+    @Override
+    public void onConfigurationChanged(android.content.res.Configuration c) {
+        super.onConfigurationChanged(c);
+        // turned or resized: the card follows the new width, the background already fills it
+        ViewGroup.LayoutParams lp = page.getLayoutParams();
+        lp.width = cardWidth();
+        page.setLayoutParams(lp);
+    }
+
     private void text(CharSequence s, float sp, boolean bold, int color) {
         TextView t = new TextView(this);
         t.setText(s);
         t.setTextSize(sp);
         t.setTextColor(color);
+        t.setLineSpacing(0, 1.15f);
         if (bold) t.setTypeface(Typeface.DEFAULT_BOLD);
+        if (sp >= 40) {
+            // the board's code: a big tile that is easy to read from the back of the room
+            t.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
+            t.setLetterSpacing(0.12f);
+            t.setGravity(Gravity.CENTER);
+            t.setTextColor(0xFF1E3A8A);
+            t.setPadding(dp(16), dp(18), dp(16), dp(18));
+            GradientDrawable tile = new GradientDrawable();
+            tile.setColor(0xFFEFF6FF);
+            tile.setCornerRadius(dp(18));
+            tile.setStroke(dp(2), 0xFFBFDBFE);
+            t.setBackground(tile);
+        } else if (bold && sp >= 18 && page.getChildCount() > 0) {
+            t.setPadding(0, dp(14), 0, 0); // a section heading: a little room above
+        }
         add(t);
     }
 
@@ -348,9 +417,9 @@ public class MainActivity extends Activity {
         b.setMinHeight(dp(56));
         b.setTextColor(primary ? Color.WHITE : INK);
         GradientDrawable bg = new GradientDrawable();
-        bg.setCornerRadius(dp(12));
-        bg.setColor(primary ? BLUE : Color.WHITE);
-        bg.setStroke(dp(1), primary ? BLUE : LINE);
+        bg.setCornerRadius(dp(14));
+        bg.setColor(primary ? BLUE : 0xFFF8FAFC);
+        bg.setStroke(dp(1), primary ? BLUE : 0xFFCBD5E1);
         b.setBackground(bg);
         b.setOnClickListener(click);
         add(b);

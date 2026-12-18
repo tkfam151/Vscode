@@ -1,0 +1,52 @@
+plugins {
+    id 'com.android.application'
+}
+
+// ClassCode Setup installs ClassCode Remote the way an app store does, so Android 13+ lets the
+// owner turn on its Accessibility switch (an app installed from a downloaded file, e.g. with the
+// Downloader app on Google TV, has that switch blocked as a "restricted setting").
+def appVersion = rootProject.file('version.txt').text.trim()
+def parts = appVersion.tokenize('.').collect { it as int }
+def appVersionCode = parts[0] * 10000 + parts[1] * 100 + parts[2]
+def keystore = System.getenv('CLASSCODE_KEYSTORE')
+
+android {
+    namespace 'net.classcode.setup'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId 'net.classcode.setup'
+        minSdk 24
+        targetSdk 34
+        versionCode appVersionCode
+        versionName appVersion
+    }
+
+    signingConfigs {
+        release {
+            if (keystore) {
+                storeFile file(keystore)
+                storePassword System.getenv('CLASSCODE_KEYSTORE_PASSWORD')
+                keyAlias System.getenv('CLASSCODE_KEY_ALIAS') ?: 'classcode'
+                keyPassword System.getenv('CLASSCODE_KEYSTORE_PASSWORD')
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            if (keystore) signingConfig signingConfigs.release
+        }
+    }
+
+    // the ClassCode Remote APK the workflow puts in assets must stay a whole file
+    aaptOptions {
+        noCompress 'apk'
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_1_8
+        targetCompatibility JavaVersion.VERSION_1_8
+    }
+}

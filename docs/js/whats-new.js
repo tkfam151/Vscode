@@ -4,6 +4,7 @@ import { h } from './assignments.js';
 
 /** [date, icon, name, what it does, link]. Newest first. */
 export const NEWS = [
+  ['2026-12-18', '🔓', 'The Remote switch stays on on Google TV', 'Install ClassCode Setup (classcode.net/ClassCodeSetup.apk) and use it to install the board app: Android then lets you turn on the ClassCode Remote switch, which turned itself off when installed from a downloaded file. The board app (2.4.7) also has a new look that fills the whole screen.', ''],
   ['2026-12-17', '🚀', 'Phone screen sharing stays fast', 'Sharing from a phone no longer lags and stays slow after you switch apps: old pictures are dropped instead of queued. The board app (2.4.6) also shows how to allow display over other apps, and the Remote switch, on TVs that hide those settings.', ''],
   ['2026-12-17', '🎯', 'See what the TV remote has selected', 'In the ClassCode board app (2.4.5) the selected button or switch gets a thick blue ring and grows a little, so it is easy to find with a TV remote.', ''],
   ['2026-12-17', '⚡', 'Faster screen sharing on TVs', 'Shared screens are smaller and quicker, and the board app (2.4.4) skips pictures it falls behind on. It also no longer crashes when closed on Android 14, and can show a shared screen over other apps.', ''],
