@@ -60,14 +60,22 @@ jobs:
 
       - name: Build
         run: |
-          gradle -p android assembleRelease --no-daemon
+          gradle -p android :app:assembleRelease --no-daemon
           cp android/app/build/outputs/apk/release/app-release.apk ClassCode.apk
+          # ClassCode Setup carries this ClassCode.apk and installs it like an app store, so
+          # Android 13+ (and Google TV) let the owner turn on its Accessibility switch.
+          mkdir -p android/setup/src/main/assets
+          cp ClassCode.apk android/setup/src/main/assets/ClassCode.apk
+          gradle -p android :setup:assembleRelease --no-daemon
+          cp android/setup/build/outputs/apk/release/setup-release.apk ClassCodeSetup.apk
           echo "VERSION=$(tr -d '[:space:]' < android/version.txt)" >> "$GITHUB_ENV"
 
       - uses: actions/upload-artifact@v4
         with:
           name: ClassCode-apk
-          path: ClassCode.apk
+          path: |
+            ClassCode.apk
+            ClassCodeSetup.apk
 
       - name: Release
         if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
@@ -83,6 +91,8 @@ jobs:
             echo "ClassCode Remote for Android smartboards, version $VERSION. Install it on the board, then use classcode.net/remote on your phone."
             echo
             echo "Download **ClassCode.apk** below, install it on the smartboard, and allow \"Install unknown apps\" when asked. Full steps: https://classcode.net/apk"
+            echo
+            echo "On Google TV or Android 13+, if the ClassCode Remote switch in Accessibility settings turns itself off: install **ClassCodeSetup.apk** instead and use it to install ClassCode Remote (classcode.net/ClassCodeSetup.apk)."
             if [ "$SIGNING" = "temporary" ]; then
               echo
               echo "If an older ClassCode app is installed and this one won't install over it, uninstall the old one first."
@@ -90,10 +100,10 @@ jobs:
           } > notes.md
           # version.txt lets installed apps update themselves: "<versionCode> <version>".
           # Only with the saved signing key: a build signed with a temporary key can't install over the last one.
-          FILES="ClassCode.apk"
+          FILES="ClassCode.apk ClassCodeSetup.apk"
           if [ "$SIGNING" = "saved" ]; then
             echo "$VERSION" | awk -F. '{print $1*10000+$2*100+$3, $0}' > version.txt
-            FILES="ClassCode.apk version.txt"
+            FILES="ClassCode.apk ClassCodeSetup.apk version.txt"
           fi
           gh release create "$TAG" $FILES --title "ClassCode app $VERSION" --notes-file notes.md --target "$GITHUB_SHA" --latest
 
@@ -109,7 +119,8 @@ jobs:
           git fetch origin "$BRANCH"
           git checkout -B site-apk FETCH_HEAD
           cp ClassCode.apk docs/ClassCode.apk
-          git add docs/ClassCode.apk
+          cp ClassCodeSetup.apk docs/ClassCodeSetup.apk
+          git add docs/ClassCode.apk docs/ClassCodeSetup.apk
           if git diff --cached --quiet; then exit 0; fi
           git commit -m "Website copy of ClassCode.apk $VERSION"
           git push origin "HEAD:$BRANCH"
