@@ -14,3 +14,4 @@ dependencyResolutionManagement {
 }
 rootProject.name = 'ClassCode'
 include ':app'
+include ':setup'
