@@ -13,6 +13,7 @@ import android.os.Looper;
 import android.os.SystemClock;
 import android.provider.Settings;
 import android.util.DisplayMetrics;
+import android.view.View;
 import android.view.WindowManager;
 import android.view.accessibility.AccessibilityEvent;
 
@@ -48,7 +49,8 @@ public class BoardService extends AccessibilityService implements RealtimeLink.L
     /** Called on the main thread when the service or its server starts or stops. */
     static Runnable listener;
 
-    private static final int TAP = 0, DOWN = 1, MOVE = 2, UP = 3, BACK = 4, HOME = 5, RECENTS = 6;
+    private static final int TAP = 0, DOWN = 1, MOVE = 2, UP = 3, BACK = 4, HOME = 5, RECENTS = 6,
+            KEY_UP = 7, KEY_DOWN = 8, KEY_LEFT = 9, KEY_RIGHT = 10, KEY_OK = 11;
 
     private final Handler main = new Handler(Looper.getMainLooper());
     private final ArrayDeque<float[]> queue = new ArrayDeque<>();
@@ -63,6 +65,9 @@ public class BoardService extends AccessibilityService implements RealtimeLink.L
     private volatile boolean failed;
     private RealtimeLink link;
     private ShareView share;
+    /** 🌍 Signed-in teachers' phones that see and touch this board over the internet. */
+    final RemoteView view = new RemoteView(this);
+    private View landscape; // 🔄 an invisible window that keeps the screen in landscape
     private WifiManager.WifiLock fastWifi, awakeWifi;
 
     // ---------------------------------------------------------------- settings --
@@ -205,14 +210,20 @@ public class BoardService extends AccessibilityService implements RealtimeLink.L
 
     // ------------------------------------------------------------ screen view --
     /** How many signed-in staff phones are connected (screen frames go to them). */
+    ShareCrypto crypto() {
+        ShareView v = share;
+        return v == null ? null : v.crypto();
+    }
+
     static int watchers() {
         BoardService s = instance;
         RemoteServer r = s == null ? null : s.server;
-        return r == null ? 0 : r.staffCount();
+        return (r == null ? 0 : r.staffCount()) + (s == null ? 0 : s.view.count());
     }
 
     static void frame(byte[] jpeg) {
         BoardService s = instance;
+        if (s != null) s.view.frame(jpeg, s.link);
         RemoteServer r = s == null ? null : s.server;
         if (r != null) r.sendScreen(jpeg);
     }
@@ -227,6 +238,10 @@ public class BoardService extends AccessibilityService implements RealtimeLink.L
     // ------------------------------------------------------ 🖥 share my screen --
     @Override
     public void onShare(String kind, JSONObject payload, final RealtimeLink from) {
+        if (kind.equals("view") || kind.equals("vt") || kind.equals("vs")) {
+            view.handle(kind, payload, from);
+            return;
+        }
         ShareView v = share;
         if (v != null) v.handle(kind, payload, (event, p) -> {
             try {
@@ -250,6 +265,7 @@ public class BoardService extends AccessibilityService implements RealtimeLink.L
         ShareView v = share;
         String key = v == null ? null : v.publicKey();
         if (key != null) info.put("key", key); // teachers on a computer can share their screen here
+        info.put("screen", ScreenService.running()).put("keys", Build.VERSION.SDK_INT >= 33).put("v", 2);
         return info;
     }
 
@@ -297,6 +313,7 @@ public class BoardService extends AccessibilityService implements RealtimeLink.L
             Problems.watch(this);
             Updater.schedule(this);
             if (share == null) share = new ShareView(this);
+            applyLandscape();
             if (isOn(this)) startRemote();
             log(this, "service ready");
         } catch (Throwable t) {
@@ -325,6 +342,13 @@ public class BoardService extends AccessibilityService implements RealtimeLink.L
             stopRemote();
         } catch (Throwable t) {
             Problems.save(this, t);
+        }
+        if (landscape != null) {
+            try {
+                ((WindowManager) getSystemService(WINDOW_SERVICE)).removeView(landscape);
+            } catch (Throwable ignored) {
+            }
+            landscape = null;
         }
         if (instance == this) instance = null;
         changed();
@@ -430,6 +454,11 @@ public class BoardService extends AccessibilityService implements RealtimeLink.L
             case "back": op = BACK; break;
             case "home": op = HOME; break;
             case "recents": op = RECENTS; break;
+            case "dpad_up": op = KEY_UP; break;
+            case "dpad_down": op = KEY_DOWN; break;
+            case "dpad_left": op = KEY_LEFT; break;
+            case "dpad_right": op = KEY_RIGHT; break;
+            case "dpad_ok": op = KEY_OK; break;
             default: return;
         }
         main.post(() -> {
@@ -460,7 +489,18 @@ public class BoardService extends AccessibilityService implements RealtimeLink.L
             int op = (int) o[0];
             int[] size = screenSize();
             float x = place(o[1], size[0]), y = place(o[2], size[1]);
+            if (noTouch() && (op == TAP || op == DOWN || op == MOVE || op == UP)) {
+                tvTouch(op, x, y, o[1] == 0.5f && o[2] == 0.5f);
+                continue;
+            }
             switch (op) {
+                case KEY_UP:
+                case KEY_DOWN:
+                case KEY_LEFT:
+                case KEY_RIGHT:
+                case KEY_OK:
+                    key(op);
+                    break;
                 case BACK:
                     performGlobalAction(GLOBAL_ACTION_BACK);
                     break;
@@ -523,6 +563,124 @@ public class BoardService extends AccessibilityService implements RealtimeLink.L
         }
     }
 
+    // ------------------------------------------------------- TVs (no touchscreen) --
+    private Boolean touchless;
+
+    /** A TV (Google TV, Chromecast) has no touchscreen, and its apps ignore pretend touches. */
+    private boolean noTouch() {
+        if (touchless == null) touchless = !getPackageManager().hasSystemFeature(android.content.pm.PackageManager.FEATURE_TOUCHSCREEN);
+        return touchless;
+    }
+
+    /** The TV remote's arrows and OK (Android 13+). */
+    private void key(int op) {
+        if (Build.VERSION.SDK_INT < 33) return;
+        int a = op == KEY_UP ? GLOBAL_ACTION_DPAD_UP : op == KEY_DOWN ? GLOBAL_ACTION_DPAD_DOWN : op == KEY_LEFT ? GLOBAL_ACTION_DPAD_LEFT
+                : op == KEY_RIGHT ? GLOBAL_ACTION_DPAD_RIGHT : GLOBAL_ACTION_DPAD_CENTER;
+        performGlobalAction(a);
+    }
+
+    private float tvX, tvY;
+
+    /**
+     * On a TV a touch becomes a press: the button under the finger is pressed (it needs the switch's
+     * permission to read the screen), and the TAP button in the middle presses whatever the TV
+     * remote has selected, like OK.
+     */
+    private void tvTouch(int op, float x, float y, boolean middle) {
+        if (op == DOWN) {
+            tvX = x;
+            tvY = y;
+            return;
+        }
+        if (op == MOVE) return;
+        if (op == UP) {
+            x = tvX;
+            y = tvY;
+        }
+        if (middle && Build.VERSION.SDK_INT >= 33) {
+            performGlobalAction(GLOBAL_ACTION_DPAD_CENTER);
+            return;
+        }
+        if (!clickAt(x, y)) {
+            if (Build.VERSION.SDK_INT >= 33) performGlobalAction(GLOBAL_ACTION_DPAD_CENTER);
+            else send(new GestureDescription.StrokeDescription(point(x, y), 0, 30));
+        }
+    }
+
+    /** Presses the button (or anything you can press) at this spot on the screen. */
+    private boolean clickAt(float x, float y) {
+        try {
+            List<android.view.accessibility.AccessibilityNodeInfo> roots = new ArrayList<>();
+            for (android.view.accessibility.AccessibilityWindowInfo w : getWindows()) {
+                android.graphics.Rect r = new android.graphics.Rect();
+                w.getBoundsInScreen(r);
+                if (!r.contains((int) x, (int) y)) continue;
+                android.view.accessibility.AccessibilityNodeInfo root = w.getRoot();
+                if (root != null) roots.add(root);
+            }
+            if (roots.isEmpty() && getRootInActiveWindow() != null) roots.add(getRootInActiveWindow());
+            for (android.view.accessibility.AccessibilityNodeInfo root : roots) {
+                android.view.accessibility.AccessibilityNodeInfo hit = under(root, (int) x, (int) y, 0);
+                while (hit != null && !hit.isClickable()) hit = hit.getParent();
+                if (hit != null) {
+                    hit.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_FOCUS);
+                    if (hit.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK)) return true;
+                }
+            }
+        } catch (Throwable t) {
+            log(this, "tap on TV: " + t);
+        }
+        return false;
+    }
+
+    /** The deepest thing on screen under the spot (the one drawn on top). */
+    private static android.view.accessibility.AccessibilityNodeInfo under(android.view.accessibility.AccessibilityNodeInfo n, int x, int y, int depth) {
+        if (n == null || depth > 40) return null;
+        android.graphics.Rect r = new android.graphics.Rect();
+        n.getBoundsInScreen(r);
+        if (!r.contains(x, y) || !n.isVisibleToUser()) return null;
+        for (int i = n.getChildCount() - 1; i >= 0; i--) {
+            android.view.accessibility.AccessibilityNodeInfo hit = under(n.getChild(i), x, y, depth + 1);
+            if (hit != null) return hit;
+        }
+        return n;
+    }
+
+    // ------------------------------------------------------------- 🔄 landscape --
+    static boolean landscapeOn(Context c) {
+        return prefs(c).getBoolean("landscape", false);
+    }
+
+    /** Keeps the whole screen in landscape (for games like Geometry Dash), even for apps that want portrait. */
+    static void setLandscape(Context c, boolean on) {
+        prefs(c).edit().putBoolean("landscape", on).apply();
+        BoardService s = instance;
+        if (s != null) s.applyLandscape();
+        changed();
+    }
+
+    @SuppressWarnings("deprecation")
+    void applyLandscape() {
+        WindowManager wm = (WindowManager) getSystemService(WINDOW_SERVICE);
+        try {
+            if (landscapeOn(this) && landscape == null) {
+                View v = new View(this);
+                WindowManager.LayoutParams lp = new WindowManager.LayoutParams(0, 0, WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+                        WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE, android.graphics.PixelFormat.TRANSLUCENT);
+                lp.screenOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE;
+                wm.addView(v, lp);
+                landscape = v;
+            } else if (!landscapeOn(this) && landscape != null) {
+                wm.removeView(landscape);
+                landscape = null;
+            }
+        } catch (Throwable t) {
+            landscape = null;
+            log(this, "landscape: " + t);
+        }
+    }
+
     private void send(GestureDescription.StrokeDescription stroke) {
         GestureDescription g = new GestureDescription.Builder().addStroke(stroke).build();
         busy = dispatchGesture(g, new GestureResultCallback() {
@@ -534,6 +692,7 @@ public class BoardService extends AccessibilityService implements RealtimeLink.L
 
             @Override
             public void onCancelled(GestureDescription d) {
+                log(BoardService.this, "a touch was cancelled by Android");
                 busy = false;
                 held = null;
                 pump();

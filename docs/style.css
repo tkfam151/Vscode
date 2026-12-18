@@ -3246,3 +3246,20 @@ p.cc-loading:not(.small)::after { content: ''; display: block; height: 52px; max
 .sm-page { border: 2px solid #4dabf7; border-radius: 8px; padding: 6px 10px; font-size: 0.85em; }
 .sm-page.orphan { border-color: #f59f00; border-style: dashed; }
 .sm-page.home { border-color: #2b8a3e; }
+/* 🌍 ClassCode Remote: see and touch the board from any network */
+#rm-view { width: 100%; }
+#rm-viewer { display: flex; flex-direction: column; gap: 10px; }
+#rm-screen { position: relative; background: #0b1220; border-radius: 14px; overflow: hidden; aspect-ratio: 16 / 9; touch-action: none; }
+#rm-screen:fullscreen, #rm-screen.rm-big-screen { aspect-ratio: auto; border-radius: 0; }
+#rm-screen.rm-big-screen { position: fixed; inset: 0; z-index: 50; }
+#rm-shot { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; pointer-events: none; }
+#rm-viewmsg { position: absolute; inset: auto 0 0 0; margin: 0; padding: 10px 14px; color: #e2e8f0; background: rgba(15, 23, 42, .75); font-size: .9rem; }
+.rm-pad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; max-width: 280px; width: 100%; margin: 0 auto; }
+.rm-pad .btn { min-height: 52px; font-size: 1.2rem; }
+#rm-exitbig { display: none; position: absolute; top: 10px; right: 10px; z-index: 2; }
+#rm-screen:fullscreen #rm-exitbig, #rm-screen.rm-big-screen #rm-exitbig { display: block; }
+/* screen share options: turn, fill, picture, pause */
+.rm-shareopts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.rm-shareopts .btn, .rm-shareopts select { flex: 1 1 140px; min-height: 42px; }
+.rm-shareopts select { border-radius: 10px; border: 1px solid var(--border, #d0d7e2); padding: 0 10px; background: var(--surface, #fff); color: inherit; font: inherit; }
+.rm-shareopts .btn.on { background: #2563eb; color: #fff; border-color: #2563eb; }

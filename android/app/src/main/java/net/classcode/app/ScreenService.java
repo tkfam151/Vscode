@@ -22,6 +22,7 @@ import android.os.IBinder;
 import android.os.Looper;
 import android.os.SystemClock;
 import android.util.DisplayMetrics;
+import android.view.Display;
 import android.view.WindowManager;
 
 import java.io.ByteArrayOutputStream;
@@ -36,9 +37,9 @@ public class ScreenService extends Service {
     static final String EXTRA_RESULT = "result", EXTRA_DATA = "data", ACTION_STOP = "net.classcode.app.STOP_SCREEN";
     static volatile ScreenService instance;
 
-    private static final int LONG_SIDE = 960;     // pixels on the longer side of each frame
+    private static final int LONG_SIDE = 800;     // pixels on the longer side of each frame
     private static final long FRAME_MS = 70;      // at most about 14 frames a second
-    private static final int QUALITY = 55;        // JPEG quality
+    private static final int QUALITY = 45;        // JPEG quality
 
     private MediaProjection projection;
     private VirtualDisplay display;
@@ -49,6 +50,7 @@ public class ScreenService extends Service {
     private Bitmap rowBitmap;
     private long lastFrame;
     private boolean surfaceOn;
+    private DisplayManager.DisplayListener turned;
     private final ByteArrayOutputStream jpeg = new ByteArrayOutputStream(64 * 1024);
 
     static boolean running() {
@@ -73,10 +75,21 @@ public class ScreenService extends Service {
             stop();
             return START_NOT_STICKY;
         }
-        Notification n = notification();
-        if (Build.VERSION.SDK_INT >= 29) startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION);
-        else startForeground(1, n);
         if (display != null) return START_NOT_STICKY;
+        if (intent.getIntExtra(EXTRA_RESULT, 0) != android.app.Activity.RESULT_OK || intent.getParcelableExtra(EXTRA_DATA) == null) {
+            refused("Android didn't give permission to record the screen.");
+            return START_NOT_STICKY;
+        }
+        try {
+            Notification n = notification();
+            if (Build.VERSION.SDK_INT >= 29) startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION);
+            else startForeground(1, n);
+        } catch (Throwable t) {
+            // Some TVs (a Chromecast with Google TV on Android 14) never really grant screen recording,
+            // so Android refuses to start it. Say so on the app's page instead of stopping the app.
+            refused("This TV doesn't let apps record its screen, so screen view can't turn on here. Phones can still tap the board, and teachers can still touch anywhere.");
+            return START_NOT_STICKY;
+        }
         try {
             int result = intent.getIntExtra(EXTRA_RESULT, 0);
             Intent data = intent.getParcelableExtra(EXTRA_DATA);
@@ -105,14 +118,32 @@ public class ScreenService extends Service {
             reader.setOnImageAvailableListener(this::onImage, handler);
             display = projection.createVirtualDisplay("ClassCode screen view", width, height, m2.densityDpi,
                     DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR, null, null, handler);
+            // when the screen turns (a game goes sideways), the picture turns with it
+            turned = new DisplayManager.DisplayListener() {
+                @Override public void onDisplayAdded(int id) {}
+                @Override public void onDisplayRemoved(int id) {}
+                @Override public void onDisplayChanged(int id) {
+                    if (id == Display.DEFAULT_DISPLAY) reshape();
+                }
+            };
+            ((DisplayManager) getSystemService(DISPLAY_SERVICE)).registerDisplayListener(turned, handler);
             instance = this;
             surfaceOn = false;
             handler.post(this::updateSurface);
             BoardService.screenChanged(true);
-        } catch (Exception e) {
-            stop();
+        } catch (Throwable e) {
+            refused("Screen view couldn't start: " + e.getMessage());
         }
         return START_NOT_STICKY;
+    }
+
+    /** Why screen view didn't turn on last time (shown on the app's page), or null. */
+    static volatile String problem;
+
+    private void refused(String why) {
+        problem = why;
+        BoardService.log(this, "screen view: " + why);
+        stop();
     }
 
     private Notification notification() {
@@ -134,6 +165,30 @@ public class ScreenService extends Service {
                 .build();
     }
 
+    /** The screen turned: make the picture the new way round (runs on the frame thread). */
+    private void reshape() {
+        try {
+            if (display == null) return;
+            DisplayMetrics m = new DisplayMetrics();
+            ((WindowManager) getSystemService(WINDOW_SERVICE)).getDefaultDisplay().getRealMetrics(m);
+            float scale = Math.min(1f, LONG_SIDE / (float) Math.max(m.widthPixels, m.heightPixels));
+            int w = Math.max(2, Math.round(m.widthPixels * scale) & ~1);
+            int h = Math.max(2, Math.round(m.heightPixels * scale) & ~1);
+            if (w == width && h == height) return;
+            ImageReader old = reader;
+            width = w;
+            height = h;
+            rowBitmap = null;
+            reader = ImageReader.newInstance(w, h, PixelFormat.RGBA_8888, 2);
+            reader.setOnImageAvailableListener(this::onImage, handler);
+            display.resize(w, h, m.densityDpi);
+            if (surfaceOn) display.setSurface(reader.getSurface());
+            if (old != null) old.close();
+        } catch (Throwable e) {
+            BoardService.log(this, "screen view: couldn't turn the picture: " + e.getMessage());
+        }
+    }
+
     /** Only draw frames while someone is watching. */
     private void updateSurface() {
         if (display == null) return;
@@ -152,14 +207,15 @@ public class ScreenService extends Service {
             if (!surfaceOn || now - lastFrame < FRAME_MS) return;
             lastFrame = now;
             Image.Plane plane = img.getPlanes()[0];
+            int w = img.getWidth(), h = img.getHeight();
             int rowPixels = plane.getRowStride() / plane.getPixelStride();
-            if (rowBitmap == null || rowBitmap.getWidth() != rowPixels) {
-                rowBitmap = Bitmap.createBitmap(rowPixels, height, Bitmap.Config.ARGB_8888);
+            if (rowBitmap == null || rowBitmap.getWidth() != rowPixels || rowBitmap.getHeight() != h) {
+                rowBitmap = Bitmap.createBitmap(rowPixels, h, Bitmap.Config.ARGB_8888);
             }
             ByteBuffer buffer = plane.getBuffer();
             buffer.rewind();
             rowBitmap.copyPixelsFromBuffer(buffer);
-            Bitmap frame = rowPixels == width ? rowBitmap : Bitmap.createBitmap(rowBitmap, 0, 0, width, height);
+            Bitmap frame = rowPixels == w ? rowBitmap : Bitmap.createBitmap(rowBitmap, 0, 0, w, h);
             jpeg.reset();
             frame.compress(Bitmap.CompressFormat.JPEG, QUALITY, jpeg);
             if (frame != rowBitmap) frame.recycle();
@@ -173,6 +229,13 @@ public class ScreenService extends Service {
 
     void stop() {
         boolean was = display != null;
+        if (turned != null) {
+            try {
+                ((DisplayManager) getSystemService(DISPLAY_SERVICE)).unregisterDisplayListener(turned);
+            } catch (Exception ignored) {
+            }
+            turned = null;
+        }
         if (display != null) display.release();
         display = null;
         if (reader != null) reader.close();
@@ -189,8 +252,12 @@ public class ScreenService extends Service {
         handler = null;
         if (instance == this) instance = null;
         if (was) BoardService.screenChanged(false);
-        if (Build.VERSION.SDK_INT >= 24) stopForeground(STOP_FOREGROUND_REMOVE);
-        else stopForeground(true);
+        try {
+            if (Build.VERSION.SDK_INT >= 24) stopForeground(STOP_FOREGROUND_REMOVE);
+            else stopForeground(true);
+        } catch (Throwable ignored) {
+            // it never became a foreground service
+        }
         stopSelf();
         BoardService.changed();
     }
