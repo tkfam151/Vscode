@@ -225,7 +225,7 @@ final class RealtimeLink {
                 JSONObject info = listener.info();
                 if (p != null && p.has("t")) info.put("t", p.get("t"));
                 announce(info);
-            } else if ((kind.equals("share") || kind.equals("sf") || kind.equals("ss")) && p != null) {
+            } else if ((kind.equals("share") || kind.equals("sf") || kind.equals("ss") || kind.equals("view") || kind.equals("vt") || kind.equals("vs")) && p != null) {
                 listener.onShare(kind, p, this);
             }
         } else if ((event.equals("phx_error") || event.equals("phx_close")) && ours) {

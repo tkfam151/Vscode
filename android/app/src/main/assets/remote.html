@@ -36,6 +36,10 @@
   #code { font: inherit; font-size: 2rem; letter-spacing: .2em; text-transform: uppercase; text-align: center; padding: 10px; border: 1px solid var(--line); border-radius: 12px; width: 100%; -webkit-user-select: text; user-select: text; }
   #msg { color: #dc2626; min-height: 1.4em; margin: 0; }
   label.pick { display: flex; align-items: center; gap: 8px; font-size: .95rem; }
+  .pad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; max-width: 280px; width: 100%; margin: 0 auto; }
+  .pad .btn { min-height: 50px; font-size: 1.2rem; }
+  #screenwrap:fullscreen { background: #000; }
+  #screenwrap.full { position: fixed; inset: 0; z-index: 50; background: #000; }
   [hidden] { display: none !important; }
 </style>
 </head>
@@ -74,6 +78,12 @@
     <button class="btn" type="button" data-key="home">● Home</button>
     <button class="btn" type="button" data-key="recents">▢ Apps</button>
   </div>
+  <div class="pad" id="pad" hidden>
+    <span></span><button class="btn" type="button" data-key="dpad_up" aria-label="Up">▲</button><span></span>
+    <button class="btn" type="button" data-key="dpad_left" aria-label="Left">◀</button><button class="btn primary" type="button" data-key="dpad_ok">OK</button><button class="btn" type="button" data-key="dpad_right" aria-label="Right">▶</button>
+    <span></span><button class="btn" type="button" data-key="dpad_down" aria-label="Down">▼</button><span></span>
+  </div>
+  <button class="btn" type="button" id="land" hidden>⛶ Landscape full screen</button>
   <p class="muted" id="guestnote">Teachers, admins and owners: sign in at <b>classcode.net/remote</b> and tap <b>⚡ Faster</b> to see the board's screen and touch anywhere.</p>
 </main>
 
@@ -147,7 +157,7 @@
   function showFrame(blob) {
     var url = URL.createObjectURL(blob);
     var img = $('shot');
-    img.onload = function () { if (lastUrl && lastUrl !== url) URL.revokeObjectURL(lastUrl); lastUrl = url; screenMsg(); };
+    img.onload = function () { if (lastUrl && lastUrl !== url) URL.revokeObjectURL(lastUrl); lastUrl = url; screenMsg(); var r = img.naturalWidth / img.naturalHeight; if (r && Math.abs(r - (shotRatio || 0)) > 0.01) { shotRatio = r; fit(); } };
     img.src = url;
   }
 
@@ -165,7 +175,7 @@
   }
   function showStaff() {
     $('who').textContent = '👩‍🏫 Teacher';
-    $('tabs').hidden = false; $('stafftools').hidden = $('screenwrap').hidden; $('keys').hidden = false; $('guestnote').hidden = true;
+    $('tabs').hidden = false; $('stafftools').hidden = $('screenwrap').hidden; $('keys').hidden = false; $('pad').hidden = false; $('land').hidden = false; $('guestnote').hidden = true;
     showSpot();
     screenMsg();
     if (load('cc-tab', 'screen') === 'screen') tab(true);
@@ -256,10 +266,11 @@
   });
 
   // ------------------------------------------------- screen (staff only) --
+  var shotRatio = 0;
   function fit() {
     var wrap = $('screenwrap');
     if (wrap.hidden) return;
-    var ratio = board.w / board.h || 16 / 9;
+    var ratio = shotRatio || board.w / board.h || 16 / 9; // the picture turns when the board's screen turns
     var w = wrap.clientWidth, h = w / ratio;
     if (h > wrap.clientHeight) { h = wrap.clientHeight; w = h * ratio; }
     $('screen').style.width = Math.floor(w) + 'px';
@@ -313,6 +324,19 @@
   Array.prototype.forEach.call(document.querySelectorAll('[data-key]'), function (b) {
     b.onclick = function () { buzz(); send(b.getAttribute('data-key')); };
   });
+
+  // ⛶ the board's screen fills the phone sideways (games like Geometry Dash); Back leaves
+  $('land').onclick = function () {
+    var w = $('screenwrap');
+    if (w.hidden) $('t-screen').click();
+    if (w.requestFullscreen) {
+      w.requestFullscreen().then(function () {
+        if (screen.orientation && screen.orientation.lock) screen.orientation.lock('landscape').catch(function () {});
+        setTimeout(fit, 300);
+      }).catch(function () { w.classList.toggle('full'); setTimeout(fit, 100); });
+    } else { w.classList.toggle('full'); setTimeout(fit, 100); }
+  };
+  document.addEventListener('fullscreenchange', function () { setTimeout(fit, 200); });
 
   document.addEventListener('contextmenu', function (e) { e.preventDefault(); });
   document.addEventListener('visibilitychange', function () { if (!document.hidden) { getInfo(); ping(); } });

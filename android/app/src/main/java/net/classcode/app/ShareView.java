@@ -54,6 +54,10 @@ final class ShareView {
     }
 
     /** The key announced with the board's name, or null if sharing can't work here. */
+    ShareCrypto crypto() {
+        return crypto;
+    }
+
     String publicKey() {
         return crypto == null ? null : Base64.encodeToString(crypto.publicKey(), Base64.NO_WRAP);
     }
