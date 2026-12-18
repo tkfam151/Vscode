@@ -3246,7 +3246,6 @@ p.cc-loading:not(.small)::after { content: ''; display: block; height: 52px; max
 .sm-page { border: 2px solid #4dabf7; border-radius: 8px; padding: 6px 10px; font-size: 0.85em; }
 .sm-page.orphan { border-color: #f59f00; border-style: dashed; }
 .sm-page.home { border-color: #2b8a3e; }
-<<<<<<< HEAD
 
 /* Grid areas, transitions and SQL joins */
 .ga-stage { display: grid; gap: 6px; margin: 8px 0; min-height: 200px; grid-auto-rows: minmax(44px, auto); }
@@ -3262,7 +3261,7 @@ p.cc-loading:not(.small)::after { content: ''; display: block; height: 52px; max
 .jn-wrap tr.hit td { background: rgba(43, 138, 62, 0.15); }
 .jn-null { color: #c92a2a; font-style: italic; }
 .py-step { white-space: pre; text-align: left; }
-=======
+
 /* 🌍 ClassCode Remote: see and touch the board from any network */
 #rm-view { width: 100%; }
 #rm-viewer { display: flex; flex-direction: column; gap: 10px; }
@@ -3280,4 +3279,3 @@ p.cc-loading:not(.small)::after { content: ''; display: block; height: 52px; max
 .rm-shareopts .btn, .rm-shareopts select { flex: 1 1 140px; min-height: 42px; }
 .rm-shareopts select { border-radius: 10px; border: 1px solid var(--border, #d0d7e2); padding: 0 10px; background: var(--surface, #fff); color: inherit; font: inherit; }
 .rm-shareopts .btn.on { background: #2563eb; color: #fff; border-color: #2563eb; }
->>>>>>> origin/claude/festive-hamilton-hrlaiu
