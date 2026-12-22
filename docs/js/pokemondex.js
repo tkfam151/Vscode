@@ -61,9 +61,21 @@ const setsOf = async (l) => (await api(`/${l}/sets`)) || [];
 const setIdOf = (cardId) => cardId.slice(0, cardId.lastIndexOf('-'));
 
 // some Thai cards have no picture on TCGdex: the Japanese card with the same id looks the same
+// (one list per set: the Japanese set with the same id, card number -> picture)
+const numKey = (localId) => String(localId || '').replace(/^0+(?=\d)/, '').toLowerCase();
+async function jaPictures(setId) {
+  try {
+    const set = await api(`/ja/sets/${enc(setId)}`);
+    return new Map((set?.cards || []).filter((c) => c.image).map((c) => [numKey(c.localId), c.image]));
+  } catch {
+    return new Map();
+  }
+}
 async function pictureFor(l, card) {
   if (card.image) return card.image;
   if (l !== 'ja') {
+    const fromSet = (await jaPictures(setIdOf(card.id))).get(numKey(card.localId));
+    if (fromSet) return fromSet;
     try {
       const ja = await api(`/ja/cards/${enc(card.id)}`);
       if (ja?.image) return ja.image;
@@ -71,6 +83,8 @@ async function pictureFor(l, card) {
   }
   return '';
 }
+// no card picture anywhere (a few Asia-only sets): the Pokémon's own artwork instead
+const artwork = (n) => `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/${n}.png`;
 
 // Pokémon names and pictures for the Pokédex (PokéAPI), kept on the device
 let names = store.get('classcode_dex_names', null);
@@ -133,7 +147,7 @@ async function removeCard(key) {
 
 async function addCard(cand) {
   const full = (await api(`/${cand.lang}/cards/${enc(cand.id)}`)) || cand;
-  const image = await pictureFor(cand.lang, full);
+  const image = full.image || cand.image || (await pictureFor(cand.lang, { ...full, id: cand.id }));
   const key = cardKey(cand.lang, cand.id);
   const old = cards.find((x) => x.key === key);
   const c = await saveCard({ key, name: full.name || cand.name, set: full.set?.name || cand.setName || '', localId: full.localId || cand.localId, dex: full.dexId || [], image, qty: (old?.qty || 0) + 1, addedAt: old?.addedAt });
@@ -185,7 +199,7 @@ function signInView() {
 
 function nav() {
   document.querySelector('.dx-nav')?.remove();
-  const items = [['scan', '📷', 'Scan'], ['binder', '📒', 'Binder'], ['dex', '🔢', 'Pokédex']];
+  const items = [['scan', '📷', 'Scan'], ['sets', '📚', 'Sets'], ['binder', '📒', 'Binder'], ['dex', '🔢', 'Pokédex']];
   document.body.append(h('nav', { class: 'dx-nav', 'aria-label': 'Pokédex' },
     items.map(([id, icon, label]) => h('button', { type: 'button', class: tab === id ? 'on' : '', 'aria-current': tab === id ? 'page' : null, onclick: () => go(id) }, h('b', {}, icon), label))));
 }
@@ -200,6 +214,7 @@ function show() {
   if (tab !== 'scan') stopCamera();
   if (tab === 'binder') return binderView();
   if (tab === 'dex') return dexView();
+  if (tab === 'sets') return setsView();
   return scanView();
 }
 
@@ -430,9 +445,13 @@ async function search(q) {
   }
 }
 
-function cardPic(image, alt, size = 'low') {
+function cardPic(image, alt, size = 'low', dex = null) {
   const src = imageUrl(image, size);
-  return src ? h('img', { src, alt, loading: 'lazy', decoding: 'async' }) : h('div', { class: 'dx-ph' }, alt);
+  if (src) return h('img', { src, alt, loading: 'lazy', decoding: 'async' });
+  const n = Number(dex);
+  return Number.isInteger(n) && n >= 1 && n <= DEX_MAX
+    ? h('div', { class: 'dx-ph dx-art' }, h('img', { src: artwork(n), alt: '', loading: 'lazy' }), h('span', {}, alt))
+    : h('div', { class: 'dx-ph' }, alt);
 }
 function showResults(found) {
   put(results, found.map((c) => {
@@ -475,7 +494,7 @@ function binderView() {
       if (!c) return h('div', { class: 'dx-pocket', 'aria-hidden': 'true' });
       const src = imageUrl(c.image);
       return h('button', { class: 'dx-pocket', type: 'button', 'aria-label': `${c.name}, ${c.set} ${c.localId}`, onclick: () => cardDialog(c, draw) },
-        src ? h('img', { src, alt: '', loading: 'lazy', decoding: 'async' }) : h('span', { class: 'n' }, c.name),
+        src ? h('img', { src, alt: '', loading: 'lazy', decoding: 'async' }) : cardPic('', c.name, 'low', (c.dex || [])[0]),
         (c.qty || 1) > 1 && h('span', { class: 'q' }, `×${c.qty}`));
     }))));
     put(pager,
@@ -523,7 +542,7 @@ function cardDialog(c, after) {
     }
   };
   const dlg = h('dialog', { class: 'dx-dialog', onclose: () => dlg.remove() },
-    imageUrl(c.image, 'high') ? h('img', { class: 'big', src: imageUrl(c.image, 'high'), alt: c.name }) : h('div', { class: 'dx-ph big' }, c.name),
+    imageUrl(c.image, 'high') ? h('img', { class: 'big', src: imageUrl(c.image, 'high'), alt: c.name }) : cardPic('', c.name, 'low', (c.dex || [])[0]),
     h('h2', { style: 'margin:10px 0 2px' }, c.name),
     h('p', { class: 'muted', style: 'margin:0' }, `${c.set} · ${c.localId} · ${LANGS.find(([x]) => x === l)?.[1] || l}${(c.dex || []).length ? ` · #${String(c.dex[0]).padStart(4, '0')}` : ''}`),
     h('div', { class: 'dx-qty' }, h('button', { class: 'btn', type: 'button', 'aria-label': 'One fewer', onclick: () => change(-1) }, '−'), qty, h('button', { class: 'btn', type: 'button', 'aria-label': 'One more', onclick: () => change(1) }, '＋')),
@@ -580,8 +599,74 @@ function slotDialog(n, mine, enName) {
   const dlg = h('dialog', { class: 'dx-dialog', onclose: () => dlg.remove() },
     h('h2', { style: 'margin:0 0 8px' }, `#${String(n).padStart(4, '0')} ${enName || mine[0].name}`),
     h('div', { class: 'dx-results' }, mine.map((c) => h('button', { type: 'button', class: 'dx-res', style: 'cursor:pointer;font:inherit;color:inherit', onclick: () => (dlg.close(), cardDialog(c, dexView)) },
-      cardPic(c.image, c.name), h('div', { class: 't' }, c.name), h('div', { class: 's' }, `${c.set} · ${c.localId}${(c.qty || 1) > 1 ? ` · ×${c.qty}` : ''}`)))),
+      cardPic(c.image, c.name, 'low', n), h('div', { class: 't' }, c.name), h('div', { class: 's' }, `${c.set} · ${c.localId}${(c.qty || 1) > 1 ? ` · ×${c.qty}` : ''}`)))),
     h('div', { class: 'dx-scanrow' }, h('button', { class: 'btn primary', type: 'button', onclick: () => dlg.close() }, 'Done')));
   document.body.append(dlg);
   dlg.showModal();
+}
+
+// ------------------------------------------------------------------ sets --
+// every card of a set with its picture, the ones you have ticked, and a + to add one
+async function setsView() {
+  const l = lang;
+  const chosen = store.get(`classcode_dex_set_${l}`, '');
+  const pick = h('select', { 'aria-label': 'Set', onchange: (e) => (store.set(`classcode_dex_set_${l}`, e.target.value), setsView()) }, h('option', { value: '' }, 'Loading sets…'));
+  const body = h('div', {}, h('p', { class: 'muted' }, 'Loading…'));
+  put(root,
+    notes(),
+    h('div', { class: 'dx-head' }, h('h1', {}, 'Card sets'), h('span', { class: 'spacer' })),
+    h('div', { class: 'dx-langs', role: 'group', 'aria-label': 'Card language' },
+      LANGS.map(([id, label]) => h('button', { type: 'button', class: `btn${l === id ? ' on' : ''}`, 'aria-pressed': String(l === id), onclick: () => { lang = id; store.set('classcode_dex_lang', id); setsView(); } }, label))),
+    h('div', { class: 'dx-search' }, pick),
+    body);
+  let sets = [];
+  try {
+    sets = [...(await setsOf(l))].filter((s) => (s.cardCount?.total || 0) > 0).reverse();
+  } catch (e) {
+    return put(body, h('p', { class: 'error' }, e.message || String(e)));
+  }
+  if (tab !== 'sets' || lang !== l) return;
+  const id = sets.some((s) => s.id === chosen) ? chosen : sets[0]?.id;
+  put(pick, sets.map((s) => h('option', { value: s.id, selected: s.id === id }, `${s.name} (${s.id}) · ${s.cardCount?.total || 0}`)));
+  if (!id) return put(body, h('p', { class: 'muted' }, 'No sets in this language.'));
+  let set;
+  try {
+    set = await api(`/${l}/sets/${enc(id)}`);
+  } catch (e) {
+    return put(body, h('p', { class: 'error' }, e.message || String(e)));
+  }
+  if (tab !== 'sets' || lang !== l) return;
+  const list = set?.cards || [];
+  const pics = l === 'ja' ? new Map() : await jaPictures(id);
+  const owned = () => list.filter((c) => cards.some((x) => x.key === cardKey(l, c.id))).length;
+  const count = h('strong', { class: 'dx-big' }, `${owned()} / ${list.length}`);
+  const which = store.get('classcode_dex_setshow', 'all');
+  put(body,
+    h('div', { class: 'dx-head' }, h('span', { class: 'muted' }, set.name), h('span', { class: 'spacer' }), count),
+    h('div', { class: 'dx-bar' }, h('i', { style: `width:${list.length ? ((100 * owned()) / list.length).toFixed(1) : 0}%` })),
+    h('div', { class: 'dx-chips', role: 'group', 'aria-label': 'Show' },
+      [['all', 'All'], ['have', 'I have'], ['miss', 'Missing']].map(([v, label]) => h('button', { type: 'button', class: `btn${which === v ? ' on' : ''}`, onclick: () => (store.set('classcode_dex_setshow', v), setsView()) }, label))),
+    h('div', { class: 'dx-results' }, list.filter((c) => {
+      const have = cards.some((x) => x.key === cardKey(l, c.id));
+      return which === 'all' || (which === 'have' ? have : !have);
+    }).map((c) => {
+      const image = c.image || pics.get(numKey(c.localId)) || '';
+      const have = () => cards.find((x) => x.key === cardKey(l, c.id));
+      const tile = h('div', { class: `dx-res${have() ? ' have' : ''}` });
+      const btn = h('button', { class: 'btn primary dx-red', type: 'button', onclick: async () => {
+        btn.disabled = true;
+        try {
+          const saved = await addCard({ ...c, image, lang: l, setName: set.name });
+          btn.textContent = `＋ Add another (${saved.qty})`;
+          tile.classList.add('have');
+          count.textContent = `${owned()} / ${list.length}`;
+        } catch (e) {
+          toast(e.message || String(e));
+        } finally {
+          btn.disabled = false;
+        }
+      } }, have() ? `＋ Add another (${have().qty})` : '＋ Add');
+      put(tile, cardPic(image, c.name), h('div', { class: 't' }, c.name), h('div', { class: 's' }, `${c.localId} / ${set.cardCount?.official || list.length}`), btn);
+      return tile;
+    })));
 }
