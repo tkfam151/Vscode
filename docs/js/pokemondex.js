@@ -681,9 +681,20 @@ async function search(q) {
   }
 }
 
+// a card's picture: JPG first, then PNG, then the Pokémon artwork (or its name) if neither loads
+function cardImg(image, alt, size = 'low', dex = null, attrs = {}) {
+  const img = h('img', { src: imageUrl(image, size), alt, decoding: 'async', ...attrs });
+  img.addEventListener('error', () => {
+    if (!img.dataset.tried) {
+      img.dataset.tried = '1';
+      img.src = imageUrl(image, size, 'png');
+    } else img.replaceWith(cardPic('', alt, size, dex));
+  });
+  return img;
+}
 function cardPic(image, alt, size = 'low', dex = null) {
   const src = imageUrl(image, size);
-  if (src) return h('img', { src, alt, loading: 'lazy', decoding: 'async' });
+  if (src) return cardImg(image, alt, size, dex);
   const n = Number(dex);
   return Number.isInteger(n) && n >= 1 && n <= DEX_MAX
     ? h('div', { class: 'dx-ph dx-art' }, h('img', { src: artwork(n), alt: '', loading: 'lazy' }), h('span', {}, alt))
@@ -730,7 +741,7 @@ function binderView() {
       if (!c) return h('div', { class: 'dx-pocket', 'aria-hidden': 'true' });
       const src = imageUrl(c.image);
       return h('button', { class: 'dx-pocket', type: 'button', 'aria-label': `${enOf(c.dex) || c.name}, ${c.set} ${c.localId}`, onclick: () => cardDialog(c, draw) },
-        src ? h('img', { src, alt: '', loading: 'lazy', decoding: 'async' }) : cardPic('', c.name, 'low', (c.dex || [])[0]),
+        src ? cardImg(c.image, '', 'low', (c.dex || [])[0]) : cardPic('', c.name, 'low', (c.dex || [])[0]),
         (c.qty || 1) > 1 && h('span', { class: 'q' }, `×${c.qty}`));
     }))));
     put(pager,
@@ -778,7 +789,7 @@ function cardDialog(c, after) {
     }
   };
   const dlg = h('dialog', { class: 'dx-dialog', onclose: () => dlg.remove() },
-    imageUrl(c.image, 'high') ? h('img', { class: 'big', src: imageUrl(c.image, 'high'), alt: c.name }) : cardPic('', c.name, 'low', (c.dex || [])[0]),
+    imageUrl(c.image, 'high') ? cardImg(c.image, c.name, 'high', (c.dex || [])[0], { class: 'big' }) : cardPic('', c.name, 'low', (c.dex || [])[0]),
     h('h2', { style: 'margin:10px 0 2px' }, enOf(c.dex) || c.name),
     enOf(c.dex) && enOf(c.dex) !== c.name && h('div', { class: 'muted' }, c.name),
     h('p', { class: 'muted', style: 'margin:0' }, `${c.set} · ${c.localId} · ${LANGS.find(([x]) => x === l)?.[1] || l}${(c.dex || []).length ? ` · #${String(c.dex[0]).padStart(4, '0')}` : ''}`),
@@ -824,7 +835,7 @@ async function dexView() {
       slots.push(h('button', { type: 'button', class: `dx-slot${mine ? ' have' : ''}`, 'aria-label': `${String(n).padStart(4, '0')} ${list[n - 1] || ''}${mine ? `, ${mine.length} card${mine.length === 1 ? '' : 's'}` : ', not caught yet'}`,
         onclick: () => (mine ? slotDialog(n, mine, list[n - 1]) : toast(`#${String(n).padStart(4, '0')} ${list[n - 1] || ''}: not in your collection yet`)) },
         h('div', { class: 'num' }, `#${String(n).padStart(4, '0')}`),
-        src ? h('img', { class: 'card', src, alt: '', loading: 'lazy', decoding: 'async' }) : h('img', { class: mine ? '' : 'miss', src: sprite(n), alt: '', loading: 'lazy', decoding: 'async' }),
+        src ? cardImg(mine.find((c) => c.image)?.image, '', 'low', n, { class: 'card' }) : h('img', { class: mine ? '' : 'miss', src: sprite(n), alt: '', loading: 'lazy', decoding: 'async' }),
         h('div', { class: 'nm' }, name)));
     }
     return slots.length ? [h('h2', { class: 'dx-gen' }, `Generation ${g}`), h('div', { class: 'dx-grid' }, slots)] : null;
