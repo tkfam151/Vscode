@@ -1753,7 +1753,7 @@ end $$;
 
 -- The version of this file, so the site's setup checklist can tell when it needs running again.
 create or replace function public.classcode_schema_version() returns int
-language sql immutable as $$ select 35 $$;
+language sql immutable as $$ select 36 $$;
 
 -- ---------------------------------------------------- published websites --
 
@@ -7685,3 +7685,59 @@ language sql security definer set search_path = '' as $$
 $$;
 revoke all on function public.ai_add_usage(uuid, date, integer) from public, anon, authenticated;
 grant execute on function public.ai_add_usage(uuid, date, integer) to service_role;
+
+-- ------------------------------------------- v36: 📇 Pokémon card Pokédex --
+-- classcode.net/pokemondex: every signed-in person (owner, teacher or student) keeps
+-- their own Pokémon card collection. One row per card (language + TCGdex card id,
+-- e.g. "th:SV2a-025") with how many copies they have. Only the owner of a row can
+-- read it; it is changed only through the two functions below.
+create table if not exists public.pokedex_cards (
+  user_id uuid not null references auth.users (id) on delete cascade,
+  card_key text not null check (card_key ~ '^(th|ja|en):[A-Za-z0-9_.\-]{2,60}$'),
+  name text not null default '' check (char_length(name) <= 80),
+  set_name text not null default '' check (char_length(set_name) <= 120),
+  local_id text not null default '' check (char_length(local_id) <= 20),
+  dex integer[] not null default '{}' check (cardinality(dex) <= 4),
+  image text not null default '' check (image = '' or image ~ '^https://assets\.tcgdex\.net/[A-Za-z0-9_./\-]{1,200}$'),
+  qty integer not null default 1 check (qty between 1 and 999),
+  added_at timestamptz not null default now(),
+  primary key (user_id, card_key)
+);
+alter table public.pokedex_cards enable row level security;
+drop policy if exists "read own pokedex cards" on public.pokedex_cards;
+create policy "read own pokedex cards" on public.pokedex_cards for select to authenticated using (user_id = (select auth.uid()));
+revoke all on public.pokedex_cards from anon, authenticated;
+grant select on public.pokedex_cards to authenticated;
+
+create or replace function public.pokedex_list() returns json
+language sql stable security definer set search_path = '' as $$
+  select coalesce(json_agg(json_build_object('key', c.card_key, 'name', c.name, 'set', c.set_name, 'localId', c.local_id,
+    'dex', c.dex, 'image', c.image, 'qty', c.qty, 'addedAt', c.added_at) order by c.added_at desc), '[]'::json)
+  from public.pokedex_cards c where c.user_id = (select auth.uid());
+$$;
+revoke all on function public.pokedex_list() from public, anon;
+grant execute on function public.pokedex_list() to authenticated;
+
+-- adds a card or changes how many copies; p_qty 0 takes it out of the collection
+create or replace function public.pokedex_save(p_key text, p_name text, p_set text, p_local text, p_dex integer[], p_image text, p_qty integer) returns void
+language plpgsql security definer set search_path = '' as $$
+declare v_me uuid := (select auth.uid());
+begin
+  if v_me is null then raise exception 'Sign in first'; end if;
+  if coalesce(p_qty, 0) <= 0 then
+    delete from public.pokedex_cards c where c.user_id = v_me and c.card_key = p_key;
+    return;
+  end if;
+  if not exists (select 1 from public.pokedex_cards c where c.user_id = v_me and c.card_key = p_key)
+     and (select count(*) from public.pokedex_cards c where c.user_id = v_me) >= 5000 then
+    raise exception 'Your collection has 5000 different cards, the most it can hold';
+  end if;
+  insert into public.pokedex_cards as c (user_id, card_key, name, set_name, local_id, dex, image, qty)
+  values (v_me, p_key, left(coalesce(p_name, ''), 80), left(coalesce(p_set, ''), 120), left(coalesce(p_local, ''), 20),
+          (select coalesce(array_agg(d), '{}') from (select d from unnest(coalesce(p_dex, '{}'::integer[])) d where d between 1 and 1025 limit 4) x),
+          coalesce(p_image, ''), least(p_qty, 999))
+  on conflict (user_id, card_key) do update set qty = excluded.qty, name = excluded.name, set_name = excluded.set_name,
+    local_id = excluded.local_id, dex = excluded.dex, image = excluded.image;
+end $$;
+revoke all on function public.pokedex_save(text, text, text, text, integer[], text, integer) from public, anon;
+grant execute on function public.pokedex_save(text, text, text, text, integer[], text, integer) to authenticated;

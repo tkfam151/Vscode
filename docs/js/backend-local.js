@@ -2951,6 +2951,25 @@ export function create({ tryDemo = false } = {}) {
       save(db);
     },
 
+    // 📇 Pokémon card Pokédex: each person's own cards
+    async pokedexCards() {
+      need();
+      return (load().pokedex || []).filter((x) => x.userId === me.id).map(({ userId, ...c }) => c).sort((a, b) => String(b.addedAt).localeCompare(String(a.addedAt)));
+    },
+    async pokedexSave(c) {
+      need();
+      const db = load();
+      db.pokedex ||= [];
+      const at = db.pokedex.findIndex((x) => x.userId === me.id && x.key === c.key);
+      if (!(c.qty > 0)) {
+        if (at >= 0) db.pokedex.splice(at, 1);
+      } else if (at >= 0) db.pokedex[at] = { ...db.pokedex[at], ...c, userId: me.id };
+      else {
+        if (db.pokedex.filter((x) => x.userId === me.id).length >= 5000) throw new Error('Your collection has 5000 different cards, the most it can hold');
+        db.pokedex.push({ ...c, userId: me.id, addedAt: c.addedAt || new Date().toISOString() });
+      }
+      save(db);
+    },
     // 🧷 my snippets
     async mySnippets() {
       need();
