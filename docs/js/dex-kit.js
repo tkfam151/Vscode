@@ -78,7 +78,8 @@ export const sameNumber = (localId, n) => {
 };
 
 /** a card's picture; TCGdex has no pictures for some Thai cards, so the caller passes another */
-export const imageUrl = (image, size = 'low') => (image && /^https:\/\/assets\.tcgdex\.net\//.test(image) ? `${image}/${size}.webp` : '');
+// JPG works on every phone (WebP is off in some iPhone settings, such as Lockdown Mode)
+export const imageUrl = (image, size = 'low', ext = 'jpg') => (image && /^https:\/\/assets\.tcgdex\.net\//.test(image) ? `${image}/${size}.${ext}` : '');
 
 /** the key a saved card is stored under: language + TCGdex card id, e.g. "th:SV2a-025" */
 export const cardKey = (lang, id) => `${lang}:${id}`;

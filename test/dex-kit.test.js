@@ -34,7 +34,7 @@ test('card numbers, keys and pictures', () => {
   assert.ok(sameNumber('025', 25));
   assert.ok(!sameNumber('125', 25));
   assert.ok(sameNumber('0', 0));
-  assert.equal(imageUrl('https://assets.tcgdex.net/ja/SV/SV2a/025'), 'https://assets.tcgdex.net/ja/SV/SV2a/025/low.webp');
+  assert.equal(imageUrl('https://assets.tcgdex.net/ja/SV/SV2a/025'), 'https://assets.tcgdex.net/ja/SV/SV2a/025/low.jpg');
   assert.equal(imageUrl('https://evil.example/x'), '');
   assert.equal(cardKey('th', 'SV2a-025'), 'th:SV2a-025');
   assert.deepEqual(keyParts('th:SV2a-025'), { lang: 'th', id: 'SV2a-025' });
