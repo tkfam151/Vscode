@@ -106,6 +106,12 @@ async function loadNames() {
   return names;
 }
 const sprite = (n) => `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/${n}.png`;
+// if raw.githubusercontent.com can't be reached (some networks block it), the same file from jsDelivr
+const viaCdn = (img) => img.addEventListener('error', () => {
+  if (img.dataset.cdn || !img.src.startsWith('https://raw.githubusercontent.com/PokeAPI/sprites/master/')) return;
+  img.dataset.cdn = '1';
+  img.src = img.src.replace('https://raw.githubusercontent.com/PokeAPI/sprites/master/', 'https://cdn.jsdelivr.net/gh/PokeAPI/sprites@master/');
+});
 
 // 🔤 English names on every card: a card's Pokédex number -> its English name
 const enOf = (dex) => {
@@ -697,7 +703,7 @@ function cardPic(image, alt, size = 'low', dex = null) {
   if (src) return cardImg(image, alt, size, dex);
   const n = Number(dex);
   return Number.isInteger(n) && n >= 1 && n <= DEX_MAX
-    ? h('div', { class: 'dx-ph dx-art' }, h('img', { src: artwork(n), alt: '', loading: 'lazy' }), h('span', {}, alt))
+    ? h('div', { class: 'dx-ph dx-art' }, (() => { const i = h('img', { src: artwork(n), alt: '' }); viaCdn(i); return i; })(), h('span', {}, alt))
     : h('div', { class: 'dx-ph' }, alt);
 }
 function showResults(found) {
@@ -835,7 +841,7 @@ async function dexView() {
       slots.push(h('button', { type: 'button', class: `dx-slot${mine ? ' have' : ''}`, 'aria-label': `${String(n).padStart(4, '0')} ${list[n - 1] || ''}${mine ? `, ${mine.length} card${mine.length === 1 ? '' : 's'}` : ', not caught yet'}`,
         onclick: () => (mine ? slotDialog(n, mine, list[n - 1]) : toast(`#${String(n).padStart(4, '0')} ${list[n - 1] || ''}: not in your collection yet`)) },
         h('div', { class: 'num' }, `#${String(n).padStart(4, '0')}`),
-        src ? cardImg(mine.find((c) => c.image)?.image, '', 'low', n, { class: 'card' }) : h('img', { class: mine ? '' : 'miss', src: sprite(n), alt: '', loading: 'lazy', decoding: 'async' }),
+        src ? cardImg(mine.find((c) => c.image)?.image, '', 'low', n, { class: 'card' }) : (() => { const i = h('img', { class: mine ? '' : 'miss', src: sprite(n), alt: '', loading: 'lazy', decoding: 'async' }); viaCdn(i); return i; })(),
         h('div', { class: 'nm' }, name)));
     }
     return slots.length ? [h('h2', { class: 'dx-gen' }, `Generation ${g}`), h('div', { class: 'dx-grid' }, slots)] : null;
