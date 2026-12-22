@@ -25,10 +25,10 @@ const h = (tag, attrs = {}, ...kids) => {
     else if (k === 'value') el.value = v;
     else el.setAttribute(k, v === true ? '' : v);
   }
-  for (const c of kids.flat()) if (c != null && c !== false) el.append(c);
+  for (const c of kids.flat(Infinity)) if (c != null && c !== false) el.append(c);
   return el;
 };
-const put = (el, ...kids) => el.replaceChildren(...kids.flat().filter((c) => c != null && c !== false));
+const put = (el, ...kids) => el.replaceChildren(...kids.flat(Infinity).filter((c) => c != null && c !== false));
 const store = {
   get: (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } },
   set: (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} },
@@ -592,7 +592,7 @@ async function dexView() {
     }
     return slots.length ? [h('h2', { class: 'dx-gen' }, `Generation ${g}`), h('div', { class: 'dx-grid' }, slots)] : null;
   });
-  put(grid, groups.some(Boolean) ? groups : h('p', { class: 'muted' }, which === 'have' ? 'No Pokémon caught here yet. Scan a card to start.' : 'You have every Pokémon here! 🎉'));
+  put(grid, groups.some(Boolean) ? groups.filter(Boolean).flat() : h('p', { class: 'muted' }, which === 'have' ? 'No Pokémon caught here yet. Scan a card to start.' : 'You have every Pokémon here! 🎉'));
 }
 
 function slotDialog(n, mine, enName) {
