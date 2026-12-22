@@ -236,21 +236,61 @@ function notes() {
 // ------------------------------------------------------------------ scan --
 let stream = null;
 let video = null;
+let autoOn = true; // read the camera picture again and again until a card is found
+let paused = false; // a card was found: wait for "Scan next card"
+let loopId = 0;
 function stopCamera() {
+  loopId++;
   stream?.getTracks().forEach((t) => t.stop());
   stream = null;
 }
 document.addEventListener('visibilitychange', () => { if (document.hidden) stopCamera(); else if (tab === 'scan' && me && video?.isConnected) startCamera(); });
+
+// iPhones list several back cameras; the "triple" or "dual wide" one switches lenses by itself
+// (so it can focus close up), so it is the best pick when there is one
+const camPick = () => store.get('classcode_dex_cam', '');
+async function backCameras() {
+  try {
+    return (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'videoinput' && d.label && !/front|user|facetime/i.test(d.label));
+  } catch {
+    return [];
+  }
+}
+const bestBack = (list) => list.find((d) => /triple/i.test(d.label)) || list.find((d) => /dual wide/i.test(d.label)) || list.find((d) => /dual/i.test(d.label)) || null;
 
 async function startCamera() {
   const cam = document.querySelector('.dx-cam');
   if (!cam) return;
   try {
     stopCamera();
-    stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1440 } }, audio: false });
+    const size = { width: { ideal: 3840 }, height: { ideal: 2160 } };
+    const open = (deviceId) => navigator.mediaDevices.getUserMedia({ audio: false, video: deviceId ? { deviceId: { exact: deviceId }, ...size } : { facingMode: { ideal: 'environment' }, ...size } });
+    let id = camPick();
+    stream = await open(id).catch(() => open(''));
+    // labels show only after the first permission: now pick the lens-switching camera if there is one
+    const list = await backCameras();
+    if (!id && bestBack(list) && stream.getVideoTracks()[0]?.getSettings().deviceId !== bestBack(list).deviceId) {
+      const better = await open(bestBack(list).deviceId).catch(() => null);
+      if (better) {
+        stream.getTracks().forEach((t) => t.stop());
+        stream = better;
+      }
+    }
+    const track = stream.getVideoTracks()[0];
+    // keep focusing (where the browser lets a page ask)
+    try {
+      const caps = track.getCapabilities?.() || {};
+      const adv = {};
+      if (caps.focusMode?.includes('continuous')) adv.focusMode = 'continuous';
+      if (caps.exposureMode?.includes('continuous')) adv.exposureMode = 'continuous';
+      if (Object.keys(adv).length) await track.applyConstraints({ advanced: [adv] });
+    } catch {}
     video.srcObject = stream;
     await video.play();
     cam.querySelector('.dx-off')?.remove();
+    camChooser(list, track.getSettings().deviceId);
+    paused = false;
+    if (autoOn) autoLoop();
   } catch (e) {
     cam.querySelector('.dx-off')?.remove();
     cam.append(h('div', { class: 'dx-off' },
@@ -259,14 +299,24 @@ async function startCamera() {
       h('button', { class: 'btn', type: 'button', onclick: startCamera }, 'Try again')));
   }
 }
+function camChooser(list, current) {
+  const box = document.querySelector('.dx-camsel');
+  if (!box) return;
+  if (list.length < 2) return put(box);
+  put(box, h('select', { 'aria-label': 'Camera', onchange: (e) => (store.set('classcode_dex_cam', e.target.value), startCamera()) },
+    h('option', { value: '' }, 'Camera: automatic'),
+    list.map((d) => h('option', { value: d.deviceId, selected: d.deviceId === current && !!camPick() }, d.label))));
+}
 
-let status, readOut, results;
+let status, readOut, results, scanBtn;
 function scanView() {
   video = h('video', { playsinline: true, muted: true, autoplay: true });
   video.muted = true;
-  status = h('p', { class: 'dx-status muted', role: 'status' }, 'Fill the yellow frame with the card, in good light, then press Scan.');
+  status = h('p', { class: 'dx-status muted', role: 'status' }, '');
   readOut = h('div', { class: 'dx-read' });
   results = h('div', { class: 'dx-results' });
+  scanBtn = h('button', { class: 'btn dx-scan', type: 'button', onclick: () => (paused || !autoOn ? resume() : ((autoOn = false), store.set('classcode_dex_auto', false), loopId++, setScanBtn())) });
+  autoOn = store.get('classcode_dex_auto', true);
   const photo = h('input', { type: 'file', accept: 'image/*', capture: 'environment', hidden: true, onchange: () => photo.files[0] && scanPhoto(photo.files[0]) });
   const q = h('input', { type: 'search', placeholder: 'Or type a name or number, e.g. พิคาชู or 025/165', 'aria-label': 'Search cards', enterkeyhint: 'search' });
   put(root,
@@ -275,17 +325,35 @@ function scanView() {
     h('div', { class: 'dx-langs', role: 'group', 'aria-label': 'Card language' },
       h('span', { class: 'muted small', style: 'align-self:center' }, 'My card is in'),
       LANGS.map(([id, label]) => h('button', { type: 'button', class: `btn${lang === id ? ' on' : ''}`, 'aria-pressed': String(lang === id), onclick: () => { lang = id; store.set('classcode_dex_lang', id); scanView(); } }, label))),
-    h('div', { class: 'dx-cam' }, video, h('div', { class: 'dx-guide' }, h('span', {}, 'card number here ↓'))),
-    h('div', { class: 'dx-scanrow' },
-      h('button', { class: 'btn dx-scan', type: 'button', onclick: scanFrame }, '◎ Scan'),
-      h('button', { class: 'btn', type: 'button', onclick: () => photo.click() }, '🖼 Take a photo'), photo),
-    status, readOut,
-    h('form', { class: 'dx-search', onsubmit: (e) => (e.preventDefault(), search(q.value)) }, q, h('button', { class: 'btn', type: 'submit' }, 'Find')),
-    results);
+    h('div', { class: 'dx-cam' }, video, h('div', { class: 'dx-guide' }, h('i', { class: 'dx-beam' }), h('span', {}, 'card number here ↓'))),
+    h('p', { class: 'muted small', style: 'text-align:center;margin:6px 0 0' }, 'Hold the phone about 20 cm away so the card is sharp, and fit the card in the frame.'),
+    h('div', { class: 'dx-scanrow' }, scanBtn, h('button', { class: 'btn', type: 'button', onclick: () => photo.click() }, '🖼 Take a photo'), photo),
+    h('div', { class: 'dx-camsel' }),
+    status, readOut, results,
+    h('form', { class: 'dx-search', onsubmit: (e) => (e.preventDefault(), search(q.value)) }, q, h('button', { class: 'btn', type: 'submit' }, 'Find')));
+  setScanBtn();
   startCamera();
 }
+function setScanBtn() {
+  if (!scanBtn) return;
+  const looking = autoOn && !paused;
+  scanBtn.textContent = paused ? '▶ Scan next card' : looking ? '⏸ Pause' : '◎ Auto scan';
+  document.querySelector('.dx-cam')?.classList.toggle('looking', looking);
+  if (looking) status.textContent = '🔎 Looking for the card number… it scans by itself.';
+  else if (!paused) status.textContent = 'Paused. Press Auto scan to start again.';
+}
+function resume() {
+  autoOn = true;
+  store.set('classcode_dex_auto', true);
+  paused = false;
+  put(results);
+  readOut.textContent = '';
+  setScanBtn();
+  if (stream) autoLoop();
+  else startCamera();
+}
 
-// the card inside the yellow frame -> a canvas of the bottom strip, big and high-contrast
+// the card inside the yellow frame, in the camera's own (full) resolution
 function guideCrop() {
   const cam = document.querySelector('.dx-cam'), g = document.querySelector('.dx-guide');
   const vw = video.videoWidth, vh = video.videoHeight;
@@ -295,19 +363,19 @@ function guideCrop() {
   const ox = (cr.width - vw * scale) / 2, oy = (cr.height - vh * scale) / 2;
   return { src: video, x: (gr.left - cr.left - ox) / scale, y: (gr.top - cr.top - oy) / scale, w: gr.width / scale, h: gr.height / scale };
 }
-function strip({ src, x, y, w, h: ht }, from = 0.8, to = 1.03) {
+// a band of the picture, big, grey and high-contrast for the text reader
+function strip({ src, x, y, w, h: ht }, from = 0.8, to = 1.03, W = 1600) {
   // keep the source box inside the picture (Safari draws nothing for a box that runs off it)
   const SW = src.videoWidth || src.width, SH = src.videoHeight || src.height;
   const x0 = Math.max(0, x), x1 = Math.min(SW, x + w);
   const y0 = Math.max(0, y + ht * from), y1 = Math.min(SH, y + ht * to);
   const sw = Math.max(1, x1 - x0), sh = Math.max(1, y1 - y0);
   const out = document.createElement('canvas');
-  const W = 1800;
   out.width = W;
   out.height = Math.max(40, Math.round((W * sh) / sw));
   const ctx = out.getContext('2d', { willReadFrequently: true });
+  ctx.imageSmoothingQuality = 'high';
   ctx.drawImage(src, x0, y0, sw, sh, 0, 0, out.width, out.height);
-  // grey, stretched contrast
   const img = ctx.getImageData(0, 0, out.width, out.height), d = img.data;
   let lo = 255, hi = 0;
   for (let i = 0; i < d.length; i += 4) {
@@ -330,6 +398,25 @@ function invert(canvas) {
   ctx.drawImage(canvas, 0, 0);
   return c;
 }
+// how sharp a picture is (bigger = sharper): the spread of the edges in a small grey copy
+function sharpness(canvas) {
+  const w = 320, ht = Math.max(8, Math.round((canvas.height * w) / canvas.width));
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = ht;
+  const ctx = c.getContext('2d', { willReadFrequently: true });
+  ctx.drawImage(canvas, 0, 0, w, ht);
+  const d = ctx.getImageData(0, 0, w, ht).data;
+  const g = (x, y) => d[(y * w + x) * 4];
+  let sum = 0, sq = 0, n = 0;
+  for (let y = 1; y < ht - 1; y++) for (let x = 1; x < w - 1; x++) {
+    const l = 4 * g(x, y) - g(x - 1, y) - g(x + 1, y) - g(x, y - 1) - g(x, y + 1);
+    sum += l;
+    sq += l * l;
+    n++;
+  }
+  return n ? sq / n - (sum / n) ** 2 : 0;
+}
 
 let ocrWorker = null;
 function loadScript(src) {
@@ -351,59 +438,131 @@ async function read(canvases) {
     const t = (await w.recognize(c)).data.text || '';
     text += `${t}\n`;
     const p = parseCardText(t);
-    if (p.number) return { parsed: p, text: t };
+    if (p.number && p.total) return { parsed: p, text: t };
   }
   return { parsed: parseCardText(text), text };
 }
 
+// 🔁 auto scan: read the frame again and again; stop when a card number matches a real card
 let busy = false;
-async function scanFrame() {
-  if (busy) return;
-  const crop = video && guideCrop();
-  if (!crop) return (status.textContent = 'The camera isn’t on yet. Allow the camera, or use Take a photo.');
-  await scanCanvas(crop);
+async function autoLoop() {
+  const my = ++loopId;
+  const live = () => my === loopId && autoOn && !paused && stream && tab === 'scan';
+  setScanBtn();
+  if (!ocrWorker) status.textContent = '🔎 Getting the card reader ready (a few seconds the first time)…';
+  try {
+    await reader();
+  } catch (e) {
+    status.textContent = e.message;
+    return;
+  }
+  setScanBtn();
+  let blurryTimes = 0, lastTry = '';
+  while (live()) {
+    const crop = guideCrop();
+    if (!crop) {
+      await new Promise((r) => setTimeout(r, 300));
+      continue;
+    }
+    const bottom = strip(crop);
+    if (sharpness(bottom) < 25) {
+      if (++blurryTimes >= 6) status.textContent = '📏 The picture is blurry: move the phone a little farther away (about 20 cm) and hold still, or use Take a photo.';
+      await new Promise((r) => setTimeout(r, 250));
+      continue;
+    }
+    blurryTimes = 0;
+    busy = true;
+    let got;
+    try {
+      got = await read([bottom, invert(bottom)]);
+    } finally {
+      busy = false;
+    }
+    if (!live()) return;
+    const p = got.parsed;
+    readOut.textContent = got.text.trim() ? `Seeing: ${got.text.trim().replace(/\s+/g, ' ').slice(0, 60)}` : '';
+    if (!p.number || !p.total) continue;
+    const tag = `${p.number}/${p.total}`;
+    status.textContent = `Number ${tag}${p.codes.length ? ` · set ${p.codes.join(', ')}` : ''}: checking…`;
+    // a number read the same way twice in a row, or one that matches a card, counts
+    const found = await findMatches(p);
+    if (!live()) return;
+    if (found) {
+      paused = true;
+      if (navigator.vibrate) navigator.vibrate(60);
+      setScanBtn();
+      showFound(found, p, true);
+      return;
+    }
+    status.textContent = lastTry === tag ? `No card ${tag} in the card lists yet. Keep the card still, or type it below.` : `🔎 Read ${tag}, no match yet: looking again…`;
+    lastTry = tag;
+  }
 }
+
 async function scanPhoto(file) {
   const img = await createImageBitmap(file).catch(() => null);
   if (!img) return (status.textContent = 'That picture didn’t open. Try another photo.');
-  // the photo is mostly the card: read its bottom, then all of it
-  await scanCanvas({ src: img, x: 0, y: 0, w: img.width, h: img.height }, true);
-}
-async function scanCanvas(crop, wholeToo = false) {
-  busy = true;
+  paused = true;
+  loopId++;
+  setScanBtn();
   put(results);
-  readOut.textContent = '';
-  status.textContent = ocrWorker ? '🔎 Reading the card number…' : '🔎 Getting the card reader ready (the first scan takes a few seconds)…';
+  status.textContent = ocrWorker ? '🔎 Reading the photo…' : '🔎 Getting the card reader ready (a few seconds the first time)…';
   try {
-    const bottom = strip(crop);
-    const tries = [bottom, invert(bottom), strip(crop, 0.86, 1.0)];
-    if (wholeToo) tries.push(strip(crop, 0, 1));
-    const { parsed, text } = await read(tries);
-    readOut.textContent = text.trim() ? `Read: ${text.trim().replace(/\s+/g, ' ').slice(0, 80)}` : '';
-    if (!parsed.number) {
-      status.textContent = 'I couldn’t read the card number. Hold the card flat with its bottom edge in the yellow strip, avoid glare, and try again, or type the number below.';
-      return;
+    const all = { src: img, x: 0, y: 0, w: img.width, h: img.height };
+    // the card can be anywhere in the photo: read it in overlapping bands, bottom first
+    const bands = [[0.78, 1], [0.6, 0.85], [0.42, 0.67], [0.25, 0.5], [0, 0.32]];
+    let text = '';
+    for (const [a, b] of bands) {
+      const s = strip(all, a, b, 2000);
+      const got = await read([s, invert(s)]);
+      text += ` ${got.text}`;
+      if (got.parsed.number && got.parsed.total) {
+        readOut.textContent = `Read: ${got.text.trim().replace(/\s+/g, ' ').slice(0, 60)}`;
+        const found = await findMatches(got.parsed);
+        if (found) return showFound(found, got.parsed, false);
+      }
     }
-    status.textContent = `Number ${parsed.number}${parsed.total ? `/${parsed.total}` : ''}${parsed.codes.length ? ` · set ${parsed.codes.join(', ')}` : ''}: finding the card…`;
-    await showMatches(parsed);
+    readOut.textContent = text.trim() ? `Read: ${text.trim().replace(/\s+/g, ' ').slice(0, 80)}` : '';
+    status.textContent = 'I couldn’t find a card number in that photo. Take it closer, flat and without glare, or type the number below.';
   } catch (e) {
     status.textContent = e.message || String(e);
-  } finally {
-    busy = false;
   }
 }
 
 // a card number -> the cards it could be, in the chosen language first, then the others
-async function showMatches(parsed) {
+async function findMatches(parsed) {
   const order = [lang, ...LANGS.map(([l]) => l).filter((l) => l !== lang)];
   for (const l of order) {
-    const found = await matchesIn(l, parsed);
-    if (found.length) {
-      const label = LANGS.find(([x]) => x === l)[1];
-      status.textContent = found.length === 1 ? `Is this your card? (${label})` : `${found.length} cards have this number (${label}). Tap yours.`;
-      return showResults(found);
-    }
+    const found = await matchesIn(l, parsed).catch(() => []);
+    if (found.length) return { l, found };
   }
+  return null;
+}
+async function showFound({ l, found }, parsed, auto) {
+  const label = LANGS.find(([x]) => x === l)[1];
+  // exactly one card fits and its set code was read too: add it straight away
+  if (auto && found.length === 1 && parsed.codes.some((c) => c.toLowerCase() === setIdOf(found[0].id).toLowerCase())) {
+    showResults(found);
+    try {
+      const saved = await addCard(found[0]);
+      status.textContent = `✅ Added ${saved.name} (${label}). Press Scan next card for the next one.`;
+      results.querySelector('.dx-res .btn')?.replaceChildren(`＋ Add another (${saved.qty})`);
+      updateCount();
+    } catch (e) {
+      status.textContent = e.message || String(e);
+    }
+    return;
+  }
+  status.textContent = found.length === 1 ? `Found it (${label}). Tap Add to keep it.` : `${found.length} cards have number ${parsed.number}${parsed.total ? `/${parsed.total}` : ''} (${label}). Tap Add on yours.`;
+  showResults(found);
+}
+const updateCount = () => {
+  const el = document.querySelector('.dx-count');
+  if (el) el.textContent = `${cards.length} card${cards.length === 1 ? '' : 's'}`;
+};
+async function showMatches(parsed) {
+  const got = await findMatches(parsed);
+  if (got) return showFound(got, parsed, false);
   status.textContent = `No card ${parsed.number}${parsed.total ? `/${parsed.total}` : ''} in the card lists. Check the number, or search by name below.`;
 }
 async function matchesIn(l, parsed) {
@@ -422,6 +581,9 @@ async function matchesIn(l, parsed) {
 async function search(q) {
   q = String(q || '').trim();
   if (!q) return;
+  paused = true;
+  loopId++;
+  setScanBtn();
   put(results);
   const typed = parseTyped(q);
   if (typed) {
@@ -463,7 +625,7 @@ function showResults(found) {
       try {
         const saved = await addCard(c);
         btn.textContent = `✓ Added (${saved.qty})`;
-        document.querySelector('.dx-count') && (document.querySelector('.dx-count').textContent = `${cards.length} card${cards.length === 1 ? '' : 's'}`);
+        updateCount();
       } catch (e) {
         toast(e.message || String(e));
       } finally {
