@@ -1013,6 +1013,13 @@ export function create(url, anonKey) {
     async deleteLessonLog(id) {
       ok(await sb.rpc('delete_lesson_log', { p_id: id }));
     },
+    // 📇 Pokémon card Pokédex (classcode.net/pokemondex): each person's own cards
+    async pokedexCards() {
+      return ok(await sb.rpc('pokedex_list')) || [];
+    },
+    async pokedexSave(c) {
+      ok(await sb.rpc('pokedex_save', { p_key: c.key, p_name: c.name || '', p_set: c.set || '', p_local: c.localId || '', p_dex: c.dex || [], p_image: c.image || '', p_qty: c.qty }));
+    },
     // 🧷 my snippets
     async mySnippets() {
       return ok(await sb.rpc('my_snippet_list')) || [];
