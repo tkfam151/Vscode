@@ -1,0 +1,16 @@
+{
+  "id": "pokemondex",
+  "name": "ClassCode Pokédex",
+  "short_name": "Pokédex",
+  "description": "Scan your Pokémon cards and see them in a binder and a Pokédex.",
+  "start_url": "./pokemondex",
+  "scope": "./pokemondex",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#f4f6fb",
+  "theme_color": "#dc2626",
+  "icons": [
+    { "src": "dex-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "dex-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}

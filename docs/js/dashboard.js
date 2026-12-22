@@ -1791,6 +1791,10 @@ function render() {
       location.replace('party');
       return;
     }
+    if (next === 'pokemondex') {
+      location.replace('pokemondex');
+      return;
+    }
   }
   setQuizUser(me?.id); // 🎲 a student's own numbers in questions with variants
   document.querySelectorAll('.tour-shade, .tour-ring, .tour-card').forEach((e) => e.remove());

@@ -4,6 +4,7 @@ import { h } from './assignments.js';
 
 /** [date, icon, name, what it does, link]. Newest first. */
 export const NEWS = [
+  ['2026-12-22', '📇', 'Pokémon card Pokédex', 'Open classcode.net/pokemondex on a phone and sign in: scan your Pokémon cards (Thai, Japanese or English) with the camera, then see them in a binder and a Pokédex of all 1025 Pokémon. Add it to the Home Screen as an app.', ''],
   ['2026-12-18', '📺', 'ClassCode Remote 3.0: see and touch from any Wi-Fi', 'The board app (3.0.0) has a cleaner classcode.net look and selection ring; phone taps press buttons on a TV (Google TV has no touchscreen) with an arrow pad and OK; signed-in teachers can see and touch the board from any network (🌍); a Landscape switch keeps the board sideways and the screen view turns with it; screen sharing can be turned 90°, fill the board, use Game mode or pause; and screen view no longer crashes on Android 14 TVs. ClassCode Setup is now at classcode.net/setup.', ''],
   ['2026-12-18', '🧾', 'See why the board switch turns off', 'The ClassCode board app (2.4.9) shows which app installed it and what its Remote switch did, with a Share button, and redraws less often so it stays smooth on a TV.', ''],
   ['2026-12-18', '✅', 'Board app setup checklist and crash logs', 'The ClassCode board app (2.4.8) lists what it needs with one button to each settings page, lets you share or copy a crash log, and Check for updates now finds the newest version and says what to do if it needs ClassCode Setup.', ''],
