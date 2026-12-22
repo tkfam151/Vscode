@@ -209,12 +209,41 @@ async function removeCard(key) {
   if (mode === 'device') store.set(deviceKey(), cards);
 }
 
+// 📸 a card with no picture in the card lists yet (new sets): keep the photo the scanner took, on this device
+const snapKey = (key) => `classcode_dex_snap_${key}`;
+const snapOf = (key) => { try { return localStorage.getItem(snapKey(key)) || ''; } catch { return ''; } };
+function keepSnap(key, dataUrl) {
+  if (!dataUrl || !/^data:image\/jpeg;base64,/.test(dataUrl)) return;
+  try { localStorage.setItem(snapKey(key), dataUrl); } catch {}
+}
+// the card inside the frame as a small JPEG
+function snapOfFrame() {
+  const crop = video && guideCrop();
+  if (!crop) return '';
+  const W = 300, H = Math.round((W * 88) / 63);
+  const c = document.createElement('canvas');
+  c.width = W;
+  c.height = H;
+  const SW = video.videoWidth, SH = video.videoHeight;
+  const x0 = Math.max(0, crop.x), y0 = Math.max(0, crop.y), x1 = Math.min(SW, crop.x + crop.w), y1 = Math.min(SH, crop.y + crop.h);
+  c.getContext('2d').drawImage(video, x0, y0, x1 - x0, y1 - y0, 0, 0, W, H);
+  try { return c.toDataURL('image/jpeg', 0.72); } catch { return ''; }
+}
+// a saved card's picture: the card list's picture, else the scanner's photo, else the Pokémon artwork
+function savedPic(c, size = 'low', attrs = {}) {
+  if (imageUrl(c.image, size)) return cardImg(c.image, c.name, size, (c.dex || [])[0], attrs);
+  const snap = snapOf(c.key);
+  if (snap) return h('img', { src: snap, alt: c.name, ...attrs });
+  return cardPic('', c.name, size, (c.dex || [])[0]);
+}
+
 async function addCard(cand) {
   const full = (await api(`/${cand.lang}/cards/${enc(cand.id)}`)) || cand;
   const image = full.image || cand.image || (await pictureFor(cand.lang, { ...full, id: cand.id }));
   const key = cardKey(cand.lang, cand.id);
   const old = cards.find((x) => x.key === key);
   const c = await saveCard({ key, name: full.name || cand.name, set: full.set?.name || cand.setName || '', localId: full.localId || cand.localId, dex: full.dexId || [], image, qty: (old?.qty || 0) + 1, addedAt: old?.addedAt });
+  if (!c.image && cand.snap) keepSnap(c.key, cand.snap);
   const nm = enOf(c.dex) || c.name;
   toast(c.qty > 1 ? `✅ ${nm}: you now have ${c.qty}` : `✅ Added ${nm}`);
   return c;
@@ -556,6 +585,8 @@ async function autoLoop() {
       paused = true;
       if (navigator.vibrate) navigator.vibrate(60);
       setScanBtn();
+      const snap = snapOfFrame();
+      found.found.forEach((c) => (c.snap = snap));
       showFound(found, p, true);
       return;
     }
@@ -708,8 +739,14 @@ function cardPic(image, alt, size = 'low', dex = null) {
 }
 function showResults(found) {
   put(results, found.map((c) => {
-    const pic = h('div', {}, cardPic(c.image, c.name));
-    if (!c.image) pictureFor(c.lang, c).then((img) => img && put(pic, cardPic(img, c.name)));
+    const pic = h('div', {}, cardPic(c.image, c.name, 'low', (c.dex || [])[0]));
+    if (!c.image) pictureFor(c.lang, c).then(async (img) => {
+      if (img) return put(pic, cardPic(img, c.name));
+      // no picture in the card lists yet: the scanner's photo, or the Pokémon's artwork
+      if (c.snap) return put(pic, h('img', { src: c.snap, alt: c.name }));
+      const dex = c.dex?.length ? c.dex : await dexOfCard(c.lang, c.id);
+      put(pic, cardPic('', `${c.name} · no card picture yet`, 'low', dex[0]));
+    });
     const have = cards.find((x) => x.key === cardKey(c.lang, c.id));
     const btn = h('button', { class: 'btn primary dx-red', type: 'button', onclick: async () => {
       btn.disabled = true;
@@ -747,7 +784,7 @@ function binderView() {
       if (!c) return h('div', { class: 'dx-pocket', 'aria-hidden': 'true' });
       const src = imageUrl(c.image);
       return h('button', { class: 'dx-pocket', type: 'button', 'aria-label': `${enOf(c.dex) || c.name}, ${c.set} ${c.localId}`, onclick: () => cardDialog(c, draw) },
-        src ? cardImg(c.image, '', 'low', (c.dex || [])[0]) : cardPic('', c.name, 'low', (c.dex || [])[0]),
+        savedPic(c),
         (c.qty || 1) > 1 && h('span', { class: 'q' }, `×${c.qty}`));
     }))));
     put(pager,
@@ -795,7 +832,7 @@ function cardDialog(c, after) {
     }
   };
   const dlg = h('dialog', { class: 'dx-dialog', onclose: () => dlg.remove() },
-    imageUrl(c.image, 'high') ? cardImg(c.image, c.name, 'high', (c.dex || [])[0], { class: 'big' }) : cardPic('', c.name, 'low', (c.dex || [])[0]),
+    savedPic(c, 'high', { class: 'big' }),
     h('h2', { style: 'margin:10px 0 2px' }, enOf(c.dex) || c.name),
     enOf(c.dex) && enOf(c.dex) !== c.name && h('div', { class: 'muted' }, c.name),
     h('p', { class: 'muted', style: 'margin:0' }, `${c.set} · ${c.localId} · ${LANGS.find(([x]) => x === l)?.[1] || l}${(c.dex || []).length ? ` · #${String(c.dex[0]).padStart(4, '0')}` : ''}`),
@@ -853,7 +890,7 @@ function slotDialog(n, mine, enName) {
   const dlg = h('dialog', { class: 'dx-dialog', onclose: () => dlg.remove() },
     h('h2', { style: 'margin:0 0 8px' }, `#${String(n).padStart(4, '0')} ${enName || mine[0].name}`),
     h('div', { class: 'dx-results' }, mine.map((c) => h('button', { type: 'button', class: 'dx-res', style: 'cursor:pointer;font:inherit;color:inherit', onclick: () => (dlg.close(), cardDialog(c, dexView)) },
-      cardPic(c.image, c.name, 'low', n), nameLines(keyParts(c.key).lang, c), h('div', { class: 's' }, `${c.set} · ${c.localId}${(c.qty || 1) > 1 ? ` · ×${c.qty}` : ''}`)))),
+      savedPic(c), nameLines(keyParts(c.key).lang, c), h('div', { class: 's' }, `${c.set} · ${c.localId}${(c.qty || 1) > 1 ? ` · ×${c.qty}` : ''}`)))),
     h('div', { class: 'dx-scanrow' }, h('button', { class: 'btn primary', type: 'button', onclick: () => dlg.close() }, 'Done')));
   document.body.append(dlg);
   dlg.showModal();
@@ -920,7 +957,13 @@ async function setsView() {
           btn.disabled = false;
         }
       } }, have() ? `＋ Add another (${have().qty})` : '＋ Add');
-      put(tile, cardPic(image, c.name), nameLines(l, c), h('div', { class: 's' }, `${c.localId} / ${set.cardCount?.official || list.length}`), btn);
+      const pic = h('div', {}, cardPic(image, c.name));
+      if (!image) {
+        // no picture in the card lists yet (new sets): show the Pokémon's artwork when it scrolls into view
+        pic._fill = () => dexOfCard(l, c.id).then((dex) => dex[0] && put(pic, cardPic('', `${c.name} · no card picture yet`, 'low', dex[0])));
+        seen ? seen.observe(pic) : pic._fill();
+      }
+      put(tile, pic, nameLines(l, c), h('div', { class: 's' }, `${c.localId} / ${set.cardCount?.official || list.length}`), btn);
       return tile;
     })));
 }
