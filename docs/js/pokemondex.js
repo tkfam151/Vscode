@@ -107,6 +107,64 @@ async function loadNames() {
 }
 const sprite = (n) => `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/${n}.png`;
 
+// 🔤 English names on every card: a card's Pokédex number -> its English name
+const enOf = (dex) => {
+  const n = Array.isArray(dex) ? dex[0] : dex;
+  return (Number.isInteger(n) && names?.[n - 1]) || '';
+};
+const squash = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[^a-z0-9]/g, '');
+// English name -> Pokédex numbers (exact name first, then names starting with it, then the rest)
+function speciesLike(q) {
+  const k = squash(q);
+  if (!k || !names?.length) return [];
+  const hits = [];
+  names.forEach((nm, i) => {
+    const s = squash(nm);
+    if (!s.includes(k)) return;
+    hits.push([s === k ? 0 : s.startsWith(k) ? 1 : 2, i + 1]);
+  });
+  return hits.sort((a, b) => a[0] - b[0] || a[1] - b[1]).map(([, n]) => n);
+}
+// a card's Pokédex number when the list didn't give it: read the card once, a few at a time
+const dexCache = new Map();
+let dexRunning = 0;
+const dexWaiting = [];
+function dexOfCard(l, id) {
+  const k = `${l}:${id}`;
+  if (!dexCache.has(k)) {
+    dexCache.set(k, new Promise((ok) => {
+      const go = () => {
+        dexRunning++;
+        api(`/${l}/cards/${enc(id)}`).then((c) => ok(c?.dexId || []), () => ok([])).finally(() => {
+          dexRunning--;
+          dexWaiting.shift()?.();
+        });
+      };
+      dexRunning < 4 ? go() : dexWaiting.push(go);
+    }));
+  }
+  return dexCache.get(k);
+}
+const seen = typeof IntersectionObserver === 'function' ? new IntersectionObserver((list) => {
+  for (const e of list) if (e.isIntersecting) { seen.unobserve(e.target); e.target._fill?.(); }
+}, { rootMargin: '300px' }) : null;
+// the card's English name in big letters, and the printed (Thai or Japanese) name small under it
+function nameLines(l, c) {
+  const big = h('div', { class: 't' }, enOf(c.dex) || c.name);
+  const small = h('div', { class: 'orig' }, enOf(c.dex) && enOf(c.dex) !== c.name ? c.name : '');
+  if (!enOf(c.dex) && l !== 'en' && c.id) {
+    big._fill = () => dexOfCard(l, c.id).then((dex) => {
+      const en = enOf(dex);
+      if (en && en !== c.name) {
+        big.textContent = en;
+        small.textContent = c.name;
+      }
+    });
+    seen ? seen.observe(big) : big._fill();
+  }
+  return [big, small];
+}
+
 // --------------------------------------------------------- the collection --
 async function loadCards() {
   const local = store.get(deviceKey(), []);
@@ -151,7 +209,8 @@ async function addCard(cand) {
   const key = cardKey(cand.lang, cand.id);
   const old = cards.find((x) => x.key === key);
   const c = await saveCard({ key, name: full.name || cand.name, set: full.set?.name || cand.setName || '', localId: full.localId || cand.localId, dex: full.dexId || [], image, qty: (old?.qty || 0) + 1, addedAt: old?.addedAt });
-  toast(c.qty > 1 ? `✅ ${c.name}: you now have ${c.qty}` : `✅ Added ${c.name}`);
+  const nm = enOf(c.dex) || c.name;
+  toast(c.qty > 1 ? `✅ ${nm}: you now have ${c.qty}` : `✅ Added ${nm}`);
   return c;
 }
 
@@ -173,7 +232,7 @@ async function gate() {
   if (!me) return signInView();
   who.append(`${me.displayName || me.email} · `, h('a', { href: '#', onclick: async (e) => (e.preventDefault(), stopCamera(), await backend.signOut().catch(() => {}), gate()) }, 'Sign out'));
   put(root, h('p', { class: 'muted' }, 'Loading your cards…'));
-  await loadCards();
+  await Promise.all([loadCards(), loadNames()]);
   nav();
   show();
 }
@@ -318,7 +377,7 @@ function scanView() {
   scanBtn = h('button', { class: 'btn dx-scan', type: 'button', onclick: () => (paused || !autoOn ? resume() : ((autoOn = false), store.set('classcode_dex_auto', false), loopId++, setScanBtn())) });
   autoOn = store.get('classcode_dex_auto', true);
   const photo = h('input', { type: 'file', accept: 'image/*', capture: 'environment', hidden: true, onchange: () => photo.files[0] && scanPhoto(photo.files[0]) });
-  const q = h('input', { type: 'search', placeholder: 'Or type a name or number, e.g. พิคาชู or 025/165', 'aria-label': 'Search cards', enterkeyhint: 'search' });
+  const q = h('input', { type: 'search', placeholder: 'Or type a name (Pikachu works for every language) or 025/165', 'aria-label': 'Search cards', enterkeyhint: 'search' });
   put(root,
     notes(),
     h('div', { class: 'dx-head' }, h('h1', {}, 'Scan a card'), h('span', { class: 'spacer' }), h('span', { class: 'dx-count' }, `${cards.length} card${cards.length === 1 ? '' : 's'}`)),
@@ -545,7 +604,7 @@ async function showFound({ l, found }, parsed, auto) {
     showResults(found);
     try {
       const saved = await addCard(found[0]);
-      status.textContent = `✅ Added ${saved.name} (${label}). Press Scan next card for the next one.`;
+      status.textContent = `✅ Added ${enOf(saved.dex) || saved.name} (${label}). Press Scan next card for the next one.`;
       results.querySelector('.dx-res .btn')?.replaceChildren(`＋ Add another (${saved.qty})`);
       updateCount();
     } catch (e) {
@@ -593,6 +652,21 @@ async function search(q) {
   status.textContent = `Searching for “${q}”…`;
   try {
     const order = [lang, ...LANGS.map(([l]) => l).filter((l) => l !== lang)];
+    // an English Pokémon name finds Thai and Japanese cards too, by Pokédex number
+    await loadNames();
+    const species = /[a-z]/i.test(q) ? speciesLike(q).slice(0, 6) : [];
+    if (species.length) {
+      for (const l of order) {
+        const lists = await Promise.all(species.map((n) => api(`/${l}/cards?dexId=eq:${n}`).then((x) => (x || []).map((c) => ({ ...c, dex: [n] })), () => [])));
+        const list = lists.flat();
+        if (!list.length) continue;
+        const sets = new Map((await setsOf(l)).map((s) => [s.id, s.name]));
+        const found = list.slice(0, 80).map((c) => ({ ...c, lang: l, setName: sets.get(setIdOf(c.id)) || setIdOf(c.id) }));
+        const label = LANGS.find(([x]) => x === l)[1];
+        status.textContent = `${list.length > 80 ? 'The first 80 of ' : ''}${list.length} ${label} card${list.length === 1 ? '' : 's'} of ${species.slice(0, 3).map(enOf).join(', ')}${species.length > 3 ? '…' : ''}. Tap Add on yours.`;
+        return showResults(found);
+      }
+    }
     for (const l of order) {
       const list = (await api(`/${l}/cards?name=${enc(q)}`)) || [];
       if (!list.length) continue;
@@ -632,7 +706,7 @@ function showResults(found) {
         btn.disabled = false;
       }
     } }, have ? `＋ Add another (${have.qty})` : '＋ Add');
-    return h('div', { class: 'dx-res' }, pic, h('div', { class: 't' }, c.name), h('div', { class: 's' }, `${c.setName} · ${c.localId}`), btn);
+    return h('div', { class: 'dx-res' }, pic, nameLines(c.lang, c), h('div', { class: 's' }, `${c.setName} · ${c.localId}`), btn);
   }));
 }
 
@@ -645,7 +719,7 @@ function binderView() {
   const draw = () => {
     store.set('classcode_dex_filter', filter.value);
     const f = cards.length > 9 ? filter.value.trim().toLowerCase() : '';
-    const list = f ? cards.filter((c) => `${c.name} ${c.set} ${c.localId}`.toLowerCase().includes(f)) : cards;
+    const list = f ? cards.filter((c) => `${c.name} ${enOf(c.dex)} ${c.set} ${c.localId}`.toLowerCase().includes(f)) : cards;
     const pages = binderPages(list, { order });
     const step = wide ? 2 : 1;
     page = Math.max(0, Math.min(page, pages.length - 1));
@@ -655,7 +729,7 @@ function binderView() {
       const c = p[i];
       if (!c) return h('div', { class: 'dx-pocket', 'aria-hidden': 'true' });
       const src = imageUrl(c.image);
-      return h('button', { class: 'dx-pocket', type: 'button', 'aria-label': `${c.name}, ${c.set} ${c.localId}`, onclick: () => cardDialog(c, draw) },
+      return h('button', { class: 'dx-pocket', type: 'button', 'aria-label': `${enOf(c.dex) || c.name}, ${c.set} ${c.localId}`, onclick: () => cardDialog(c, draw) },
         src ? h('img', { src, alt: '', loading: 'lazy', decoding: 'async' }) : cardPic('', c.name, 'low', (c.dex || [])[0]),
         (c.qty || 1) > 1 && h('span', { class: 'q' }, `×${c.qty}`));
     }))));
@@ -705,7 +779,8 @@ function cardDialog(c, after) {
   };
   const dlg = h('dialog', { class: 'dx-dialog', onclose: () => dlg.remove() },
     imageUrl(c.image, 'high') ? h('img', { class: 'big', src: imageUrl(c.image, 'high'), alt: c.name }) : cardPic('', c.name, 'low', (c.dex || [])[0]),
-    h('h2', { style: 'margin:10px 0 2px' }, c.name),
+    h('h2', { style: 'margin:10px 0 2px' }, enOf(c.dex) || c.name),
+    enOf(c.dex) && enOf(c.dex) !== c.name && h('div', { class: 'muted' }, c.name),
     h('p', { class: 'muted', style: 'margin:0' }, `${c.set} · ${c.localId} · ${LANGS.find(([x]) => x === l)?.[1] || l}${(c.dex || []).length ? ` · #${String(c.dex[0]).padStart(4, '0')}` : ''}`),
     h('div', { class: 'dx-qty' }, h('button', { class: 'btn', type: 'button', 'aria-label': 'One fewer', onclick: () => change(-1) }, '−'), qty, h('button', { class: 'btn', type: 'button', 'aria-label': 'One more', onclick: () => change(1) }, '＋')),
     h('div', { class: 'dx-scanrow' },
@@ -744,7 +819,7 @@ async function dexView() {
     for (let n = a; n <= b; n++) {
       const mine = m.get(n);
       if ((which === 'have' && !mine) || (which === 'miss' && mine)) continue;
-      const name = mine?.[0]?.name || list[n - 1] || '';
+      const name = list[n - 1] || mine?.[0]?.name || '';
       const src = mine && imageUrl(mine.find((c) => c.image)?.image);
       slots.push(h('button', { type: 'button', class: `dx-slot${mine ? ' have' : ''}`, 'aria-label': `${String(n).padStart(4, '0')} ${list[n - 1] || ''}${mine ? `, ${mine.length} card${mine.length === 1 ? '' : 's'}` : ', not caught yet'}`,
         onclick: () => (mine ? slotDialog(n, mine, list[n - 1]) : toast(`#${String(n).padStart(4, '0')} ${list[n - 1] || ''}: not in your collection yet`)) },
@@ -761,7 +836,7 @@ function slotDialog(n, mine, enName) {
   const dlg = h('dialog', { class: 'dx-dialog', onclose: () => dlg.remove() },
     h('h2', { style: 'margin:0 0 8px' }, `#${String(n).padStart(4, '0')} ${enName || mine[0].name}`),
     h('div', { class: 'dx-results' }, mine.map((c) => h('button', { type: 'button', class: 'dx-res', style: 'cursor:pointer;font:inherit;color:inherit', onclick: () => (dlg.close(), cardDialog(c, dexView)) },
-      cardPic(c.image, c.name, 'low', n), h('div', { class: 't' }, c.name), h('div', { class: 's' }, `${c.set} · ${c.localId}${(c.qty || 1) > 1 ? ` · ×${c.qty}` : ''}`)))),
+      cardPic(c.image, c.name, 'low', n), nameLines(keyParts(c.key).lang, c), h('div', { class: 's' }, `${c.set} · ${c.localId}${(c.qty || 1) > 1 ? ` · ×${c.qty}` : ''}`)))),
     h('div', { class: 'dx-scanrow' }, h('button', { class: 'btn primary', type: 'button', onclick: () => dlg.close() }, 'Done')));
   document.body.append(dlg);
   dlg.showModal();
@@ -828,7 +903,7 @@ async function setsView() {
           btn.disabled = false;
         }
       } }, have() ? `＋ Add another (${have().qty})` : '＋ Add');
-      put(tile, cardPic(image, c.name), h('div', { class: 't' }, c.name), h('div', { class: 's' }, `${c.localId} / ${set.cardCount?.official || list.length}`), btn);
+      put(tile, cardPic(image, c.name), nameLines(l, c), h('div', { class: 's' }, `${c.localId} / ${set.cardCount?.official || list.length}`), btn);
       return tile;
     })));
 }
