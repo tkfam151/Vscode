@@ -281,13 +281,17 @@ function guideCrop() {
   return { src: video, x: (gr.left - cr.left - ox) / scale, y: (gr.top - cr.top - oy) / scale, w: gr.width / scale, h: gr.height / scale };
 }
 function strip({ src, x, y, w, h: ht }, from = 0.8, to = 1.03) {
-  const sy = y + ht * from, sh = ht * (to - from);
+  // keep the source box inside the picture (Safari draws nothing for a box that runs off it)
+  const SW = src.videoWidth || src.width, SH = src.videoHeight || src.height;
+  const x0 = Math.max(0, x), x1 = Math.min(SW, x + w);
+  const y0 = Math.max(0, y + ht * from), y1 = Math.min(SH, y + ht * to);
+  const sw = Math.max(1, x1 - x0), sh = Math.max(1, y1 - y0);
   const out = document.createElement('canvas');
   const W = 1800;
   out.width = W;
-  out.height = Math.round((W * sh) / w);
+  out.height = Math.max(40, Math.round((W * sh) / sw));
   const ctx = out.getContext('2d', { willReadFrequently: true });
-  ctx.drawImage(src, x, sy, w, sh, 0, 0, out.width, out.height);
+  ctx.drawImage(src, x0, y0, sw, sh, 0, 0, out.width, out.height);
   // grey, stretched contrast
   const img = ctx.getImageData(0, 0, out.width, out.height), d = img.data;
   let lo = 255, hi = 0;
@@ -459,7 +463,7 @@ function binderView() {
   const wide = matchMedia('(min-width: 900px)').matches;
   const draw = () => {
     store.set('classcode_dex_filter', filter.value);
-    const f = filter.value.trim().toLowerCase();
+    const f = cards.length > 9 ? filter.value.trim().toLowerCase() : '';
     const list = f ? cards.filter((c) => `${c.name} ${c.set} ${c.localId}`.toLowerCase().includes(f)) : cards;
     const pages = binderPages(list, { order });
     const step = wide ? 2 : 1;
