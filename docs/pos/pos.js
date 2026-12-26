@@ -1,87 +1,60 @@
 // 🍜 classcode.net/pos: the screens of the TEST ticket machine for Mendowa. gate.js loads this file
 // only for a signed-in owner.
-// Start → tap dishes → pretend to pay → ticket. No database, no payment service:
-// the order and the last ticket stay on this device, and nothing is sent anywhere.
-import { CATEGORIES, ITEMS, OPTIONS, MAX_QTY, itemById, firstPicks, pickedChoices, togglePick, unitPrice, cartCount, cartTotal, addLine, changeQty, lineKey, nextNumber, baht, picture } from './menu.js';
+// Curtain → tap dishes → pretend to pay → ticket prints. No database, no payment service: the menu,
+// the tickets and the settings stay on this device (store.js), and nothing is sent anywhere.
+import { CATEGORIES, NOODLES, MAX_QTY, itemById, nameOf, unitPrice, choices, cartCount, cartTotal, addLine, changeQty, lineKey, usable, nextNumber, ticketLines, baht, esc } from './menu.js';
+import { picture, tint, ICONS, COUNTER_BOWL } from './art.js';
+import { ticketHtml, printTicket, findUsb, TICKET_CSS } from './print.js';
+import { loadMenu, loadSettings, loadOrders, saveOrders, loadVisit, saveVisit, hasPin } from './store.js';
+import { T, LANGS } from './words.js';
+import { play } from './sound.js';
+import { staffSide } from './staff.js';
 
-const T = {
-  en: {
-    test: 'TEST ONLY: payment is pretend and nothing is charged. Sample dishes and prices.',
-    start: 'Where are you eating?', dine_in: 'Eat here', takeout: 'Takeaway', last: 'See my last ticket',
-    order: 'Your order', empty: 'Tap a dish to start your order.', change: 'Change', more: 'Add more dishes', total: 'Total', see: 'See my order', topay: 'Go to payment',
-    add: 'Add', close: 'Close', any: 'pick any', less: 'One less', plus: 'One more',
-    payHint: 'This is a pretend payment. Pick a way to try.', cash: 'Cash', qr: 'QR code', card: 'Card',
-    fakeQr: 'Not a real QR code', fakeQr2: 'A PromptPay code would show here.', fakeCard: 'Not a real card reader', fakeCard2: 'The customer would tap their card here.',
-    pretend: 'Pretend to pay', cashHint: 'Tap the pretend money to put it in.', inserted: 'Money in', left: 'Still to pay', change2: 'Change', back$: 'Give the money back', get: 'Get my ticket', back: 'Back to my order',
-    give: 'Give this ticket to our staff', given: 'Ticket collected', hold: 'Staff: press and hold to collect', print: 'Print', again: 'New order', added: (n) => `${n} added`,
-  },
-  th: {
-    test: 'ทดสอบเท่านั้น: เป็นการจ่ายเงินสมมติ ไม่มีการเก็บเงินจริง เมนูและราคาเป็นตัวอย่าง',
-    start: 'ทานที่ไหนดีคะ', dine_in: 'ทานที่ร้าน', takeout: 'กลับบ้าน', last: 'ดูตั๋วล่าสุดของฉัน',
-    order: 'รายการของคุณ', empty: 'แตะเมนูเพื่อเริ่มสั่ง', change: 'เปลี่ยน', more: 'เพิ่มเมนูอื่น', total: 'รวม', see: 'ดูรายการ', topay: 'ไปจ่ายเงิน',
-    add: 'เพิ่ม', close: 'ปิด', any: 'เลือกได้หลายอย่าง', less: 'ลดหนึ่ง', plus: 'เพิ่มหนึ่ง',
-    payHint: 'นี่คือการจ่ายเงินสมมติ เลือกวิธีที่อยากลอง', cash: 'เงินสด', qr: 'คิวอาร์', card: 'บัตร',
-    fakeQr: 'ไม่ใช่คิวอาร์จริง', fakeQr2: 'คิวอาร์พร้อมเพย์จะแสดงตรงนี้', fakeCard: 'ไม่ใช่เครื่องรับบัตรจริง', fakeCard2: 'ลูกค้าจะแตะบัตรตรงนี้',
-    pretend: 'สมมติว่าจ่ายแล้ว', cashHint: 'แตะเงินสมมติเพื่อใส่เงิน', inserted: 'ใส่เงินแล้ว', left: 'ยังขาดอีก', change2: 'เงินทอน', back$: 'คืนเงิน', get: 'รับตั๋ว', back: 'กลับไปที่รายการ',
-    give: 'ยื่นตั๋วนี้ให้พนักงาน', given: 'พนักงานรับตั๋วแล้ว', hold: 'พนักงาน: กดค้างเพื่อรับตั๋ว', print: 'พิมพ์', again: 'สั่งใหม่', added: (n) => `เพิ่ม ${n} แล้ว`,
-  },
-  ja: {
-    test: 'テスト専用：お支払いは練習で、料金は発生しません。メニューと価格は見本です。',
-    start: 'お召し上がり方法は？', dine_in: '店内', takeout: 'お持ち帰り', last: '前回の食券を見る',
-    order: 'ご注文', empty: 'メニューを押してください。', change: '変更', more: '料理を追加', total: '合計', see: '注文を見る', topay: 'お支払いへ',
-    add: '追加', close: '閉じる', any: '複数可', less: '1つ減らす', plus: '1つ増やす',
-    payHint: 'これは練習用のお支払いです。方法を選んでください。', cash: '現金', qr: 'QRコード', card: 'カード',
-    fakeQr: '本物のQRコードではありません', fakeQr2: 'ここにPromptPayのコードが出ます。', fakeCard: '本物のカード端末ではありません', fakeCard2: 'ここにカードをタッチします。',
-    pretend: '支払ったことにする', cashHint: '練習用のお金を押して入れてください。', inserted: '投入金額', left: '不足', change2: 'おつり', back$: '返金する', get: '食券を受け取る', back: '注文に戻る',
-    give: 'この食券をスタッフにお渡しください', given: '食券を回収しました', hold: 'スタッフ：長押しで回収', print: '印刷', again: '新しい注文', added: (n) => `${n}を追加しました`,
-  },
-};
-const LANGS = { en: 'EN', th: 'ไทย', ja: '日本語' };
 const MONEY = [[20, '#3f7a4c'], [50, '#2f62a3'], [100, '#a83232'], [500, '#6b4598'], [1000, '#7a5a3c']];
-const EAT = '<svg viewBox="0 0 64 64" fill="none" stroke="#e3bf86" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 32h48c0 13-8 21-15 23H23C16 53 8 45 8 32zM30 32 52 8M37 32 58 14M16 25c0-4 5-4 5-9M26 24c0-4 4-4 4-8"/></svg>';
-const TAKE = '<svg viewBox="0 0 64 64" fill="none" stroke="#e3bf86" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 22h38l4 34H9zM23 28v-8a9 9 0 0 1 18 0v8M24 42h16"/></svg>';
+const IDLE = 75; // seconds with no touch before "Are you still there?"
+const ASK = 15; // seconds to answer it
+const NEXT = 40; // seconds a printed ticket stays on screen
 
 // the page's frame, put in only now that the owner check has passed
 const css = Object.assign(document.createElement('link'), { rel: 'stylesheet', href: 'pos.css' });
 await new Promise((ok) => { css.onload = css.onerror = ok; document.head.append(css); });
+document.head.append(Object.assign(document.createElement('style'), { textContent: TICKET_CSS }), Object.assign(document.createElement('style'), { id: 'page-size' }));
 document.title = 'Mendowa ticket machine (test)';
 document.body.innerHTML = `<p class="test" id="test" role="note"></p>
-<header class="top"><button class="brand" data-do="home"><img src="logo-mark.png" alt="" width="40" height="40"><b>MENDOWA</b></button><div class="langs" id="langs" role="group" aria-label="Language"></div></header>
+<header class="top"><button class="brand" data-do="home"><img src="mark-light.png" alt="" width="292" height="292"><b>MENDOWA</b></button><div class="langs" id="langs" role="group" aria-label="Language"></div><button class="staffbtn" data-do="staff"></button></header>
 <main>
   <section class="start" id="start"></section>
   <section class="shop"><div class="machine"><nav class="cats" id="cats"></nav><div id="menu"></div></div><aside class="order" id="order"></aside></section>
   <section class="pay" id="pay"></section>
   <section class="done" id="done"></section>
+  <section class="staff" id="staff"></section>
 </main>
-<div class="bar" id="bar"></div><dialog class="sheet" id="sheet"></dialog><p class="sr" id="say" aria-live="polite"></p>`;
+<div class="bar" id="bar"></div><dialog class="sheet" id="sheet"></dialog><dialog class="ask" id="ask"></dialog><p class="toast" id="toast" role="status"></p><p class="sr" id="say" aria-live="polite"></p><div id="paper" aria-hidden="true"></div>`;
 
 const $ = (id) => document.getElementById(id);
-const read = (store, key) => { try { return JSON.parse(store().getItem(key)); } catch { return null; } };
-const write = (store, key, v) => { try { store().setItem(key, JSON.stringify(v)); } catch { /* private browsing: just not remembered */ } };
-const session = () => sessionStorage;
-const local = () => localStorage;
-const KEY = 'mendowa-pos-test';
-
-const kept = read(session, KEY) || {};
+const visit = loadVisit();
 const S = {
-  screen: 'start', lang: T[kept.lang] ? kept.lang : 'en', mode: kept.mode === 'takeout' ? 'takeout' : 'dine_in',
-  cart: (Array.isArray(kept.cart) ? kept.cart : []).filter((l) => itemById(l.id) && Array.isArray(l.picks) && l.qty > 0),
-  ticket: read(local, KEY), way: 'cash', cash: 0, dish: null,
+  screen: 'start', lang: T[visit.lang] ? visit.lang : 'en', mode: visit.mode === 'takeout' ? 'takeout' : 'dine_in',
+  menu: loadMenu(), set: loadSettings(), orders: loadOrders(), cart: [], ticket: null, printed: '', way: 'cash', cash: 0, dish: null, staff: false,
 };
-if (!(S.ticket?.lines || []).every?.((l) => itemById(l.id)) || !S.ticket?.lines) S.ticket = null;
-const keep = () => write(session, KEY, { lang: S.lang, mode: S.mode, cart: S.cart });
+S.cart = usable(S.menu, visit.cart);
+const keep = () => saveVisit({ lang: S.lang, mode: S.mode, cart: S.cart });
 const t = (k) => T[S.lang][k];
+const sound = (name) => play(name, S.set.sound);
 const say = (text) => { $('say').textContent = text; };
-const also = (i) => (S.lang === 'en' ? i.th : i.en);
-const choiceText = (item, picks, lang) => pickedChoices(item, picks).map((c) => (OPTIONS[c.group].many ? '+' : '') + (lang === 'en' && c.group === 'noodles' ? `${c.en} noodles` : c[lang])).join(', ');
+const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+let toasting = 0;
+const toast = (text) => { $('toast').textContent = text; $('toast').classList.add('on'); clearTimeout(toasting); toasting = setTimeout(() => $('toast').classList.remove('on'), 2600); };
 
 // ---- moving between screens (the phone's back button goes back one screen) ----
 function show(screen, fresh) {
-  if ((screen === 'pay' && !S.cart.length) || (screen === 'ticket' && !S.ticket)) screen = 'start';
+  if ((screen === 'pay' && !S.cart.length) || (screen === 'ticket' && !S.ticket) || (screen === 'staff' && !S.staff)) screen = 'start';
+  if (screen !== 'staff' && S.staff) lock();
   const moved = S.screen !== screen;
   S.screen = screen;
   document.body.dataset.screen = screen;
   if (screen === 'pay') S.cash = 0;
+  if (screen !== 'ticket') { S.ticket = null; clearInterval(leaving); }
   $('done').classList.toggle('fresh', !!fresh);
   draw();
   if (moved) scrollTo(0, 0);
@@ -91,7 +64,7 @@ function go(screen, fresh) {
   show(screen, fresh);
 }
 addEventListener('popstate', (e) => {
-  if ($('sheet').open) $('sheet').close();
+  for (const d of ['sheet', 'ask']) if ($(d).open) $(d).close();
   show(e.state?.screen || 'start');
 });
 
@@ -100,178 +73,293 @@ function draw() {
   document.documentElement.lang = S.lang;
   $('test').textContent = t('test');
   $('langs').innerHTML = Object.entries(LANGS).map(([k, name]) => `<button data-do="lang" data-v="${k}" lang="${k}" aria-pressed="${k === S.lang}">${name}</button>`).join('');
-  $('start').innerHTML = `<img src="logo.png" alt="Mendowa, the flow of craft" width="414" height="420"><h1>${t('start')}</h1>
-    <div class="modes"><button data-do="mode" data-v="dine_in">${EAT}${t('dine_in')}</button><button data-do="mode" data-v="takeout">${TAKE}${t('takeout')}</button></div>
-    ${S.ticket ? `<button class="plain" data-do="last">${t('last')} (${ticketNo(S.ticket)})</button>` : ''}`;
-  $('cats').innerHTML = CATEGORIES.map((c) => `<button data-do="cat" data-v="${c.id}">${c[S.lang]}</button>`).join('');
-  $('menu').innerHTML = CATEGORIES.map((c) => `<h2 id="cat-${c.id}">${c[S.lang]}</h2><div class="keys">${ITEMS.filter((i) => i.cat === c.id).map((i) =>
-    `<button class="key" data-do="dish" data-v="${i.id}">${picture(i.id)}<span class="name">${i[S.lang]}</span><span class="also" lang="${S.lang === 'en' ? 'th' : 'en'}">${also(i)}</span><span class="price num">${baht(i.price)}</span><span class="lamp num" hidden></span></button>`).join('')}</div>`).join('');
-  markCat();
-  drawOrder();
+  document.querySelector('.staffbtn').innerHTML = `${ICONS.staff}<span>${t('staff')}</span>`;
+  $('start').innerHTML = S.screen === 'start' ? `<div class="sign"><img src="logo-light.png" alt="Mendowa, the flow of craft" width="414" height="420"></div>
+    <div class="door"><div class="inside">${COUNTER_BOWL}<p>${t('start')}</p></div><div class="pole"></div>
+      <button class="noren left" data-do="mode" data-v="dine_in"><span>${ICONS.eat}${t('dine_in')}</span></button><button class="noren right" data-do="mode" data-v="takeout"><span>${ICONS.bag}${t('takeout')}</span></button></div>` : '';
+  drawMenu();
   drawPay();
   drawTicket();
+  if (S.screen === 'staff') staff.draw();
+}
+
+const lampOf = (id) => cartCount(S.cart.filter((l) => l.id === id));
+function drawMenu() {
+  const shown = CATEGORIES.map((c) => [c, S.menu.items.filter((i) => i.cat === c.id)]).filter(([, items]) => items.length);
+  $('cats').innerHTML = shown.map(([c, items]) => `<button data-do="cat" data-v="${c.id}"><i>${picture(items[0])}</i>${c[S.lang]}</button>`).join('');
+  $('menu').innerHTML = shown.map(([c, items]) => `<h2 id="cat-${c.id}">${c[S.lang]}</h2><div class="keys">${[...items].sort((a, b) => b.star - a.star).map((i) => {
+    const also = S.lang === 'en' ? i.th : i.en;
+    return `<button class="key${i.star ? ' star' : ''}" data-do="dish" data-v="${i.id}" style="--tint:${tint(i)}" ${i.off ? 'disabled' : ''}><span class="pic">${picture(i)}</span>${i.star ? `<span class="flag">${t('star')}</span>` : ''}
+      <span class="words"><span class="name">${esc(nameOf(i, S.lang))}</span>${also && also !== nameOf(i, S.lang) ? `<span class="also">${esc(also)}</span>` : ''}</span><span class="price num">${i.off ? t('soldout') : baht(i.price)}</span><span class="lamp num" hidden></span></button>`;
+  }).join('')}</div>`).join('');
+  markCat();
+  drawOrder();
 }
 
 function drawOrder() {
   for (const el of document.querySelectorAll('.key')) {
-    const n = cartCount(S.cart.filter((l) => l.id === el.dataset.v));
+    const n = lampOf(el.dataset.v);
     const lamp = el.querySelector('.lamp');
+    if (n && lamp.textContent !== String(n) && !calm()) lamp.animate([{ transform: 'scale(1.5)' }, { transform: 'none' }], 260);
     lamp.hidden = !n;
     lamp.textContent = n || '';
   }
   const count = cartCount(S.cart);
-  const total = baht(cartTotal(S.cart));
-  $('order').innerHTML = `<h2>${t('order')}</h2>
-    <div class="where"><span>${t(S.mode)}</span><button data-do="swap">${t('change')}</button></div>
+  const total = baht(cartTotal(S.menu, S.cart));
+  $('order').innerHTML = `<h2>${t('order')}</h2><div class="where"><span>${t(S.mode)}</span><button data-do="swap">${t('change')}</button></div>
     ${count ? `<ul class="lines">${S.cart.map((l) => {
-      const i = itemById(l.id);
-      const extra = choiceText(i, l.picks, S.lang);
-      return `<li><div><b>${i[S.lang]}</b>${extra ? `<small>${extra}</small>` : ''}</div><span class="num">${baht(l.qty * unitPrice(i, l.picks))}</span>
-        <div class="qty"><button data-do="qty" data-by="-1" data-v="${lineKey(l)}" aria-label="${t('less')}: ${i[S.lang]}">−</button><output class="num">${l.qty}</output><button data-do="qty" data-by="1" data-v="${lineKey(l)}" aria-label="${t('plus')}: ${i[S.lang]}">+</button></div></li>`;
-    }).join('')}</ul><div class="sum"><span>${t('total')}</span><span class="num">${total}</span></div><button class="go" data-do="topay">${t('topay')}</button>` : `<p class="empty">${t('empty')}</p>`}
-    <button class="plain back" data-do="more">${t('more')}</button>`;
+      const i = itemById(S.menu, l.id);
+      const extra = choices(S.menu, l, S.lang);
+      const name = esc(nameOf(i, S.lang));
+      const key = esc(lineKey(l));
+      return `<li><i class="pic" style="--tint:${tint(i)}">${picture(i, l.extras)}</i><div><b>${name}</b>${extra ? `<small>${esc(extra)}</small>` : ''}</div><span class="num">${baht(l.qty * unitPrice(S.menu, l))}</span>
+        <div class="qty"><button data-do="qty" data-by="-1" data-v="${key}" aria-label="${t('less')}: ${name}">−</button><output class="num">${l.qty}</output><button data-do="qty" data-by="1" data-v="${key}" aria-label="${t('plus')}: ${name}">+</button></div></li>`;
+    }).join('')}</ul><div class="sum"><span>${t('total')}</span><span class="num">${total}</span></div><button class="go" data-do="topay">${t('topay')} <span class="num">${total}</span></button>` : `<p class="empty">${t('empty')}</p>`}
+    <button class="plain back" data-do="more">${t('more')}</button>${count ? `<button class="quiet" data-do="restart">${t('restart')}</button>` : ''}`;
   $('bar').classList.toggle('on', count > 0);
-  $('bar').innerHTML = `<button class="go" data-do="see"><span>${t('see')} (${count})</span><span class="num">${total}</span></button>`;
+  $('bar').innerHTML = `<button class="go" data-do="see"><span class="stack">${S.cart.slice(-3).map((l) => `<i>${picture(itemById(S.menu, l.id), l.extras)}</i>`).join('')}</span><span>${t('see')} (${count})</span><span class="num">${total}</span></button>`;
 }
 
 function drawPay() {
-  const total = cartTotal(S.cart);
+  if (S.screen !== 'pay') { $('pay').innerHTML = ''; return; }
+  const total = cartTotal(S.menu, S.cart);
   const short = Math.max(0, total - S.cash);
   const way = S.way === 'cash'
-    ? `<p class="hint">${t('cashHint')}</p><div class="cash">${MONEY.map(([n, color]) => `<button data-do="money" data-v="${n}" style="background:${color}">${baht(n)}</button>`).join('')}</div>
-       <div class="slot"><span>${t('inserted')}</span><span class="num">${baht(S.cash)}</span><span>${short ? t('left') : t('change2')}</span><span class="num">${baht(short || S.cash - total)}</span></div>
+    ? `<p class="hint">${t('cashHint')}</p><div class="cash">${MONEY.map(([n, color]) => `<button data-do="money" data-v="${n}" style="background-color:${color}"><b class="num">${n}</b><small>TEST</small></button>`).join('')}</div>
+       <div class="slot${short ? '' : ' ok'}" id="slot"><i></i><span>${t('inserted')}</span><span class="num">${baht(S.cash)}</span><span>${short ? t('left') : t('change2')}</span><span class="num">${baht(short || S.cash - total)}</span></div>
        <button class="go" data-do="paid" ${short ? 'disabled' : ''}>${t('get')}</button>${S.cash ? `<button class="plain" data-do="refund">${t('back$')}</button>` : ''}`
-    : `<div class="fake"><b>TEST</b><span>${t(S.way === 'qr' ? 'fakeQr' : 'fakeCard')}</span><span>${t(S.way === 'qr' ? 'fakeQr2' : 'fakeCard2')}</span></div>
+    : `<div class="fake ${S.way}"><b>TEST</b><span>${t(S.way === 'qr' ? 'fakeQr' : 'fakeCard')}</span><span>${t(S.way === 'qr' ? 'fakeQr2' : 'fakeCard2')}</span></div>
        <button class="go" data-do="paid">${t('pretend')} <span class="num">${baht(total)}</span></button>`;
-  $('pay').innerHTML = `<div class="paybox"><div class="total"><span>${t('total')}</span><span class="num">${baht(total)}</span></div><p class="hint">${t('payHint')}</p>
+  $('pay').innerHTML = `<div class="paybox"><h1>${t('payTitle')}</h1><p class="hint">${t('payHint')}</p><div class="total"><span>${t('total')}</span><span class="num">${baht(total)}</span></div>
     <div class="ways">${['cash', 'qr', 'card'].map((w) => `<button data-do="way" data-v="${w}" aria-pressed="${w === S.way}">${t(w)}</button>`).join('')}</div>${way}
-    <button class="plain" data-do="back">${t('back')}</button></div>`;
+    <button class="quiet" data-do="back">${t('back')}</button></div>`;
 }
 
-const ticketNo = (k) => String(k.n).padStart(3, '0');
-
-// The ticket is for staff, so it is always in English and Thai, whatever language the customer picked.
+// S.printed: '' only on screen · 'going' · 'yes' · 'no' the printer didn't take it
 function drawTicket() {
-  const k = S.ticket;
-  if (!k) { $('done').innerHTML = ''; return; }
-  const both = (key) => `${T.en[key]} / ${T.th[key]}`;
-  const when = new Date(k.at).toLocaleString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
-  $('done').innerHTML = `<h1 tabindex="-1">${t(k.collected ? 'given' : 'give')}</h1>
-    <div class="out"><div class="mouth"></div><div class="feed"><article class="ticket" lang="en">
-      <img src="logo.png" alt="Mendowa" width="414" height="420">
-      <p class="t-test">TEST TICKET: NOT PAID<br><span lang="th">ตั๋วทดสอบ ไม่มีการจ่ายเงินจริง</span></p>
-      <p class="t-no num">${ticketNo(k)}</p><p class="t-mode">${both(k.mode)}</p>
-      <ul>${k.lines.map((l) => {
-        const i = itemById(l.id);
-        const en = choiceText(i, l.picks, 'en');
-        return `<li><b class="num">${l.qty}×</b><div><b>${i.en}</b><small lang="th">${i.th}</small>${en ? `<small>${en}</small><small lang="th">${choiceText(i, l.picks, 'th')}</small>` : ''}</div><span class="num">${baht(l.qty * l.each)}</span></li>`;
-      }).join('')}</ul>
-      <p class="t-sum"><span>${both('total')}</span><span class="num">${baht(k.total)}</span></p>
-      <p class="t-small"><span>Pretend ${T.en[k.way].replace(/^C/, 'c')}</span><span class="num">${baht(k.paid)}</span></p>
-      ${k.way === 'cash' ? `<p class="t-small"><span>${both('change2')}</span><span class="num">${baht(k.paid - k.total)}</span></p>` : ''}
-      <p class="t-small"><span>${when}</span><span>classcode.net/pos</span></p>
-      ${k.collected ? '<p class="stamp">COLLECTED<br><span lang="th">รับแล้ว</span></p>' : ''}
-    </article></div></div>
-    <div class="after">${k.collected ? '' : `<button class="go hold" id="hold"><span>${t('hold')}</span></button>`}
-      <div class="two"><button class="plain" data-do="print">${t('print')}</button><button class="plain" data-do="again">${t('again')}</button></div></div>`;
+  const o = S.ticket;
+  if (!o || S.screen !== 'ticket') { $('done').innerHTML = ''; return; }
+  const head = { '': [t('show'), t('thanks')], going: [t('printing'), t('give')], yes: [t('take'), t('give')], no: [t('noprint'), t('noprint2')] }[S.printed];
+  $('done').innerHTML = `<div class="heads${S.printed === 'no' ? ' bad' : ''}"><h1 tabindex="-1">${head[0]}</h1><p>${head[1]}</p></div>
+    <div class="out"><div class="mouth"><i></i></div><div class="feed"><article class="ticket">${ticketHtml(o)}</article></div></div>
+    <div class="after">${S.printed === '' ? `<button class="plain" data-do="print">${t('print')}</button>` : ''}${S.printed === 'yes' && S.set.way === 'window' ? `<p class="nopaper">${t('nopaper')}</p>` : ''}<button class="go" data-do="again">${t('done')}</button><p id="next" class="hint"></p></div>`;
 }
 
-function drawSheet() {
-  const { item, picks, qty } = S.dish;
-  $('sheet').setAttribute('aria-label', item[S.lang]);
-  $('sheet').innerHTML = `<div class="head">${picture(item.id)}<div><h2>${item[S.lang]}</h2><p>${also(item)}</p><p class="num">${baht(item.price)}</p></div><button class="x" data-do="close" aria-label="${t('close')}">×</button></div>
-    ${item.options.map((g) => `<fieldset><legend>${OPTIONS[g][S.lang]}${OPTIONS[g].many ? ` (${t('any')})` : ''}</legend><div class="picks ${OPTIONS[g].many ? 'many-of' : ''}">${OPTIONS[g].choices.map((c) =>
-      `<button data-do="pick" data-g="${g}" data-v="${c.id}" aria-pressed="${picks.includes(`${g}.${c.id}`)}"><span>${c[S.lang]}</span>${c.add ? `<span class="num">+${baht(c.add)}</span>` : ''}</button>`).join('')}</div></fieldset>`).join('')}
-    <div class="foot"><div class="many"><button data-do="howmany" data-by="-1" aria-label="${t('less')}">−</button><output class="num">${qty}</output><button data-do="howmany" data-by="1" aria-label="${t('plus')}">+</button></div>
-      <button class="go" data-do="add">${t('add')} <span class="num">${baht(qty * unitPrice(item, picks))}</span></button></div>`;
+function drawSheet(fresh) {
+  const { item, line } = S.dish;
+  const also = S.lang === 'en' ? item.th : item.en;
+  const offered = item.extras ? S.menu.extras.filter((e) => !e.off) : [];
+  const was = $('sheet').querySelector('.pickers')?.scrollTop || 0;
+  $('sheet').className = 'sheet build';
+  $('sheet').setAttribute('aria-label', nameOf(item, S.lang));
+  $('sheet').innerHTML = `<div class="stage" style="--tint:${tint(item)}"><button class="x" data-do="close" aria-label="${t('close')}">×</button><div class="big">${picture(item, line.extras, fresh)}</div><h2>${esc(nameOf(item, S.lang))}</h2>${also ? `<p>${esc(also)}</p>` : ''}</div>
+    <div class="pickers">${item.noodles ? `<fieldset><legend>${t('noodles')}</legend><div class="picks">${NOODLES.map((c) => `<button data-do="noodles" data-v="${c.id}" aria-pressed="${line.noodles === c.id}">${c[S.lang]}</button>`).join('')}</div></fieldset>` : ''}
+    ${offered.length ? `<fieldset><legend>${t('extras')}</legend><div class="picks many-of">${offered.map((e) => `<button data-do="extra" data-v="${e.id}" aria-pressed="${line.extras.includes(e.id)}"><span>${esc(nameOf(e, S.lang))}</span><span class="num">+${baht(e.price)}</span></button>`).join('')}</div></fieldset>` : ''}</div>
+    <div class="foot"><div class="many"><button data-do="howmany" data-by="-1" aria-label="${t('less')}">−</button><output class="num">${line.qty}</output><button data-do="howmany" data-by="1" aria-label="${t('plus')}">+</button></div>
+      <button class="go" data-do="add">${t('add')} <span class="num">${baht(line.qty * unitPrice(S.menu, line))}</span></button></div>`;
+  $('sheet').querySelector('.pickers').scrollTop = was;
 }
 
-// ---- what each button does ----
-const put = (id, picks, qty) => {
-  S.cart = addLine(S.cart, id, picks, qty);
+// ---- the dish flies into the order ----
+function fly(from, art) {
+  const to = [...document.querySelectorAll('#bar.on .stack i:last-child, #order .lines li:last-child .pic')].find((el) => el.offsetParent);
+  if (calm() || !from || !to) return;
+  const a = from.getBoundingClientRect();
+  const b = to.getBoundingClientRect();
+  const ghost = Object.assign(document.createElement('div'), { className: 'ghost', innerHTML: art });
+  ghost.style.cssText = `left:${a.left}px;top:${a.top}px;width:${a.width}px;height:${a.width}px`;
+  document.body.append(ghost);
+  const x = b.left - a.left;
+  const y = b.top - a.top;
+  ghost.animate([{ transform: 'none' }, { transform: `translate(${x * 0.45}px,${y * 0.3 - 70}px) scale(.75) rotate(-12deg)`, offset: 0.45 }, { transform: `translate(${x}px,${y}px) scale(${b.width / a.width})`, opacity: 0.6 }],
+    { duration: 520, easing: 'cubic-bezier(.4,0,.5,1)' }).finished.finally(() => ghost.remove());
+}
+const put = (line, from) => {
+  const item = itemById(S.menu, line.id);
+  const art = picture(item, line.extras);
+  S.cart = addLine(S.cart, line);
   keep();
   drawOrder();
-  say(t('added')(itemById(id)[S.lang]));
+  fly(from, art);
+  sound('add');
+  say(t('added')(nameOf(item, S.lang)));
 };
+
+// ---- paying and the ticket ----
+let leaving = 0;
+function countDown() {
+  clearInterval(leaving);
+  let n = NEXT;
+  const tick = () => {
+    if (S.screen !== 'ticket') return clearInterval(leaving);
+    const el = $('next');
+    if (el) el.textContent = t('next')(n);
+    if (n-- <= 0) newCustomer();
+  };
+  tick();
+  leaving = setInterval(tick, 1000);
+}
+function newCustomer() {
+  clearInterval(leaving);
+  S.cart = [];
+  S.way = 'cash';
+  keep();
+  go('start');
+}
+async function paper(o, again) {
+  try {
+    const going = printTicket(o, S.set, again);
+    o.prints = (o.prints || 0) + 1;
+    saveOrders(S.orders);
+    await going;
+    return true;
+  } catch { return false; }
+}
+async function paid() {
+  const total = cartTotal(S.menu, S.cart);
+  if (!S.cart.length || (S.way === 'cash' && S.cash < total)) return;
+  const at = new Date();
+  const day = at.toDateString();
+  const today = S.orders.filter((x) => x.day === day);
+  const o = { n: nextNumber(today, day), day, at: at.toISOString(), lang: S.lang, mode: S.mode, way: S.way, total, paid: S.way === 'cash' ? S.cash : total, lines: ticketLines(S.menu, S.cart), served: false, prints: 0 };
+  S.orders = [o, ...today];
+  saveOrders(S.orders);
+  S.cart = [];
+  keep();
+  S.ticket = o;
+  S.printed = S.set.auto ? 'going' : '';
+  go('ticket', true);
+  $('done').querySelector('h1').focus({ preventScroll: true });
+  sound('print');
+  if (!S.set.auto) return void setTimeout(sound, 1300, 'ready');
+  // the print window opens at once: a browser only allows it straight after a tap
+  const ok = await paper(o);
+  if (S.ticket !== o) return;
+  S.printed = ok ? 'yes' : 'no';
+  $('done').classList.remove('fresh');
+  drawTicket();
+  sound(ok ? 'ready' : 'no');
+  if (ok) countDown();
+}
+
+// ---- nobody there: ask, then clear the order for the next customer ----
+let quiet = 0;
+let asking = 0;
+const awake = () => { quiet = 0; };
+for (const ev of ['pointerdown', 'keydown', 'scroll', 'touchmove']) addEventListener(ev, awake, { passive: true });
+setInterval(() => {
+  quiet += 1;
+  if (S.screen === 'staff') { if (quiet > 180) go('start'); return; }
+  if ($('ask').open || quiet < IDLE || !['menu', 'order', 'pay'].includes(S.screen)) return;
+  let n = ASK;
+  const tick = () => {
+    if (!$('ask').open) return clearInterval(asking);
+    if (n < 0) { $('ask').close(); if ($('sheet').open) $('sheet').close(); return newCustomer(); }
+    $('ask').querySelector('p').textContent = t('still2')(n--);
+  };
+  $('ask').innerHTML = `<h2>${t('still')}</h2><p></p><button class="go" data-do="here">${t('here')}</button><button class="quiet" data-do="restart">${t('restart')}</button>`;
+  $('ask').showModal();
+  tick();
+  clearInterval(asking);
+  asking = setInterval(tick, 1000);
+}, 1000);
+$('ask').addEventListener('close', awake);
+
+// ---- the staff side ----
+const staff = staffSide({ S, $, sound, toast, paper, go, calm, onMenu: () => { S.cart = usable(S.menu, S.cart); keep(); } });
+function lock() { S.staff = false; staff.close(); }
+
+// ---- what each button does ----
 const DO = {
   home: () => go('start'),
-  lang: (v) => { S.lang = v; keep(); $('done').classList.remove('fresh'); draw(); },
-  mode: (v) => { S.mode = v; keep(); go('menu'); },
+  here: () => $('ask').close(),
+  restart: () => { if ($('ask').open) $('ask').close(); newCustomer(); },
+  lang: (v) => { S.lang = v; keep(); $('done').classList.remove('fresh'); draw(); if (S.printed === 'yes' && S.screen === 'ticket') countDown(); },
+  mode: (v, el) => {
+    S.mode = v;
+    keep();
+    sound('open');
+    if (calm()) return go('menu');
+    el.parentElement.classList.add('open');
+    setTimeout(() => S.screen === 'start' && go('menu'), 520);
+  },
   swap: () => { S.mode = S.mode === 'dine_in' ? 'takeout' : 'dine_in'; keep(); drawOrder(); },
-  last: () => go('ticket'),
-  cat: (v) => $(`cat-${v}`).scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }),
-  dish: (v) => {
-    const item = itemById(v);
-    if (!item.options) return put(v, [], 1);
-    S.dish = { item, picks: firstPicks(item), qty: 1 };
+  cat: (v) => $(`cat-${v}`).scrollIntoView({ behavior: calm() ? 'auto' : 'smooth' }),
+  dish: (v, el) => {
+    const item = itemById(S.menu, v);
+    if (item.off) return;
+    const line = { id: v, noodles: item.noodles ? 'normal' : '', extras: [], qty: 1 };
+    if (!item.noodles && !(item.extras && S.menu.extras.some((e) => !e.off))) return put(line, el.querySelector('.pic > *'));
+    S.dish = { item, line };
     drawSheet();
     $('sheet').showModal();
+    sound('tap');
   },
   close: () => $('sheet').close(),
-  pick: (v, el) => { S.dish.picks = togglePick(S.dish.picks, el.dataset.g, v); drawSheet(); },
-  howmany: (v, el) => { S.dish.qty = Math.min(MAX_QTY, Math.max(1, S.dish.qty + Number(el.dataset.by))); drawSheet(); },
-  add: () => { put(S.dish.item.id, S.dish.picks, S.dish.qty); $('sheet').close(); },
-  qty: (v, el) => { S.cart = changeQty(S.cart, v, Number(el.dataset.by)); keep(); drawOrder(); },
+  noodles: (v) => { S.dish.line.noodles = v; drawSheet(); sound('tap'); },
+  extra: (v) => {
+    const { line } = S.dish;
+    const on = !line.extras.includes(v);
+    line.extras = on ? [...line.extras, v] : line.extras.filter((e) => e !== v);
+    drawSheet(on ? v : '');
+    sound(on ? 'top' : 'tap');
+  },
+  howmany: (v, el) => { S.dish.line.qty = Math.min(MAX_QTY, Math.max(1, S.dish.line.qty + Number(el.dataset.by))); drawSheet(); },
+  add: () => {
+    const from = $('sheet').querySelector('.big > *');
+    put(S.dish.line, from);
+    $('sheet').close();
+  },
+  qty: (v, el) => { S.cart = changeQty(S.cart, v, Number(el.dataset.by)); keep(); drawOrder(); sound('tap'); },
   see: () => go('order'),
   more: () => go('menu'),
   topay: () => go('pay'),
   back: () => go('order'),
-  way: (v) => { S.way = v; S.cash = 0; drawPay(); },
-  money: (v) => { S.cash = Math.min(S.cash + Number(v), 99999); drawPay(); },
-  refund: () => { S.cash = 0; drawPay(); },
-  paid: () => {
-    const total = cartTotal(S.cart);
-    if (!S.cart.length || (S.way === 'cash' && S.cash < total)) return;
-    const at = new Date();
-    const day = at.toDateString();
-    S.ticket = { n: nextNumber(S.ticket, day), day, at: at.toISOString(), mode: S.mode, way: S.way, total, paid: S.way === 'cash' ? S.cash : total, collected: false,
-      lines: S.cart.map((l) => ({ ...l, each: unitPrice(itemById(l.id), l.picks) })) };
-    S.cart = [];
-    write(local, KEY, S.ticket);
-    keep();
-    go('ticket', true);
-    $('done').querySelector('h1').focus({ preventScroll: true });
+  way: (v) => { S.way = v; S.cash = 0; drawPay(); sound('tap'); },
+  money: (v, el) => {
+    const a = el.getBoundingClientRect();
+    const b = $('slot').getBoundingClientRect();
+    const note = el.cloneNode(true);
+    S.cash = Math.min(S.cash + Number(v), 99999);
+    drawPay();
+    sound('coin');
+    if (calm()) return;
+    note.className = 'note';
+    note.removeAttribute('data-do');
+    note.style.cssText += `left:${a.left}px;top:${a.top}px;width:${a.width}px;height:${a.height}px`;
+    document.body.append(note);
+    note.animate([{ transform: 'none' }, { transform: `translate(${b.left + b.width / 2 - a.left - a.width / 2}px,${b.top - a.top - a.height / 2}px) scaleX(1.05)`, offset: 0.7 }, { transform: `translate(${b.left + b.width / 2 - a.left - a.width / 2}px,${b.top - a.top - a.height / 2 + 8}px) scaleY(0)` }],
+      { duration: 380, easing: 'ease-in' }).finished.finally(() => note.remove());
   },
-  print: () => print(),
-  again: () => go('start'),
+  refund: () => { S.cash = 0; drawPay(); sound('coin'); },
+  paid,
+  print: async () => {
+    const o = S.ticket;
+    if (!(await paper(o, o.prints > 0)) && S.ticket === o) { S.printed = 'no'; drawTicket(); }
+  },
+  again: newCustomer,
+  staff: () => staff.open(),
 };
 document.addEventListener('click', (e) => {
   if (e.target === $('sheet')) return $('sheet').close(); // tapped beside the sheet
   const el = e.target.closest('[data-do]');
-  if (!el) return;
-  const spot = `[data-do="${el.dataset.do}"]${el.dataset.v ? `[data-v="${CSS.escape(el.dataset.v)}"]` : ''}${el.dataset.by ? `[data-by="${el.dataset.by}"]` : ''}`;
-  DO[el.dataset.do](el.dataset.v, el);
-  if (!el.isConnected && !$('done').contains(document.activeElement)) document.querySelector(spot)?.focus({ preventScroll: true }); // a redrawn button keeps the focus
+  if (!el || el.disabled) return;
+  const near = ['do', 'v', 'by'].filter((k) => el.dataset[k]).map((k) => `[data-${k}="${CSS.escape(el.dataset[k])}"]`).join('');
+  (DO[el.dataset.do] || staff.DO[el.dataset.do])?.(el.dataset.v, el);
+  if (!el.isConnected && document.activeElement === document.body) document.querySelector(near)?.focus({ preventScroll: true }); // a redrawn button keeps the focus
 });
-
-// Staff collect a ticket by holding the button, so a customer's stray tap can't use it up.
-let holding = 0;
-const collect = () => {
-  if (!S.ticket) return;
-  S.ticket.collected = true;
-  write(local, KEY, S.ticket);
-  $('done').classList.remove('fresh');
-  drawTicket();
-  say(t('given'));
-};
-const letGo = () => { clearTimeout(holding); $('hold')?.classList.remove('down'); };
-document.addEventListener('pointerdown', (e) => {
-  const b = e.target.closest('#hold');
-  if (!b) return;
-  b.classList.add('down');
-  holding = setTimeout(collect, 900);
-});
-for (const ev of ['pointerup', 'pointercancel', 'blur']) addEventListener(ev, letGo);
-document.addEventListener('contextmenu', (e) => { if (e.target.closest('#hold')) e.preventDefault(); });
-document.addEventListener('click', (e) => { if (e.detail === 0 && e.target.closest('#hold')) collect(); }); // keyboard and screen readers
 
 // which part of the menu is on screen
 function markCat() {
-  let on = CATEGORIES[0].id;
-  for (const c of CATEGORIES) if ($(`cat-${c.id}`).getBoundingClientRect().top < innerHeight * 0.4) on = c.id;
-  for (const b of $('cats').children) b.setAttribute('aria-current', b.dataset.v === on);
+  const heads = [...document.querySelectorAll('#menu h2')];
+  const on = heads.findLast((h) => h.getBoundingClientRect().top < innerHeight * 0.4) || heads[0];
+  for (const b of $('cats').children) b.setAttribute('aria-current', `cat-${b.dataset.v}` === on?.id);
 }
 addEventListener('scroll', markCat, { passive: true });
 
-history.replaceState({ screen: S.cart.length ? 'menu' : 'start' }, '');
-show(S.cart.length ? 'menu' : 'start');
+if (S.set.way === 'usb') findUsb().catch(() => {});
+new Image().src = 'logo.png'; // ready before the first ticket prints
+const first = S.cart.length ? 'menu' : 'start';
+history.replaceState({ screen: first }, '');
+show(first);
+if (!hasPin()) document.body.classList.add('nopin'); // the Staff button glows until a PIN is set
