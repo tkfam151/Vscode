@@ -208,3 +208,16 @@ test('validation, page speed and sitemaps', async () => {
   assert.deepEqual(s.broken, [['shop.html', 'cart.html'], ['old.html', 'gone.html']]);
   assert.equal(s.reached.length, 3);
 });
+
+test('sql joins', async () => {
+  const { sqlJoin } = await import('../docs/js/lab-kit.js');
+  const S = [[1, 'Ploy'], [2, 'Sam'], [3, 'Aiko']];
+  const C = [[1, 'Robotics'], [3, 'Chess'], [3, 'Coding'], [5, 'Drama']];
+  assert.equal(sqlJoin(S, C, 0, 0, 'INNER').length, 3);
+  const left = sqlJoin(S, C, 0, 0, 'LEFT');
+  assert.equal(left.length, 4);
+  assert.deepEqual(left.find((r) => r[0] === 2), [2, 'Sam', null, null]);
+  const right = sqlJoin(S, C, 0, 0, 'RIGHT');
+  assert.equal(right.length, 4);
+  assert.deepEqual(right.at(-1), [null, null, 5, 'Drama']);
+});
