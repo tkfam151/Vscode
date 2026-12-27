@@ -3,7 +3,7 @@
 import { h } from './assignments.js';
 import { panel, labTabs, best, rand } from './labs.js';
 import { evalPy } from './py-eval.js';
-import { scopeTab } from './lab-pytabs.js';
+import { scopeTab, inheritTab } from './lab-pytabs.js';
 
 const EXAMPLES = {
   'Pet': [`class Pet:
@@ -127,5 +127,6 @@ export function lab() {
     ['🧩 Objects', objectsTab],
     ['🤔 Quiz', quizTab],
     ['🧮 Functions and scope', scopeTab],
+    ['🌳 Inheritance', inheritTab],
   ]);
 }

@@ -77,6 +77,23 @@ export function lab() {
       h('div', { class: 'tr-two' }, h('div', {}, h('h4', {}, 'The tree (DOM)'), treeBox), h('div', {}, h('h4', {}, 'The page'), frame))),
     panel('🎯 Challenges', clist),
     panel('🏛 Semantic HTML', h('p', { class: 'small muted' }, 'Tags like header, nav, main and footer tell screen readers and search engines what each part of the page is. Suggestions for the HTML above:'), semBox),
+    viewportPanel(),
     panel('⌨ Tab order', h('p', { class: 'small muted' }, 'People who use a keyboard move through a page with the Tab key. This is the order they would visit the links, buttons and boxes above. A positive tabindex jumps the queue, which is usually a mistake.'), tabBox),
   );
+}
+
+// 📱 The viewport meta tag: the same page on a phone screen with and without it. Without it a phone
+// draws the page 980px wide and shrinks it, so the text comes out tiny.
+const VP_PAGE = '<style>body{font-family:sans-serif;margin:12px}h1{font-size:28px}p{font-size:16px}button{font-size:16px;padding:8px 14px}</style><h1>Class 7A news</h1><p>Sports day is on Friday. Bring water and a hat.</p><button>Read more</button>';
+function viewportPanel() {
+  const phone = (withTag) => {
+    const w = withTag ? 200 : 980;
+    const frame = h('iframe', { title: withTag ? 'Phone with the viewport tag' : 'Phone without the viewport tag', srcdoc: `<!doctype html><html><head>${withTag ? '<meta name="viewport" content="width=device-width, initial-scale=1">' : ''}</head><body>${VP_PAGE}</body></html>`, style: `width:${w}px;height:${Math.round(340 * (w / 200))}px;transform:scale(${200 / w})` });
+    return h('div', {}, h('p', { class: 'small' }, h('b', {}, withTag ? '✓ With the tag' : '✗ Without the tag')), h('div', { class: 'vp-phone' }, frame));
+  };
+  return panel('📱 The viewport meta tag',
+    h('p', { class: 'small muted' }, 'Phones assume an old page is about 980px wide and shrink it to fit, so the words are tiny. This one line in the <head> tells the phone to use its real width:'),
+    h('pre', { class: 'output small' }, '<meta name="viewport" content="width=device-width, initial-scale=1">'),
+    h('div', { class: 'vp-two' }, phone(false), phone(true)),
+    h('p', { class: 'small muted' }, 'Media queries only work on phones when this tag is there, so put it in every page you make.'));
 }

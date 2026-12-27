@@ -4,6 +4,16 @@ import { h } from './assignments.js';
 
 /** [date, icon, name, what it does, link]. Newest first. */
 export const NEWS = [
+  ['2026-12-27', '🔁', 'while loops', 'In the loops lab: loops that run until something changes, and break.', '#/labs/loops'],
+  ['2026-12-27', '🧷', 'order and align-self', 'In the CSS layout lab: move one flex box along the row or line it up on its own.', '#/labs/layout'],
+  ['2026-12-27', '🗃', 'GROUP BY and HAVING', 'In the SQL joins lab: rows gathered into groups with COUNT, SUM and AVG.', '#/labs/joins'],
+  ['2026-12-27', '🌳', 'Inheritance', 'In the classes lab: which class a method comes from, super() and the MRO.', '#/labs/classes'],
+  ['2026-12-27', '📏', 'CSS units', 'In the CSS layout lab: the same width in px, %, em, rem, vw and ch.', '#/labs/layout'],
+  ['2026-12-27', '🚦', 'Status codes game', 'In the HTTP lab: pick the code the server sends back, 200 to 500.', '#/labs/http'],
+  ['2026-12-27', '📱', 'The viewport tag', 'In the HTML tree lab: a phone page with and without the viewport meta tag.', '#/labs/html'],
+  ['2026-12-27', '🧮', 'The math module', 'In the types lab: sqrt, floor, ceil, pi and rounding traps.', '#/labs/types'],
+  ['2026-12-27', '🎛', 'CSS variables', 'In the web colours lab: one --main colour change restyles the whole card.', '#/labs/colours'],
+  ['2026-12-27', '🔁', 'Recursion or a loop?', 'In the recursion lab: factorial and Fibonacci both ways, with call counts.', '#/labs/recursion'],
   ['2026-12-22', '📇', 'Pokémon card Pokédex', 'Open classcode.net/pokemondex on a phone and sign in: scan your Pokémon cards (Thai, Japanese or English) with the camera, then see them in a binder and a Pokédex of all 1025 Pokémon. Add it to the Home Screen as an app.', ''],
   ['2026-12-18', '📺', 'ClassCode Remote 3.0: see and touch from any Wi-Fi', 'The board app (3.0.0) has a cleaner classcode.net look and selection ring; phone taps press buttons on a TV (Google TV has no touchscreen) with an arrow pad and OK; signed-in teachers can see and touch the board from any network (🌍); a Landscape switch keeps the board sideways and the screen view turns with it; screen sharing can be turned 90°, fill the board, use Game mode or pause; and screen view no longer crashes on Android 14 TVs. ClassCode Setup is now at classcode.net/setup.', ''],
   ['2026-12-18', '🧾', 'See why the board switch turns off', 'The ClassCode board app (2.4.9) shows which app installed it and what its Remote switch did, with a Share button, and redraws less often so it stays smooth on a TV.', ''],

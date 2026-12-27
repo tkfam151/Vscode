@@ -81,20 +81,26 @@ Skipped: a functions lab (the recursion view and memory diagrams already show ca
 
 51. 🧩 Classes lab (labclasses). 52. 🔐 Input validation lab (labvalidate). 53. 🤔 Truthy and falsy tab in the types lab (SQL UPDATE and DELETE were already in the SQL playground). 54. 🌐 Web page speed lab (labpagespeed). 55. ✅ assert example in the exceptions lab. 56. 📍 CSS position tab in the CSS layout lab. 57. 🔀 Sort by key tab in the lists lab (two's complement was already in the number bases lab). 58. 🗺 Sitemap checker lab (labsitemap). 59. 📝 Docstrings tab in the strings lab. 60. 🎲 random module tab in the loops lab.
 
-## Done Dec 14 (61 to 70, waiting to be merged)
+## Done Dec 14 (61 to 70, merged Dec 27)
 
 61. 🧮 Functions and scope tab (classes lab). 62. 🔗 SQL joins lab (labjoins). 63. 🗺 Grid areas tab and 64. ✨ Transitions tab (CSS layout lab). 65. 📦 Tuples tab and 66. ⚡ Comprehensions tab (lists lab). 67. 🔢 enumerate and zip tab (loops lab). 68. 🧮 Counting tab (dictionaries lab). 69. 🗂 JSON and CSV panel (files lab). 70. 🧪 Test your own function panel (exceptions lab).
 Skipped as already in ClassCode: search race (sorting and searching lab), file size calculator (pictures, sound and text lab), colour contrast (web colours lab), password strength (ciphers lab), pseudocode (pseudocode runner), character sets (pictures, sound and text lab), trace tables (quiz type), packet switching (network lab), keyboard events (events lab).
 
+## Done Dec 27 (71 to 80)
+
+71. 🔁 while loops tab (loops lab). 72. 🧷 order and align-self tab (CSS layout lab). 73. 🗃 GROUP BY and HAVING panel (SQL joins lab). 74. 🌳 Inheritance tab (classes lab). 75. 📏 CSS units tab (CSS layout lab). 76. 🚦 Status codes game (HTTP lab). 77. 📱 Viewport meta tag panel (HTML tree lab). 78. 🧮 math module tab (types lab). 79. 🎛 CSS variables panel (web colours lab). 80. 🔁 Recursion or a loop? panel (recursion lab).
+
+Skipped as already in ClassCode: the input() pitfalls quiz (the casting tab covers it) and salted hashing (the hashing lab has it). CSS units and CSS variables took their places.
+
 ## Next, best first
 
-71. 🔁 **while loops tab** in the loops lab: a condition checked each time round, and infinite loops.
-72. 🧱 **CSS flexbox froggy-style levels**: more layout challenges with order and align-self.
-73. 🗃 **SQL GROUP BY and HAVING picture**: rows gathered into groups with their counts.
-74. 🧩 **Inheritance tree** in the classes lab: draw which class a method comes from.
-75. 🐍 **String to number pitfalls quiz**: input() is text, and what goes wrong.
-76. 🌐 **HTTP status codes game**: match 200, 301, 404, 500 to what happened.
-77. 📱 **Viewport meta tag demo**: the same page with and without it on a phone.
-78. 🧮 **Python math module tab**: sqrt, floor, ceil, pi and rounding traps.
-79. 🔐 **Hashing passwords with salt**: why the same password gives different hashes.
-80. 🗂 **Recursion vs loop side by side**: factorial both ways with call counts.
+81. 🧵 **String methods race** in the strings lab: split, join, strip, replace, find on one sentence.
+82. 🗓 **Dates and times in Python**: datetime, days between two dates, and formatting.
+83. 🧾 **HTML tables builder**: rows, columns, th, colspan, and how screen readers read them.
+84. 📦 **Python modules and import tab**: import, from … import, as, and your own module file.
+85. 🧪 **Unit test with pytest-style output** in the exceptions lab: several tests, a summary line.
+86. 🖼 **Images on the web**: alt text, width and height, lazy loading, and file size.
+87. 🗝 **Dictionary of lists tab**: a class register, adding and looking up marks.
+88. 🔒 **HTTPS padlock explainer**: what the browser checks before it shows the lock.
+89. 🧭 **CSS pseudo-classes**: :hover, :focus, :nth-child and :not in the selectors game.
+90. 🧰 **Browser developer tools tour**: Elements, Console and Network, as a guided picture.

@@ -733,3 +733,22 @@ export function sqlJoin(left, right, li, ri, kind = 'INNER') {
   if (kind === 'RIGHT') return [...out, ...right.filter((r) => !usedR.has(r)).map((r) => [...Array(nl).fill(null), ...r])];
   return out;
 }
+
+/**
+ * SQL GROUP BY for the joins lab: rows grouped on column `by`, each group's COUNT, SUM and AVG of
+ * column `num`, and whether it passes HAVING (a test on the group, or none). Groups come A to Z.
+ */
+export function sqlGroup(rows, by, num, having = null) {
+  const groups = new Map();
+  for (const r of rows) {
+    if (!groups.has(r[by])) groups.set(r[by], []);
+    groups.get(r[by]).push(r);
+  }
+  return [...groups.keys()].sort((a, b) => String(a).localeCompare(String(b))).map((key) => {
+    const members = groups.get(key);
+    const sum = members.reduce((t, r) => t + r[num], 0);
+    const g = { key, rows: members, count: members.length, sum, avg: Math.round((sum / members.length) * 10) / 10 };
+    g.kept = having ? having(g) : true;
+    return g;
+  });
+}

@@ -260,6 +260,55 @@ function transitionTab() {
   return h('div', {}, h('p', { class: 'small muted' }, 'A transition makes a change happen smoothly instead of all at once. Pick how long it takes and its easing (the speed curve), then hover over the box or tap it.'), slider, eases, h('div', { class: 'tr-track' }, box), css);
 }
 
+// 🧷 order and align-self: change one flex item at a time, where it goes in the row and how it
+// lines up across it, without touching the HTML.
+function orderTab() {
+  const items = [{ order: 0, self: 'auto' }, { order: 0, self: 'auto' }, { order: 0, self: 'auto' }];
+  const stage = h('div', { class: 'fo-stage' });
+  const ctrls = h('div', { class: 'fo-ctrls' });
+  const css = h('pre', { class: 'output small' });
+  const SELF = ['auto', 'flex-start', 'center', 'flex-end', 'stretch'];
+  const draw = () => {
+    stage.replaceChildren(...items.map((it, i) => h('div', { class: 'fo-box', style: `order:${it.order};align-self:${it.self};${it.self === 'stretch' ? '' : 'height:' + (40 + i * 14) + 'px'}` }, `Box ${i + 1}`)));
+    ctrls.replaceChildren(...items.map((it, i) => h('div', { class: 'fo-row small' }, h('b', {}, `Box ${i + 1}`),
+      h('label', {}, ' order ', h('input', { type: 'number', min: -3, max: 5, value: it.order, style: 'width:56px', 'aria-label': `Box ${i + 1} order`, onchange: (e) => ((it.order = Number(e.target.value) || 0), draw()) })),
+      h('label', {}, ' align-self ', h('select', { 'aria-label': `Box ${i + 1} align-self`, onchange: (e) => ((it.self = e.target.value), draw()) }, SELF.map((v) => h('option', { value: v, selected: v === it.self }, v)))))));
+    const rules = items.map((it, i) => (it.order || it.self !== 'auto' ? `.box${i + 1} {${it.order ? `\n  order: ${it.order};` : ''}${it.self !== 'auto' ? `\n  align-self: ${it.self};` : ''}\n}` : '')).filter(Boolean);
+    css.textContent = `.row {\n  display: flex;\n  align-items: flex-start;\n}${rules.length ? '\n' + rules.join('\n') : ''}`;
+  };
+  draw();
+  return h('div', {}, h('p', { class: 'small muted' }, 'order moves one box along the row: smaller numbers go first, and every box starts at 0. align-self lines up one box across the row, whatever align-items says for the rest. Try making Box 1 come last with order: 1.'), ctrls, stage, css);
+}
+
+// 📏 CSS units: the same width in px, %, em, rem, vw and ch, measured live so the difference shows.
+const UNITS = [
+  ['px', 200, 'Pixels: a fixed size on the screen.'],
+  ['%', 50, 'Percent of the parent box’s width.'],
+  ['em', 10, 'Times this element’s own font size, so it grows when the text is bigger: tick Big text.'],
+  ['rem', 10, 'Times the page’s root font size (16px), whatever the parent does.'],
+  ['vw', 30, 'Percent of the window’s width: try making the window narrower.'],
+  ['ch', 20, 'About the width of that many "0" characters.'],
+];
+function unitsTab() {
+  let big = false;
+  const vals = Object.fromEntries(UNITS.map(([u, v]) => [u, v]));
+  const box = h('div', { class: 'un-wrap' });
+  const draw = () => {
+    box.replaceChildren(...UNITS.map(([u, , tip]) => {
+      const bar = h('div', { class: 'un-bar', style: `width:${vals[u]}${u}` }, h('span', {}, `${vals[u]}${u}`));
+      const px = h('span', { class: 'small muted mono' });
+      const row = h('div', { class: 'un-row', style: big ? 'font-size:24px' : '' },
+        h('label', { class: 'small un-lab' }, h('input', { type: 'number', value: vals[u], min: 0, max: 400, style: 'width:64px', 'aria-label': `width in ${u}`, onchange: (e) => ((vals[u] = Number(e.target.value) || 0), draw()) }), ` ${u}`),
+        h('div', { class: 'un-track' }, bar), px, h('p', { class: 'small muted un-tip' }, tip));
+      requestAnimationFrame(() => (px.textContent = `= ${Math.round(bar.getBoundingClientRect().width)}px`));
+      return row;
+    }));
+  };
+  draw();
+  return h('div', {}, h('p', { class: 'small muted' }, 'Each bar sets width in a different unit. The number on the right is how wide it really is on your screen right now.'),
+    h('label', { class: 'small' }, h('input', { type: 'checkbox', onchange: (e) => ((big = e.target.checked), draw()) }), ' Big text (font-size: 24px on each row): watch em change but rem stay the same'), box);
+}
+
 function positionTab() {
   const v = { position: 'relative', top: 20, left: 30 };
   const stage = h('div', { class: 'ps-stage', tabindex: 0, 'aria-label': 'Example page, scrolls' });
@@ -324,6 +373,8 @@ export function lab() {
       ['🗺 Grid areas', () => panel('🗺 Grid areas: name the parts of a page', gridAreasTab())],
       ['✨ Transitions', () => panel('✨ CSS transitions: smooth changes', transitionTab())],
       ['📍 Position', () => panel('📍 CSS position: static, relative, absolute, fixed, sticky', positionTab())],
+      ['🧷 Order', () => panel('🧷 order and align-self: move one box', orderTab())],
+      ['📏 Units', () => panel('📏 CSS units: px, %, em, rem, vw, ch', unitsTab())],
     ]),
     h('details', { class: 'card' }, h('summary', {}, '📖 What the properties do'), h('table', { class: 'grid-table small' }, [
       ['flex-direction', 'Which way the boxes go: in a row or a column (or reversed).'],

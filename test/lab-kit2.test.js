@@ -221,3 +221,13 @@ test('sql joins', async () => {
   assert.equal(right.length, 4);
   assert.deepEqual(right.at(-1), [null, null, 5, 'Drama']);
 });
+
+test('sql group by', async () => {
+  const { sqlGroup } = await import('../docs/js/lab-kit.js');
+  const rows = [['Ploy', 'Blue', 12], ['Sam', 'Red', 7], ['Aiko', 'Blue', 9], ['Ben', 'Green', 4]];
+  const g = sqlGroup(rows, 1, 2);
+  assert.deepEqual(g.map((x) => [x.key, x.count, x.sum]), [['Blue', 2, 21], ['Green', 1, 4], ['Red', 1, 7]]);
+  assert.equal(g[0].avg, 10.5);
+  const h = sqlGroup(rows, 1, 2, (x) => x.count > 1);
+  assert.deepEqual(h.filter((x) => x.kept).map((x) => x.key), ['Blue']);
+});

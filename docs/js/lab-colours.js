@@ -57,9 +57,27 @@ export function lab() {
   return h('div', {},
     panel('🎨 Colour codes', h('p', { class: 'small muted' }, 'Change any box and the others follow. Hex is RGB written in base 16: #ff8800 is red ff (255), green 88 (136), blue 00.'), h('div', { class: 'cl-two' }, a.node, b.node)),
     panel('👀 Can it be read?', sample, result),
+    varsPanel(),
     panel('📖 Three ways to write a colour',
       h('p', { class: 'small' }, h('b', {}, 'RGB: '), 'how much red, green and blue light, each 0 to 255.'),
       h('p', { class: 'small' }, h('b', {}, 'Hex: '), 'the same three numbers in base 16, two digits each.'),
       h('p', { class: 'small' }, h('b', {}, 'HSL: '), 'hue (the colour wheel, 0 to 359), saturation (grey to bold) and lightness (black to white). Easiest for making lighter or darker shades.')),
   );
+}
+
+// 🎛 CSS variables: a theme made of custom properties; change one value and every place that uses
+// var(--name) follows.
+function varsPanel() {
+  const vars = { '--main': '#2563eb', '--accent': '#f59f00', '--bg': '#ffffff', '--text': '#222222', '--radius': '12px' };
+  const card = h('div', { class: 'cv-card' }, h('span', { class: 'cv-tag' }, 'New'), h('h4', {}, 'Python club'), h('p', { class: 'small' }, 'Every Tuesday in room C12.'), h('button', { type: 'button' }, 'Join'));
+  const css = h('pre', { class: 'output small' });
+  const draw = () => {
+    for (const [k, v] of Object.entries(vars)) card.style.setProperty(k, v);
+    css.textContent = `:root {\n${Object.entries(vars).map(([k, v]) => `  ${k}: ${v};`).join('\n')}\n}\n.card   { background: var(--bg); color: var(--text); border-color: var(--main); border-radius: var(--radius); }\nbutton  { background: var(--main); border-radius: var(--radius); }\n.tag    { background: var(--accent); }`;
+  };
+  const inputs = Object.keys(vars).map((k) => h('label', { class: 'small mono' }, `${k} `, k === '--radius'
+    ? h('input', { type: 'range', min: 0, max: 24, value: 12, 'aria-label': k, oninput: (e) => ((vars[k] = `${e.target.value}px`), draw()) })
+    : h('input', { type: 'color', value: vars[k], 'aria-label': k, oninput: (e) => ((vars[k] = e.target.value), draw()) })));
+  draw();
+  return panel('🎛 CSS variables: one change, every place updates', h('p', { class: 'small muted' }, 'A CSS variable (custom property) is a name for a value, set once with --name and used with var(--name). Change a colour and the border, button and tag all follow.'), h('div', { class: 'row' }, inputs), h('div', { class: 'cl-two' }, card, css));
 }
