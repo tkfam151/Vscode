@@ -37,7 +37,7 @@ export async function findMember(phone) {
 export const forPos = (o) => ({
   id: o.key, number: o.n, test: o.state === 'test', orderType: o.mode, way: o.way, total: o.total, createdAt: o.at, phone: o.phone || '', // only a real order has one
  
-  items: o.lines.map((l) => ({ id: l.id, name: l.en, qty: l.qty, price: l.each, note: l.noteEn })),
+  items: o.lines.map((l) => ({ id: l.id, name: l.en, qty: l.qty, price: l.each, note: [l.noteEn, l.was && `${l.deal.en}, usual price ${l.was}`].filter(Boolean).join(' · ').slice(0, 200) })),
 });
 /** Orders that Lumen POS should have and hasn't yet: test ones at once, real ones when staff have confirmed the money. */
 export const waiting = (orders) => orders.filter((o) => o.key && !o.sent && !o.refused && ['test', 'paid'].includes(o.state));

@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { CATEGORIES, NOODLES, SAMPLE, PICS, sampleMenu, clean, cleanMenu, itemById, unitPrice, choices, cartTotal, cartCount, addLine, changeQty, lineKey, MAX_QTY, MAX_TYPES, cleanType, moveType, dropType, usable, soldOut, roomFor, sell, nextNumber, ticketLines, esc } from '../docs/pos/menu.js';
+import { CATEGORIES, NOODLES, BROTHS, SPICES, HOLDS, startLine, choicesIn, gone, holdsOf, cleanDeal, dealOn, priced, SAMPLE, PICS, sampleMenu, clean, cleanMenu, itemById, unitPrice, choices, cartTotal, cartCount, addLine, changeQty, lineKey, MAX_QTY, MAX_TYPES, cleanType, moveType, dropType, usable, soldOut, roomFor, sell, nextNumber, ticketLines, esc } from '../docs/pos/menu.js';
 import { tile, pictureSrc } from '../docs/pos/art.js';
 import { T, LANGS, staffWords } from '../docs/pos/words.js';
 import { BRANDS, brandById, deviceKind, canAskNetwork, canWay, cleanHost, epsonUrl, epsonXml, epsonAnswer, starLink, starAnswer } from '../docs/pos/printers.js';
@@ -17,8 +17,8 @@ const read = (f) => fs.readFileSync(new URL(`../docs/pos/${f}`, import.meta.url)
 
 test('every sample dish has a price, a category and all three languages', () => {
   assert.equal(menu.items.length, SAMPLE.items.length);
-  for (const x of [...menu.items, ...menu.extras, ...CATEGORIES, ...NOODLES]) for (const l of ['en', 'th', 'ja']) assert.ok(x[l], `${x.id} ${l}`);
-  for (const i of menu.items) assert.ok(CATEGORIES.some((c) => c.id === i.cat) && i.price > 0, i.id);
+  for (const x of [...menu.items, ...menu.extras, ...menu.cats, ...NOODLES, ...BROTHS, ...SPICES, ...HOLDS]) for (const l of ['en', 'th', 'ja']) assert.ok(x[l], `${x.id} ${l}`);
+  for (const i of menu.items) assert.ok(menu.cats.some((c) => c.id === i.cat) && i.price > 0, i.id);
 });
 
 test('a tile: Japanese first, the customer\'s language under it, and names from staff stay text', () => {
@@ -52,7 +52,7 @@ test('dish types: staff add, move and hide them, and removing one keeps its dish
   assert.equal(cleanType({ id: 'x', th: ' พิเศษ ' }).en, 'พิเศษ');
   for (const bad of [null, { id: 'x', en: ' ' }, { id: '"><b>', en: 'A' }]) assert.equal(cleanType(bad), null);
   const special = { ...menu, cats: [...menu.cats, cleanType({ id: 'sp', en: 'Specials' })] };
-  assert.deepEqual(moveType(special.cats, 'sp', -1).map((c) => c.id), ['ramen', 'sides', 'sp', 'drinks']);
+  assert.deepEqual(moveType(special.cats, 'sp', -1).map((c) => c.id), ['ramen', 'sets', 'sides', 'sp', 'drinks']);
   assert.equal(moveType(special.cats, 'sp', 1), special.cats);
   const without = dropType(special, 'sides', 'sp');
   assert.equal(without.items.length, menu.items.length);
@@ -78,7 +78,7 @@ test('portions: each order takes them off, at 0 the dish is sold out by itself, 
   const some = cleanMenu({ ...menu, items: menu.items.map((i) => (i.id === 'S11' ? { ...i, left: '3' } : i)) });
   assert.deepEqual([itemById(some, 'S11').left, itemById(some, 'S01').left], [3, null]);
   const cart = [line('S11', [], '', 2), line('S01')];
-  assert.deepEqual([roomFor(some, cart, 'S11'), roomFor(some, cart, 'S01')], [1, MAX_QTY - 3]);
+  assert.deepEqual([roomFor(some, cart, { id: 'S11' }), roomFor(some, cart, { id: 'S01' })], [1, MAX_QTY - 3]);
   const after = sell(some, cart);
   assert.deepEqual([itemById(after, 'S11').left, itemById(after, 'S01').left, soldOut(itemById(after, 'S11'))], [1, null, false]);
   const none = sell(after, [line('S11')]);
@@ -87,6 +87,64 @@ test('portions: each order takes them off, at 0 the dish is sold out by itself, 
   assert.deepEqual(usable(after, [line('S11', [], '', 2)]).map((l) => l.qty), [1]); // only what is left stays in an order
   assert.equal(itemById(sell(none, ticketLines(menu, [line('S11')]), true), 'S11').left, 1); // a cancelled order gives them back
   for (const [typed, left] of [['', null], [null, null], ['x', null], ['0', 0], ['-4', 0], ['7.9', 7], ['5000', 999]]) assert.equal(clean({ ...menu.items[0], left: typed }, 'dish').left, left, String(typed));
+});
+
+const ramen = (more) => ({ ...startLine(menu, itemById(menu, 'S01')), ...more });
+test('broth and spice: asked on ramen, said on the ticket only when they are not the usual', () => {
+  assert.equal(choices(menu, ramen({ broth: 'rich', spice: 'hot', extras: ['egg'] }), 'en'), 'Normal noodles, Rich broth, Extra hot, +Egg');
+  assert.equal(choices(menu, ramen(), 'en'), 'Normal noodles');
+  const spicy = startLine(menu, itemById(menu, 'S04'));
+  assert.equal(spicy.spice, 'medium');
+  assert.match(choices(menu, { ...spicy, spice: 'none' }, 'en'), /Not spicy/); // the kitchen has to know
+  assert.notEqual(lineKey(ramen()), lineKey(ramen({ spice: 'hot' })));
+  assert.equal(choices(menu, line('S01', [], 'firm'), 'en'), 'Firm noodles'); // an order kept from before the question
+  const old = cleanMenu({ items: [{ id: 'S04', cat: 'ramen', price: 1, en: 'Spicy Miso Ramen', noodles: true }, { id: 'N1', cat: 'ramen', price: 1, en: 'New', noodles: true }, { id: 'S11', cat: 'sides', price: 1, en: 'Gyoza' }] });
+  assert.deepEqual(old.items.map((i) => [i.broth, i.spice]), [[true, 'medium'], [true, 'none'], [false, '']]);
+});
+
+test('a set: one price, a dish for each choice, extras on top, and every dish is counted', () => {
+  const set = itemById(menu, 'S31');
+  const l = startLine(menu, set);
+  assert.equal(l.picks.length, 3);
+  assert.equal(unitPrice(menu, l), 259);
+  const more = { ...l, picks: [{ ...l.picks[0], extras: ['egg'], noodles: 'firm' }, { id: 'S14', extras: [] }, l.picks[2]] };
+  assert.equal(unitPrice(menu, more), 279);
+  assert.equal(choices(menu, more, 'en'), 'Tonkotsu Ramen (Firm noodles, +Egg) + Edamame + Iced Green Tea');
+  const few = cleanMenu({ ...menu, items: menu.items.map((i) => (['S11', 'S12'].includes(i.id) ? { ...i, left: i.id === 'S11' ? 3 : 0 } : i)) });
+  assert.deepEqual(choicesIn(few, set.set[1]).map((i) => i.id), ['S11', 'S14']);
+  const cart = [line('S11', [], '', 1), { ...l, qty: 1 }];
+  assert.equal(roomFor(few, cart, l), 1);
+  assert.equal(itemById(sell(few, cart), 'S11').left, 1);
+  assert.equal(itemById(sell(sell(few, cart), ticketLines(few, cart), true), 'S11').left, 3);
+  assert.deepEqual(usable(few, [{ ...l, qty: 5 }]).map((x) => x.qty), [3]);
+  assert.deepEqual(usable(menu, [{ ...l, picks: [{ id: 'S06', extras: [] }, l.picks[1], l.picks[2]] }, { ...l, picks: undefined }, { ...ramen(), picks: [] }]), []); // not a dish of this set
+  const none = { ...menu, items: menu.items.map((i) => (['S21', 'S22', 'S23'].includes(i.id) ? { ...i, off: true } : i)) };
+  assert.ok(gone(none, set) && !gone(menu, set) && usable(none, [l]).length === 0);
+  assert.equal(clean({ ...set, set: [[], ['"><b>']] }, 'dish', menu.cats).set, null);
+});
+
+test('happy hour: the price goes down by itself at its hours and days, and back up', () => {
+  const deal = cleanDeal({ id: 'h', en: 'Happy hour', percent: '20', from: '14:00', to: '17:00', days: [1, 2, 9], ids: ['S01', 'S21'] });
+  const at = (d, h, m = 0) => new Date(2026, 0, 4 + d, h, m); // 4 January 2026 was a Sunday
+  assert.deepEqual([at(1, 13, 59), at(1, 14), at(2, 16, 59), at(1, 17), at(3, 15), at(0, 15)].map((x) => dealOn(deal, x)), [false, true, true, false, false, false]);
+  const late = { ...deal, from: '22:00', to: '01:00', days: [6] };
+  assert.deepEqual([at(6, 23), at(0, 0, 30), at(0, 23), at(6, 0, 30)].map((x) => dealOn(late, x)), [true, true, false, false]);
+  const m = cleanMenu({ ...menu, deals: [deal, { ...deal, id: 'less', percent: 5 }, { id: 'bad', en: 'x', percent: 0 }] });
+  assert.equal(m.deals.length, 2);
+  assert.equal(priced(m, at(3, 15)), m);
+  const now = priced(m, at(1, 15));
+  assert.deepEqual([itemById(now, 'S01').price, itemById(now, 'S01').was, itemById(now, 'S02').price], [151, 189, 179]);
+  assert.equal(itemById(m, 'S01').price, 189); // the menu staff keep is untouched
+  const [t] = ticketLines(now, [ramen({ extras: ['egg'] })]);
+  assert.deepEqual([t.each, t.was, t.deal.en], [171, 209, 'Happy hour']);
+  for (const bad of [{ percent: 95 }, { from: '25:00' }, { to: '14:00' }, { days: [] }, { ids: [] }, { en: '' }]) assert.equal(cleanDeal({ ...deal, th: '', ja: '', ...bad }), null, JSON.stringify(bad));
+});
+
+test('what a dish holds: nothing is said until staff tick it', () => {
+  for (const x of [...menu.items, ...menu.extras]) assert.deepEqual(x.has, []);
+  const m = cleanMenu({ ...menu, items: menu.items.map((i) => (i.id === 'S01' ? { ...i, has: ['wheat', 'x', 'pork'] } : i)), extras: menu.extras.map((e) => (e.id === 'egg' ? { ...e, has: ['egg'] } : e)) });
+  assert.deepEqual(holdsOf(m, ramen({ extras: ['egg'] })).map((x) => x.id), ['wheat', 'egg', 'pork']);
+  assert.deepEqual(holdsOf(m, startLine(m, itemById(m, 'S31'))).map((x) => x.id), ['wheat', 'pork']);
 });
 
 test('what staff type, or a menu copy holds, is cleaned before it is used', () => {
@@ -146,6 +204,10 @@ test('tickets: one small one for each dish with its own extras, then one receipt
   assert.doesNotMatch(all[2], /Egg/);
   assert.match(all[3], /RECEIPT[^]*2×[^]*Tonkotsu[^]*Gyoza[^]*Total/);
   assert.match(all[3], /KAB2C-20261228-012[^]*Not a tax invoice/);
+  const set = { ...o, lines: ticketLines(menu, [startLine(menu, itemById(menu, 'S31'))]) };
+  assert.deepEqual(itemsOf(set).map((x) => `${x.at} ${x.l.id}`), ['1/3 S01', '2/3 S11', '3/3 S21']);
+  assert.match(piecesHtml(set)[1], /Gyoza[^]*Set \/ เซต: Ramen Set/);
+  assert.match(piecesHtml(set)[3], /1×[^]*Ramen Set[^]*· Tonkotsu Ramen \(Normal noodles\)[^]*· Gyoza/);
   assert.match(itemHtml({ ...o, state: 'wait' }, itemsOf(o)[0], true), /CHECK THE PAYMENT[^]*PRINTED AGAIN/);
 });
 
@@ -200,7 +262,7 @@ test('every printer problem has words, in English and Thai', () => {
 });
 
 test('printer settings kept on a device are checked, and the ones from the first version still work', () => {
-  assert.deepEqual(cleanSettings(null), { auto: true, sound: true, full: false, lang: '', brand: '', way: 'window', host: '', paper: '80', ok: 0, wrong: '' });
+  assert.deepEqual(cleanSettings(null), { auto: true, sound: true, slides: true, full: false, lang: '', brand: '', way: 'window', host: '', paper: '80', ok: 0, wrong: '' });
   assert.equal(cleanSettings({ way: 'usb', paper: '58' }).brand, 'other');
   assert.equal(cleanSettings({ way: 'usb', paper: '58' }).way, 'usb');
   assert.equal(cleanSettings({ brand: 'star', way: 'usb' }).way, 'window');
