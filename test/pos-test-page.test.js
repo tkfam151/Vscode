@@ -2,8 +2,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { CATEGORIES, NOODLES, SAMPLE, sampleMenu, clean, cleanMenu, itemById, unitPrice, choices, cartTotal, cartCount, addLine, changeQty, lineKey, MAX_QTY, MAX_TYPES, cleanType, moveType, dropType, usable, nextNumber, ticketLines, esc } from '../docs/pos/menu.js';
-import { tile } from '../docs/pos/art.js';
+import { CATEGORIES, NOODLES, SAMPLE, PICS, sampleMenu, clean, cleanMenu, itemById, unitPrice, choices, cartTotal, cartCount, addLine, changeQty, lineKey, MAX_QTY, MAX_TYPES, cleanType, moveType, dropType, usable, nextNumber, ticketLines, esc } from '../docs/pos/menu.js';
+import { tile, pictureSrc } from '../docs/pos/art.js';
 import { T, LANGS, staffWords } from '../docs/pos/words.js';
 import { BRANDS, brandById, deviceKind, canAskNetwork, canWay, cleanHost, epsonUrl, epsonXml, epsonAnswer, starLink, starAnswer } from '../docs/pos/printers.js';
 import { cleanSettings, cleanCode, isCode } from '../docs/pos/store.js';
@@ -26,7 +26,7 @@ test('a tile: Japanese first, the customer\'s language under it, and names from 
   assert.match(tile(egg, 'th'), /<b [^>]*lang="ja">味玉<\/b><small>ไข่<\/small>.*฿20/);
   assert.doesNotMatch(tile(egg, 'ja'), /<small/);
   assert.match(tile({ ...egg, ja: '' }, 'th'), /<b [^>]*>ไข่<\/b><\/span>/);
-  assert.doesNotMatch(tile({ id: 'x', price: 5, en: '<img src=x>', th: '', ja: '"><i>' }, 'en'), /<img|"><i>/);
+  assert.doesNotMatch(tile({ id: 'x', price: 5, en: '<img src=x>', th: '', ja: '"><i>' }, 'en'), /<img src=x|"><i>/);
 });
 
 test('every word is there in every language', () => {
@@ -271,12 +271,36 @@ test("the page's own styles leave the ticket alone: it prints the same, in black
   for (const x of new Set(own)) assert.ok(!heads.includes(x), x);
 });
 
+test('food pictures: every sample dish and extra has its own, a menu from before gets them, and a new dish gets an empty bowl, plate or glass', () => {
+  for (const x of [...menu.items, ...menu.extras]) assert.equal(pictureSrc(x), `food/${x.id}.jpg`);
+  for (const f of [...PICS, 'bowl', 'plate', 'glass']) assert.ok(fs.statSync(new URL(`../docs/pos/food/${f}.jpg`, import.meta.url)).size < 90000, f);
+  const old = cleanMenu({ items: [{ ...SAMPLE.items[0], photo: '' }, { ...SAMPLE.items[1], en: 'Black Ramen' }], extras: [{ id: 'egg', price: 20, en: 'Egg' }] });
+  assert.deepEqual([...old.items, ...old.extras].map((x) => x.pic), ['S01', '', 'egg']);
+  const dish = (more) => clean({ id: 'N1', en: 'New', price: 10, cat: 'ramen', ...more }, 'dish');
+  assert.equal(pictureSrc(dish()), 'food/bowl.jpg');
+  assert.equal(pictureSrc(dish({ cat: 'sides' })), 'food/plate.jpg');
+  assert.equal(pictureSrc(dish({ cat: 'drinks' })), 'food/glass.jpg');
+  assert.equal(pictureSrc(dish({ pic: 'S04' })), 'food/S04.jpg');
+  assert.equal(dish({ pic: '../x' }).pic, '');
+  const photo = 'data:image/jpeg;base64,AAAA';
+  assert.equal(pictureSrc(dish({ pic: 'S04', photo })), photo);
+  assert.equal(clean({ id: 'N2', en: 'Kimchi', price: 10, photo }, 'extra').photo, photo);
+});
+
+test('nothing is orange any more, but for the banknotes and the pictures', () => {
+  const css = read('pos.css').replace(/^\.cash .*$/gm, '');
+  for (const [, hex] of css.matchAll(/#([0-9a-fA-F]{6})/g)) {
+    const [r, g, b] = [0, 2, 4].map((i) => parseInt(hex.slice(i, i + 2), 16));
+    assert.ok(!(r > g && g > b && r - b > 24), hex);
+  }
+});
+
 test('the colours can be read', () => {
   const css = read('pos.css');
   const light = (hex) => { const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((x) => (x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4)); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
   const contrast = (a, b) => { const [x, y] = [light(a), light(b)].sort((m, n) => n - m); return (x + 0.05) / (y + 0.05); };
   const value = (name) => new RegExp(`--${name}: (#\\w+);`).exec(css)[1];
   const white = '#ffffff';
-  for (const [a, b] of [['go', white], ['red', white], ['red', value('wash')], ['night', white], ['soft', value('wash')], ['soft', value('mid')], ['ink', value('sun')]]) assert.ok(contrast(value(a), b) >= 4.5, `${a} ${b}`);
-  assert.ok(contrast(value('hot'), white) >= 4.4); // big letters only
+  for (const [a, b] of [['go', white], ['blue', white], ['blue', value('mid')], ['deep', white], ['bad', value('wash')], ['night', white], ['soft', value('wash')], ['soft', value('mid')], ['ink', value('sun')]]) assert.ok(contrast(value(a), b) >= 4.5, `${a} ${b}`);
+  assert.ok(contrast(value('hot'), white) >= 4.5);
 });

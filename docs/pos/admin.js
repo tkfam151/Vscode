@@ -5,17 +5,22 @@ import { ICONS } from './art.js';
 import { esc } from './menu.js';
 import { WAYS, cleanPay, missing, promptPayId } from './payment.js';
 import { savePay } from './store.js';
-import { link, checkLink, waiting } from './link.js';
+import { isMobile } from './member.js';
+import { link, checkLink, findMember, waiting } from './link.js';
 
 export function adminSide({ S, $, w, sound, toast, draw, redraw, onOff, askCode }) {
   let inside = false;
   let note = '';
+  let tried = { phone: '', said: '' }; // trying a member's number: '' · 'busy' · 'yes' · 'no' · 'away' · 'odd'
 
   const links = () => {
-    const row = (name, what, state) => `<div class="linkrow"><div><b>${name}</b><small>${state === 'yes' ? what : w({ no: 'linkNo2', away: 'linkAway2', checking: 'linkWait2' }[state])}</small></div><b class="${{ yes: 'good', away: 'bad' }[state] || 'hint'}">${w({ yes: 'linkYes', no: 'linkNo', away: 'linkAway', checking: 'linkWait' }[state])}</b></div>`;
+    const row = (name, what, state, crm) => `<div class="linkrow"><div><b>${name}</b><small>${state === 'yes' ? what : state === 'checking' ? w('linkWait2') : crm && link.pos !== 'yes' ? w('crmFirst') : w(`${crm ? 'crm' : 'link'}${state === 'no' ? 'No2' : 'Away2'}`)}</small></div><b class="${{ yes: 'good', away: 'bad' }[state] || 'hint'}">${w({ yes: 'linkYes', no: 'linkNo', away: 'linkAway', checking: 'linkWait' }[state])}</b></div>`;
     const left = waiting(S.orders).length;
-    return `<h3>${w('links')}</h3>${row('Lumen POS', w('linkPos'), link.pos)}${row('CRM', w('linkCrm'), link.crm)}${left && link.pos !== 'no' ? `<p class="hint">${w('queue')(left)}</p>` : ''}`;
+    return `<h3>${w('links')}</h3>${row('Lumen POS', w('linkPos'), link.pos)}${row('CRM', w('linkCrm'), link.crm, true)}${S.pay.live && link.crm === 'no' ? `<p class="bad">${w('crmNoAsk')}</p>` : ''}${left && link.pos !== 'no' ? `<p class="hint">${w('queue')(left)}</p>` : ''}
+      <div class="trynumber"><label class="field"><span>${w('tryNumber')}</span><input id="trynumber" value="${esc(tried.phone)}" placeholder="08" inputmode="numeric" autocomplete="off" maxlength="14"></label><button class="plain" data-do="tryNumber" ${tried.said === 'busy' ? 'disabled' : ''}>${w(tried.said === 'busy' ? 'linkWait' : 'tryGo')}</button><button class="plain" data-do="checkAgain">${w('checkAgain')}</button></div>
+      ${{ yes: `<p class="good" role="status">${w('tryYes')}</p>`, no: `<p class="hint" role="status">${w('tryNo')}</p>`, away: `<p class="bad" role="alert">${w(link.crm === 'no' ? 'crmNo2' : 'crmAway2')}</p>`, odd: `<p class="bad" role="alert">${w('tryOdd')}</p>` }[tried.said] || ''}`;
   };
+  const show = () => { if (inside && $('links')) $('links').innerHTML = links(); };
   const shopQr = (id, name) => `<div class="shopqr">${S.pay[id] ? `<img src="${S.pay[id]}" alt="">` : `<i>${ICONS.qr}</i>`}<div><b>${name}</b><small>${w(S.pay[id] ? 'qrThere' : 'qrNeeds')}</small></div><label class="plain file">${w(S.pay[id] ? 'qrChange' : 'qrAdd')}<input type="file" accept="image/*" data-shopqr="${id}"></label></div>`;
   function html() {
     const { live, ways, promptpay, name } = S.pay;
@@ -33,6 +38,7 @@ export function adminSide({ S, $, w, sound, toast, draw, redraw, onOff, askCode 
     const next = cleanPay({ ...was, ...more });
     if (!savePay(next)) return toast(w('full'));
     S.pay = next;
+    if (was.live !== next.live) S.member = ''; // a number keyed in as a test never goes with a real order, or the other way
     if (!next.ways.includes(S.way)) S.way = '';
     redraw();
     if (was.live && !next.live && more.live !== false) toast(w('testBack'));
@@ -46,6 +52,22 @@ export function adminSide({ S, $, w, sound, toast, draw, redraw, onOff, askCode 
       $('ask').showModal();
     },
     goLive: () => { $('ask').close(); set({ live: true }); },
+    checkAgain: async () => { Object.assign(link, { pos: 'checking', crm: 'checking' }); show(); await checkLink(true); show(); },
+    /** Asks the CRM about one number, as the ticket machine does. Nothing is saved. */
+    tryNumber: async () => {
+      const phone = tried.phone.replace(/\D/g, '');
+      if (tried.said === 'busy') return;
+      tried = { phone, said: isMobile(phone) ? 'busy' : 'odd' };
+      show();
+      if (tried.said === 'odd') return sound('no');
+      const mine = tried;
+      await checkLink(true);
+      const said = await findMember(phone);
+      if (tried !== mine) return;
+      tried.said = said;
+      sound(said === 'yes' ? 'ready' : 'no');
+      show();
+    },
     cashAt: (v) => set({ cashAt: v }),
     machine: () => (S.pay.machine ? set({ machine: '' }) : set({ machine: 'test', ways: [...S.pay.ways, 'card'] })),
     wayOn: (v) => {
@@ -61,10 +83,11 @@ export function adminSide({ S, $, w, sound, toast, draw, redraw, onOff, askCode 
     DO, html,
     inside: () => inside,
     enter: () => { inside = true; note = ''; checkLink(true).then(() => { if (inside) redraw(); }); },
-    leave: () => { inside = false; note = ''; },
-    links: () => { if (inside && $('links')) $('links').innerHTML = links(); },
+    leave: () => { inside = false; note = ''; tried = { phone: '', said: '' }; },
+    links: () => { if (document.activeElement?.id !== 'trynumber') show(); }, // not while someone types
     typed: (el) => {
       if (!inside) return;
+      if (el.id === 'trynumber') tried = { phone: el.value, said: '' };
       if (el.id === 'shopname') set({ name: el.value });
       if (el.id === 'ppnumber') {
         const id = promptPayId(el.value);
