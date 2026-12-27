@@ -2,11 +2,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { CATEGORIES, NOODLES, SAMPLE, sampleMenu, clean, cleanMenu, itemById, unitPrice, choices, cartTotal, settle, usable, nextNumber, ticketLines, esc } from '../docs/pos/menu.js';
-import { face, lamps } from '../docs/pos/art.js';
+import { CATEGORIES, NOODLES, SAMPLE, sampleMenu, clean, cleanMenu, itemById, unitPrice, choices, cartTotal, cartCount, addLine, changeQty, lineKey, MAX_QTY, MAX_TYPES, cleanType, moveType, dropType, usable, nextNumber, ticketLines, esc } from '../docs/pos/menu.js';
+import { tile } from '../docs/pos/art.js';
 import { T, LANGS, staffWords } from '../docs/pos/words.js';
 import { BRANDS, brandById, deviceKind, canAskNetwork, canWay, cleanHost, epsonUrl, epsonXml, epsonAnswer, starLink, starAnswer } from '../docs/pos/printers.js';
-import { cleanSettings, cleanCode } from '../docs/pos/store.js';
+import { cleanSettings, cleanCode, isCode } from '../docs/pos/store.js';
+import { WAYS, cleanPay, missing, promptPay, promptPayId, crc16, stateOf, open } from '../docs/pos/payment.js';
+import { charge, payOut, answer } from '../docs/pos/machine.js';
+import { TEST_MEMBER, isMobile, hidden } from '../docs/pos/member.js';
 
 const menu = sampleMenu();
 const line = (id, extras = [], noodles = '', qty = 1) => ({ id, noodles, extras, qty });
@@ -18,14 +21,12 @@ test('every sample dish has a price, a category and all three languages', () => 
   for (const i of menu.items) assert.ok(CATEGORIES.some((c) => c.id === i.cat) && i.price > 0, i.id);
 });
 
-test('a button: Japanese first, the customer\'s language under it, and names from staff stay text', () => {
+test('a tile: Japanese first, the customer\'s language under it, and names from staff stay text', () => {
   const egg = menu.extras[0];
-  assert.match(face(egg, 'th'), /<b [^>]*lang="ja">味玉<\/b><small [^>]*>ไข่<\/small>.*20<i>฿/);
-  assert.doesNotMatch(face(egg, 'ja'), /<small/);
-  assert.match(face({ ...egg, ja: '' }, 'th'), /<b [^>]*>ไข่<\/b><\/span>/);
-  assert.doesNotMatch(face({ price: 5, en: '<img src=x>', th: '', ja: '"><i>' }, 'en'), /<img|"><i>/);
-  assert.equal(lamps(8).match(/class="lit"/g).length, 7);
-  assert.equal(lamps(1071).match(/class="lit"/g).length, 2 + 6 + 3 + 2);
+  assert.match(tile(egg, 'th'), /<b [^>]*lang="ja">味玉<\/b><small>ไข่<\/small>.*฿20/);
+  assert.doesNotMatch(tile(egg, 'ja'), /<small/);
+  assert.match(tile({ ...egg, ja: '' }, 'th'), /<b [^>]*>ไข่<\/b><\/span>/);
+  assert.doesNotMatch(tile({ id: 'x', price: 5, en: '<img src=x>', th: '', ja: '"><i>' }, 'en'), /<img|"><i>/);
 });
 
 test('every word is there in every language', () => {
@@ -34,21 +35,38 @@ test('every word is there in every language', () => {
   assert.deepEqual(Object.keys(staffWords('th')).sort(), Object.keys(staffWords('en')).sort());
 });
 
-test('the order: extras add up, and presses of the same dish with the same choices share a line on the ticket', () => {
+test('the order: extras add up, the same dish with the same choices shares a line, and a ticket holds so many', () => {
   assert.equal(unitPrice(menu, line('S01', ['egg', 'chashu'], 'firm')), 189 + 20 + 40);
   assert.equal(unitPrice(menu, line('S23', ['egg'])), 20); // water has no extras
   assert.equal(choices(menu, line('S01', ['chashu', 'egg'], 'firm'), 'en'), 'Firm noodles, +Egg, +Chashu');
-  const cart = [line('S01', ['egg', 'nori'], 'firm'), line('S01', ['nori', 'egg'], 'firm'), line('S01', [], 'soft'), line('S11'), line('S11')];
-  assert.equal(cartTotal(menu, cart), 2 * 224 + 189 + 2 * 89);
-  assert.deepEqual(settle(cart).map((l) => [l.id, l.qty]), [['S01', 2], ['S01', 1], ['S11', 2]]);
-  assert.equal(cartTotal(menu, settle(cart)), cartTotal(menu, cart));
-  assert.equal(cart[0].qty, 1);
+  let cart = [line('S01', ['egg', 'nori'], 'firm'), line('S01', ['nori', 'egg'], 'firm'), line('S01', [], 'soft'), line('S11')].reduce(addLine, []);
+  assert.deepEqual(cart.map((l) => [l.id, l.qty]), [['S01', 2], ['S01', 1], ['S11', 1]]);
+  assert.equal(cartTotal(menu, cart), 2 * 224 + 189 + 89);
+  cart = addLine(cart, line('S23', [], '', 50));
+  assert.equal(cartCount(cart), MAX_QTY);
+  assert.equal(cartCount(changeQty(cart, lineKey(cart[0]), 1)), MAX_QTY);
+  assert.equal(changeQty(cart, lineKey(cart[1]), -1).length, 3);
+});
+
+test('dish types: staff add, move and hide them, and removing one keeps its dishes', () => {
+  assert.equal(cleanType({ id: 'x', th: ' พิเศษ ' }).en, 'พิเศษ');
+  for (const bad of [null, { id: 'x', en: ' ' }, { id: '"><b>', en: 'A' }]) assert.equal(cleanType(bad), null);
+  const special = { ...menu, cats: [...menu.cats, cleanType({ id: 'sp', en: 'Specials' })] };
+  assert.deepEqual(moveType(special.cats, 'sp', -1).map((c) => c.id), ['ramen', 'sides', 'sp', 'drinks']);
+  assert.equal(moveType(special.cats, 'sp', 1), special.cats);
+  const without = dropType(special, 'sides', 'sp');
+  assert.equal(without.items.length, menu.items.length);
+  assert.ok(without.items.filter((i) => ['S11', 'S14'].includes(i.id)).every((i) => i.cat === 'sp') && !without.cats.some((c) => c.id === 'sides'));
+  assert.deepEqual(cleanMenu(without).items.length, menu.items.length);
+  assert.deepEqual(cleanMenu({ items: SAMPLE.items }).cats.map((c) => c.id), CATEGORIES.map((c) => c.id)); // a menu kept before there were types
+  assert.equal(cleanMenu({ items: SAMPLE.items, cats: Array.from({ length: 20 }, (_, i) => ({ id: i ? `c${i}` : 'ramen', en: 'T' })) }).cats.length, MAX_TYPES);
+  assert.deepEqual(usable({ ...menu, cats: menu.cats.map((c) => ({ ...c, off: c.id === 'sides' })) }, [line('S01'), line('S11')]).map((l) => l.id), ['S01']);
 });
 
 test('staff changes: sold out and deleted dishes leave the order, printed tickets stay as they were', () => {
   const cart = [line('S01', ['egg'], 'firm'), line('S11')];
   const ticket = ticketLines(menu, cart);
-  const edited = { items: menu.items.map((i) => (i.id === 'S01' ? { ...i, price: 999, en: 'New name' } : i)).filter((i) => i.id !== 'S11'), extras: menu.extras };
+  const edited = { ...menu, items: menu.items.map((i) => (i.id === 'S01' ? { ...i, price: 999, en: 'New name' } : i)).filter((i) => i.id !== 'S11'), extras: menu.extras };
   assert.deepEqual(usable(edited, cart).map((l) => l.id), ['S01']);
   assert.deepEqual(usable({ ...menu, extras: menu.extras.map((e) => ({ ...e, off: e.id === 'egg' })) }, cart).map((l) => l.id), ['S11']);
   assert.deepEqual(usable({ ...menu, items: menu.items.map((i) => ({ ...i, off: true })) }, cart), []);
@@ -86,11 +104,19 @@ test('a USB receipt printer gets start, picture strips, feed and cut', async () 
   assert.deepEqual([...out.slice(0, 13)], [0x1b, 0x40, 0x1b, 0x61, 1, 0x1d, 0x76, 0x30, 0, 72, 0, 128, 0]);
   assert.equal(out.length, 5 + 2 * 8 + row * high + 7);
   assert.deepEqual([...out.slice(-4)], [0x1d, 0x56, 66, 0]);
-  const html = ticketHtml({ n: 7, at: new Date().toISOString(), lang: 'th', mode: 'dine_in', way: 'cash', total: 209, paid: 500, lines: ticketLines({ ...menu, items: menu.items.map((i) => ({ ...i, en: '<img onerror=1>' })) }, [line('S01', ['egg'], 'firm')]) }, { stub: true });
+  const order = { n: 7, state: 'test', at: new Date().toISOString(), lang: 'th', mode: 'dine_in', way: 'cash', total: 209, cashIn: 500, change: 291, owed: 0, lines: ticketLines({ ...menu, items: menu.items.map((i) => ({ ...i, en: '<img onerror=1>' })) }, [line('S01', ['egg'], 'firm')]) };
+  const html = ticketHtml(order, { stub: true });
   assert.match(html, /007/);
   assert.match(html, /TEST TICKET: NOT PAID/);
-  assert.match(html, /฿291/); // change from 500
+  assert.match(html, /Change .*฿291/);
   assert.doesNotMatch(html, /<img onerror/);
+  assert.match(ticketHtml({ ...order, owed: 291 }), /GIVE THE CHANGE/);
+  // a real order says whether staff still have to see the money, and never that it's a test
+  const real = (more) => ticketHtml({ ...order, state: 'wait', ...more }, { stub: true });
+  assert.match(real({}), /NOT PAID YET/);
+  assert.match(real({ way: 'qr' }), /CHECK THE PAYMENT/);
+  assert.match(real({ state: 'paid' }), />PAID</);
+  assert.doesNotMatch(real({ way: 'qr' }), /TEST/);
 });
 
 const IPAD = { userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Version/18.1 Safari/605.1.15', maxTouchPoints: 5 };
@@ -143,7 +169,7 @@ test('every printer problem has words, in English and Thai', () => {
 });
 
 test('printer settings kept on a device are checked, and the ones from the first version still work', () => {
-  assert.deepEqual(cleanSettings(null), { auto: true, sound: true, brand: '', way: 'window', host: '', paper: '80', ok: 0, wrong: '' });
+  assert.deepEqual(cleanSettings(null), { auto: true, sound: true, full: false, lang: '', brand: '', way: 'window', host: '', paper: '80', ok: 0, wrong: '' });
   assert.equal(cleanSettings({ way: 'usb', paper: '58' }).brand, 'other');
   assert.equal(cleanSettings({ way: 'usb', paper: '58' }).way, 'usb');
   assert.equal(cleanSettings({ brand: 'star', way: 'usb' }).way, 'window');
@@ -152,19 +178,67 @@ test('printer settings kept on a device are checked, and the ones from the first
   assert.equal(brandById('toString'), undefined);
 });
 
-test('the staff code can be words: capitals and extra spaces do not count, and no code is in the page', () => {
+test('the codes: four digits, chosen on the device; word codes from before still open once, and no code is in the page', () => {
+  assert.deepEqual(['1234', '0000', '123', '12345', 'abcd', '１２３４', ''].map(isCode), [true, true, false, false, false, false, false]);
   assert.equal(cleanCode('  Hot   SOUP 7 '), cleanCode('hot soup 7'));
-  assert.equal(cleanCode('２４６８'), '2468'); // full-width numbers from a Japanese keyboard
-  assert.notEqual(cleanCode('hot soup'), cleanCode('hotsoup'));
-  assert.doesNotMatch(read('store.js') + read('staff.js'), /setCode\(['"`]|checkCode\(['"`]/);
+  const src = read('store.js') + read('staff.js') + read('admin.js');
+  assert.doesNotMatch(src, /(setCode|checkCode)\(['"`]/);
+  assert.match(read('staff.js'), /checkCode\(typed, other\)/); // the two codes can't be the same
 });
 
-test('the page stays a test: it says so, it loads nothing from outside, and only print.js sends anything, to the printer', () => {
+test('payment: test mode unless the admin finished the set-up and turned it off', () => {
+  for (const x of [null, 5, {}, { live: 'yes' }, { live: true }, { live: true, ways: ['qr'], promptpay: '12' }]) assert.equal(cleanPay(x).live, false, JSON.stringify(x));
+  assert.deepEqual(cleanPay(null).ways, ['qr', 'truemoney', 'cash']);
+  const shop = { live: true, ways: ['qr', 'cash'], promptpay: '000-000-0000' };
+  assert.equal(cleanPay(shop).live, true);
+  assert.equal(missing(cleanPay({ ...shop, ways: ['qr', 'truemoney'] })), 'truemoney');
+  // the pretend machines never take part in real payments
+  assert.equal(cleanPay({ ...shop, ways: ['card', 'qr'], machine: 'test' }).live, false);
+  assert.equal(cleanPay({ ...shop, cashAt: 'machine' }).live, false);
+  assert.deepEqual(cleanPay({ ...shop, ways: ['card', 'qr'] }).ways, ['qr']); // no card machine, no cards
+  assert.equal(cleanPay({ truemoney: 'https://example.com/a.png' }).truemoney, '');
+  assert.deepEqual([stateOf(cleanPay(null)), stateOf(cleanPay(shop))], ['test', 'wait']);
+  assert.deepEqual([{ state: 'test' }, { state: 'wait' }, { state: 'paid' }, { state: 'paid', sent: 1 }, { state: 'void' }, {}].map(open), [false, true, true, false, false, false]);
+  for (const l of ['en', 'th', 'ja']) for (const x of WAYS) assert.ok(T[l][x.id]);
+  for (const l of ['en', 'th']) for (const x of WAYS) assert.ok(staffWords(l)[`pay_${x.id}`] && staffWords(l)[`way_${x.id}`]);
+});
+
+test('a PromptPay code holds the exact amount, and is drawn only outside test mode', () => {
+  assert.equal(crc16('123456789'), '29B1'); // the standard's own check value
+  assert.deepEqual(['000 000 0000', '0-0000-00000-00-0', '12345', 'x'].map(promptPayId), ['0000000000', '0000000000000', '', '']);
+  const code = promptPay('0000000000', 735);
+  assert.match(code, /^000201010212.*0066000000000.*5303764.*5406735\.00.*5802TH.*6304[0-9A-F]{4}$/);
+  assert.equal(crc16(code.slice(0, -4)), code.slice(-4));
+  assert.deepEqual([promptPay('', 5), promptPay('0000000000', 0)], ['', '']);
+  assert.match(read('pay.js'), /!live \? qr\('MENDOWA TEST\. NOT A PAYMENT\.'\)/);
+  assert.equal(read('pay.js').split('promptPay(').length, 2);
+});
+
+test('the pretend machines: one thing at a time, and only answers they know', async () => {
+  const one = charge(100);
+  assert.equal(await charge(50), 'cancelled'); // busy
+  answer('anything');
+  answer('declined');
+  assert.equal(await one, 'declined');
+  const change = payOut(20);
+  answer('empty');
+  assert.equal(await change, 'empty');
+  assert.equal(await payOut(0), 'cancelled');
+});
+
+test('a member: only a mobile number, and hidden once it is in', () => {
+  assert.deepEqual([TEST_MEMBER, '0612345678', '0212345678', '08123', '+66812345678'].map(isMobile), [true, true, false, false, false]);
+  assert.equal(hidden('0812345678'), '•••-•••-5678');
+});
+
+test('the page says when it is a test, loads nothing from outside, and only print.js sends anything itself, to the printer', () => {
   const files = fs.readdirSync(new URL('../docs/pos/', import.meta.url)).filter((f) => /\.(js|css)$/.test(f));
   const names = ['http://www.w3.org/', 'http://schemas.xmlsoap.org/soap/envelope/', 'http://www.epson-pos.com/schemas/2011/03/epos-print']; // names inside XML, never opened
   const src = files.map(read).join('\n');
   assert.match(src, /TEST ONLY/);
-  assert.doesNotMatch(names.reduce((x, n) => x.replaceAll(n, ''), src), /https?:\/\/[\w$]|XMLHttpRequest|WebSocket|sendBeacon|supabase|\.rpc\(/i);
+  assert.doesNotMatch(src.replace('supabase/functions/mendowa-link', ''), /\/exec\b|api[_-]?key/i); // no address or key of Lumen POS or the CRM
+  assert.deepEqual(files.filter((f) => /backend\.mendowaLink\(/.test(read(f))), ['link.js']);
+  assert.doesNotMatch([...names, '(supabase/functions/mendowa-link)'].reduce((x, n) => x.replaceAll(n, ''), src), /https?:\/\/[\w$]|XMLHttpRequest|WebSocket|sendBeacon|supabase|\.rpc\(/i);
   assert.deepEqual(files.filter((f) => read(f).includes('fetch(')), ['print.js']);
   assert.equal(read('print.js').split('fetch(').length, 2);
   assert.match(read('print.js'), /const \{ url, plain \} = epsonUrl\(host, canAskNetwork\(\)\);/);
@@ -185,17 +259,12 @@ test("the page's own styles leave the ticket alone: it prints the same, in black
   for (const x of new Set(own)) assert.ok(!heads.includes(x), x);
 });
 
-test('each row of buttons has its own colour, and its words can be read with the lamp on or off', () => {
+test('the colours can be read', () => {
   const css = read('pos.css');
-  const light = (hex) => { const h = hex.length === 4 ? hex.replace(/[^#]/g, '$&$&') : hex; const [r, g, b] = [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255).map((x) => (x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4)); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+  const light = (hex) => { const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((x) => (x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4)); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
   const contrast = (a, b) => { const [x, y] = [light(a), light(b)].sort((m, n) => n - m); return (x + 0.05) / (y + 0.05); };
-  const seen = new Set();
-  for (const row of [...CATEGORIES.map((c) => c.id), 'ramen.star', 'noodles', 'extras']) {
-    const [, card, word, glow] = new RegExp(`\\n\\.${row.replace('.', '\\.')} \\{ --card: (#\\w+); --word: (#\\w+); --glow: (#\\w+);`).exec(css);
-    assert.ok(contrast(card, word) >= 4.5 && contrast(glow, word) >= 4.5, row);
-    seen.add(card);
-  }
-  assert.equal(seen.size, 6);
   const value = (name) => new RegExp(`--${name}: (#\\w+);`).exec(css)[1];
-  for (const [a, b] of [['go', '#ffffff'], ['red', '#ffffff'], ['soft', value('wash')], ['soft', value('body')], ['ink', value('sun')], ['lamp', '#16110f']]) assert.ok(contrast(value(a), b) >= 4.5, a);
+  const white = '#ffffff';
+  for (const [a, b] of [['go', white], ['red', white], ['red', value('wash')], ['night', white], ['soft', value('wash')], ['soft', value('mid')], ['ink', value('sun')]]) assert.ok(contrast(value(a), b) >= 4.5, `${a} ${b}`);
+  assert.ok(contrast(value('hot'), white) >= 4.4); // big letters only
 });
