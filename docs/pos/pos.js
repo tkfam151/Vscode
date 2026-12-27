@@ -3,7 +3,7 @@
 // Eat here or takeaway → tap dishes → pretend to pay → ticket prints. No database, no payment service: the menu,
 // the tickets and the settings stay on this device (store.js). Only a ticket ever leaves it, to the printer staff picked.
 import { CATEGORIES, NOODLES, MAX_QTY, itemById, nameOf, unitPrice, choices, cartCount, cartTotal, addLine, changeQty, lineKey, usable, nextNumber, ticketLines, baht, esc } from './menu.js';
-import { picture, ICONS, COUNTER_BOWL } from './art.js';
+import { picture, ICONS, STEAM, CHOPSTICKS } from './art.js';
 import { ticketHtml, printTicket, findUsb, TICKET_CSS } from './print.js';
 import { starAnswer } from './printers.js';
 import { loadMenu, loadSettings, saveSettings, loadOrders, saveOrders, loadVisit, saveVisit, takeSent, saveAnswer, hasCode } from './store.js';
@@ -41,6 +41,8 @@ const S = {
 S.cart = usable(S.menu, visit.cart);
 const keep = () => saveVisit({ lang: S.lang, mode: S.mode, cart: S.cart });
 const t = (k) => T[S.lang][k];
+const also = () => (S.lang === 'ja' ? 'en' : 'ja'); // the second language on the big keys, as on machines in Japan
+const both = (k) => `<b>${t(k)}</b><small lang="${also()}">${T[also()][k]}</small>`;
 const sound = (name) => play(name, S.set.sound);
 const say = (text) => { $('say').textContent = text; };
 const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -75,21 +77,28 @@ function draw() {
   $('test').textContent = t('test');
   $('langs').innerHTML = Object.entries(LANGS).map(([k, name]) => `<button data-do="lang" data-v="${k}" lang="${k}" aria-pressed="${k === S.lang}">${name}</button>`).join('');
   document.querySelector('.staffbtn').innerHTML = `${ICONS.staff}<span>${t('staff')}</span>`;
-  $('start').innerHTML = S.screen === 'start' ? `<div class="sign"><img src="logo.png" alt="Mendowa, the flow of craft" width="414" height="420"></div>
-    <div class="door"><div class="inside">${COUNTER_BOWL}<p>${t('start')}</p></div>
-      <button class="noren left" data-do="mode" data-v="dine_in"><span>${ICONS.eat}${t('dine_in')}</span></button><button class="noren right" data-do="mode" data-v="takeout"><span>${ICONS.bag}${t('takeout')}</span></button></div>` : '';
+  $('start').innerHTML = S.screen === 'start' ? `<div class="sign"><img src="logo.png" alt="Mendowa, the flow of craft" width="414" height="420"><p class="hello">${both('hello')}</p></div>
+    <div class="front">${front().map((i) => `<i>${picture(i)}</i>`).join('')}${STEAM}</div>
+    <div class="door"><button class="way eat" data-do="mode" data-v="dine_in">${ICONS.eat}<span>${both('dine_in')}</span></button><button class="way bag" data-do="mode" data-v="takeout">${ICONS.bag}<span>${both('takeout')}</span></button></div><p class="how">${t('start')}</p>` : '';
   drawMenu();
   drawPay();
   drawTicket();
   if (S.screen === 'staff') staff.draw();
 }
 
+/** The five bowls on the start screen: the menu's own ramen, the recommended one in the middle. */
+function front() {
+  const list = S.menu.items.filter((i) => i.cat === 'ramen' && !i.off).sort((a, b) => b.star - a.star).slice(0, 5);
+  while (list.length < 5) list.push({ art: ['tonkotsu', 'shoyu', 'spicy', 'miso', 'shio'][list.length] });
+  return [3, 1, 0, 2, 4].map((n) => list[n]);
+}
+
 const lampOf = (id) => cartCount(S.cart.filter((l) => l.id === id));
 function drawMenu() {
   const shown = CATEGORIES.map((c) => [c, S.menu.items.filter((i) => i.cat === c.id)]).filter(([, items]) => items.length);
-  $('cats').innerHTML = shown.map(([c]) => `<button data-do="cat" data-v="${c.id}">${c[S.lang]}</button>`).join('');
-  $('menu').innerHTML = shown.map(([c, items]) => `<h2 id="cat-${c.id}">${c[S.lang]}</h2><div class="keys">${[...items].sort((a, b) => b.star - a.star).map((i) => `<button class="key" data-do="dish" data-v="${i.id}" ${i.off ? 'disabled' : ''}><span class="pic">${picture(i)}</span>
-      <span class="name">${esc(nameOf(i, S.lang))}</span><span class="price num">${i.off ? `<em>${t('soldout')}</em>` : baht(i.price)}</span>${i.star ? `<span class="flag">${t('star')}</span>` : ''}<span class="lamp num" hidden></span></button>`).join('')}</div>`).join('');
+  $('cats').innerHTML = shown.map(([c]) => `<button class="${c.id}" data-do="cat" data-v="${c.id}"><b>${c[S.lang]}</b><small lang="${also()}">${c[also()]}</small></button>`).join('');
+  $('menu').innerHTML = shown.map(([c, items]) => `<section class="${c.id}"><h2 id="cat-${c.id}">${c[S.lang]}</h2><div class="keys">${[...items].sort((a, b) => b.star - a.star).map((i) => `<button class="key" data-do="dish" data-v="${i.id}" ${i.off ? 'disabled' : ''}><span class="pic">${picture(i)}${c.id === 'ramen' && !i.photo ? CHOPSTICKS : ''}</span>
+      <span class="plate"><span class="name">${esc(nameOf(i, S.lang))}</span>${i[also()] ? `<small lang="${also()}">${esc(i[also()])}</small>` : ''}<span class="price num">${baht(i.price)}</span></span>${i.off ? `<em>${t('soldout')}</em>` : i.star ? `<span class="flag">${both('star')}</span>` : ''}<span class="lamp num" hidden></span></button>`).join('')}</div></section>`).join('');
   markCat();
   drawOrder();
 }
@@ -123,13 +132,13 @@ function drawPay() {
   const total = cartTotal(S.menu, S.cart);
   const short = Math.max(0, total - S.cash);
   const way = S.way === 'cash'
-    ? `<p class="hint">${t('cashHint')}</p><div class="cash">${MONEY.map((n) => `<button data-do="money" data-v="${n}"><b class="num">${n}</b><small>TEST</small></button>`).join('')}</div>
+    ? `<p class="hint">${t('cashHint')}</p><div class="cash">${MONEY.map((n) => `<button class="n${n}" data-do="money" data-v="${n}"><b class="num">${n}</b><small>TEST</small></button>`).join('')}</div>
        <div class="slot${short ? '' : ' ok'}" id="slot"><div><small>${t('inserted')}</small><b class="num">${baht(S.cash)}</b></div><div><small>${short ? t('left') : t('change2')}</small><b class="num">${baht(short || S.cash - total)}</b></div></div>
-       <button class="go" data-do="paid" ${short ? 'disabled' : ''}>${t('get')}</button>`
+       <button class="go get" data-do="paid" ${short ? 'disabled' : ''}>${t('get')}</button>`
     : `<div class="fake ${S.way}"><b>TEST</b><span>${t(S.way === 'qr' ? 'fakeQr' : 'fakeCard')}</span><span>${t(S.way === 'qr' ? 'fakeQr2' : 'fakeCard2')}</span></div>
        <button class="go" data-do="paid">${t('pretend')} <span class="num">${baht(total)}</span></button>`;
   $('pay').innerHTML = `<div class="paybox"><div class="total"><h1>${t('payTitle')}</h1><span class="num">${baht(total)}</span></div><p class="hint">${t('payHint')}</p>
-    <div class="ways">${['cash', 'qr', 'card'].map((w) => `<button data-do="way" data-v="${w}" aria-pressed="${w === S.way}">${t(w)}</button>`).join('')}</div>${way}
+    <div class="ways">${['cash', 'qr', 'card'].map((w) => `<button data-do="way" data-v="${w}" aria-pressed="${w === S.way}">${both(w)}</button>`).join('')}</div>${way}
     <div class="under"><button class="quiet" data-do="back">${t('back')}</button>${S.way === 'cash' && S.cash ? `<button class="quiet" data-do="refund">${t('back$')}</button>` : ''}</div></div>`;
 }
 
@@ -145,12 +154,12 @@ function drawTicket() {
 
 function drawSheet(fresh) {
   const { item, line } = S.dish;
-  const also = S.lang === 'en' ? item.th : item.en;
+  const other = item[also()];
   const offered = item.extras ? S.menu.extras.filter((e) => !e.off) : [];
   const was = $('sheet').querySelector('.pickers')?.scrollTop || 0;
   $('sheet').className = 'sheet build';
   $('sheet').setAttribute('aria-label', nameOf(item, S.lang));
-  $('sheet').innerHTML = `<div class="stage"><button class="x" data-do="close" aria-label="${t('close')}">×</button><div class="big">${picture(item, line.extras, fresh)}</div><div><h2>${esc(nameOf(item, S.lang))}</h2>${also ? `<p>${esc(also)}</p>` : ''}<p class="num">${baht(item.price)}</p></div></div>
+  $('sheet').innerHTML = `<div class="stage"><button class="x" data-do="close" aria-label="${t('close')}">×</button><div class="big">${picture(item, line.extras, fresh)}</div><div><h2>${esc(nameOf(item, S.lang))}</h2>${other ? `<p lang="${also()}">${esc(other)}</p>` : ''}<p class="num">${baht(item.price)}</p></div></div>
     <div class="pickers">${item.noodles ? `<fieldset><legend>${t('noodles')}</legend><div class="picks">${NOODLES.map((c) => `<button data-do="noodles" data-v="${c.id}" aria-pressed="${line.noodles === c.id}">${c[S.lang]}</button>`).join('')}</div></fieldset>` : ''}
     ${offered.length ? `<fieldset><legend>${t('extras')}</legend><div class="picks many-of">${offered.map((e) => `<button data-do="extra" data-v="${e.id}" aria-pressed="${line.extras.includes(e.id)}"><span>${esc(nameOf(e, S.lang))}</span><span class="num">+${baht(e.price)}</span></button>`).join('')}</div></fieldset>` : ''}</div>
     <div class="foot"><div class="many"><button data-do="howmany" data-by="-1" aria-label="${t('less')}">−</button><output class="num">${line.qty}</output><button data-do="howmany" data-by="1" aria-label="${t('plus')}">+</button></div>
@@ -293,8 +302,8 @@ const DO = {
     keep();
     sound('open');
     if (calm()) return go('menu');
-    el.parentElement.classList.add('open');
-    setTimeout(() => S.screen === 'start' && go('menu'), 520);
+    el.classList.add('lit');
+    setTimeout(() => S.screen === 'start' && go('menu'), 320);
   },
   swap: () => { S.mode = S.mode === 'dine_in' ? 'takeout' : 'dine_in'; keep(); drawOrder(); },
   cat: (v) => $(`cat-${v}`).scrollIntoView({ behavior: calm() ? 'auto' : 'smooth' }),

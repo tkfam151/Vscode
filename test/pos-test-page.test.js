@@ -174,9 +174,20 @@ test('owners only: the check comes first, and the bare page shows nothing of the
   assert.match(gate, /role === 'owner'\) await import\('\.\/pos\.js'\);\nelse leave\(\);/);
 });
 
-test('white and black: the page itself uses only greys, the food pictures keep their colours', () => {
-  for (const [, c] of read('pos.css').matchAll(/#([0-9a-f]{3,8})\b/gi)) {
-    const rgb = c.length < 6 ? [...c.slice(0, 3)] : c.slice(0, 6).match(/../g);
-    assert.equal(new Set(rgb).size, 1, `#${c}`);
+test("the page's own styles leave the ticket alone: it prints the same, in black on white", () => {
+  const own = read('print.js').match(/^\.tk [^{]*/gm).flatMap((x) => x.match(/\.\w+/g)).filter((x) => x !== '.tk');
+  const heads = [...read('pos.css').replace(/\/\*[^]*?\*\//g, '').matchAll(/([^{}]+)\{/g)].flatMap(([, x]) => x.split(',')).map((x) => x.trim().split(/[ :>]/)[0]);
+  for (const x of new Set(own)) assert.ok(!heads.includes(x), x);
+});
+
+test('each part of the menu has its own colour, and words on it can be read', () => {
+  const css = read('pos.css');
+  const value = (name) => { const v = new RegExp(`--${name}: ([^;]+);`).exec(css)[1]; return v.startsWith('#') ? v : value(/--([\w]+)/.exec(v)[1]); };
+  const light = (hex) => { const h = hex.length === 4 ? hex.replace(/[^#]/g, '$&$&') : hex; const [r, g, b] = [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255).map((x) => (x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4)); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+  const contrast = (a, b) => { const [x, y] = [light(a), light(b)].sort((m, n) => n - m); return (x + 0.05) / (y + 0.05); };
+  for (const c of CATEGORIES) {
+    const [, tab, on] = new RegExp(`\\.${c.id} \\{ --tab: var\\(--(\\w+)\\); --on: ([^;]+);`).exec(css);
+    assert.ok(contrast(value(tab), on.startsWith('#') ? on : value('ink')) >= 4.5, c.id);
   }
+  for (const [a, b] of [['go', '#ffffff'], ['red', '#ffffff'], ['soft', value('wash')], ['ink', value('sun')], ['deep', value('sun')]]) assert.ok(contrast(value(a), b) >= 4.5, a);
 });
