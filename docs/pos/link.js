@@ -14,9 +14,9 @@ const call = async (body) => {
   return Promise.race([backend.mendowaLink(body), slow]);
 };
 
-/** Is it linked? Kept for a minute. */
+/** Is it linked? A yes is kept for a minute, anything else for less, so waiting orders go soon after it's back. */
 export async function checkLink(fresh) {
-  if (!fresh && Date.now() - link.at < 60000) return link;
+  if (!fresh && Date.now() - link.at < (link.pos === 'yes' ? 60000 : 25000)) return link;
   try {
     const r = await call({ action: 'status' });
     Object.assign(link, { pos: r.pos, crm: r.crm, at: Date.now() });
@@ -40,7 +40,7 @@ export const forPos = (o) => ({
   items: o.lines.map((l) => ({ id: l.id, name: l.en, qty: l.qty, price: l.each, note: l.noteEn })),
 });
 /** Orders that Lumen POS should have and hasn't yet: test ones at once, real ones when staff have confirmed the money. */
-export const waiting = (orders) => orders.filter((o) => o.key && !o.sent && ['test', 'paid'].includes(o.state));
+export const waiting = (orders) => orders.filter((o) => o.key && !o.sent && !o.refused && ['test', 'paid'].includes(o.state));
 
 /** Sends what is waiting, oldest first, one at a time. `keep` saves the orders after each. */
 export function sender({ orders, keep, changed }) {
@@ -52,8 +52,9 @@ export function sender({ orders, keep, changed }) {
       if ((await checkLink()).pos !== 'yes') return;
       for (const o of waiting(orders()).reverse()) {
         const r = await call({ action: 'order', order: forPos(o) });
-        if (!r?.ok) break;
-        o.sent = Date.now();
+        if (r?.refused) o.refused = true; // it will never fit: staff see it, and the others still go
+        else if (r?.ok) o.sent = Date.now();
+        else break;
         delete o.phone; // it has done its work
         keep();
       }

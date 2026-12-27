@@ -60,4 +60,4 @@ export function promptPay(id, amount) {
 /** 'test' · 'wait' for staff to confirm the money · 'paid' · 'void' */
 export const stateOf = (pay) => (pay.live ? 'wait' : 'test');
 /** A real order that isn't finished with: staff haven't confirmed the money, or Lumen POS hasn't got it yet. */
-export const open = (o) => o.state === 'wait' || (o.state === 'paid' && !o.sent);
+export const open = (o) => o.state === 'wait' || (o.state === 'paid' && !o.sent && !o.refused);
