@@ -51,20 +51,23 @@ const PAID = {
 const paidWords = (o) => PAID[o.state === 'wait' && o.way === 'cash' ? 'due' : o.state] || PAID.test;
 const changeWords = (o) => (o.owed ? 'STAFF: GIVE THE CHANGE / พนักงาน: ให้เงินทอน' : 'Change / เงินทอน');
 const MEMBER = 'Member points / แต้มสมาชิก';
+const SET = 'Set / เซต';
 const AGAIN = 'PRINTED AGAIN / พิมพ์ซ้ำ';
 const TITLE = 'RECEIPT / ใบเสร็จ';
 const TAX = 'Not a tax invoice / ไม่ใช่ใบกำกับภาษี';
 const THANKS = { en: 'Thank you! Please keep this.', th: 'ขอบคุณ กรุณาเก็บใบนี้ไว้', ja: 'ありがとうございます。この控えをお持ちください。' };
 const thanks = (o) => THANKS[o.lang] || THANKS.en;
 
-/** One small ticket for each dish: two bowls are two tickets, and the extras are on the ticket of their dish. */
-export const itemsOf = (o) => o.lines.flatMap((l) => Array.from({ length: l.qty }, () => l)).map((l, i, all) => ({ l, at: `${i + 1}/${all.length}` }));
+/** One small ticket for each dish: two bowls are two tickets, the extras are on the ticket of their dish, and a set gives one for each of its dishes. */
+export const itemsOf = (o) => o.lines.flatMap((l) => Array.from({ length: l.qty }, () => (l.parts ? l.parts.map((x) => ({ ...x, set: l.en })) : l)).flat()).map((l, i, all) => ({ l, at: `${i + 1}/${all.length}` }));
 const names = (l) => [l.th !== l.en && l.th, l.ja !== l.en && l.ja].filter(Boolean);
 const notes = (l) => [l.noteEn, l.noteTh !== l.noteEn && l.noteTh].filter(Boolean);
+/** What the receipt says under a dish: its Thai name, its choices or the set's dishes, and the usual price in a happy hour. */
+const under = (l) => [l.th !== l.en && l.th, ...(l.parts ? l.parts.map((x) => `· ${x.en}${x.noteEn ? ` (${x.noteEn})` : ''}`) : notes(l)), l.was && `${l.deal.en}: ${baht(l.was)} > ${baht(l.each)}`].filter(Boolean);
 
 /** The small ticket that goes to staff: the number, the dish and what's in it. Always English and Thai. */
 export const itemHtml = (o, { l, at }, again = false) => `<div class="tk" lang="en"><div class="top"><p class="no">${no(o)}</p><div><span>${LABEL[o.mode]}</span><span>${at}</span></div></div>
-    <div class="dish"><strong>${esc(l.en)}</strong>${names(l).map((x) => `<span>${esc(x)}</span>`).join('')}${notes(l).map((x) => `<em>${esc(x)}</em>`).join('')}</div>
+    <div class="dish"><strong>${esc(l.en)}</strong>${names(l).map((x) => `<span>${esc(x)}</span>`).join('')}${notes(l).map((x) => `<em>${esc(x)}</em>`).join('')}${l.set ? `<em>${SET}: ${esc(l.set)}</em>` : ''}</div>
     <p class="tst">${paidWords(o).join('<br/>')}</p>${again ? `<p class="again">${AGAIN}</p>` : ''}<p class="row"><span>${when(o)}</span><span>MENDOWA</span></p></div>`;
 
 /** The receipt, which the customer keeps: every dish, the prices and how it was paid. */
@@ -72,7 +75,7 @@ export function receiptHtml(o, { again = false, logo = 'logo.png' } = {}) {
   return `<div class="tk" lang="en">${logo ? `<img src="${logo}" alt="Mendowa" width="414" height="420"/>` : '<p class="name">MENDOWA</p>'}
     <p class="title">${TITLE}</p><p class="tst">${paidWords(o).join('<br/>')}</p>${again ? `<p class="again">${AGAIN}</p>` : ''}
     <p class="no">${no(o)}</p><p class="mode">${LABEL[o.mode]}</p>
-    <ul>${o.lines.map((l) => `<li><b>${l.qty}×</b><div><strong>${esc(l.en)}</strong>${l.th && l.th !== l.en ? `<span>${esc(l.th)}</span>` : ''}${notes(l).map((x) => `<span>${esc(x)}</span>`).join('')}</div><div>${baht(l.qty * l.each)}</div></li>`).join('')}</ul>
+    <ul>${o.lines.map((l) => `<li><b>${l.qty}×</b><div><strong>${esc(l.en)}</strong>${under(l).map((x) => `<span>${esc(x)}</span>`).join('')}</div><div>${baht(l.qty * l.each)}</div></li>`).join('')}</ul>
     <p class="sum"><span>Total / รวม</span><b>${baht(o.total)}</b></p>
     <p class="row"><span>${LABEL[o.way]}</span>${o.cashIn ? `<span>${baht(o.cashIn)}</span>` : ''}</p>${o.change ? `<p class="row"${o.owed ? ' style="font-weight:800"' : ''}><span>${changeWords(o)}</span><span>${baht(o.change)}</span></p>` : ''}${o.member ? `<p class="row"><span>${MEMBER}</span></p>` : ''}
     <p class="row"><span>${when(o)}</span><span>${esc(o.key || '')}</span></p><p class="row"><span>${TAX}</span></p>
@@ -147,7 +150,7 @@ export async function ticketDots(o, dots, again) {
 function draw(o, dots, again, logo, item) {
   const em = dots / 24;
   const edge = em * 0.4;
-  const c = Object.assign(document.createElement('canvas'), { width: dots, height: Math.ceil(em * (item ? 50 : 46 + o.lines.length * 14)) });
+  const c = Object.assign(document.createElement('canvas'), { width: dots, height: Math.ceil(em * (item ? 60 : 46 + o.lines.reduce((n, l) => n + 14 + (l.parts?.length || 0) * 5, 0))) });
   const g = c.getContext('2d', { willReadFrequently: true });
   g.fillStyle = '#fff';
   g.fillRect(0, 0, c.width, c.height);
@@ -185,7 +188,7 @@ function draw(o, dots, again, logo, item) {
     rule();
     y = text(l.en, { size: 2, weight: 800, step: 1.16 });
     for (const x of names(l)) y = text(x, { size: 1.25, weight: 600 });
-    for (const x of notes(l)) y = text(x, { size: 1.12, top: y + em * 0.15 });
+    for (const x of [...notes(l), ...(l.set ? [`${SET}: ${l.set}`] : [])]) y = text(x, { size: 1.12, top: y + em * 0.15 });
     y += em * 0.5;
     rule();
     y -= em * 0.5;
@@ -213,7 +216,7 @@ function draw(o, dots, again, logo, item) {
       text(`${l.qty}×`, { size: 1.35, weight: 700, align: 'left', top, step: 1.2 });
       text(money, { size: 1.1, align: 'right', top });
       y = text(l.en, { size: 1.15, weight: 700, align: 'left', x, wide, step: 1.25 });
-      for (const more of [l.th !== l.en && l.th, l.noteEn, l.noteTh !== l.noteEn && l.noteTh]) if (more) y = text(more, { size: 0.92, align: 'left', x, wide });
+      for (const more of under(l)) y = text(more, { size: 0.92, align: 'left', x, wide });
       y = Math.max(y, top + em * 1.7) + em * 0.55;
     }
     dash();

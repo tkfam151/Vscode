@@ -1,6 +1,6 @@
 // 🎛 classcode.net/pos: the parts that are drawn: a dish's tile, as on the touch-screen ticket machines in Japan's
 // ramen shops (a big picture, the name, the price), and the icons.
-import { esc, nameOf, baht } from './menu.js';
+import { HOLDS, esc, nameOf, baht } from './menu.js';
 
 /** A dish's picture: the shop's own photo, a ready-made one that staff picked (food/), or an empty bowl or plate. */
 const blank = { ramen: 'bowl', drinks: 'glass' };
@@ -16,7 +16,7 @@ export function names(x, lang) {
 }
 
 /** What a tile shows: the picture, then the name and the price. */
-export const tile = (x, lang) => `<span class="shot">${picture(x)}</span><span class="label"><span class="words">${names(x, lang)}</span><span class="yen num">${baht(Number(x.price) || 0)}</span></span>`;
+export const tile = (x, lang, free) => `<span class="shot">${picture(x)}</span><span class="label"><span class="words">${names(x, lang)}</span>${free ? '' : `<span class="yen num">${x.was ? `<s>${baht(x.was)}</s>` : ''}${baht(Number(x.price) || 0)}</span>`}</span>`;
 
 const line = (d) => `<svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
 export const ICONS = {
@@ -36,3 +36,21 @@ export const ICONS = {
   turn: line('<rect x="8" y="24" width="48" height="32" rx="5"/><path d="M22 14a18 18 0 0 1 24 1M46 6v9h-9"/>'),
   staff: line('<rect x="13" y="28" width="38" height="28" rx="5"/><path d="M21 28v-8a11 11 0 0 1 22 0v8M32 39v7"/>'),
 };
+
+/** Signs for what's in a dish. They always come with their word, on the menu or beside them. */
+const small = (d) => `<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+const HOLD_ICONS = {
+  wheat: '<path d="M16 29V9M16 9c-3-2-3-5 0-7 3 2 3 5 0 7zM16 16c-4 0-6-2-6-6 4 0 6 2 6 6zM16 16c4 0 6-2 6-6-4 0-6 2-6 6zM16 23c-4 0-6-2-6-6 4 0 6 2 6 6zM16 23c4 0 6-2 6-6-4 0-6 2-6 6z"/>',
+  egg: '<path d="M16 4c5 0 9 8 9 14a9 9 0 0 1-18 0C7 12 11 4 16 4z"/><circle cx="16" cy="19" r="4"/>',
+  milk: '<path d="M11 3h10M12 3v5l-4 6v14h16V14l-4-6V3M8 18h16"/>',
+  soy: '<path d="M5 24C3 14 12 5 25 6c2 9-8 21-20 18z"/><circle cx="12" cy="19" r="2.4"/><circle cx="19" cy="12.5" r="2.4"/>',
+  peanut: '<path d="M10 4c5-1 8 3 7 7-1 3 0 4 3 5 5 1 7 6 4 10s-9 4-12 0c-2-3 0-6-2-9S4 6 10 4z"/><path d="M11 9h.1M13 14h.1M20 20h.1M17 24h.1"/>',
+  nut: '<path d="M6 13c0-5 4-8 10-8s10 3 10 8zM8 13c0 8 4 13 8 15 4-2 8-7 8-15M16 5V2"/>',
+  sesame: '<path d="M9 5c3 2 4 6 2 9-4-1-5-6-2-9zM22 8c1 4-1 7-5 8-1-4 1-8 5-8zM13 19c4 0 7 3 7 7-4 1-8-2-7-7z"/>',
+  fish: '<path d="M3 16c5-8 14-9 20-1l6-5v12l-6-5C17 25 8 24 3 16z"/><path d="M9 14.5h.1"/>',
+  shellfish: '<path d="M24 6C12 4 5 10 6 18c1 6 7 9 13 7M24 6c-3 4-3 7-2 10M24 6l5-2M22 16c-5-2-9 0-9 3s3 5 6 4M19 25l6 3M8 11l5 4M6 18l6 0"/>',
+  pork: '<circle cx="16" cy="17" r="11"/><path d="M7 11 6 4l7 3M25 11l1-7-7 3M12 15h.1M20 15h.1"/><ellipse cx="16" cy="20.5" rx="4.5" ry="3.2"/><path d="M14.5 20.5h.1M17.5 20.5h.1"/>',
+  beef: '<path d="M9 11C5 11 3 8 4 4c2 3 5 4 8 4h8c3 0 6-1 8-4 1 4-1 7-5 7M9 11c-1 9 2 17 7 17s8-8 7-17M12 15h.1M20 15h.1M12 23h8"/>',
+};
+export const holdSigns = (list, lang) => list.map((id) => `<i class="holds" title="${esc(nameOf(HOLDS.find((x) => x.id === id), lang))}">${small(HOLD_ICONS[id])}</i>`).join('');
+export const holdWords = (list, lang) => list.map((id) => `<span class="held">${small(HOLD_ICONS[id])}${esc(nameOf(HOLDS.find((x) => x.id === id), lang))}</span>`).join('');
