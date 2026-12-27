@@ -126,7 +126,7 @@ export function staffSide({ S, $, sound, toast, paper, go, send, redraw, onMenu 
     const real = today().some((o) => o.state && o.state !== 'test');
     return `<p class="hint">${real ? w('sumPaid')(...sum((o) => o.state === 'paid')) : w('sum')(...sum(() => true))}${line && link.pos !== 'no' ? ` · ${w('queue')(line)}` : ''}</p><ul class="rows tickets">${list.map((o) => {
       const v = `data-v="${esc(o.key || o.n)}"`;
-      return `<li class="${o.served || o.state === 'void' ? 'off' : ''}"><b class="big num">${String(o.n).padStart(3, '0')}</b><div><b>${esc(o.lines.map((l) => `${l.qty}× ${lang() === 'th' && l.th ? l.th : l.en}`).join(', '))}</b><small>${new Date(o.at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })} · ${baht(o.total)} · ${w('pay_' + o.way)} · ${money(o)}${o.served ? ` · ${w('collected')}` : ''}</small></div>
+      return `<li class="${o.served || o.state === 'void' ? 'off' : ''}"><b class="big num">${String(o.n).padStart(3, '0')}</b><div><b>${esc(o.lines.map((l) => `${l.qty}× ${lang() === 'th' && l.th ? l.th : l.en}`).join(', '))}</b><small>${new Date(o.at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })} · ${baht(o.total)} · ${w('pay_' + o.way)} · ${money(o)}${o.refused ? ` · <b class="bad">${w('refused')}</b>` : ''}${o.served ? ` · ${w('collected')}` : ''}</small></div>
       ${o.state === 'wait' ? `<button class="go small" data-do="gotMoney" ${v}>${w('gotMoney')}</button><button class="quiet bad" data-do="voidIt" ${v}>${w(sure === `void${o.key}` ? 'void2' : 'voidIt')}</button>` : `<button class="plain" data-do="reprint" ${v}>${w('again')}</button><button class="plain" data-do="served" ${v}>${w(o.served ? 'undo' : 'collect')}</button>`}</li>`;
     }).join('')}</ul>`;
   };
