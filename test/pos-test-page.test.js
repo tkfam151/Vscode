@@ -262,7 +262,7 @@ test('every printer problem has words, in English and Thai', () => {
 });
 
 test('printer settings kept on a device are checked, and the ones from the first version still work', () => {
-  assert.deepEqual(cleanSettings(null), { auto: true, sound: true, slides: true, full: false, lang: '', brand: '', way: 'window', host: '', paper: '80', ok: 0, wrong: '' });
+  assert.deepEqual(cleanSettings(null), { auto: true, sound: true, slides: true, room: '', late: 12, prep: 8, atOnce: 4, wait: true, full: false, lang: '', brand: '', way: 'window', host: '', paper: '80', ok: 0, wrong: '' });
   assert.equal(cleanSettings({ way: 'usb', paper: '58' }).brand, 'other');
   assert.equal(cleanSettings({ way: 'usb', paper: '58' }).way, 'usb');
   assert.equal(cleanSettings({ brand: 'star', way: 'usb' }).way, 'window');
@@ -294,6 +294,63 @@ test('payment: test mode unless the admin finished the set-up and turned it off'
   assert.deepEqual([{ state: 'test' }, { state: 'wait' }, { state: 'paid' }, { state: 'paid', sent: 1 }, { state: 'void' }, {}].map(open), [false, true, true, false, false, false]);
   for (const l of ['en', 'th', 'ja']) for (const x of WAYS) assert.ok(T[l][x.id]);
   for (const l of ['en', 'th']) for (const x of WAYS) assert.ok(staffWords(l)[`pay_${x.id}`] && staffWords(l)[`way_${x.id}`]);
+});
+
+test('the other screens: what they are told holds no phone and no money, and is locked with the code', async () => {
+  const { newCode, isRoom, roomKeys, seal, unseal } = await import('../docs/pos/lock.js');
+  const code = newCode();
+  assert.ok(isRoom(code) && !isRoom('abc') && !isRoom(`${code}"`));
+  assert.notEqual(code, newCode());
+  const [a, b] = [await roomKeys(code), await roomKeys(newCode())];
+  assert.doesNotMatch(a.topic, new RegExp(code));
+  const text = await seal(a.lock, { kind: 'state', body: 'Tonkotsu' });
+  assert.doesNotMatch(atob(text.split('.')[1]), /Tonkotsu/);
+  assert.equal((await unseal(a.lock, text)).body, 'Tonkotsu');
+  assert.equal(await unseal(b.lock, text), null);
+  assert.equal(await unseal(a.lock, 'x'), null);
+  // screens.js needs a browser for the rest of it, so its two pure parts are read out here
+  const src = read('screens.js');
+  const pure = await import(`data:text/javascript,${encodeURIComponent(src.slice(src.indexOf('const HOURS'), src.indexOf('export function machineRoom')))}`);
+  const at = new Date().toISOString();
+  const orders = [{ key: 'K2', n: 2, at, mode: 'takeout', state: 'wait', phone: '0812345678', total: 9, lines: ticketLines(menu, [line('S11')]) }, { key: 'K1', n: 1, at, mode: 'dine_in', state: 'paid', total: 259, lines: ticketLines(menu, [startLine(menu, itemById(menu, 'S31'))]) }, { key: 'K0', n: 9, at: '2026-01-01T00:00:00Z', state: 'paid', lines: [] }];
+  const told = pure.forScreens(orders);
+  assert.deepEqual(told.map((o) => [o.k, o.due, o.lines.length]), [['K1', false, 3], ['K2', true, 1]]);
+  assert.doesNotMatch(JSON.stringify(told), /0812345678|phone|total|259/);
+  assert.ok(pure.mark(orders, 'K1', 'ready', 5) && orders[1].ready === 5);
+  assert.ok(pure.mark(orders, 'K1', 'served', 9) && orders[1].ready === 5 && orders[1].served);
+  assert.ok(pure.mark(orders, 'K1', 'cook') && !orders[1].ready && !orders[1].served);
+  assert.ok(!pure.mark(orders, 'K1', 'void') && !pure.mark(orders, 'nope', 'ready'));
+});
+
+test('the waiting time: dishes still to cook, a set counts each, drinks none, and an old order stops counting', async () => {
+  const { waitMinutes, toCook } = await import('../docs/pos/wait.js');
+  const set = { prep: 8, atOnce: 4 };
+  const now = Date.now();
+  const bowl = [line('S01')];
+  assert.equal(toCook(menu, [line('S01', [], '', 2), line('S21'), startLine(menu, itemById(menu, 'S31'))]), 4);
+  assert.equal(waitMinutes({ menu, cart: [line('S21')], orders: [], set, now }), 0);
+  assert.equal(waitMinutes({ menu, cart: bowl, orders: [], set, now }), 8);
+  const o = (more) => ({ state: 'paid', at: new Date(now - 60000).toISOString(), eta: 8, cook: 4, ...more });
+  assert.equal(waitMinutes({ menu, cart: bowl, orders: [o()], set, now }), 16);
+  for (const gone of [{ ready: 1 }, { served: true }, { state: 'void' }, { at: new Date(now - 9 * 60000).toISOString() }]) assert.equal(waitMinutes({ menu, cart: bowl, orders: [o(gone)], set, now }), 8);
+});
+
+test('sales: only paid orders count, by hour and by dish, and a set counts its dishes', async () => {
+  const { dayKey, tally, together, inRange, topDishes, salesHtml } = await import('../docs/pos/sales.js');
+  const at = (h) => new Date(2026, 11, 27, h).toISOString();
+  const orders = [{ state: 'paid', at: at(12), total: 378, lines: ticketLines(menu, [line('S01', [], '', 2)]) }, { state: 'paid', at: at(12), total: 259, lines: ticketLines(menu, [startLine(menu, itemById(menu, 'S31'))]) }, { state: 'void', at: at(13), total: 50, lines: [] }, { state: 'test', at: at(14), total: 5, lines: [] }];
+  const day = tally(orders);
+  assert.deepEqual([day.n, day.total, day.hours[12], day.hours[13], day.dishes.S01.qty, day.dishes.S11.qty], [2, 637, 2, 0, 3, 1]);
+  assert.equal(tally(orders, true).total, 5);
+  const now = new Date(2026, 11, 28, 20);
+  const kept = { '2026-12-27': day, '2026-12-28': { ...day }, '2026-11-01': day };
+  assert.equal(dayKey(now), '2026-12-28');
+  assert.deepEqual([1, 7].map((n) => inRange(kept, n, now).length), [1, 2]);
+  const both = together(inRange(kept, 7, now));
+  assert.deepEqual([both.n, both.hours[12], topDishes(both)[0].en], [4, 2, 'Tonkotsu Ramen']);
+  const w = (k) => staffWords('en')[k];
+  assert.match(salesHtml({ days: { [dayKey(new Date())]: day }, range: 1, hour: -1, w, lang: 'en' }), /12:00–13:00<\/b> 2 orders · the busiest hour/);
+  assert.match(salesHtml({ days: {}, range: 1, hour: -1, w, lang: 'en' }), /No paid orders/);
 });
 
 test('a PromptPay code holds the exact amount, and is drawn only outside test mode', () => {
@@ -355,7 +412,7 @@ test('owners only: the check comes first, and the bare page shows nothing of the
   assert.match(html, /<script type="module" src="gate\.js">/);
   const gate = read('gate.js');
   assert.match(gate, /demoMode \? null/);
-  assert.match(gate, /role === 'owner'\) await import\('\.\/pos\.js'\);\nelse leave\(\);/);
+  assert.match(gate, /role === 'owner'\) await import\(\/\^#\(kitchen\|ready\)-\/\.test\(location\.hash\) \? '\.\/board\.js' : '\.\/pos\.js'\);\nelse leave\(\);/);
 });
 
 test("the page's own styles leave the ticket alone: it prints the same, in black on white", () => {

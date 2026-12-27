@@ -34,6 +34,8 @@ export const ICONS = {
   window: line('<path d="M18 24V9h28v15M18 46H9V24h46v22h-9M18 38h28v18H18z"/>'),
   star: line('<path d="m32 8 7.4 15.4 16.8 2.2-12.3 11.7 3.1 16.8L32 46l-15 8.1 3.1-16.8L7.8 25.6l16.8-2.2z"/>'),
   turn: line('<rect x="8" y="24" width="48" height="32" rx="5"/><path d="M22 14a18 18 0 0 1 24 1M46 6v9h-9"/>'),
+  bell: line('<path d="M14 46h36c-4-4-5-8-5-16a13 13 0 0 0-26 0c0 8-1 12-5 16zM27 53a5 5 0 0 0 10 0M32 17v-5"/>'),
+  clock: line('<circle cx="32" cy="32" r="23"/><path d="M32 19v14l9 6"/>'),
   staff: line('<rect x="13" y="28" width="38" height="28" rx="5"/><path d="M21 28v-8a11 11 0 0 1 22 0v8M32 39v7"/>'),
 };
 

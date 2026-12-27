@@ -1,0 +1,83 @@
+// 🖥 classcode.net/pos: the other screens, as the ticket machine sees them. The machine keeps the orders; a kitchen or
+// an order-ready screen (board.js) only shows what the machine tells it, and tells the machine what staff tapped.
+import { ICONS } from './art.js';
+import { esc } from './menu.js';
+import { qr } from './pay.js';
+import { joinRoom } from './room.js';
+import { newCode, isRoom } from './lock.js';
+
+export const KINDS = ['kitchen', 'ready'];
+const BEAT = 15000;
+const HOURS = 4;
+/** The orders a screen needs: not collected, not cancelled, from the last hours. No phone number, no money. */
+export function forScreens(orders, now = Date.now()) {
+  return orders.filter((o) => !o.served && o.state !== 'void' && now - Date.parse(o.at) < HOURS * 3600000).slice(0, 60).reverse().map((o) => ({
+    k: o.key || String(o.n), n: o.n, at: Date.parse(o.at), mode: o.mode, test: o.state === 'test', due: o.state === 'wait', ready: o.ready || 0,
+    lines: o.lines.flatMap((l) => (l.parts || [l]).map((x) => ({ qty: l.qty, en: x.en, th: x.th, noteEn: x.noteEn, noteTh: x.noteTh, ...(l.parts && { set: l.en }) }))),
+  }));
+}
+/** What staff tapped on a screen, done to the order it belongs to. Says whether anything changed. */
+export function mark(orders, k, to, now = Date.now()) {
+  const o = orders.find((x) => (x.key || String(x.n)) === k);
+  if (!o || o.state === 'void' || !['cook', 'ready', 'served'].includes(to)) return false;
+  if (to === 'cook') { delete o.ready; o.served = false; } else o.ready ||= now;
+  if (to === 'served') o.served = true;
+  return true;
+}
+
+export function machineRoom({ S, saveOrders, saveSettings, changed, coming }) {
+  let room = null;
+  let joined = '';
+  let call = null; // { id, at }: a customer asked for staff and nobody has answered yet
+  let soon = 0;
+  const seen = new Map(); // the screens that spoke lately: id -> { kind, at }
+  const here = () => { for (const [id, x] of seen) if (Date.now() - x.at > 60000) seen.delete(id); return [...seen.values()]; };
+  const tell = () => room?.send('state', { orders: forScreens(S.orders), call, late: S.set.late, now: Date.now() });
+  /** Several changes close together are told once. */
+  const push = () => { clearTimeout(soon); soon = setTimeout(tell, 120); };
+  function take(kind, x) {
+    if (kind === 'open') return tell();
+    if (kind === 'hello' && KINDS.includes(x?.kind) && typeof x.id === 'string') { const was = here().length; seen.set(x.id.slice(0, 20), { kind: x.kind, at: Date.now() }); if (x.first) tell(); if (here().length !== was) changed(); }
+    if (kind === 'mark' && mark(S.orders, x?.k, x?.to)) { saveOrders(S.orders); changed(); }
+    if (kind === 'coming' && call && x?.id === call.id) { call = null; tell(); coming(); }
+  }
+  async function join() {
+    if (joined === S.set.room) return;
+    room?.close();
+    room = null;
+    joined = S.set.room;
+    seen.clear();
+    if (!isRoom(joined)) return;
+    const mine = joined;
+    const r = await joinRoom(mine, take);
+    if (joined !== mine) return r.close();
+    room = r;
+    tell();
+  }
+  join();
+  setInterval(() => { if (room) { here(); tell(); } }, BEAT);
+  addEventListener('pos-orders', push);
+  addEventListener('online', () => room?.again());
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) push(); });
+  return {
+    here,
+    /** A new code: the screens that had the old one stop. */
+    fresh: () => { S.set = { ...S.set, room: newCode() }; saveSettings(S.set); return join(); },
+    refresh: push,
+    /** Rings the other screens. false when there is none to hear it. */
+    ring: () => { call = { id: `${Date.now()}`, at: Date.now() }; tell(); setTimeout(() => { if (call && Date.now() - call.at > 175000) { call = null; push(); } }, 180000); return here().some((x) => x.kind === 'kitchen'); },
+  };
+}
+
+const address = (kind, code) => `${location.origin}/pos/#${kind}-${code}`;
+/** Staff, Screens: the two codes to scan, and the kitchen's times. */
+export function screensHtml({ S, w, here, oneOf, onOff, sure }) {
+  const { room, late, prep, atOnce, wait } = S.set;
+  const count = (kind) => here().filter((x) => x.kind === kind).length;
+  const card = (kind) => `<div class="panel screen"><h3>${w(`scr_${kind}`)}</h3><p class="hint">${w(`scr_${kind}2`)}</p>${isRoom(room) ? `<div class="scan"><div class="code-qr">${qr(address(kind, room))}</div><div><p>${count(kind) ? `<b class="good">${w('scrOn')(count(kind))}</b>` : `<span class="hint">${w('scrNone')}</span>`}</p><a class="plain" href="${esc(address(kind, room))}" target="_blank" rel="noopener">${w('scrHere')}</a></div></div>` : ''}</div>`;
+  const steps = (k, list, unit) => oneOf(k, String(S.set[k]), list.map((n) => [String(n), unit(n)]));
+  return `<div class="setup"><div>${KINDS.map(card).join('')}</div><div>
+      <div class="panel">${isRoom(room) ? `<ol class="steps">${w('scrSteps').map((x) => `<li>${x}</li>`).join('')}</ol><button class="quiet bad" data-do="newRoom">${w(sure ? 'scrNew2' : 'scrNew')}</button>` : `<p>${w('scrStart')}</p><div class="inline"><button class="go small" data-do="newRoom">${ICONS.window}${w('scrGo')}</button></div>`}</div>
+      <div class="panel"><h3>${w('lateHead')}</h3><p class="hint">${w('lateHint')}</p>${steps('late', [8, 12, 15, 20], w('min'))}</div>
+      <div class="panel">${onOff('wait', wait, w('waitShow'))}<p class="hint">${w('waitHint')}</p>${wait ? `<div class="field"><span>${w('prepIs')}</span>${steps('prep', [4, 6, 8, 10, 15], w('min'))}</div><div class="field"><span>${w('onceIs')}</span>${steps('atOnce', [1, 2, 4, 6, 8], (n) => n)}</div>` : ''}</div></div></div>`;
+}

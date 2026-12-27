@@ -175,6 +175,7 @@
 //   saveFile(workspaceId, path, content)
 //   deleteFile(workspaceId, path)
 //   channel(name) -> live channel, see below
+//   openRoom(name) -> { ready, on, send, close }   Mendowa's screens only (docs/pos/room.js locks every message). Not in the demo.
 //
 // A live channel relays messages between everyone allowed on it:
 //   await ch.ready

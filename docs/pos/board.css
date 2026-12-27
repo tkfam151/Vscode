@@ -1,0 +1,63 @@
+/* 🍳 classcode.net/pos: the kitchen screen and the order-ready screen (board.js). Colours come from pos.css. */
+.board { background: var(--mid); height: 100vh; height: 100dvh; overflow: hidden; }
+.board .top { display: flex; align-items: center; gap: 14px; min-height: 64px; padding: 8px 18px; background: var(--hot); color: #fff; }
+.board .top img { width: 44px; height: 44px; }
+.board .top h1 { font-size: 23px; margin-right: auto; }
+#clock { font-size: 22px; font-weight: 600; }
+#lang { min-width: 58px; min-height: 44px; border: 0; border-radius: 22px; background: #fff; color: var(--blue); font-weight: 700; }
+#call { display: flex; align-items: center; gap: 12px; padding: 7px 18px; border-radius: 26px; background: var(--sun); color: var(--ink); font-weight: 700; }
+#call.ring { background: var(--bad); color: #fff; font-size: 19px; animation: beat2 1s ease-in-out infinite; }
+#call svg { width: 28px; height: 28px; }
+#call button { min-height: 44px; padding: 4px 18px; border: 0; border-radius: 22px; background: #fff; color: var(--bad); font-weight: 700; }
+@keyframes beat2 { 50% { box-shadow: 0 0 0 9px #ffffff55; } }
+
+.kitchen main { display: grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); align-items: start; align-content: start; gap: 14px; padding: 14px; overflow: auto; }
+.lost main { opacity: .55; }
+.nothing { grid-column: 1 / -1; padding: 20vh 0; text-align: center; font-size: 24px; color: var(--soft); }
+.card { overflow: hidden; border-radius: 18px; background: #fff; }
+.card header { display: flex; align-items: center; justify-content: space-between; padding: 9px 16px; background: var(--night); color: #fff; }
+.card header b { font-size: 38px; line-height: 1; }
+.card header div { display: grid; text-align: right; font-weight: 700; font-size: 15px; }
+.card.late { box-shadow: 0 0 0 4px var(--bad); }
+.card.late header { background: var(--bad); }
+.card.due header { background: #5b6675; }
+.unpaid { padding: 8px 16px; background: var(--sun); font-weight: 700; }
+.card ul { list-style: none; margin: 0; padding: 6px 0; }
+.card li + li { border-top: 1px solid var(--line); }
+.card li button { display: flex; gap: 12px; width: 100%; min-height: 52px; padding: 8px 16px; border: 0; background: none; text-align: left; line-height: 1.25; }
+.card li b { flex: none; min-width: 30px; height: 30px; border-radius: 9px; background: var(--mid); color: var(--blue); font-size: 19px; line-height: 30px; text-align: center; }
+.card li strong { display: block; font-size: 19px; }
+.card li small { display: block; font-size: 15.5px; color: #3f4b5c; }
+.card li [aria-pressed="true"] { opacity: .4; }
+.card li [aria-pressed="true"] strong { text-decoration: line-through; }
+.done { width: 100%; min-height: 62px; border: 0; background: var(--go); color: #fff; font-size: 21px; font-weight: 700; }
+.done:active { background: var(--down); }
+.kitchen footer:not(:empty) { display: flex; align-items: center; gap: 14px; padding: 10px 18px calc(10px + env(safe-area-inset-bottom)); background: #fff; }
+.kitchen footer h2 { flex: none; font-size: 16px; }
+.kitchen footer div { display: flex; gap: 10px; overflow-x: auto; }
+.out { display: flex; flex: none; align-items: center; gap: 8px; padding: 4px 6px 4px 14px; border-radius: 26px; background: var(--mid); }
+.out b { font-size: 24px; }
+.out button { min-width: 44px; min-height: 44px; padding: 4px 14px; border: 0; border-radius: 22px; background: #fff; font-weight: 600; }
+
+.ready main { display: grid; grid-template-columns: 1fr 1.7fr; min-height: 0; }
+.ready h2 { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 16px; font-size: clamp(17px, 2vw, 26px); font-weight: 600; }
+.ready h2 b { width: 100%; font: 700 clamp(26px, 3.4vw, 46px)/1.2 var(--gothic); }
+.ready main > section { display: block; min-height: 0; overflow: hidden; padding: 26px 30px; }
+.wait { background: #fff; }
+.wait h2 { color: var(--soft); }
+.wait h2 b { color: var(--ink); }
+.wait div { display: grid; grid-template-columns: repeat(auto-fill, minmax(clamp(80px, 9vw, 140px), 1fr)); gap: 10px 18px; padding-top: 24px; font-size: clamp(34px, 4.2vw, 62px); }
+.come { background: var(--hot); color: #fff; }
+.come div { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; padding-top: 24px; }
+.come div b { display: grid; place-items: center; padding: 14px 0; border-radius: 26px; background: #fff; color: var(--blue); font-size: clamp(64px, 11vw, 170px); line-height: 1.05; }
+.come .many { grid-template-columns: repeat(3, 1fr); }
+.come .many b { font-size: clamp(48px, 7vw, 104px); }
+.come .new { animation: blink 1s ease-in-out 12; }
+@keyframes blink { 50% { background: var(--sun); transform: scale(1.03); } }
+
+.starter { position: fixed; inset: 0; z-index: 20; display: grid; place-items: center; background: var(--hot); color: #fff; font-size: 20px; text-align: center; padding: 30px; }
+.starter button { display: grid; gap: 8px; padding: 40px 60px; border: 0; border-radius: 30px; background: #fff; color: var(--blue); }
+.starter button b { font-size: 34px; }
+@media (max-width: 639px) { .board { height: auto; overflow: visible; } .board .top { flex-wrap: wrap; } .ready main { grid-template-columns: 1fr; } .kitchen footer { position: sticky; bottom: 0; } }
+/* the ticket machine asks for a turn to the side; these screens work either way */
+.board .turn { display: none; }
