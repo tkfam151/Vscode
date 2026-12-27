@@ -208,7 +208,7 @@ export function staffSide({ S, $, sound, toast, paper, go, send, screens, redraw
     }
   }
 
-  const settings = () => `<div class="panel">${onOff('sound', S.set.sound, w('sound'))}${onOff('slides', S.set.slides, w('slides'))}<p class="hint">${w('slidesHint')}</p><div class="inline"><button class="plain" data-do="newCode">${w('newCode')}</button></div></div>
+  const settings = () => `<div class="panel">${onOff('sound', S.set.sound, w('sound'))}${onOff('slides', S.set.slides, w('slides'))}<p class="hint">${w('slidesHint')}</p>${onOff('colour', S.set.colour, w('colourTicket'))}<div class="inline"><button class="plain" data-do="newCode">${w('newCode')}</button></div></div>
     <div class="panel">${fromHome() ? `<h3>${w('full2')}</h3><p class="hint">${w('fullHome')}</p>` : canFull() ? `${onOff('full', S.set.full, w('full2'))}<p class="hint">${w(S.set.full ? 'fullIs' : 'fullOff2')}</p><p class="hint">${w('fullLeave')}</p>` : `<h3>${w('full2')}</h3><p class="hint">${w('fullCant')}</p>`}
       <div class="two"><div><h3>${w('lockHead')}</h3><p class="hint">${w('lockWhy')}</p>${steps(w('lockSteps'))}</div>${fromHome() ? '' : `<div><h3>${w('homeHead')}</h3>${steps(w('homeSteps'))}</div>`}</div></div>
     <div class="panel"><h3>${w('copy')}</h3><p class="hint">${w('copy2')}</p><div class="inline"><button class="plain" data-do="saveCopy">${w('saveCopy')}</button><label class="plain file">${w('loadCopy')}<input type="file" accept=".json,application/json" id="copyfile"></label></div>
@@ -234,7 +234,7 @@ export function staffSide({ S, $, sound, toast, paper, go, send, screens, redraw
       <div class="fields">${field('en', w('name'), x.en)}${field('th', `${w('nameTh')} ${w('optional')}`, x.th, 'lang="th"')}${field('ja', `${w('nameJa')} ${w('optional')}`, x.ja, 'lang="ja"')}${type ? `${tick('show', !x.off, w('typeShow'))}${tick('quick', x.quick, w('typeQuick'))}${inside && !isNew && S.menu.cats.length > 1 ? `<label class="field"><span>${w('typeMove')(inside)}</span><select name="to">${S.menu.cats.filter((c) => c.id !== x.id).map((c) => `<option value="${c.id}" ${c.id === x.to ? 'selected' : ''}>${esc(nameOf(c, lang()))}</option>`).join('')}</select></label>` : ''}` : deal ? offers.dealFields(x) : field('price', w('price'), x.price, `inputmode="numeric" type="number" min="0" max="${MAX_PRICE}" step="1"`)}
       ${dish ? `<label class="field"><span>${w('cat')}</span><select name="cat">${S.menu.cats.map((c) => `<option value="${c.id}" ${c.id === x.cat ? 'selected' : ''}>${esc(nameOf(c, lang()))}</option>`).join('')}</select></label>
         <label class="field"><span>${w('left')} ${w('optional')}</span><input name="left" value="${x.left ?? ''}" type="number" inputmode="numeric" min="0" max="999" step="1" placeholder="${w('leftNone')}" autocomplete="off"><small class="hint">${w('leftHint')}</small></label>
-        ${x.set ? offers.setFields(x) : `${tick('noodles', x.noodles, w('askNoodles'))}${tick('broth', x.broth, w('askBroth'))}${tick('extras', x.extras, w('askExtras'))}`}${tick('star', x.star, w('askStar'))}${x.set ? '' : offers.spiceField(x)}` : ''}${type || deal ? '' : `${x.set ? '' : offers.holdField(x)}${pics(x)}`}</div>
+        ${x.set ? offers.setFields(x) : `<label class="field"><span>${w('kidsPrice')} ${w('optional')}</span><input name="kids" value="${x.kids ?? ''}" type="number" inputmode="numeric" min="0" max="${MAX_PRICE}" step="1" autocomplete="off"><small class="hint">${w('kidsPriceHint')}</small></label>`}${x.set ? '' : `${tick('noodles', x.noodles, w('askNoodles'))}${tick('broth', x.broth, w('askBroth'))}${tick('extras', x.extras, w('askExtras'))}`}${tick('star', x.star, w('askStar'))}${x.set ? '' : offers.spiceField(x)}` : ''}${type || deal ? '' : `${x.set ? '' : offers.holdField(x)}${pics(x)}`}</div>
       <div class="foot"><button class="go">${w('save')}</button>${isNew ? '' : `<button type="button" class="quiet bad" data-do="del">${w(sure === 'del' ? 'del2' : 'del')}</button>`}<p class="bad" role="alert">${edit.note || ''}</p></div></form>`;
   }
   // what's typed so far, so redrawing the form (a new picture) keeps it
@@ -242,7 +242,7 @@ export function staffSide({ S, $, sound, toast, paper, go, send, screens, redraw
     const f = new FormData($('editor'));
     for (const k of ['en', 'th', 'ja', 'price']) edit.x[k] = f.get(k);
     if (edit.kind === 'type') Object.assign(edit.x, { off: !f.has('show'), quick: f.has('quick'), to: f.get('to') });
-    if (edit.kind === 'dish') Object.assign(edit.x, { cat: f.get('cat'), left: f.get('left'), noodles: f.has('noodles'), broth: f.has('broth'), spice: f.get('spice') || '', extras: f.has('extras'), star: f.has('star') });
+    if (edit.kind === 'dish') Object.assign(edit.x, { cat: f.get('cat'), left: f.get('left'), kids: f.get('kids'), noodles: f.has('noodles'), broth: f.has('broth'), spice: f.get('spice') || '', extras: f.has('extras'), star: f.has('star') });
     if (edit.kind === 'deal') Object.assign(edit.x, { percent: f.get('percent'), from: f.get('from'), to: f.get('to') });
   }
   /** Draws the form again where it was scrolled to. */
@@ -377,7 +377,7 @@ export function staffSide({ S, $, sound, toast, paper, go, send, screens, redraw
     newRoom: () => { if (S.set.room && sure !== 'room') { sure = 'room'; return draw(); } sure = ''; screens.fresh(); draw(); },
     wait: () => set({ wait: !S.set.wait }), ...Object.fromEntries(['late', 'prep', 'atOnce'].map((k) => [k, (v) => { set({ [k]: Number(v) }); screens.refresh(); }])),
     served: (v) => { const o = orderBy(v); o.served = !o.served; saveOrders(S.orders); draw(); },
-    auto: () => set({ auto: !S.set.auto }), sound: () => set({ sound: !S.set.sound }), slides: () => set({ slides: !S.set.slides }), paperSize: (v) => set({ paper: v }),
+    auto: () => set({ auto: !S.set.auto }), sound: () => set({ sound: !S.set.sound }), slides: () => set({ slides: !S.set.slides }), colour: () => set({ colour: !S.set.colour }), paperSize: (v) => set({ paper: v }),
     changePrinter: () => { pick = { brand: S.set.brand, way: S.set.brand ? S.set.way : '', host: S.set.host || '', busy: false, note: '' }; draw(); scrollTo(0, 0); },
     keepPrinter: () => { pick = null; draw(); },
     brand: (v) => { if (pick.busy) return; Object.assign(pick, { brand: v, way: v === S.set.brand ? S.set.way : bestWay(v), note: '' }); draw(); $('staff').querySelector('.routes').scrollIntoView({ block: 'nearest' }); },

@@ -3,6 +3,7 @@
 import { baht, esc } from './menu.js';
 import { canAskNetwork, epsonUrl, epsonXml, epsonAnswer, starLink } from './printers.js';
 import { saveSent } from './store.js';
+import { COLOUR, COLOUR_WORDS } from './colour.js';
 
 export const PAPERS = { 80: { page: '80mm', wide: 72, dots: 576 }, 58: { page: '58mm', wide: 48, dots: 384 }, a4: { page: 'A4', wide: 76, dots: 576 } };
 /** Something staff can fix. `word` is what words.js calls it. */
@@ -52,6 +53,8 @@ const paidWords = (o) => PAID[o.state === 'wait' && o.way === 'cash' ? 'due' : o
 const changeWords = (o) => (o.owed ? 'STAFF: GIVE THE CHANGE / พนักงาน: ให้เงินทอน' : 'Change / เงินทอน');
 const MEMBER = 'Member points / แต้มสมาชิก';
 const SET = 'Set / เซต';
+const FRIEND = 'Friend / เพื่อน';
+const WITH = 'Together with / มาพร้อมกับ';
 const AGAIN = 'PRINTED AGAIN / พิมพ์ซ้ำ';
 const TITLE = 'RECEIPT / ใบเสร็จ';
 const TAX = 'Not a tax invoice / ไม่ใช่ใบกำกับภาษี';
@@ -59,16 +62,16 @@ const THANKS = { en: 'Thank you! Please keep this.', th: 'ขอบคุณ ก
 const thanks = (o) => THANKS[o.lang] || THANKS.en;
 
 /** One small ticket for each dish: two bowls are two tickets, the extras are on the ticket of their dish, and a set gives one for each of its dishes. */
-export const itemsOf = (o) => o.lines.flatMap((l) => Array.from({ length: l.qty }, () => (l.parts ? l.parts.map((x) => ({ ...x, set: l.en })) : l)).flat()).map((l, i, all) => ({ l, at: `${i + 1}/${all.length}` }));
+export const itemsOf = (o) => o.lines.flatMap((l) => Array.from({ length: l.qty }, () => (l.parts ? l.parts.map((x) => ({ ...x, set: l.en, who: l.who })) : l)).flat()).map((l, i, all) => ({ l, at: `${i + 1}/${all.length}` }));
 const names = (l) => [l.th !== l.en && l.th, l.ja !== l.en && l.ja].filter(Boolean);
 const notes = (l) => [l.noteEn, l.noteTh !== l.noteEn && l.noteTh].filter(Boolean);
 /** What the receipt says under a dish: its Thai name, its choices or the set's dishes, and the usual price in a happy hour. */
-const under = (l) => [l.th !== l.en && l.th, ...(l.parts ? l.parts.map((x) => `· ${x.en}${x.noteEn ? ` (${x.noteEn})` : ''}`) : notes(l)), l.was && `${l.deal.en}: ${baht(l.was)} > ${baht(l.each)}`].filter(Boolean);
+const under = (l) => [l.th !== l.en && l.th, ...(l.parts ? l.parts.map((x) => `· ${x.en}${x.noteEn ? ` (${x.noteEn})` : ''}`) : notes(l)), l.was && `${l.deal.en}: ${baht(l.was)} > ${baht(l.each)}`, l.who && `${FRIEND} ${l.who}`].filter(Boolean);
 
 /** The small ticket that goes to staff: the number, the dish and what's in it. Always English and Thai. */
 export const itemHtml = (o, { l, at }, again = false) => `<div class="tk" lang="en"><div class="top"><p class="no">${no(o)}</p><div><span>${LABEL[o.mode]}</span><span>${at}</span></div></div>
-    <div class="dish"><strong>${esc(l.en)}</strong>${names(l).map((x) => `<span>${esc(x)}</span>`).join('')}${notes(l).map((x) => `<em>${esc(x)}</em>`).join('')}${l.set ? `<em>${SET}: ${esc(l.set)}</em>` : ''}</div>
-    <p class="tst">${paidWords(o).join('<br/>')}</p>${again ? `<p class="again">${AGAIN}</p>` : ''}<p class="row"><span>${when(o)}</span><span>MENDOWA</span></p></div>`;
+    <div class="dish"><strong>${esc(l.en)}</strong>${names(l).map((x) => `<span>${esc(x)}</span>`).join('')}${notes(l).map((x) => `<em>${esc(x)}</em>`).join('')}${l.set ? `<em>${SET}: ${esc(l.set)}</em>` : ''}${l.who ? `<em>${FRIEND} ${l.who}</em>` : ''}</div>
+    <p class="tst">${paidWords(o).join('<br/>')}</p>${again ? `<p class="again">${AGAIN}</p>` : ''}${o.first ? `<p class="again">${WITH} ${String(o.first).padStart(3, '0')}</p>` : ''}<p class="row"><span>${when(o)}</span><span>MENDOWA</span></p></div>`;
 
 /** The receipt, which the customer keeps: every dish, the prices and how it was paid. */
 export function receiptHtml(o, { again = false, logo = 'logo.png' } = {}) {
@@ -81,8 +84,10 @@ export function receiptHtml(o, { again = false, logo = 'logo.png' } = {}) {
     <p class="row"><span>${when(o)}</span><span>${esc(o.key || '')}</span></p><p class="row"><span>${TAX}</span></p>
     <p class="end">${thanks(o)}</p></div>`;
 }
-/** Everything that comes out for one order, in this order: the small tickets, then the receipt. */
-export const piecesHtml = (o, more = {}) => [...itemsOf(o).map((x) => itemHtml(o, x, more.again)), receiptHtml(o, more)];
+/** The colouring ticket that a kids' order gets. */
+const colourHtml = (o) => `<div class="tk" lang="en"><p class="title">${COLOUR_WORDS[0]}</p>${COLOUR.replace('<svg ', '<svg style="display:block;width:22em;height:auto;margin:.6em auto 0" ')}<p class="end">${COLOUR_WORDS[1]}</p><p class="row"><span>${no(o)}</span><span>MENDOWA</span></p></div>`;
+/** Everything that comes out for one order, in this order: the small tickets, the receipt, and a colouring ticket for kids. */
+export const piecesHtml = (o, more = {}) => [...itemsOf(o).map((x) => itemHtml(o, x, more.again)), receiptHtml(o, more), ...(o.colour ? [colourHtml(o)] : [])];
 
 // ---- the browser's print window ----
 function printWindow(o, paper, again) {
@@ -144,9 +149,14 @@ export async function ticketDots(o, dots, again) {
   const logo = new Image();
   logo.src = 'logo.png';
   await logo.decode().catch(() => {});
-  return [...itemsOf(o).map((x) => draw(o, dots, again, logo, x)), draw(o, dots, again, logo)];
+  const pieces = [...itemsOf(o).map((x) => draw(o, dots, again, logo, x)), draw(o, dots, again, logo)];
+  if (!o.colour) return pieces;
+  const art = new Image();
+  art.src = `data:image/svg+xml,${encodeURIComponent(COLOUR)}`;
+  await art.decode().catch(() => {});
+  return [...pieces, draw(o, dots, again, logo, { art })];
 }
-/** One piece: the small ticket of `item`, or the receipt when there is none. */
+/** One piece: the small ticket of `item`, the colouring ticket, or the receipt when there is none. */
 function draw(o, dots, again, logo, item) {
   const em = dots / 24;
   const edge = em * 0.4;
@@ -177,9 +187,17 @@ function draw(o, dots, again, logo, item) {
     g.strokeRect(edge, from, dots - 2 * edge, y - from);
     y += em * 0.5;
     if (again) y = text(AGAIN, { weight: 700 });
+    if (item && o.first) y = text(`${WITH} ${String(o.first).padStart(3, '0')}`, { weight: 700 });
   };
   const rule = () => { g.fillRect(edge, y, dots - 2 * edge, em * 0.14); y += em * 0.6; };
-  if (item) {
+  if (item?.art) {
+    y = text(COLOUR_WORDS[0], { size: 1.3, weight: 800 }) + em * 0.4;
+    const wide = dots - 2 * edge;
+    if (item.art.naturalWidth) { const high = (wide * item.art.naturalHeight) / item.art.naturalWidth; g.drawImage(item.art, edge, y, wide, high); y += high; }
+    y = text(COLOUR_WORDS[1], { weight: 700 }) + em * 0.3;
+    sides(no(o), 'MENDOWA', { size: 0.9 });
+    y += em * 0.3;
+  } else if (item) {
     const { l, at } = item;
     const top = y;
     y = text(no(o), { size: 3.6, weight: 800, step: 1.08, align: 'left' });
@@ -188,7 +206,7 @@ function draw(o, dots, again, logo, item) {
     rule();
     y = text(l.en, { size: 2, weight: 800, step: 1.16 });
     for (const x of names(l)) y = text(x, { size: 1.25, weight: 600 });
-    for (const x of [...notes(l), ...(l.set ? [`${SET}: ${l.set}`] : [])]) y = text(x, { size: 1.12, top: y + em * 0.15 });
+    for (const x of [...notes(l), ...(l.set ? [`${SET}: ${l.set}`] : []), ...(l.who ? [`${FRIEND} ${l.who}`] : [])]) y = text(x, { size: 1.12, top: y + em * 0.15 });
     y += em * 0.5;
     rule();
     y -= em * 0.5;

@@ -3,10 +3,11 @@
 // member or not, tap the dishes, see the order at the side, pay, get the ticket. In test mode, how it starts, paying
 // is pretend (payment.js). The menu, the tickets and the settings stay on this device (store.js); a ticket goes to the
 // printer staff picked, and orders go to Lumen POS once that is linked (link.js).
-import { MAX_QTY, itemById, nameOf, unitPrice, choices, startLine, priced, cartCount, cartTotal, addLine, changeQty, lineKey, usable, gone, roomFor, sell, nextNumber, ticketLines, baht, esc } from './menu.js';
+import { MAX_QTY, itemById, nameOf, unitPrice, choices, startLine, priced, friends, dishesOf, MAX_FRIENDS, cartCount, cartTotal, addLine, changeQty, lineKey, usable, gone, roomFor, sell, nextNumber, ticketLines, baht, esc } from './menu.js';
 import { tile, names, holdSigns, ICONS } from './art.js';
 import { sheetHtml, legendHtml, plainDish } from './dish.js';
 import { pictureShow } from './show.js';
+import { kidsHtml, forKids, groupBar, payHow } from './friends.js';
 import { piecesHtml, printTicket, findUsb, TICKET_CSS } from './print.js';
 import { starAnswer } from './printers.js';
 import { loadMenu, saveMenu, loadSettings, saveSettings, loadPay, orderKey, loadOrders, saveOrders, loadVisit, saveVisit, takeSent, saveAnswer, hasCode } from './store.js';
@@ -55,6 +56,8 @@ const S = {
   screen: 'start', lang: T[visit.lang] ? visit.lang : 'en', mode: visit.mode === 'takeout' ? 'takeout' : 'dine_in', cat: '',
   menu: loadMenu(), set: loadSettings(), pay: loadPay(), orders: loadOrders(), cart: [], ticket: null, printed: '', wrong: '', way: '', cash: 0, card: '', dish: null, // card: what a machine is doing: '' · 'wait' for the card · 'change' coming out · 'declined' 'cancelled' 'timeout' it said no
   staff: false,
+  kids: false, // the kids' menu is showing
+  group: 0, who: 1, bills: null, // friends who order together: how many, whose dishes are being added, and the bills still to pay
   typed: '', look: '', member: isMobile(visit.member || '') ? visit.member : '', // the member question: the number being keyed in, how the search went, the number that was found
 };
 // S.menu is the menu staff keep; S.shop is what customers see, with the happy hour prices of the moment this customer
@@ -63,7 +66,8 @@ S.since = Number(visit.since) > Date.now() - 3600000 ? Number(visit.since) : Dat
 const reprice = () => { S.shop = priced(S.menu, new Date(S.since)); };
 reprice();
 S.cart = usable(S.shop, visit.cart);
-const keep = () => saveVisit({ lang: S.lang, mode: S.mode, cart: S.cart, member: S.member, since: S.since });
+S.group = Math.min(MAX_FRIENDS, Math.max(Number(visit.group) || 0, S.cart.some((l) => l.who) ? Math.max(...S.cart.map((l) => l.who || 1)) : 0));
+const keep = () => saveVisit({ lang: S.lang, mode: S.mode, cart: S.cart, member: S.member, since: S.since, group: S.group });
 const t = (k) => T[S.lang][k];
 /** Japanese first, as on the real ones, with the customer's language under it. */
 const both = (k) => `<b lang="ja">${T.ja[k]}</b>${t(k) === T.ja[k] ? '' : `<small>${t(k)}</small>`}`;
@@ -147,10 +151,10 @@ function drawFront(fresh) {
   else if (S.screen === 'member') front.innerHTML = memberFront({ S, t, both, tryOne: tryNumber() });
   else if (S.screen === 'pay') front.innerHTML = payHtml({ S, t, both, total: cartTotal(S.shop, S.cart) });
   else if (S.screen === 'ticket') front.innerHTML = ticketScreen();
-  else {
+  else if (S.kids && forKids(S.shop).length) { front.innerHTML = kidsHtml({ S, t, both }); front.classList.add('f-kids'); lamps(); } else {
     if (!shown().some((c) => c.id === S.cat)) S.cat = shown()[0]?.id;
     const items = S.shop.items.filter((i) => i.cat === S.cat).sort((a, b) => b.star - a.star);
-    front.innerHTML = `<nav class="cats${shown().length > 4 ? ' lots' : ''}">${shown().map((c) => `<button data-do="cat" data-v="${c.id}" aria-current="${c.id === S.cat}">${names(c, S.lang)}</button>`).join('')}</nav>${legendHtml(items, S.lang, t)}
+    front.innerHTML = `<nav class="cats${shown().length + (forKids(S.shop).length ? 1 : 0) > 4 ? ' lots' : ''}">${shown().map((c) => `<button data-do="cat" data-v="${c.id}" aria-current="${c.id === S.cat}">${names(c, S.lang)}</button>`).join('')}${forKids(S.shop).length ? `<button class="kidstab" data-do="kids">${both('kidsTab')}</button>` : ''}</nav>${legendHtml(items, S.lang, t)}
       <div class="tiles n${Math.min(items.length, 7)}">${items.map((i) => `<button class="tile" data-do="dish" data-v="${i.id}" ${gone(S.shop, i) ? 'disabled' : ''}>${tile(i, S.lang)}${i.has.length ? `<span class="signs">${holdSigns(i.has, S.lang)}</span>` : ''}${gone(S.shop, i) ? `<em class="gone">${both('soldout')}</em>` : i.left !== null && i.left <= FEW ? `<em class="gone few">${t('fewLeft')(i.left)}</em>` : i.deal ? `<em class="gone few">−${i.deal.percent}% ${t('until')(i.deal.to)}</em>` : i.star ? `<em class="pick">${both('star')}</em>` : ''}<span class="lamp num" hidden></span></button>`).join('')}</div>`;
     front.querySelector('.tiles').scrollTop = was;
     lamps();
@@ -175,6 +179,7 @@ const cardKeys = () => (S.card === 'change' ? '' : S.card === 'wait' ? `<button 
 /** About how long this order takes, before it is paid. */
 const wait = () => (S.set.wait ? waitMinutes({ menu: S.shop, cart: S.cart, orders: S.orders, set: S.set }) : 0);
 const waiting = () => { const n = wait(); return n ? `<p class="about">${ICONS.clock}<span>${t('about')(n)}</span></p>` : ''; };
+const byFriend = () => (S.group ? [...S.cart].sort((a, b) => (a.who || 1) - (b.who || 1)) : S.cart);
 function drawSide() {
   const side = $('side');
   const count = cartCount(S.cart);
@@ -189,16 +194,16 @@ function drawSide() {
     const short = coins && S.cash < total;
     const was = side.querySelector('.lines')?.scrollTop || 0;
     side.innerHTML = `${brand()}
-      <h2>${both('order')}</h2><ul class="lines">${S.cart.map((l) => {
+      <h2>${S.bills ? t('billOf')(S.bills.who) : both('order')}</h2>${groupBar({ S, t })}<ul class="lines">${byFriend().map((l, n, all) => {
         const i = itemById(S.shop, l.id);
         const key = esc(lineKey(l));
         const name = esc(nameOf(i, S.lang));
         const more = esc(choices(S.shop, l, S.lang));
-        return `<li>${names(i, S.lang)}${more ? `<small class="with">${more}</small>` : ''}<span class="cost num">${baht(l.qty * unitPrice(S.shop, l))}</span>
+        return `${S.group && l.who !== all[n - 1]?.who ? `<li class="whose">${t('friend')(l.who || 1)}</li>` : ''}<li>${names(i, S.lang)}${more ? `<small class="with">${more}</small>` : ''}<span class="cost num">${baht(l.qty * unitPrice(S.shop, l))}</span>
           <div class="many" ${['wait', 'change'].includes(S.card) ? 'inert' : ''}><button data-do="qty" data-by="-1" data-v="${key}" aria-label="${t('less')}: ${name}">−</button><output class="num">${l.qty}</output><button data-do="qty" data-by="1" data-v="${key}" aria-label="${t('plus')}: ${name}" ${roomFor(S.shop, S.cart, l) <= 0 ? 'disabled' : ''}>+</button></div></li>`;
       }).join('')}</ul>${count ? '' : `<p class="empty">${t('empty')}</p>`}
       <div class="sums">${waiting()}<p><span>${both('bought')}</span><b class="lit num">${sum}</b></p>${coins ? `<p><span>${both('inserted')}</span><b class="lit num" id="slot">${baht(S.cash)}</b></p><p><span>${both(short ? 'left' : 'change2')}</span><b class="lit num">${baht(Math.abs(total - S.cash))}</b></p>` : ''}</div>
-      <div class="keys">${paying && S.card ? cardKeys() : `<button class="grey" data-do="${paying ? 'back' : 'restart'}" ${count ? '' : 'disabled'}>${both(paying ? 'back' : 'restart')}</button>${S.screen === 'menu' ? '' : `<button class="grey more" data-do="more">${both('more')}</button>`}<button class="issue" data-do="${paying ? (S.way === 'card' ? 'charge' : 'paid') : 'topay'}" ${count && !short ? '' : 'disabled'}>${both(paying ? { cash: 'get', card: 'byCard' }[S.way] || 'didpay' : 'topay')}</button>`}</div>`;
+      <div class="keys">${paying && S.card ? cardKeys() : `<button class="grey" data-do="${paying ? 'back' : 'restart'}" ${count && !(paying && S.bills?.first) ? '' : 'disabled'}>${both(paying ? 'back' : 'restart')}</button>${S.screen === 'menu' || S.bills ? '' : `<button class="grey more" data-do="more">${both('more')}</button>`}<button class="issue" data-do="${paying ? (S.way === 'card' ? 'charge' : 'paid') : 'topay'}" ${count && !short ? '' : 'disabled'}>${both(paying ? { cash: 'get', card: 'byCard' }[S.way] || 'didpay' : 'topay')}</button>`}</div>`;
     side.querySelector('.lines').scrollTop = was;
   }
   $('bar').innerHTML = count ? `<button class="issue" data-do="see"><span>${both('see')}</span><b class="num">${count}</b><strong class="num">${sum}</strong></button>` : '';
@@ -214,7 +219,7 @@ function ticketSide() {
   const o = S.ticket;
   return `${LOGO}<div class="big"><p>${both('number')}</p><b class="lit num">${String(o.n).padStart(3, '0')}</b></div>
     ${S.set.wait && o.eta ? `<p class="about">${ICONS.clock}<span>${t('about')(o.eta)}</span></p>` : ''}${o.change ? `<div class="sums"><p><span>${both(o.owed ? 'owed' : 'change2')}</span><b class="lit num">${baht(o.change)}</b></p></div>` : ''}
-    <div class="after">${S.printed === 'unsure' ? `<p>${t('nopaper')}</p>` : ''}${['', 'no'].includes(S.printed) ? `<button class="grey" data-do="print">${both(S.printed ? 'retry' : 'print')}</button>` : ''}<button class="issue" data-do="again">${both('done')}</button><p id="next"></p></div>`;
+    <div class="after">${S.printed === 'unsure' ? `<p>${t('nopaper')}</p>` : ''}${['', 'no'].includes(S.printed) ? `<button class="grey" data-do="print">${both(S.printed ? 'retry' : 'print')}</button>` : ''}<button class="issue" data-do="again">${S.bills?.rest.length ? `<b>${t('nextFriend')(S.bills.rest[0])}</b>` : both('done')}</button><p id="next"></p></div>`;
 }
 const drawTicket = () => { if (S.ticket && S.screen === 'ticket') { drawFront(S.printed === 'going'); drawSide(); } };
 
@@ -248,12 +253,14 @@ function fly(from) {
   const y = b.top + b.height / 2 - a.top - a.height / 2;
   ghost.animate([{ transform: 'none' }, { transform: `translate(${x * 0.5}px,${y * 0.4 - 40}px) scale(.6)`, offset: 0.45 }, { transform: `translate(${x}px,${y}px) scale(.12)`, opacity: 0.5 }], { duration: 460, easing: 'cubic-bezier(.4,0,.5,1)' }).finished.finally(() => ghost.remove());
 }
-function put(line, from) {
+function put(plain, from) {
+  const line = S.group ? { ...plain, who: S.who } : plain;
   if (full(line)) return;
   S.cart = addLine(S.cart, line);
   keep();
   drawSide();
-  const last = $('side').querySelector('.lines li:last-child');
+  const at = byFriend().findIndex((l) => lineKey(l) === lineKey(line));
+  const last = $('side').querySelectorAll('.lines li:not(.whose)')[at];
   last?.scrollIntoView({ block: 'nearest' });
   fly(from);
   sound('add');
@@ -268,8 +275,8 @@ function countDown() {
   const tick = () => {
     if (S.screen !== 'ticket') return clearInterval(leaving);
     const el = $('next');
-    if (el) el.textContent = t('next')(n);
-    if (n-- <= 0) newCustomer();
+    if (el) el.textContent = S.bills?.rest.length ? '' : t('next')(n);
+    if (n-- <= 0) DO.again();
   };
   tick();
   leaving = setInterval(tick, 1000);
@@ -279,7 +286,7 @@ function newCustomer() {
   S.cart = [];
   S.since = Date.now();
   reprice();
-  Object.assign(S, { way: '', cat: '', member: '', typed: '', look: '' });
+  Object.assign(S, { way: '', cat: '', member: '', typed: '', look: '', kids: false, group: 0, who: 1, bills: null });
   keep();
   if ($('sheet').open) $('sheet').close();
   go('start');
@@ -337,6 +344,17 @@ async function byCash() {
   const said = await payOut(change);
   if (S.screen === 'pay' && said !== 'cancelled') paid({ change, owed: said === 'done' ? 0 : change });
 }
+/** The next friend's bill: first the member question again, since the points are their own, then paying. */
+function nextBill() {
+  clearInterval(leaving);
+  const [who, ...rest] = S.bills.rest;
+  Object.assign(S.bills, { who, rest });
+  S.cart = usable(S.shop, dishesOf(S.bills.all, who));
+  if (!S.cart.length) return rest.length ? nextBill() : newCustomer();
+  Object.assign(S, { way: '', cash: 0, card: '' });
+  keep();
+  go(who > 1 && S.bills.first && asksMember() ? 'member' : 'pay');
+}
 async function paid(more) {
   if (!S.cart.length) return;
   const at = new Date();
@@ -344,6 +362,8 @@ async function paid(more) {
   const n = nextNumber(S.orders, day);
   const o = { n, day, key: orderKey(at, n, !S.pay.live), state: stateOf(S.pay), at: at.toISOString(), lang: S.lang, mode: S.mode, way: S.way, total: cartTotal(S.shop, S.cart), member: !!S.member, lines: ticketLines(S.shop, S.cart), cook: toCook(S.shop, S.cart), eta: waitMinutes({ menu: S.shop, cart: S.cart, orders: S.orders, set: S.set }), served: false, prints: 0, ...more };
   if (S.cash) o.cashIn = S.cash;
+  if (S.set.colour && S.cart.some((l) => l.kid)) o.colour = true;
+  if (S.bills) { if (S.bills.first) o.first = S.bills.first; else S.bills.first = n; } // friends who pay apart: their tickets name the first one's number
   if (S.pay.live && isMobile(S.member) && S.member !== TEST_MEMBER) o.phone = S.member; // for the points; a test order never carries it
   S.orders = [o, ...S.orders.filter((x) => x.day === day || open(x))];
   saveOrders(S.orders);
@@ -405,6 +425,7 @@ $('ask').addEventListener('close', () => { awake(); $('ask').classList.remove('c
 const pretend = () => !S.pay.live && link.crm !== 'yes';
 const tryNumber = () => (pretend() ? TEST_MEMBER : '');
 const asksMember = () => pretend() || link.crm !== 'no'; // real orders and no CRM: nothing could give the points
+const afterMember = () => (S.bills ? 'pay' : 'menu'); // friends who pay apart have ordered already
 async function lookUp() {
   const phone = S.typed;
   if (!isMobile(phone) || S.look === 'busy') return;
@@ -416,7 +437,7 @@ async function lookUp() {
   if (found === 'no') { S.look = 'no'; sound('no'); return draw(); }
   S.member = phone; // when the CRM can't be reached it goes with the order, and the CRM decides
   keep();
-  if (found !== 'yes') { sound('add'); toast(t('memberLater')); return go('menu'); }
+  if (found !== 'yes') { sound('add'); toast(t('memberLater')); return go(afterMember()); }
   S.look = 'hi';
   sound('ready');
   say(`${t('welcome')} ${t('memberYes')}`);
@@ -428,7 +449,7 @@ async function lookUp() {
 let welcoming = 0;
 function toMenu() {
   clearTimeout(welcoming);
-  if (S.screen === 'member' && S.look === 'hi') go('menu');
+  if (S.screen === 'member' && S.look === 'hi') go(afterMember());
 }
 
 // ---- orders to Lumen POS ----
@@ -477,7 +498,7 @@ const DO = {
   erase: (v) => { if ($('sheet').open) return staff.DO.codeErase(); if (S.look === 'busy') return; S.typed = v === 'all' ? '' : S.typed.slice(0, -1); S.look = ''; draw(); sound('tap'); },
   lookup: lookUp,
   toMenu: () => { sound('tap'); toMenu(); },
-  notMember: () => { S.member = ''; keep(); sound('tap'); go('menu'); },
+  notMember: () => { S.member = ''; keep(); sound('tap'); go(afterMember()); },
   cat: (v) => { S.cat = v; drawFront(); $('front').querySelector('.tiles').scrollTop = 0; sound('tap'); },
   dish: (v, el) => {
     const item = itemById(S.shop, v);
@@ -523,8 +544,27 @@ const DO = {
   },
   see: () => go('order'),
   more: () => go('menu'),
-  topay: () => { go('pay'); sound('tap'); },
-  back: () => go('order'),
+  topay: () => {
+    sound('tap');
+    if (S.bills || friends(S.cart).length < 2) return go('pay');
+    $('ask').innerHTML = payHow({ S, t, both });
+    $('ask').showModal();
+  },
+  payAll: () => { $('ask').close(); go('pay'); },
+  /** Each friend pays for their own dishes, one after another, and gets a number of their own. */
+  payApart: () => {
+    $('ask').close();
+    S.bills = { all: S.cart, who: 0, rest: friends(S.cart), first: 0 };
+    nextBill();
+  },
+  group: () => { if (S.group) return; S.group = 2; S.who = 1; S.cart = S.cart.map((l) => ({ ...l, who: 1 })); keep(); drawSide(); sound('add'); },
+  friend: (v) => { S.who = Number(v); drawSide(); sound('tap'); },
+  addFriend: () => { S.group = Math.min(MAX_FRIENDS, S.group + 1); S.who = S.group; keep(); drawSide(); sound('add'); },
+  alone: () => { S.group = 0; S.who = 1; S.cart = S.cart.map(({ who, ...l }) => l).reduce(addLine, []); keep(); drawSide(); sound('tap'); },
+  kids: () => { S.kids = !S.kids; drawFront(); sound('open'); },
+  /** A tap on the kids' menu puts the small portion straight in the order. */
+  kid: (v, el) => put(startLine(S.shop, itemById(S.shop, v), true), el.firstElementChild),
+  back: () => { if (S.bills) { if (S.bills.first) return; S.cart = S.bills.all; S.bills = null; keep(); } go('order'); },
   charge: byCard,
   answer: (v) => answer(v),
   otherWay: () => { S.card = ''; S.way = S.pay.ways.find((x) => x !== 'card') || 'card'; drawFront(); drawSide(); },
@@ -550,7 +590,7 @@ const DO = {
   paid: () => (S.way === 'cash' && S.pay.cashAt === 'machine' ? byCash() : paid()),
   // a ticket the printer never took isn't marked "printed again"
   print: () => printShown(S.ticket, S.printed !== 'no' && S.ticket.prints > 0),
-  again: () => { if (wanted()) goFull().then(hold); newCustomer(); }, // printing can end full screen by itself
+  again: () => { if (S.bills?.rest.length) return nextBill(); if (wanted()) goFull().then(hold); newCustomer(); }, // printing can end full screen by itself
   staff: () => { typing = false; staff.open(); },
 };
 document.addEventListener('click', (e) => {

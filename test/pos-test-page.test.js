@@ -262,7 +262,7 @@ test('every printer problem has words, in English and Thai', () => {
 });
 
 test('printer settings kept on a device are checked, and the ones from the first version still work', () => {
-  assert.deepEqual(cleanSettings(null), { auto: true, sound: true, slides: true, room: '', late: 12, prep: 8, atOnce: 4, wait: true, full: false, lang: '', brand: '', way: 'window', host: '', paper: '80', ok: 0, wrong: '' });
+  assert.deepEqual(cleanSettings(null), { auto: true, sound: true, slides: true, room: '', late: 12, prep: 8, atOnce: 4, wait: true, colour: true, full: false, lang: '', brand: '', way: 'window', host: '', paper: '80', ok: 0, wrong: '' });
   assert.equal(cleanSettings({ way: 'usb', paper: '58' }).brand, 'other');
   assert.equal(cleanSettings({ way: 'usb', paper: '58' }).way, 'usb');
   assert.equal(cleanSettings({ brand: 'star', way: 'usb' }).way, 'window');
@@ -351,6 +351,36 @@ test('sales: only paid orders count, by hour and by dish, and a set counts its d
   const w = (k) => staffWords('en')[k];
   assert.match(salesHtml({ days: { [dayKey(new Date())]: day }, range: 1, hour: -1, w, lang: 'en' }), /12:00–13:00<\/b> 2 orders · the busiest hour/);
   assert.match(salesHtml({ days: {}, range: 1, hour: -1, w, lang: 'en' }), /No paid orders/);
+});
+
+test("kids' portions and friends who order together", async () => {
+  const kid = startLine(menu, itemById(menu, 'S01'), true);
+  assert.equal(unitPrice(menu, kid), 99);
+  assert.equal(choices(menu, kid, 'en'), 'Kids’ portion, Normal noodles');
+  assert.notEqual(lineKey(kid), lineKey(startLine(menu, itemById(menu, 'S01'))));
+  assert.deepEqual(usable({ ...menu, items: menu.items.map((i) => ({ ...i, kids: null })) }, [kid]), []);
+  for (const [typed, kids] of [['', null], [' ', null], ['x', null], ['0', 0], ['55', 55], [undefined, null]]) assert.equal(clean({ ...itemById(menu, 'S11'), kids: typed }, 'dish').kids, kids, String(typed));
+  const { friends, dishesOf } = await import('../docs/pos/menu.js');
+  const cart = [{ ...kid, who: 2 }, { ...line('S11'), who: 1 }, { ...line('S11'), who: 2 }].reduce(addLine, []);
+  assert.equal(cart.length, 3); // the same dish of two friends stays two lines
+  assert.deepEqual(friends(cart), [1, 2]);
+  assert.equal(cartTotal(menu, dishesOf(cart, 2)), 99 + 89);
+  const { piecesHtml } = await import('../docs/pos/print.js');
+  const o = { n: 7, state: 'paid', at: new Date().toISOString(), lang: 'en', mode: 'dine_in', way: 'qr', total: 1, lines: ticketLines(menu, cart), colour: true, first: 6 };
+  const all = piecesHtml(o);
+  assert.equal(all.length, 5);
+  assert.match(all[0], /Kids’ portion[^]*Friend \/ เพื่อน 2[^]*Together with[^]*006/);
+  assert.match(all[4], /Colour me in![^]*<svg/);
+});
+
+test("a menu kept from before gets the sample set and kids' prices once, and only for sample dishes", () => {
+  const was = (x) => { const { kids, set, ...rest } = x; return rest; };
+  const old = { cats: CATEGORIES, extras: [], items: SAMPLE.items.filter((x) => !x.set).map(was).map((x) => (x.id === 'S02' ? { ...x, en: 'Mine' } : x)) };
+  const m = cleanMenu(old);
+  assert.deepEqual([itemById(m, 'S01').kids, itemById(m, 'S02').kids, itemById(m, 'S31').set.length, m.cats[1].id], [99, null, 3, 'sets']);
+  const without = cleanMenu({ ...m, items: m.items.filter((i) => i.id !== 'S31').map((i) => ({ ...i, kids: null })) });
+  assert.ok(!itemById(without, 'S31') && itemById(without, 'S01').kids === null); // taken away by staff: it stays away
+  assert.ok(!itemById(cleanMenu({ ...old, items: old.items.slice(0, 1) }), 'S31'));
 });
 
 test('a PromptPay code holds the exact amount, and is drawn only outside test mode', () => {

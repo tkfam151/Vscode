@@ -536,10 +536,13 @@ body[data-screen="menu"] .bar:not(:empty) { display: block; }
   body:not([data-screen="staff"]) .machine { display: grid; grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) clamp(320px, 30vw, 390px); }
   .side { grid-column: 2; grid-row: 1 / 3; }
   .hello { min-height: 68px; }
-  body:is([data-screen="menu"], [data-screen="order"], [data-screen="pay"]) .side { display: grid; min-height: 0; grid-template: auto auto 1fr auto auto / 1fr; gap: 10px; padding: 12px 18px calc(18px + env(safe-area-inset-bottom)); }
+  body:is([data-screen="menu"], [data-screen="order"], [data-screen="pay"]) .side { display: grid; min-height: 0; grid-template: auto auto auto 1fr auto auto / 1fr; gap: 10px; padding: 12px 18px calc(18px + env(safe-area-inset-bottom)); }
   .side > * { grid-column: 1 !important; grid-row: auto !important; }
-  .side > .empty { grid-row: 3 !important; align-self: end; padding-bottom: 6px; }
-  .side > .lines { grid-row: 3 !important; }
+  .side > .empty { grid-row: 4 !important; align-self: end; padding-bottom: 6px; }
+  .side > .lines { grid-row: 4 !important; }
+  .side > :is(.withfriends, .friends) { grid-row: 3 !important; }
+  .side > .sums { grid-row: 5 !important; }
+  .side > .keys { grid-row: 6 !important; }
   .n6 { grid-template: 1.35fr 1fr / repeat(4, 1fr); }
   .n6 > :nth-child(-n + 2) { grid-column: span 2; }
   .n5 { grid-template: 1.35fr 1fr / repeat(6, 1fr); }
@@ -698,6 +701,32 @@ body[data-screen="menu"] .bar:not(:empty) { display: block; }
 a.plain { color: inherit; text-decoration: none; }
 .go.small svg { width: 22px; height: 22px; }
 .rows .late > .big { color: var(--bad); }
+
+/* the kids' menu: big pictures, round and bright */
+.cats .kidstab { background: var(--sun); }
+.f-kids { background: var(--sun); padding: 14px; }
+.kidshead { display: flex; align-items: center; gap: 4px 18px; flex-wrap: wrap; }
+.kidshead h1 b { font-size: clamp(24px, 3.4vw, 36px); }
+.kidshead h1 small { font-size: clamp(17px, 2.2vw, 24px); margin-left: 12px; }
+.kidshead p { font-size: 17px; font-weight: 600; margin-right: auto; }
+.kidtiles { grid-template-columns: repeat(3, 1fr) !important; grid-auto-rows: minmax(230px, 1fr) !important; grid-template-rows: none !important; }
+.kidtiles .tile { border-radius: 34px; background: #fff; border: 5px solid #fff; }
+.kidtiles .shot { border-radius: 28px; }
+.kidtiles .words b { font-size: clamp(17px, 8cqw, 26px); }
+@media (max-width: 639px) { .kidtiles { grid-template-columns: 1fr 1fr !important; grid-auto-rows: 200px !important; } }
+
+/* friends who order together */
+.withfriends { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 4px 14px; border: 1px dashed var(--edge); border-radius: 22px; background: #fff; font-weight: 600; color: var(--blue); }
+.withfriends svg { width: 24px; height: 24px; }
+.friends { display: flex; flex-wrap: wrap; gap: 6px; }
+.friends button { width: 44px; height: 44px; border: 0; border-radius: 50%; background: #fff; box-shadow: 0 0 0 1px var(--line); font-size: 18px; font-weight: 700; }
+.friends [aria-checked="true"] { background: var(--hot); color: #fff; }
+.friends .x2 { margin-left: auto; background: none; box-shadow: none; color: var(--soft); font-size: 22px; font-weight: 500; }
+.lines .whose { display: block; min-height: 0; padding: 4px 4px 0; background: none; font-size: 13.5px; font-weight: 700; color: var(--blue); }
+.each { list-style: none; margin: 0; padding: 10px 0 14px; }
+.each li { display: flex; justify-content: space-between; padding: 9px 4px; border-bottom: 1px solid var(--line); font-size: 17px; }
+.ask .grey { width: 100%; margin-top: 9px; min-height: 58px; }
+.ask .issue strong { margin-left: auto; }
 
 /* paper: only the ticket is printed (print.js sets the page size) */
 #paper { position: absolute; left: -9999px; top: 0; }
