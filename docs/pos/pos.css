@@ -113,6 +113,7 @@ body[data-screen="start"] .side { display: grid; justify-items: center; align-co
 .tile:has(> .lamp:not([hidden])) { box-shadow: 0 0 0 2.5px var(--hot); }
 .tile:disabled :is(.shot, .label) { opacity: .42; }
 .gone { position: absolute; top: 10px; left: 10px; padding: 4px 11px 5px; border-radius: 14px; background: var(--night); color: #fff; font-size: 13px; line-height: 1.25; }
+.gone.few { background: var(--hot); font-weight: 700; }
 .gone small { margin-left: 6px; font-size: 12px; }
 .tile[aria-pressed="true"] { box-shadow: 0 0 0 3px var(--hot); }
 .tickmark { display: none; position: absolute; top: 7px; right: 7px; width: 26px; height: 26px; border-radius: 50%; background: var(--hot); color: #fff; font: 700 15px/26px sans-serif; text-align: center; }
@@ -278,6 +279,7 @@ body[data-screen="member"] :is(.no, .issue) { min-height: 74px; border-radius: 2
 .out { width: 100%; max-width: 340px; }
 .mouth { position: relative; z-index: 2; display: block; height: 12px; border-radius: 6px; background: var(--night); }
 .feed { overflow: hidden; margin: -6px 14px 0; padding-bottom: 6px; }
+.ticket + .ticket { margin-top: 10px; }
 .ticket { filter: drop-shadow(0 1px 5px #1a2b453d); }
 .ticket .tk { font-size: 13.5px; padding: 18px 15px 20px; -webkit-mask: linear-gradient(#000 0 0) top / 100% calc(100% - 7px) no-repeat, conic-gradient(from 135deg at 50% 0, #000 90deg, #0000 0) bottom / 14px 7px repeat-x; mask: linear-gradient(#000 0 0) top / 100% calc(100% - 7px) no-repeat, conic-gradient(from 135deg at 50% 0, #000 90deg, #0000 0) bottom / 14px 7px repeat-x; }
 .fresh .ticket { animation: feed 1.3s steps(13) both; }
@@ -345,6 +347,8 @@ body[data-screen="menu"] .bar:not(:empty) { display: block; }
 .rows small { color: var(--soft); font-size: 13px; line-height: 1.35; display: block; }
 .rows small b { display: inline; }
 .rows em { display: none; }
+.rows .left { padding: 2px 10px; border-radius: 12px; background: var(--mid); font-size: 14px; white-space: nowrap; }
+.rows .low { background: var(--hot); color: #fff; }
 .rows .off div b, .rows .off > .num { color: var(--soft); }
 .rows .big { font-size: 22px; font-weight: 700; }
 .switch { display: flex; align-items: center; gap: 8px; min-height: 44px; border: 0; background: none; padding: 0; font-weight: 600; text-align: left; }
@@ -402,6 +406,7 @@ body[data-screen="menu"] .bar:not(:empty) { display: block; }
 .fields { display: grid; gap: 10px; padding: 6px var(--pad) 14px; }
 .field { display: grid; gap: 4px; font-weight: 600; }
 .field input, .field select { min-height: 46px; padding: 6px 12px; border: 1px solid #8495aa; border-radius: 10px; background: #fff; font-weight: 400; font-size: 16px; width: 100%; }
+.field small { font-size: 13px; font-weight: 400; }
 .field input { -webkit-user-select: text; user-select: text; }
 .tick { display: flex; align-items: center; gap: 10px; min-height: 44px; font-weight: 600; }
 .fields .tick + .tick { margin-top: -10px; }
@@ -605,6 +610,7 @@ body[data-screen="menu"] .bar:not(:empty) { display: block; }
   html, body { background: #fff; min-height: 0; height: auto !important; overflow: visible !important; display: block; }
   body > :not(#paper) { display: none !important; }
   #paper { position: static; margin: 0 auto; }
+  #paper section { padding-bottom: 1mm; }
 }
 
 /* many dish types: the two names one over the other */

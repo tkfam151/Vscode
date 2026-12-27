@@ -44,8 +44,8 @@ export function epsonUrl(host, ask) {
   return { plain, url: `${plain ? 'http' : 'https'}://${host}/cgi-bin/epos/service.cgi?devid=local_printer&timeout=10000` };
 }
 const b64 = (bytes) => { let s = ''; for (let i = 0; i < bytes.length; i += 8192) s += String.fromCharCode(...bytes.subarray(i, i + 8192)); return btoa(s); };
-/** ePOS-Print XML in its envelope: the ticket as one picture, then feed and cut. */
-export const epsonXml = ({ row, high, bits }) => `<?xml version="1.0" encoding="utf-8"?><s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/"><s:Body><epos-print xmlns="http://www.epson-pos.com/schemas/2011/03/epos-print"><image width="${row * 8}" height="${high}" color="color_1" mode="mono" align="center">${b64(bits)}</image><cut type="feed"/></epos-print></s:Body></s:Envelope>`;
+/** ePOS-Print XML in its envelope: each piece as one picture, then feed and cut. */
+export const epsonXml = (pieces) => `<?xml version="1.0" encoding="utf-8"?><s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/"><s:Body><epos-print xmlns="http://www.epson-pos.com/schemas/2011/03/epos-print">${pieces.map(({ row, high, bits }) => `<image width="${row * 8}" height="${high}" color="color_1" mode="mono" align="center">${b64(bits)}</image><cut type="feed"/>`).join('')}</epos-print></s:Body></s:Envelope>`;
 
 /** The printer's answer: '' when the ticket printed, or the word (words.js) that says what's wrong. */
 export function epsonAnswer(xml) {

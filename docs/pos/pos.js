@@ -3,11 +3,11 @@
 // member or not, tap the dishes, see the order at the side, pay, get the ticket. In test mode, how it starts, paying
 // is pretend (payment.js). The menu, the tickets and the settings stay on this device (store.js); a ticket goes to the
 // printer staff picked, and orders go to Lumen POS once that is linked (link.js).
-import { NOODLES, MAX_QTY, itemById, nameOf, unitPrice, choices, cartCount, cartTotal, addLine, changeQty, lineKey, usable, nextNumber, ticketLines, baht, esc } from './menu.js';
+import { NOODLES, MAX_QTY, itemById, nameOf, unitPrice, choices, cartCount, cartTotal, addLine, changeQty, lineKey, usable, soldOut, roomFor, sell, nextNumber, ticketLines, baht, esc } from './menu.js';
 import { tile, picture, names, ICONS } from './art.js';
-import { ticketHtml, printTicket, findUsb, TICKET_CSS } from './print.js';
+import { piecesHtml, printTicket, findUsb, TICKET_CSS } from './print.js';
 import { starAnswer } from './printers.js';
-import { loadMenu, loadSettings, saveSettings, loadPay, orderKey, loadOrders, saveOrders, loadVisit, saveVisit, takeSent, saveAnswer, hasCode } from './store.js';
+import { loadMenu, saveMenu, loadSettings, saveSettings, loadPay, orderKey, loadOrders, saveOrders, loadVisit, saveVisit, takeSent, saveAnswer, hasCode } from './store.js';
 import { T, LANGS, staffWords } from './words.js';
 import { play } from './sound.js';
 import { canFull, isFull, fromHome, goFull, onFull } from './full.js';
@@ -21,6 +21,7 @@ import { staffSide } from './staff.js';
 const IDLE = 75; // seconds with no touch before "Are you still there?"
 const PAYING = 240; // the same while paying: a customer is busy in their bank app then
 const ASK = 15; // seconds to answer it
+const FEW = 5; // customers see how many are left from here down
 const NEXT = 40; // seconds a printed ticket stays on screen
 
 // the page's frame, put in only now that the owner check has passed
@@ -135,7 +136,7 @@ function drawFront(fresh) {
     if (!shown().some((c) => c.id === S.cat)) S.cat = shown()[0]?.id;
     const items = S.menu.items.filter((i) => i.cat === S.cat).sort((a, b) => b.star - a.star);
     front.innerHTML = `<nav class="cats${shown().length > 4 ? ' lots' : ''}">${shown().map((c) => `<button data-do="cat" data-v="${c.id}" aria-current="${c.id === S.cat}">${names(c, S.lang)}</button>`).join('')}</nav>
-      <div class="tiles n${Math.min(items.length, 7)}">${items.map((i) => `<button class="tile" data-do="dish" data-v="${i.id}" ${i.off ? 'disabled' : ''}>${tile(i, S.lang)}${i.off ? `<em class="gone">${both('soldout')}</em>` : i.star ? `<em class="pick">${both('star')}</em>` : ''}<span class="lamp num" hidden></span></button>`).join('')}</div>`;
+      <div class="tiles n${Math.min(items.length, 7)}">${items.map((i) => `<button class="tile" data-do="dish" data-v="${i.id}" ${soldOut(i) ? 'disabled' : ''}>${tile(i, S.lang)}${soldOut(i) ? `<em class="gone">${both('soldout')}</em>` : i.left !== null && i.left <= FEW ? `<em class="gone few">${t('fewLeft')(i.left)}</em>` : i.star ? `<em class="pick">${both('star')}</em>` : ''}<span class="lamp num" hidden></span></button>`).join('')}</div>`;
     front.querySelector('.tiles').scrollTop = was;
     lamps();
   }
@@ -176,7 +177,7 @@ function drawSide() {
         const name = esc(nameOf(i, S.lang));
         const more = esc(choices(S.menu, l, S.lang));
         return `<li>${names(i, S.lang)}${more ? `<small class="with">${more}</small>` : ''}<span class="cost num">${baht(l.qty * unitPrice(S.menu, l))}</span>
-          <div class="many" ${['wait', 'change'].includes(S.card) ? 'inert' : ''}><button data-do="qty" data-by="-1" data-v="${key}" aria-label="${t('less')}: ${name}">−</button><output class="num">${l.qty}</output><button data-do="qty" data-by="1" data-v="${key}" aria-label="${t('plus')}: ${name}" ${count >= MAX_QTY ? 'disabled' : ''}>+</button></div></li>`;
+          <div class="many" ${['wait', 'change'].includes(S.card) ? 'inert' : ''}><button data-do="qty" data-by="-1" data-v="${key}" aria-label="${t('less')}: ${name}">−</button><output class="num">${l.qty}</output><button data-do="qty" data-by="1" data-v="${key}" aria-label="${t('plus')}: ${name}" ${roomFor(S.menu, S.cart, l.id) <= 0 ? 'disabled' : ''}>+</button></div></li>`;
       }).join('')}</ul>${count ? '' : `<p class="empty">${t('empty')}</p>`}
       <div class="sums"><p><span>${both('bought')}</span><b class="lit num">${sum}</b></p>${coins ? `<p><span>${both('inserted')}</span><b class="lit num" id="slot">${baht(S.cash)}</b></p><p><span>${both(short ? 'left' : 'change2')}</span><b class="lit num">${baht(Math.abs(total - S.cash))}</b></p>` : ''}</div>
       <div class="keys">${paying && S.card ? cardKeys() : `<button class="grey" data-do="${paying ? 'back' : 'restart'}" ${count ? '' : 'disabled'}>${both(paying ? 'back' : 'restart')}</button>${S.screen === 'menu' ? '' : `<button class="grey more" data-do="more">${both('more')}</button>`}<button class="issue" data-do="${paying ? (S.way === 'card' ? 'charge' : 'paid') : 'topay'}" ${count && !short ? '' : 'disabled'}>${both(paying ? { cash: 'get', card: 'byCard' }[S.way] || 'didpay' : 'topay')}</button>`}</div>`;
@@ -190,7 +191,7 @@ function drawSide() {
 const give = () => (S.ticket.owed ? 'giveOwed' : S.ticket.way === 'cash' && !S.ticket.cashIn ? 'givePay' : 'give');
 const heads = () => ({ '': ['show', 'thanks'], going: ['printing', give()], yes: ['take', give()], unsure: ['take', give()], no: ['noprint', 'noprint2'] })[S.printed];
 const ticketScreen = () => `<div class="heads${S.printed === 'no' ? ' bad' : ''}"><h1 tabindex="-1">${both(heads()[0])}</h1><p>${t(heads()[1])}</p>${S.printed === 'no' && S.wrong ? `<p class="why">${t('staff')}: ${staffWords(S.lang)[S.wrong]}</p>` : ''}</div>
-  <div class="out"><i class="mouth"></i><div class="feed"><article class="ticket">${ticketHtml(S.ticket)}</article></div></div>`;
+  <div class="out"><i class="mouth"></i><div class="feed">${piecesHtml(S.ticket).map((x) => `<article class="ticket">${x}</article>`).join('')}</div></div>`;
 function ticketSide() {
   const o = S.ticket;
   return `${LOGO}<div class="big"><p>${both('number')}</p><b class="lit num">${String(o.n).padStart(3, '0')}</b></div>
@@ -203,7 +204,7 @@ function drawSheet() {
   const { item, line } = S.dish;
   const offered = item.extras ? S.menu.extras.filter((e) => !e.off) : [];
   const was = $('sheet').querySelector('.pickers')?.scrollTop || 0;
-  const room = MAX_QTY - cartCount(S.cart);
+  const room = roomFor(S.menu, S.cart, item.id);
   $('sheet').className = 'sheet build';
   $('sheet').setAttribute('aria-label', nameOf(item, S.lang));
   $('sheet').innerHTML = `<button class="x" data-do="close" aria-label="${t('close')}">×</button><div class="tile show">${tile(item, S.lang)}</div>
@@ -214,6 +215,13 @@ function drawSheet() {
   $('sheet').querySelector('.pickers').scrollTop = was;
 }
 
+/** Says why no more of this dish fits. */
+function full(id) {
+  if (roomFor(S.menu, S.cart, id) > 0) return false;
+  sound('no');
+  toast(cartCount(S.cart) >= MAX_QTY ? t('most') : t('allLeft'));
+  return true;
+}
 /** The dish flies into the order. */
 function fly(from) {
   const to = [...document.querySelectorAll('.side .lines li:last-child, #bar .issue > b')].find((el) => el.offsetParent) || $('side').querySelector('.lines li');
@@ -229,7 +237,7 @@ function fly(from) {
   ghost.animate([{ transform: 'none' }, { transform: `translate(${x * 0.5}px,${y * 0.4 - 40}px) scale(.6)`, offset: 0.45 }, { transform: `translate(${x}px,${y}px) scale(.12)`, opacity: 0.5 }], { duration: 460, easing: 'cubic-bezier(.4,0,.5,1)' }).finished.finally(() => ghost.remove());
 }
 function put(line, from) {
-  if (cartCount(S.cart) >= MAX_QTY) { sound('no'); return toast(t('most')); }
+  if (full(line.id)) return;
   S.cart = addLine(S.cart, line);
   keep();
   drawSide();
@@ -325,6 +333,8 @@ async function paid(more) {
   if (S.pay.live && isMobile(S.member) && S.member !== TEST_MEMBER) o.phone = S.member; // for the points; a test order never carries it
   S.orders = [o, ...S.orders.filter((x) => x.day === day || open(x))];
   saveOrders(S.orders);
+  S.menu = sell(S.menu, S.cart); // the kitchen has that many fewer: at 0 a dish is sold out by itself
+  saveMenu(S.menu);
   S.cart = [];
   S.ticket = o;
   S.printed = S.set.auto ? 'going' : '';
@@ -425,7 +435,7 @@ const DO = {
   cat: (v) => { S.cat = v; drawFront(); $('front').querySelector('.tiles').scrollTop = 0; sound('tap'); },
   dish: (v, el) => {
     const item = itemById(S.menu, v);
-    if (cartCount(S.cart) >= MAX_QTY) { sound('no'); return toast(t('most')); }
+    if (full(v)) return;
     const line = { id: v, noodles: item.noodles ? 'normal' : '', extras: [], qty: 1 };
     if (!item.noodles && !(item.extras && S.menu.extras.some((e) => !e.off))) return put(line, el.firstElementChild);
     S.dish = { item, line };
@@ -442,11 +452,12 @@ const DO = {
     drawSheet();
     sound(on ? 'add' : 'tap');
   },
-  howmany: (v, el) => { S.dish.line.qty = Math.min(MAX_QTY - cartCount(S.cart), Math.max(1, S.dish.line.qty + Number(el.dataset.by))); drawSheet(); sound('tap'); },
+  howmany: (v, el) => { S.dish.line.qty = Math.min(roomFor(S.menu, S.cart, S.dish.item.id), Math.max(1, S.dish.line.qty + Number(el.dataset.by))); drawSheet(); sound('tap'); },
   add: () => { put(S.dish.line, $('sheet').querySelector('.show').firstElementChild); $('sheet').close(); },
   qty: (v, el) => {
     if (['wait', 'change'].includes(S.card)) return; // a machine is busy with this amount
     S.card = '';
+    if (Number(el.dataset.by) > 0 && full(v.split('|')[0])) return;
     S.cart = changeQty(S.cart, v, Number(el.dataset.by));
     keep();
     sound('tap');

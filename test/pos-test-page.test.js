@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { CATEGORIES, NOODLES, SAMPLE, PICS, sampleMenu, clean, cleanMenu, itemById, unitPrice, choices, cartTotal, cartCount, addLine, changeQty, lineKey, MAX_QTY, MAX_TYPES, cleanType, moveType, dropType, usable, nextNumber, ticketLines, esc } from '../docs/pos/menu.js';
+import { CATEGORIES, NOODLES, SAMPLE, PICS, sampleMenu, clean, cleanMenu, itemById, unitPrice, choices, cartTotal, cartCount, addLine, changeQty, lineKey, MAX_QTY, MAX_TYPES, cleanType, moveType, dropType, usable, soldOut, roomFor, sell, nextNumber, ticketLines, esc } from '../docs/pos/menu.js';
 import { tile, pictureSrc } from '../docs/pos/art.js';
 import { T, LANGS, staffWords } from '../docs/pos/words.js';
 import { BRANDS, brandById, deviceKind, canAskNetwork, canWay, cleanHost, epsonUrl, epsonXml, epsonAnswer, starLink, starAnswer } from '../docs/pos/printers.js';
@@ -74,6 +74,21 @@ test('staff changes: sold out and deleted dishes leave the order, printed ticket
   assert.equal(ticket[0].en, 'Tonkotsu Ramen');
 });
 
+test('portions: each order takes them off, at 0 the dish is sold out by itself, and no number means no limit', () => {
+  const some = cleanMenu({ ...menu, items: menu.items.map((i) => (i.id === 'S11' ? { ...i, left: '3' } : i)) });
+  assert.deepEqual([itemById(some, 'S11').left, itemById(some, 'S01').left], [3, null]);
+  const cart = [line('S11', [], '', 2), line('S01')];
+  assert.deepEqual([roomFor(some, cart, 'S11'), roomFor(some, cart, 'S01')], [1, MAX_QTY - 3]);
+  const after = sell(some, cart);
+  assert.deepEqual([itemById(after, 'S11').left, itemById(after, 'S01').left, soldOut(itemById(after, 'S11'))], [1, null, false]);
+  const none = sell(after, [line('S11')]);
+  assert.ok(soldOut(itemById(none, 'S11')));
+  assert.deepEqual(usable(none, cart).map((l) => l.id), ['S01']);
+  assert.deepEqual(usable(after, [line('S11', [], '', 2)]).map((l) => l.qty), [1]); // only what is left stays in an order
+  assert.equal(itemById(sell(none, ticketLines(menu, [line('S11')]), true), 'S11').left, 1); // a cancelled order gives them back
+  for (const [typed, left] of [['', null], [null, null], ['x', null], ['0', 0], ['-4', 0], ['7.9', 7], ['5000', 999]]) assert.equal(clean({ ...menu.items[0], left: typed }, 'dish').left, left, String(typed));
+});
+
 test('what staff type, or a menu copy holds, is cleaned before it is used', () => {
   const dish = { id: 'N1', cat: 'ramen', price: '120', en: '  Curry   Ramen ' };
   assert.equal(clean(dish, 'dish').price, 120);
@@ -97,7 +112,7 @@ test('ticket numbers count up and start again each day', () => {
 });
 
 test('a USB receipt printer gets start, picture strips, feed and cut', async () => {
-  const { escpos, ticketHtml } = await import('../docs/pos/print.js');
+  const { escpos, receiptHtml } = await import('../docs/pos/print.js');
   const row = 72;
   const high = 200;
   const out = escpos({ row, high, bits: new Uint8Array(row * high).fill(0xaa) });
@@ -105,18 +120,33 @@ test('a USB receipt printer gets start, picture strips, feed and cut', async () 
   assert.equal(out.length, 5 + 2 * 8 + row * high + 7);
   assert.deepEqual([...out.slice(-4)], [0x1d, 0x56, 66, 0]);
   const order = { n: 7, state: 'test', at: new Date().toISOString(), lang: 'th', mode: 'dine_in', way: 'cash', total: 209, cashIn: 500, change: 291, owed: 0, lines: ticketLines({ ...menu, items: menu.items.map((i) => ({ ...i, en: '<img onerror=1>' })) }, [line('S01', ['egg'], 'firm')]) };
-  const html = ticketHtml(order, { stub: true });
+  const html = receiptHtml(order);
   assert.match(html, /007/);
   assert.match(html, /TEST TICKET: NOT PAID/);
   assert.match(html, /Change .*฿291/);
   assert.doesNotMatch(html, /<img onerror/);
-  assert.match(ticketHtml({ ...order, owed: 291 }), /GIVE THE CHANGE/);
+  assert.match(receiptHtml({ ...order, owed: 291 }), /GIVE THE CHANGE/);
   // a real order says whether staff still have to see the money, and never that it's a test
-  const real = (more) => ticketHtml({ ...order, state: 'wait', ...more }, { stub: true });
+  const real = (more) => receiptHtml({ ...order, state: 'wait', ...more });
   assert.match(real({}), /NOT PAID YET/);
   assert.match(real({ way: 'qr' }), /CHECK THE PAYMENT/);
   assert.match(real({ state: 'paid' }), />PAID</);
   assert.doesNotMatch(real({ way: 'qr' }), /TEST/);
+});
+
+test('tickets: one small one for each dish with its own extras, then one receipt', async () => {
+  const { itemsOf, itemHtml, piecesHtml } = await import('../docs/pos/print.js');
+  const lines = ticketLines(menu, [line('S01', ['egg', 'nori'], 'firm', 2), line('S11')]);
+  const o = { n: 12, key: 'KAB2C-20261228-012', state: 'paid', at: new Date().toISOString(), lang: 'th', mode: 'takeout', way: 'qr', total: 0, lines };
+  assert.deepEqual(itemsOf(o).map((x) => `${x.at} ${x.l.id}`), ['1/3 S01', '2/3 S01', '3/3 S11']);
+  const all = piecesHtml(o);
+  assert.equal(all.length, 4);
+  assert.match(all[0], /012[^]*Tonkotsu Ramen[^]*Firm noodles, \+Egg, \+Nori/);
+  assert.doesNotMatch(all[0], /Gyoza|฿|RECEIPT/);
+  assert.doesNotMatch(all[2], /Egg/);
+  assert.match(all[3], /RECEIPT[^]*2×[^]*Tonkotsu[^]*Gyoza[^]*Total/);
+  assert.match(all[3], /KAB2C-20261228-012[^]*Not a tax invoice/);
+  assert.match(itemHtml({ ...o, state: 'wait' }, itemsOf(o)[0], true), /CHECK THE PAYMENT[^]*PRINTED AGAIN/);
 });
 
 const IPAD = { userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Version/18.1 Safari/605.1.15', maxTouchPoints: 5 };
@@ -142,7 +172,8 @@ test('an Epson address: only a printer address, plain http only on the shop netw
 
 test('an Epson printer gets the ticket as one picture, and its answer becomes words staff can use', () => {
   const bits = Uint8Array.from({ length: 72 * 40 }, (_, i) => i % 256);
-  const xml = epsonXml({ row: 72, high: 40, bits });
+  const xml = epsonXml([{ row: 72, high: 40, bits }, { row: 72, high: 40, bits }]);
+  assert.equal(xml.match(/<cut type="feed"\/>/g).length, 2); // each piece is cut off
   const [, wide, high, data] = /<image width="(\d+)" height="(\d+)" [^>]*>([^<]*)<\/image><cut type="feed"\/>/.exec(xml);
   assert.deepEqual([wide, high], ['576', '40']);
   assert.deepEqual(new Uint8Array(Buffer.from(data, 'base64')), bits);
