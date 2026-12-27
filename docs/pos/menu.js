@@ -20,19 +20,19 @@ export const NOODLES = [
 const ramen = { cat: 'ramen', noodles: true, extras: true };
 export const SAMPLE = {
   items: [
-    { id: 'S01', ...ramen, star: true, price: 189, art: 'tonkotsu', en: 'Tonkotsu Ramen', th: 'ราเมนทงคตสึ', ja: '豚骨ラーメン' },
-    { id: 'S02', ...ramen, price: 179, art: 'shoyu', en: 'Shoyu Ramen', th: 'ราเมนโชยุ', ja: '醤油ラーメン' },
-    { id: 'S03', ...ramen, price: 189, art: 'miso', en: 'Miso Ramen', th: 'ราเมนมิโซะ', ja: '味噌ラーメン' },
-    { id: 'S04', ...ramen, price: 199, art: 'spicy', en: 'Spicy Miso Ramen', th: 'ราเมนมิโซะเผ็ด', ja: '辛味噌ラーメン' },
-    { id: 'S05', ...ramen, price: 169, art: 'shio', en: 'Shio Ramen', th: 'ราเมนชิโอะ', ja: '塩ラーメン' },
-    { id: 'S06', ...ramen, price: 209, art: 'tsukemen', en: 'Tsukemen', th: 'สึเคเมง', ja: 'つけ麺' },
-    { id: 'S11', cat: 'sides', price: 89, art: 'gyoza', en: 'Gyoza (5 pcs)', th: 'เกี๊ยวซ่า 5 ชิ้น', ja: '餃子 5個' },
-    { id: 'S12', cat: 'sides', price: 99, art: 'karaage', en: 'Chicken Karaage', th: 'ไก่คาราอาเกะ', ja: '鶏の唐揚げ' },
-    { id: 'S13', cat: 'sides', price: 99, art: 'donburi', en: 'Chashu Rice', th: 'ข้าวหน้าชาชู', ja: 'チャーシュー丼' },
-    { id: 'S14', cat: 'sides', price: 59, art: 'edamame', en: 'Edamame', th: 'ถั่วแระญี่ปุ่น', ja: '枝豆' },
-    { id: 'S21', cat: 'drinks', price: 39, art: 'greentea', en: 'Iced Green Tea', th: 'ชาเขียวเย็น', ja: '冷たい緑茶' },
-    { id: 'S22', cat: 'drinks', price: 35, art: 'cola', en: 'Cola', th: 'โคล่า', ja: 'コーラ' },
-    { id: 'S23', cat: 'drinks', price: 20, art: 'water', en: 'Water', th: 'น้ำเปล่า', ja: '水' },
+    { id: 'S01', ...ramen, star: true, price: 189, en: 'Tonkotsu Ramen', th: 'ราเมนทงคตสึ', ja: '豚骨ラーメン' },
+    { id: 'S02', ...ramen, price: 179, en: 'Shoyu Ramen', th: 'ราเมนโชยุ', ja: '醤油ラーメン' },
+    { id: 'S03', ...ramen, price: 189, en: 'Miso Ramen', th: 'ราเมนมิโซะ', ja: '味噌ラーメン' },
+    { id: 'S04', ...ramen, price: 199, en: 'Spicy Miso Ramen', th: 'ราเมนมิโซะเผ็ด', ja: '辛味噌ラーメン' },
+    { id: 'S05', ...ramen, price: 169, en: 'Shio Ramen', th: 'ราเมนชิโอะ', ja: '塩ラーメン' },
+    { id: 'S06', ...ramen, price: 209, en: 'Tsukemen', th: 'สึเคเมง', ja: 'つけ麺' },
+    { id: 'S11', cat: 'sides', price: 89, en: 'Gyoza (5 pcs)', th: 'เกี๊ยวซ่า 5 ชิ้น', ja: '餃子 5個' },
+    { id: 'S12', cat: 'sides', price: 99, en: 'Chicken Karaage', th: 'ไก่คาราอาเกะ', ja: '鶏の唐揚げ' },
+    { id: 'S13', cat: 'sides', price: 99, en: 'Chashu Rice', th: 'ข้าวหน้าชาชู', ja: 'チャーシュー丼' },
+    { id: 'S14', cat: 'sides', price: 59, en: 'Edamame', th: 'ถั่วแระญี่ปุ่น', ja: '枝豆' },
+    { id: 'S21', cat: 'drinks', price: 39, en: 'Iced Green Tea', th: 'ชาเขียวเย็น', ja: '冷たい緑茶' },
+    { id: 'S22', cat: 'drinks', price: 35, en: 'Cola', th: 'โคล่า', ja: 'コーラ' },
+    { id: 'S23', cat: 'drinks', price: 20, en: 'Water', th: 'น้ำเปล่า', ja: '水' },
   ],
   extras: [
     { id: 'egg', price: 20, en: 'Egg', th: 'ไข่', ja: '味玉' },
@@ -42,7 +42,7 @@ export const SAMPLE = {
   ],
 };
 
-export const MAX_QTY = 20;
+export const MAX_QTY = 20; // on one ticket
 export const MAX_PRICE = 99999;
 const PHOTO = /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/;
 const text = (v) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, 60) : '');
@@ -56,7 +56,7 @@ export function clean(raw, kind) {
   const out = { id, price, en, th: text(raw.th), ja: text(raw.ja), off: raw.off === true };
   if (kind === 'extra') return out;
   if (!CATEGORIES.some((c) => c.id === raw.cat)) return null;
-  return { ...out, cat: raw.cat, noodles: raw.noodles === true, extras: raw.extras === true, star: raw.star === true, art: text(raw.art).replace(/[^\w-]/g, ''),
+  return { ...out, cat: raw.cat, noodles: raw.noodles === true, extras: raw.extras === true, star: raw.star === true,
     photo: typeof raw.photo === 'string' && raw.photo.length < 400000 && PHOTO.test(raw.photo) ? raw.photo : '' };
 }
 
@@ -88,9 +88,11 @@ export function choices(menu, line, lang) {
 export const cartCount = (cart) => cart.reduce((n, l) => n + l.qty, 0);
 export const cartTotal = (menu, cart) => cart.reduce((n, l) => n + l.qty * unitPrice(menu, l), 0);
 export const lineKey = (l) => `${l.id}|${l.noodles}|${[...l.extras].sort().join(',')}`;
-/** Adds dishes to the order. The same dish with the same choices goes on the same line. */
-export const addLine = (cart, line) => (cart.some((l) => lineKey(l) === lineKey(line)) ? changeQty(cart, lineKey(line), line.qty) : [...cart, { ...line, qty: Math.min(line.qty, MAX_QTY) }]);
-export const changeQty = (cart, key, by) => cart.map((l) => (lineKey(l) === key ? { ...l, qty: Math.min(l.qty + by, MAX_QTY) } : l)).filter((l) => l.qty > 0);
+/** The machine keeps one line for each press. On the ticket, the same dish with the same choices goes on one line. */
+export const settle = (cart) => Object.values(cart.reduce((all, l) => {
+  const k = lineKey(l);
+  return { ...all, [k]: { ...l, qty: l.qty + (all[k]?.qty || 0) } };
+}, {}));
 /** Drops what can't be ordered any more, after staff sold a dish out or removed it. */
 export const usable = (menu, cart) => (Array.isArray(cart) ? cart : []).filter((l) => {
   const item = l && itemById(menu, l.id);

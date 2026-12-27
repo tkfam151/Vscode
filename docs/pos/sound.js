@@ -14,11 +14,10 @@ const tone = (at, hz, long, type = 'triangle', loud = 0.16, to = hz) => {
   o.stop(t + long);
 };
 const SOUNDS = {
-  tap: () => tone(0, 520, 0.05, 'triangle', 0.08),
-  top: () => tone(0, 300, 0.14, 'sine', 0.2, 120),
-  add: () => { tone(0, 660, 0.09); tone(0.07, 990, 0.16); },
-  coin: () => { tone(0, 1568, 0.07, 'square', 0.04); tone(0.06, 2093, 0.22, 'square', 0.04); },
-  open: () => { tone(0, 220, 0.35, 'sine', 0.12, 440); tone(0.18, 659, 0.3); },
+  tap: () => tone(0, 1180, 0.05, 'square', 0.025),
+  add: () => { tone(0, 1568, 0.09, 'square', 0.035); for (let i = 0; i < 4; i++) tone(0.12 + i * 0.05, i % 2 ? 150 : 190, 0.045, 'sawtooth', 0.04); },
+  coin: () => { tone(0, 2093, 0.05, 'square', 0.035); tone(0.07, 1568, 0.05, 'square', 0.03); tone(0.15, 2637, 0.2, 'triangle', 0.08); },
+  note: () => { tone(0.12, 110, 0.4, 'sawtooth', 0.035, 170); tone(0.5, 1319, 0.12, 'square', 0.03); },
   print: () => { for (let i = 0; i < 11; i++) tone(i * 0.11, i % 2 ? 150 : 185, 0.07, 'sawtooth', 0.045); },
   ready: () => { tone(0, 784, 0.22); tone(0.16, 1047, 0.22); tone(0.32, 1319, 0.5); },
   no: () => tone(0, 170, 0.25, 'square', 0.05),
