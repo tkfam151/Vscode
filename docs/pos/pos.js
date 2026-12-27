@@ -207,7 +207,7 @@ function drawSide() {
         return `${S.group && l.who !== all[n - 1]?.who ? `<li class="whose">${t('friend')(l.who || 1)}</li>` : ''}<li>${names(i, S.lang)}${more ? `<small class="with">${more}</small>` : ''}<span class="cost num">${baht(l.qty * unitPrice(S.shop, l))}</span>
           <div class="many" ${S.slot || ['wait', 'change'].includes(S.card) ? 'inert' : ''}><button data-do="qty" data-by="-1" data-v="${key}" aria-label="${t('less')}: ${name}">−</button><output class="num">${l.qty}</output><button data-do="qty" data-by="1" data-v="${key}" aria-label="${t('plus')}: ${name}" ${roomFor(S.shop, S.cart, l) <= 0 ? 'disabled' : ''}>+</button></div></li>`;
       }).join('')}</ul>${count ? '' : `<p class="empty">${t('empty')}</p>`}
-      <div class="sums">${waiting()}${wallet.shown() && !S.slot ? `<button class="usecoupon" data-do="wallet">${ICONS.coupon}${t('couponTitle')}</button>` : ''}${offLines({ b, w: wallet.get(), t, locked: !!S.slot })}<p><span>${both('bought')}</span><b class="lit num">${sum}</b></p>${coins ? `<p><span>${both('inserted')}</span><b class="lit num" id="slot">${baht(S.cash)}</b></p><p><span>${both(short ? 'left' : 'change2')}</span><b class="lit num">${baht(Math.abs(total - S.cash))}</b></p>` : ''}</div>
+      <div class="sums">${waiting()}${wallet.shown() && !S.slot && !S.card ? `<button class="usecoupon" data-do="wallet">${ICONS.coupon}${t('couponTitle')}</button>` : ''}${offLines({ b, w: wallet.get(), t, locked: !!S.slot })}<p><span>${both('bought')}</span><b class="lit num">${sum}</b></p>${coins ? `<p><span>${both('inserted')}</span><b class="lit num" id="slot">${baht(S.cash)}</b></p><p><span>${both(short ? 'left' : 'change2')}</span><b class="lit num">${baht(Math.abs(total - S.cash))}</b></p>` : ''}</div>
       <div class="keys">${paying && S.card ? cardKeys() : `<button class="grey" data-do="${paying ? 'back' : 'restart'}" ${count && !(paying && S.bills?.first) ? '' : 'disabled'}>${both(paying ? 'back' : 'restart')}</button>${S.screen === 'menu' || S.bills ? '' : `<button class="grey more" data-do="more">${both('more')}</button>`}<button class="issue" data-do="${paying ? (S.way === 'card' && total ? 'charge' : 'paid') : 'topay'}" ${count && !short ? '' : 'disabled'}>${both(paying ? (total ? { cash: 'get', card: 'byCard' }[S.way] || 'didpay' : 'get') : 'topay')}</button>`}</div>`;
     side.querySelector('.lines').scrollTop = was;
   }
@@ -357,10 +357,10 @@ function nextBill() {
   Object.assign(S.bills, { who, rest });
   S.cart = usable(S.shop, dishesOf(S.bills.all, who));
   if (!S.cart.length) return rest.length ? nextBill() : newCustomer();
-  Object.assign(S, { way: '', cash: 0, card: '', member: who > 1 ? '' : S.member, join: '' });
+  Object.assign(S, { way: '', cash: 0, card: '' });
   if (who > 1) wallet.clear();
   keep();
-  go(who > 1 && S.bills.first && asksMember() ? 'member' : 'pay');
+  if (who > 1 && S.bills.first && asksMember()) go('member'); else toPay();
 }
 /** To the pay screen. What the CRM has to take first, a coupon or points, is taken for the number this order will have. */
 let holding = false;
@@ -375,16 +375,26 @@ async function toPay() {
     S.slot = { n, day, key: orderKey(at, n, !S.pay.live), at };
     saveTaken(day, n);
     if (S.pay.live) toast(t('holdOn'));
-    const wrong = await wallet.hold(S.slot.key);
-    holding = false;
-    if (wrong) { S.slot = null; wallet.sweep(''); drawSide(); sound('no'); return toast(t(wrong)); }
-    if (!S.cart.length) { S.slot = null; return wallet.sweep(''); } // the customer left meanwhile
+    document.body.inert = true; // the order stays as it is meanwhile
+    const { key } = S.slot;
+    const wrong = await wallet.hold(key);
+    document.body.inert = holding = false;
+    if (S.slot?.key !== key) return wallet.sweep(S.slot?.key || ''); // the customer left meanwhile
+    if (wrong) {
+      S.slot = null;
+      const paying = S.bills || S.screen === 'pay';
+      if (paying) wallet.clear(); // a friend's own bill goes on at the full price
+      wallet.sweep('');
+      if (paying) go('pay'); else drawSide();
+      sound('no');
+      return toast(t(wrong));
+    }
   }
   go('pay');
 }
 const newNumber = (day) => { const n = Math.max(nextNumber(S.orders, day), (lastTaken(day) % 999) + 1); return n; };
 async function paid(more) {
-  if (!S.cart.length) return;
+  if (!S.cart.length || holding) return;
   const b = wallet.bill();
   const at = S.slot?.at || new Date();
   const day = at.toDateString();
@@ -493,6 +503,8 @@ const send = sender({ orders: () => S.orders, keep: () => saveOrders(S.orders), 
 
 // ---- coupons, points and the usual order (wallet.js) ----
 const wallet = walletSide({ S, $, t, both, sound, toast, pretend, onUse: () => drawSide(), addAll: (lines) => { for (const l of lines) put(l); } });
+// a coupon put on while paying, as a friend with their own bill can, is taken right away
+$('sheet').addEventListener('close', () => { const b = wallet.bill(); if (S.screen === 'pay' && !S.slot && (b.coupon || b.points)) toPay(); });
 setInterval(() => wallet.sweep(S.slot?.key || ''), 30000);
 
 // ---- the kitchen's screen and the order-ready one (screens.js) ----
@@ -591,7 +603,7 @@ const DO = {
   topay: () => {
     sound('tap');
     if (S.bills || friends(S.cart).length < 2) return toPay();
-    $('ask').innerHTML = payHow({ S, t, both });
+    $('ask').innerHTML = payHow({ S, t, both, total: wallet.bill().due });
     $('ask').showModal();
   },
   payAll: () => { $('ask').close(); toPay(); },
