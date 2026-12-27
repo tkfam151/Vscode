@@ -1,9 +1,9 @@
 // 🍜 classcode.net/pos: the screens of the TEST ticket machine for Mendowa. gate.js loads this file
 // only for a signed-in owner.
-// Curtain → tap dishes → pretend to pay → ticket prints. No database, no payment service: the menu,
+// Eat here or takeaway → tap dishes → pretend to pay → ticket prints. No database, no payment service: the menu,
 // the tickets and the settings stay on this device (store.js). Only a ticket ever leaves it, to the printer staff picked.
 import { CATEGORIES, NOODLES, MAX_QTY, itemById, nameOf, unitPrice, choices, cartCount, cartTotal, addLine, changeQty, lineKey, usable, nextNumber, ticketLines, baht, esc } from './menu.js';
-import { picture, tint, ICONS, COUNTER_BOWL } from './art.js';
+import { picture, ICONS, COUNTER_BOWL } from './art.js';
 import { ticketHtml, printTicket, findUsb, TICKET_CSS } from './print.js';
 import { starAnswer } from './printers.js';
 import { loadMenu, loadSettings, saveSettings, loadOrders, saveOrders, loadVisit, saveVisit, takeSent, saveAnswer, hasCode } from './store.js';
@@ -11,7 +11,7 @@ import { T, LANGS, staffWords } from './words.js';
 import { play } from './sound.js';
 import { staffSide } from './staff.js';
 
-const MONEY = [[20, '#3f7a4c'], [50, '#2f62a3'], [100, '#a83232'], [500, '#6b4598'], [1000, '#7a5a3c']];
+const MONEY = [20, 50, 100, 500, 1000];
 const IDLE = 75; // seconds with no touch before "Are you still there?"
 const ASK = 15; // seconds to answer it
 const NEXT = 40; // seconds a printed ticket stays on screen
@@ -75,8 +75,8 @@ function draw() {
   $('test').textContent = t('test');
   $('langs').innerHTML = Object.entries(LANGS).map(([k, name]) => `<button data-do="lang" data-v="${k}" lang="${k}" aria-pressed="${k === S.lang}">${name}</button>`).join('');
   document.querySelector('.staffbtn').innerHTML = `${ICONS.staff}<span>${t('staff')}</span>`;
-  $('start').innerHTML = S.screen === 'start' ? `<div class="sign"><img src="logo-light.png" alt="Mendowa, the flow of craft" width="414" height="420"></div>
-    <div class="door"><div class="inside">${COUNTER_BOWL}<p>${t('start')}</p></div><div class="pole"></div>
+  $('start').innerHTML = S.screen === 'start' ? `<div class="sign"><img src="logo.png" alt="Mendowa, the flow of craft" width="414" height="420"></div>
+    <div class="door"><div class="inside">${COUNTER_BOWL}<p>${t('start')}</p></div>
       <button class="noren left" data-do="mode" data-v="dine_in"><span>${ICONS.eat}${t('dine_in')}</span></button><button class="noren right" data-do="mode" data-v="takeout"><span>${ICONS.bag}${t('takeout')}</span></button></div>` : '';
   drawMenu();
   drawPay();
@@ -88,8 +88,8 @@ const lampOf = (id) => cartCount(S.cart.filter((l) => l.id === id));
 function drawMenu() {
   const shown = CATEGORIES.map((c) => [c, S.menu.items.filter((i) => i.cat === c.id)]).filter(([, items]) => items.length);
   $('cats').innerHTML = shown.map(([c]) => `<button data-do="cat" data-v="${c.id}">${c[S.lang]}</button>`).join('');
-  $('menu').innerHTML = shown.map(([c, items]) => `<h2 id="cat-${c.id}">${c[S.lang]}</h2><div class="keys">${[...items].sort((a, b) => b.star - a.star).map((i) => `<button class="key" data-do="dish" data-v="${i.id}" style="--tint:${tint(i)}" ${i.off ? 'disabled' : ''}><span class="pic">${picture(i)}</span>
-      <span class="name">${esc(nameOf(i, S.lang))}</span><span class="price num">${i.off ? t('soldout') : baht(i.price)}</span>${i.star ? `<span class="flag">${t('star')}</span>` : ''}<span class="lamp num" hidden></span></button>`).join('')}</div>`).join('');
+  $('menu').innerHTML = shown.map(([c, items]) => `<h2 id="cat-${c.id}">${c[S.lang]}</h2><div class="keys">${[...items].sort((a, b) => b.star - a.star).map((i) => `<button class="key" data-do="dish" data-v="${i.id}" ${i.off ? 'disabled' : ''}><span class="pic">${picture(i)}</span>
+      <span class="name">${esc(nameOf(i, S.lang))}</span><span class="price num">${i.off ? `<em>${t('soldout')}</em>` : baht(i.price)}</span>${i.star ? `<span class="flag">${t('star')}</span>` : ''}<span class="lamp num" hidden></span></button>`).join('')}</div>`).join('');
   markCat();
   drawOrder();
 }
@@ -110,7 +110,7 @@ function drawOrder() {
       const extra = choices(S.menu, l, S.lang);
       const name = esc(nameOf(i, S.lang));
       const key = esc(lineKey(l));
-      return `<li><i class="pic" style="--tint:${tint(i)}">${picture(i, l.extras)}</i><b>${name}</b><span class="num">${baht(l.qty * unitPrice(S.menu, l))}</span><small>${esc(extra)}</small>
+      return `<li><i class="pic">${picture(i, l.extras)}</i><b>${name}</b><span class="num">${baht(l.qty * unitPrice(S.menu, l))}</span><small>${esc(extra)}</small>
         <div class="many"><button data-do="qty" data-by="-1" data-v="${key}" aria-label="${t('less')}: ${name}">−</button><output class="num">${l.qty}</output><button data-do="qty" data-by="1" data-v="${key}" aria-label="${t('plus')}: ${name}">+</button></div></li>`;
     }).join('')}</ul><div class="sum"><span>${t('total')}</span><span class="num">${total}</span></div><button class="go" data-do="topay">${t('topay')} <span class="num">${total}</span></button>` : `<p class="empty">${t('empty')}</p>`}
     <div class="under"><button class="quiet back" data-do="more">${t('more')}</button>${count ? `<button class="quiet" data-do="restart">${t('restart')}</button>` : ''}</div>`;
@@ -123,7 +123,7 @@ function drawPay() {
   const total = cartTotal(S.menu, S.cart);
   const short = Math.max(0, total - S.cash);
   const way = S.way === 'cash'
-    ? `<p class="hint">${t('cashHint')}</p><div class="cash">${MONEY.map(([n, color]) => `<button data-do="money" data-v="${n}" style="background-color:${color}"><b class="num">${n}</b><small>TEST</small></button>`).join('')}</div>
+    ? `<p class="hint">${t('cashHint')}</p><div class="cash">${MONEY.map((n) => `<button data-do="money" data-v="${n}"><b class="num">${n}</b><small>TEST</small></button>`).join('')}</div>
        <div class="slot${short ? '' : ' ok'}" id="slot"><div><small>${t('inserted')}</small><b class="num">${baht(S.cash)}</b></div><div><small>${short ? t('left') : t('change2')}</small><b class="num">${baht(short || S.cash - total)}</b></div></div>
        <button class="go" data-do="paid" ${short ? 'disabled' : ''}>${t('get')}</button>`
     : `<div class="fake ${S.way}"><b>TEST</b><span>${t(S.way === 'qr' ? 'fakeQr' : 'fakeCard')}</span><span>${t(S.way === 'qr' ? 'fakeQr2' : 'fakeCard2')}</span></div>
@@ -150,7 +150,7 @@ function drawSheet(fresh) {
   const was = $('sheet').querySelector('.pickers')?.scrollTop || 0;
   $('sheet').className = 'sheet build';
   $('sheet').setAttribute('aria-label', nameOf(item, S.lang));
-  $('sheet').innerHTML = `<div class="stage" style="--tint:${tint(item)}"><button class="x" data-do="close" aria-label="${t('close')}">×</button><div class="big">${picture(item, line.extras, fresh)}</div><div><h2>${esc(nameOf(item, S.lang))}</h2>${also ? `<p>${esc(also)}</p>` : ''}<p class="num">${baht(item.price)}</p></div></div>
+  $('sheet').innerHTML = `<div class="stage"><button class="x" data-do="close" aria-label="${t('close')}">×</button><div class="big">${picture(item, line.extras, fresh)}</div><div><h2>${esc(nameOf(item, S.lang))}</h2>${also ? `<p>${esc(also)}</p>` : ''}<p class="num">${baht(item.price)}</p></div></div>
     <div class="pickers">${item.noodles ? `<fieldset><legend>${t('noodles')}</legend><div class="picks">${NOODLES.map((c) => `<button data-do="noodles" data-v="${c.id}" aria-pressed="${line.noodles === c.id}">${c[S.lang]}</button>`).join('')}</div></fieldset>` : ''}
     ${offered.length ? `<fieldset><legend>${t('extras')}</legend><div class="picks many-of">${offered.map((e) => `<button data-do="extra" data-v="${e.id}" aria-pressed="${line.extras.includes(e.id)}"><span>${esc(nameOf(e, S.lang))}</span><span class="num">+${baht(e.price)}</span></button>`).join('')}</div></fieldset>` : ''}</div>
     <div class="foot"><div class="many"><button data-do="howmany" data-by="-1" aria-label="${t('less')}">−</button><output class="num">${line.qty}</output><button data-do="howmany" data-by="1" aria-label="${t('plus')}">+</button></div>
