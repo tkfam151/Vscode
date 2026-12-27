@@ -21,6 +21,9 @@ const SOUNDS = {
   note: () => { tone(0, 110, 0.3, 'sawtooth', 0.035, 170); tone(0.3, 1319, 0.12, 'square', 0.03); },
   print: () => { for (let i = 0; i < 11; i++) tone(i * 0.11, i % 2 ? 150 : 185, 0.07, 'sawtooth', 0.045); },
   ready: () => { tone(0, 784, 0.22); tone(0.16, 1047, 0.22); tone(0.32, 1319, 0.5); },
+  order: () => { tone(0, 880, 0.18); tone(0.16, 1175, 0.18); tone(0.32, 880, 0.18); tone(0.48, 1175, 0.35); },
+  late: () => { for (let i = 0; i < 4; i++) tone(i * 0.28, 988, 0.16, 'square', 0.12); },
+  call: () => { for (let i = 0; i < 2; i++) { tone(i * 0.5, 1568, 0.22, 'triangle', 0.3); tone(i * 0.5 + 0.2, 1175, 0.3, 'triangle', 0.3); } },
   no: () => tone(0, 170, 0.25, 'square', 0.05),
 };
 export function play(name, on) {

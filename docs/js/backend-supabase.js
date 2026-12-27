@@ -1607,6 +1607,21 @@ export function create(url, anonKey) {
       ok(await sb.from('files').delete().eq('workspace_id', workspaceId).eq('path', path));
     },
 
+    /** An open room that only carries messages its members have locked themselves (docs/pos/room.js). No database rule is asked, so nothing readable goes in. */
+    openRoom(name) {
+      const ch = sb.channel(name, { config: { private: false, broadcast: { self: false } } });
+      const handlers = new Map();
+      ch.on('broadcast', { event: '*' }, ({ event, payload }) => handlers.get(event)?.(payload));
+      const ready = new Promise((resolve, reject) => {
+        ch.subscribe((status, err) => {
+          if (status === 'SUBSCRIBED') resolve();
+          else if (status !== 'CLOSED') reject(err || new Error('Could not connect to the room'));
+        });
+      });
+      ready.catch(() => {});
+      return { ready, on: (event, cb) => handlers.set(event, cb), send: (event, payload) => ch.send({ type: 'broadcast', event, payload }), close: () => sb.removeChannel(ch) };
+    },
+
     channel(name) {
       // private: true -> Supabase checks the realtime rules in schema.sql before
       // letting anyone listen or send on this channel.

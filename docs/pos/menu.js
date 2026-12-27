@@ -145,11 +145,11 @@ export function priced(menu, when) {
   }) };
 }
 
-/** One dish type: its names, and whether customers see it. */
+/** One dish type: its names, whether customers see it, and whether it is quick: nothing to cook, like drinks. */
 export function cleanType(raw) {
   const id = typeof raw?.id === 'string' && /^[\w-]{1,24}$/.test(raw.id) ? raw.id : '';
   const en = text(raw?.en) || text(raw?.th) || text(raw?.ja);
-  return id && en ? { id, en, th: text(raw.th), ja: text(raw.ja), off: raw.off === true } : null;
+  return id && en ? { id, en, th: text(raw.th), ja: text(raw.ja), off: raw.off === true, quick: raw.quick === undefined ? id === 'drinks' : raw.quick === true } : null;
 }
 const once = (list) => list.filter((x, i, all) => x && all.findIndex((y) => y?.id === x.id) === i);
 

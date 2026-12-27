@@ -19,6 +19,8 @@ import { charge, payOut, answer } from './machine.js';
 import { TEST_MEMBER, WELCOME, isMobile, memberFront, memberSide } from './member.js';
 import { link, checkLink, findMember, sender } from './link.js';
 import { staffSide } from './staff.js';
+import { machineRoom } from './screens.js';
+import { waitMinutes, toCook } from './wait.js';
 
 const IDLE = 75; // seconds with no touch before "Are you still there?"
 const PAYING = 240; // the same while paying: a customer is busy in their bank app then
@@ -38,7 +40,7 @@ document.title = 'Mendowa ticket machine';
 document.body.innerHTML = `<p class="test" id="test" role="note"></p>
 <main>
   <section class="machine" id="machine">
-    <header class="hello"><p id="hello"></p><div class="langs" id="langs" role="group" aria-label="Language"></div><button class="staffbtn" data-do="staff"></button></header>
+    <header class="hello"><p id="hello"></p><div class="langs" id="langs" role="group" aria-label="Language"></div><button class="staffbtn callbtn" data-do="call"></button><button class="staffbtn" data-do="staff"></button></header>
     <div class="front" id="front"></div>
     <aside class="side" id="side"></aside>
   </section>
@@ -125,7 +127,8 @@ function draw(fresh) {
   $('turn').innerHTML = `<div>${ICONS.turn}<h1>${both('turn')}</h1><p>${both('turn2')}</p></div>`;
   $('hello').innerHTML = S.screen === 'start' ? '' : both('hello');
   $('langs').innerHTML = Object.entries(LANGS).map(([k, name]) => `<button data-do="lang" data-v="${k}" lang="${k}" aria-pressed="${k === S.lang}">${name}</button>`).join('');
-  document.querySelector('.staffbtn').innerHTML = `${ICONS.staff}<span>${t('staff')}</span>`;
+  document.querySelector('.staffbtn:not(.callbtn)').innerHTML = `${ICONS.staff}<span>${t('staff')}</span>`;
+  document.querySelector('.callbtn').innerHTML = `${ICONS.bell}<span>${t('call')}</span>`;
   drawFront(fresh);
   drawSide();
   if (S.screen === 'staff') staff.draw();
@@ -169,6 +172,9 @@ const LOGO = `<div class="logo"><img src="logo.png" alt="Mendowa, the flow of cr
 const brand = () => `<div class="brand">${S.member && S.screen !== 'member' ? '' : '<img src="mark-light.png" alt="" width="292" height="292">'}<button class="where" data-do="swap" aria-label="${t(S.mode)}. ${t('change')}">${ICONS[S.mode === 'dine_in' ? 'eat' : 'bag']}<span lang="ja">${T.ja[S.mode]}</span>${S.lang === 'ja' ? '' : `<small>${t(S.mode)}</small>`}</button>${S.member && S.screen !== 'member' ? `<button class="where" data-do="member" aria-label="${t('isMember')}. ${t('change')}">${ICONS.star}<small class="num">•••${S.member.slice(6)}</small></button>` : ''}</div>`;
 const modeKey = (m, icon) => `<button class="way-in" data-do="mode" data-v="${m}">${ICONS[icon]}<span>${both(m)}</span></button>`;
 const cardKeys = () => (S.card === 'change' ? '' : S.card === 'wait' ? `<button class="grey" data-do="answer" data-v="cancelled">${both('cardStop')}</button>` : `<button class="grey" data-do="otherWay">${both('otherWay')}</button><button class="issue" data-do="charge">${both('cardRetry')}</button>`);
+/** About how long this order takes, before it is paid. */
+const wait = () => (S.set.wait ? waitMinutes({ menu: S.shop, cart: S.cart, orders: S.orders, set: S.set }) : 0);
+const waiting = () => { const n = wait(); return n ? `<p class="about">${ICONS.clock}<span>${t('about')(n)}</span></p>` : ''; };
 function drawSide() {
   const side = $('side');
   const count = cartCount(S.cart);
@@ -191,7 +197,7 @@ function drawSide() {
         return `<li>${names(i, S.lang)}${more ? `<small class="with">${more}</small>` : ''}<span class="cost num">${baht(l.qty * unitPrice(S.shop, l))}</span>
           <div class="many" ${['wait', 'change'].includes(S.card) ? 'inert' : ''}><button data-do="qty" data-by="-1" data-v="${key}" aria-label="${t('less')}: ${name}">−</button><output class="num">${l.qty}</output><button data-do="qty" data-by="1" data-v="${key}" aria-label="${t('plus')}: ${name}" ${roomFor(S.shop, S.cart, l) <= 0 ? 'disabled' : ''}>+</button></div></li>`;
       }).join('')}</ul>${count ? '' : `<p class="empty">${t('empty')}</p>`}
-      <div class="sums"><p><span>${both('bought')}</span><b class="lit num">${sum}</b></p>${coins ? `<p><span>${both('inserted')}</span><b class="lit num" id="slot">${baht(S.cash)}</b></p><p><span>${both(short ? 'left' : 'change2')}</span><b class="lit num">${baht(Math.abs(total - S.cash))}</b></p>` : ''}</div>
+      <div class="sums">${waiting()}<p><span>${both('bought')}</span><b class="lit num">${sum}</b></p>${coins ? `<p><span>${both('inserted')}</span><b class="lit num" id="slot">${baht(S.cash)}</b></p><p><span>${both(short ? 'left' : 'change2')}</span><b class="lit num">${baht(Math.abs(total - S.cash))}</b></p>` : ''}</div>
       <div class="keys">${paying && S.card ? cardKeys() : `<button class="grey" data-do="${paying ? 'back' : 'restart'}" ${count ? '' : 'disabled'}>${both(paying ? 'back' : 'restart')}</button>${S.screen === 'menu' ? '' : `<button class="grey more" data-do="more">${both('more')}</button>`}<button class="issue" data-do="${paying ? (S.way === 'card' ? 'charge' : 'paid') : 'topay'}" ${count && !short ? '' : 'disabled'}>${both(paying ? { cash: 'get', card: 'byCard' }[S.way] || 'didpay' : 'topay')}</button>`}</div>`;
     side.querySelector('.lines').scrollTop = was;
   }
@@ -207,7 +213,7 @@ const ticketScreen = () => `<div class="heads${S.printed === 'no' ? ' bad' : ''}
 function ticketSide() {
   const o = S.ticket;
   return `${LOGO}<div class="big"><p>${both('number')}</p><b class="lit num">${String(o.n).padStart(3, '0')}</b></div>
-    ${o.change ? `<div class="sums"><p><span>${both(o.owed ? 'owed' : 'change2')}</span><b class="lit num">${baht(o.change)}</b></p></div>` : ''}
+    ${S.set.wait && o.eta ? `<p class="about">${ICONS.clock}<span>${t('about')(o.eta)}</span></p>` : ''}${o.change ? `<div class="sums"><p><span>${both(o.owed ? 'owed' : 'change2')}</span><b class="lit num">${baht(o.change)}</b></p></div>` : ''}
     <div class="after">${S.printed === 'unsure' ? `<p>${t('nopaper')}</p>` : ''}${['', 'no'].includes(S.printed) ? `<button class="grey" data-do="print">${both(S.printed ? 'retry' : 'print')}</button>` : ''}<button class="issue" data-do="again">${both('done')}</button><p id="next"></p></div>`;
 }
 const drawTicket = () => { if (S.ticket && S.screen === 'ticket') { drawFront(S.printed === 'going'); drawSide(); } };
@@ -336,7 +342,7 @@ async function paid(more) {
   const at = new Date();
   const day = at.toDateString();
   const n = nextNumber(S.orders, day);
-  const o = { n, day, key: orderKey(at, n, !S.pay.live), state: stateOf(S.pay), at: at.toISOString(), lang: S.lang, mode: S.mode, way: S.way, total: cartTotal(S.shop, S.cart), member: !!S.member, lines: ticketLines(S.shop, S.cart), served: false, prints: 0, ...more };
+  const o = { n, day, key: orderKey(at, n, !S.pay.live), state: stateOf(S.pay), at: at.toISOString(), lang: S.lang, mode: S.mode, way: S.way, total: cartTotal(S.shop, S.cart), member: !!S.member, lines: ticketLines(S.shop, S.cart), cook: toCook(S.shop, S.cart), eta: waitMinutes({ menu: S.shop, cart: S.cart, orders: S.orders, set: S.set }), served: false, prints: 0, ...more };
   if (S.cash) o.cashIn = S.cash;
   if (S.pay.live && isMobile(S.member) && S.member !== TEST_MEMBER) o.phone = S.member; // for the points; a test order never carries it
   S.orders = [o, ...S.orders.filter((x) => x.day === day || open(x))];
@@ -392,7 +398,7 @@ setInterval(() => {
   clearInterval(asking);
   asking = setInterval(tick, 1000);
 }, 1000);
-$('ask').addEventListener('close', awake);
+$('ask').addEventListener('close', () => { awake(); $('ask').classList.remove('called'); });
 
 // ---- member or not ----
 /** In test mode, while the CRM isn't linked, one made-up number is a member. */
@@ -428,14 +434,30 @@ function toMenu() {
 // ---- orders to Lumen POS ----
 const send = sender({ orders: () => S.orders, keep: () => saveOrders(S.orders), changed: () => staff.sent() });
 
+// ---- the kitchen's screen and the order-ready one (screens.js) ----
+const screens = machineRoom({ S, saveOrders, saveSettings, changed: () => staff.sent(), coming: () => { sound('ready'); toast(t('coming')); if ($('ask').classList.contains('called')) $('ask').close(); } });
+let called = 0;
+/** A customer asks for staff: the kitchen screen rings, and without one this device rings itself. */
+function callStaff() {
+  if (Date.now() - called > 15000) {
+    called = Date.now();
+    const heard = screens.ring();
+    for (let i = 0; i < (heard ? 1 : 4); i++) setTimeout(() => play('call', true), i * 1800);
+  }
+  $('ask').innerHTML = `${ICONS.bell}<h2>${both('called')}</h2><p>${t('called2')}</p><button class="issue" data-do="here">${both('close')}</button>`;
+  $('ask').classList.add('called');
+  $('ask').showModal();
+}
+
 // ---- the staff side ----
-const staff = staffSide({ S, $, sound, toast, paper, go, send, redraw: () => draw(), onMenu: () => { reprice(); S.cart = usable(S.shop, S.cart); keep(); } });
+const staff = staffSide({ S, $, sound, toast, paper, go, send, screens, redraw: () => draw(), onMenu: () => { reprice(); S.cart = usable(S.shop, S.cart); keep(); } });
 function lock() { S.staff = false; staff.close(); }
 
 // ---- what each button does ----
 /** The dish a button is about: the one on the sheet, or one of a set. */
 const lineOf = (el) => (el.dataset.at ? S.dish.line.picks[Number(el.dataset.at)] : S.dish.line);
 const DO = {
+  call: callStaff,
   wake: () => { slideshow.stop(); sound('tap'); },
   here: () => $('ask').close(),
   restart: () => { if ($('ask').open) $('ask').close(); newCustomer(); },

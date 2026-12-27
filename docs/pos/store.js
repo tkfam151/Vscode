@@ -3,6 +3,8 @@
 import { cleanMenu, sampleMenu } from './menu.js';
 import { brandById, cleanHost } from './printers.js';
 import { cleanPay, open } from './payment.js';
+import { dayKey, tally } from './sales.js';
+import { isRoom } from './lock.js';
 
 const get = (store, key) => { try { return JSON.parse(store().getItem(`mendowa-pos-${key}`)); } catch { return null; } };
 const put = (store, key, v) => {
@@ -20,6 +22,7 @@ export const saveMenu = (menu) => put(local, 'menu', menu);
 
 // brand '' is no printer picked yet: tickets then go to the device's print window. `ok` is when this printer
 // last printed, 0 when it never did or the last try failed; `wrong` says why.
+const one = (v, usual) => (Number.isInteger(v) && v >= 1 && v <= 90 ? v : usual);
 export const cleanSettings = (x) => {
   const s = x || {};
   const brand = brandById(s.brand) || (s.way === 'usb' ? brandById('other') : null);
@@ -27,7 +30,7 @@ export const cleanSettings = (x) => {
   const host = way === 'lan' ? cleanHost(s.host) : '';
   if (way === 'lan' && !host) way = 'window';
   const paper = ['80', '58', 'a4'].includes(s.paper) ? s.paper : '80';
-  return { auto: s.auto !== false, sound: s.sound !== false, slides: s.slides !== false, full: s.full === true, lang: ['en', 'th'].includes(s.lang) ? s.lang : '', brand: brand?.id || '', way, host, paper: paper === 'a4' && way !== 'window' ? '80' : paper, ok: Number(s.ok) || 0, wrong: /^e[A-Z][A-Za-z]{2,12}$/.test(s.wrong) ? s.wrong : '' };
+  return { auto: s.auto !== false, sound: s.sound !== false, slides: s.slides !== false, room: isRoom(s.room) ? s.room : '', late: one(s.late, 12), prep: one(s.prep, 8), atOnce: one(s.atOnce, 4), wait: s.wait !== false, full: s.full === true, lang: ['en', 'th'].includes(s.lang) ? s.lang : '', brand: brand?.id || '', way, host, paper: paper === 'a4' && way !== 'window' ? '80' : paper, ok: Number(s.ok) || 0, wrong: /^e[A-Z][A-Za-z]{2,12}$/.test(s.wrong) ? s.wrong : '' };
 };
 export const loadSettings = () => cleanSettings(get(local, 'settings'));
 export const saveSettings = (s) => put(local, 'settings', s);
@@ -38,7 +41,20 @@ export const savePay = (p) => put(local, 'pay', p);
 
 /** Today's tickets, newest first. Older days are dropped when a new one is saved, but for those still to be sent. */
 export const loadOrders = () => (get(local, 'orders') || []).filter((o) => o && Array.isArray(o.lines));
-export const saveOrders = (orders) => put(local, 'orders', orders.filter((o, i) => i < 300 || open(o)));
+export function saveOrders(orders) {
+  const ok = put(local, 'orders', orders.filter((o, i) => i < 600 || open(o)));
+  const now = new Date();
+  const today = orders.filter((o) => o.day === now.toDateString());
+  if (today.length) {
+    const days = { ...loadDays(), [dayKey(now)]: { real: tally(today), test: tally(today, true) } };
+    for (const k of Object.keys(days).sort().slice(0, -90)) delete days[k];
+    put(local, 'days', days);
+  }
+  dispatchEvent(new Event('pos-orders')); // the other screens are told (screens.js)
+  return ok;
+}
+/** The sums of each day, for the Sales tab. */
+export const loadDays = () => { const x = get(local, 'days'); return x && typeof x === 'object' ? x : {}; };
 
 /** An order's own number, so sending it twice counts once: this device, the day, the ticket. */
 export function orderKey(at, n, test) {

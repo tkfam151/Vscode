@@ -5,7 +5,7 @@ import { wayById, promptPay } from './payment.js';
 import { CARD, CHANGE, MONEY } from './machine.js';
 
 /** A QR code as a drawing (docs/vendor/qrcode). */
-function qr(text) {
+export function qr(text) {
   const q = qrcode(0, 'M');
   q.addData(text);
   q.make();
