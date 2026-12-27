@@ -1,10 +1,10 @@
 // 🔗 Links Mendowa's ticket machine (docs/pos) with Lumen POS, and through it with the CRM.
 //
 // The website never holds the address or the key. This function checks that the person signed in is a ClassCode
-// OWNER, then passes on one of three things: is it linked, is this number a member (yes or no), one order.
+// OWNER, then passes on: is it linked, is this number a member (yes or no), one order, a coupon or points for it.
 // It reads one row of `profiles` and writes nothing to the database.
 //
-// Request (POST, JSON): { action: 'status' } · { action: 'member', phone } · { action: 'order', order }   see link.js
+// Request (POST, JSON): { action: 'status' } · { action: 'member', phone } · { action: 'order', order } · coupon, hold, free, ask, open   see link.js
 // Secrets: MENDOWA_POS_URL (Lumen POS's Apps Script address, ends in /exec) and MENDOWA_POS_KEY (setupKioskLink logs it)
 // Deploy: supabase functions deploy mendowa-link
 

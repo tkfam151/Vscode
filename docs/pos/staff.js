@@ -18,7 +18,7 @@ import { screensHtml } from './screens.js';
 import { minutesOld } from './wait.js';
 import { staffWords } from './words.js';
 
-export function staffSide({ S, $, sound, toast, paper, go, send, screens, redraw, onMenu }) {
+export function staffSide({ S, $, sound, toast, paper, go, send, screens, onVoid, redraw, onMenu }) {
   const lang = () => S.set.lang || (S.lang === 'th' ? 'th' : 'en'); // staff choose their own language, apart from the customers'
   const w = (k) => staffWords(lang())[k];
   let tab = 'dishes';
@@ -371,7 +371,7 @@ export function staffSide({ S, $, sound, toast, paper, go, send, screens, redraw
     },
     reprint: async (v) => { const o = orderBy(v); const { said, wrong } = await paper(o, o.prints > 0); draw(); if (!said) toast(w(wrong)); },
     gotMoney: (v) => { const o = orderBy(v); o.state = 'paid'; saveOrders(S.orders); sound('ready'); draw(); send(); },
-    voidIt: (v) => { if (sure !== `void${v}`) { sure = `void${v}`; return draw(); } const o = orderBy(v); o.state = 'void'; delete o.phone; sure = ''; saveOrders(S.orders); S.menu = sell(S.menu, o.lines, true); saveMenu(S.menu); draw(); },
+    voidIt: (v) => { if (sure !== `void${v}`) { sure = `void${v}`; return draw(); } const o = orderBy(v); o.state = 'void'; delete o.phone; sure = ''; saveOrders(S.orders); S.menu = sell(S.menu, o.lines, true); saveMenu(S.menu); draw(); onVoid(); },
     makeReady: (v) => { const o = orderBy(v); o.ready = Date.now(); saveOrders(S.orders); sound('ready'); draw(); },
     range: (v) => { range = Number(v); hour = -1; draw(); }, hour: (v) => { hour = Number(v); draw(); },
     newRoom: () => { if (S.set.room && sure !== 'room') { sure = 'room'; return draw(); } sure = ''; screens.fresh(); draw(); },

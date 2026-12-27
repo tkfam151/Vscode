@@ -744,3 +744,43 @@ a.plain { color: inherit; text-decoration: none; }
 :lang(th) .cats.lots small { font-size: 14.5px; }
 :lang(th) :is(.f-member h1 small, .told p) { font-size: 20px; }
 :lang(th) .paybox .ways small { font-size: 16.5px; }
+
+/* coupons, points and the usual order (wallet.js) */
+.sums .usecoupon { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: 44px; margin: 0 0 6px; border: 0; border-radius: 22px; background: var(--mid); color: var(--blue); font-size: 15px; font-weight: 700; }
+.usecoupon svg { width: 22px; height: 22px; }
+.sums .offline { justify-content: flex-start; padding: 2px 0; color: var(--go); }
+.offline span { flex: 1; display: flex; align-items: center; gap: 8px; min-width: 0; }
+.offline span b { overflow-wrap: anywhere; }
+.offline svg { flex: none; width: 20px; height: 20px; }
+.offline button { flex: none; width: 44px; height: 44px; margin-right: -8px; border: 0; background: none; color: var(--soft); font-size: 22px; line-height: 1; }
+.sheet.wallet { width: min(560px, calc(100vw - 24px)); padding: 24px; text-align: center; }
+.wallet .x { position: absolute; top: 10px; right: 10px; z-index: 1; }
+.wallet h2 { margin: 0 44px 12px; }
+.wallet h2 small { display: block; margin: 3px 0 0; }
+.wallet h3 { margin: 18px 0 8px; font-size: 17px; text-align: left; }
+.wallet .bad { min-height: 1.4em; margin: 6px 0; color: var(--bad); font-weight: 700; }
+.wallet .hint { margin: 4px 0; }
+.boxes { display: flex; justify-content: center; gap: 8px; }
+.boxes i { display: grid; place-items: center; width: 50px; height: 58px; border-radius: 14px; background: var(--wash); box-shadow: inset 0 0 0 2px var(--edge); font: 600 28px/1 var(--gothic); }
+.boxes .on { background: #fff; box-shadow: inset 0 0 0 2px var(--blue); }
+.letters { display: grid; gap: 6px; margin: 12px 0; }
+.letters div { display: flex; justify-content: center; gap: 6px; }
+.letters button { flex: 0 1 46px; min-width: 0; height: 48px; padding: 0; border: 0; border-radius: 12px; background: var(--mid); font: 600 19px/1 var(--gothic); }
+.letters button:active { background: var(--edge); }
+.letters .wide2 { flex-basis: 98px; font-size: 15px; color: var(--soft); }
+.wallet .or { display: grid; gap: 8px; margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--line); }
+.usual { display: grid; gap: 10px; padding: 14px; border-radius: 18px; background: var(--wash); text-align: left; }
+.usual span { display: block; margin-top: 6px; }
+.usual span small { display: block; color: var(--soft); }
+.usepoints { display: flex; align-items: center; gap: 10px; }
+.usepoints > button:not(.grey) { width: 52px; height: 52px; border: 0; border-radius: 26px; background: var(--mid); font-size: 26px; line-height: 1; }
+.usepoints > button:disabled { opacity: .4; }
+.usepoints output { flex: 1; font: 600 26px/1.1 var(--gothic); }
+.usepoints output small { display: block; font-size: 14px; color: var(--go); }
+.coupons { display: grid; gap: 8px; margin-bottom: 8px; }
+.ticketkey { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 12px; min-height: 60px; padding: 8px 18px; border: 2px dashed var(--edge); border-radius: 16px; background: #fff; color: var(--ink); text-align: left; }
+.ticketkey b { color: var(--blue); font-size: 19px; }
+.ticketkey i { font-style: normal; font-weight: 700; color: var(--go); }
+.ticketkey[aria-pressed="true"] { border: 2px solid var(--blue); background: #edf4ff; }
+.wallet > .issue { margin-top: 14px; }
+@media (max-width: 520px) { .sheet.wallet { padding: 18px 12px; } .letters, .letters div { gap: 4px; } .letters button { height: 46px; } .boxes i { width: 42px; height: 50px; } }

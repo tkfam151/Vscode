@@ -183,6 +183,10 @@ export function moveType(cats, id, by) {
 export const dropType = (menu, id, to) => ({ ...menu, cats: menu.cats.filter((c) => c.id !== id), items: menu.items.map((i) => (i.cat === id ? { ...i, cat: to } : i)) });
 export const sampleMenu = () => cleanMenu(SAMPLE);
 
+// ---- a dish's choices as a short code: noodles|broth|spice|extras|kid|the dishes of a set ----
+const asCode = (l) => [l.noodles || '', l.broth || '', l.spice || '', (l.extras || []).join(',')];
+export const pickCode = (l) => [...asCode(l), l.kid ? 'k' : '', (l.picks || []).map((p) => [p.id, ...asCode(p)].join(':')).join(';')].join('|');
+
 export const itemById = (menu, id) => menu.items.find((i) => i.id === id);
 /** A name in the customer's language, or in English when staff left it empty. */
 export const nameOf = (x, lang) => x[lang] || x.en;
@@ -263,7 +267,7 @@ export const nextNumber = (orders, day) => (orders.reduce((n, o) => (o.day === d
 export const ticketLines = (menu, cart) => cart.map((l) => {
   const said = (x) => { const { id, en, th, ja } = itemById(menu, x.id); return { id, en, th, ja, noteEn: choices(menu, x, 'en'), noteTh: choices(menu, x, 'th') }; };
   const { was, price, deal } = itemById(menu, l.id);
-  return { ...said(l), qty: l.qty, each: unitPrice(menu, l), ...(l.picks && { parts: l.picks.map(said) }), ...(l.who && { who: l.who }), ...(was && !l.kid && { was: unitPrice(menu, l) - price + was, deal: { en: deal.en, th: deal.th } }) };
+  return { ...said(l), pick: pickCode(l), qty: l.qty, each: unitPrice(menu, l), ...(l.picks && { parts: l.picks.map(said) }), ...(l.who && { who: l.who }), ...(was && !l.kid && { was: unitPrice(menu, l) - price + was, deal: { en: deal.en, th: deal.th } }) };
 });
 
 export const baht = (n) => `฿${n.toLocaleString('en-US')}`;

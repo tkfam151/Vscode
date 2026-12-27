@@ -15,8 +15,9 @@ test('linked or not, in words the page knows, and never with the address or the 
   const status = async (p) => (await handle({ action: 'status' }, p)).body;
   assert.deepEqual(await status(pos({}, { key: '' })), { pos: 'no', crm: 'no' });
   assert.deepEqual(await status(pos({ success: true, crm: 'yes' }, { url: 'https://example.com/exec' })), { pos: 'no', crm: 'no' });
-  assert.deepEqual(await status(pos({ success: true, crm: 'yes' })), { pos: 'yes', crm: 'yes' });
-  assert.deepEqual(await status(pos({ success: true })), { pos: 'yes', crm: 'no' });
+  assert.deepEqual(await status(pos({ success: true, crm: 'yes' })), { pos: 'yes', crm: 'yes', can: [] });
+  assert.deepEqual(await status(pos({ success: true })), { pos: 'yes', crm: 'no', can: [] });
+  assert.deepEqual((await status(pos({ success: true, crm: 'yes', can: ['coupon', 'join', 'x'] }))).can, ['coupon', 'join']);
   assert.deepEqual(await status(pos({ success: false, message: 'Invalid' })), { pos: 'no', crm: 'no' });
   for (const x of ['down', 'html']) assert.deepEqual(await status(pos(x)), { pos: 'away', crm: 'away' });
 });
@@ -25,6 +26,26 @@ test('a member question gives yes or no only', async () => {
   assert.deepEqual(await handle({ action: 'member', phone: '0812345678' }, pos({ success: true, found: true, member: { name: 'Ann' } })), { status: 200, body: { found: true } });
   assert.equal((await handle({ action: 'member', phone: '1' }, pos({ success: true }))).status, 400);
   assert.equal((await handle({ action: 'member', phone: '0812345678' }, pos('down'))).status, 502);
+});
+
+test('coupons, points and the usual order: only the known parts go each way, and a no is not a broken link', async () => {
+  const p = pos({ success: true, coupon: { code: 'VAB123', kind: 'AMOUNT', value: 50, label: '฿50 OFF', title: 'Welcome', lineId: 'secret' } });
+  assert.deepEqual(await handle({ action: 'coupon', code: 'VAB123', x: 1 }, p), { status: 200, body: { ok: true, coupon: { code: 'VAB123', kind: 'AMOUNT', value: 50, label: '฿50 OFF', title: 'Welcome' } } });
+  assert.deepEqual(p.sent[0].body, { action: 'kioskCoupon', code: 'VAB123', kioskKey: 'k' });
+  assert.deepEqual((await handle({ action: 'coupon', code: 'V' }, pos({ success: false, reason: 'used', message: 'private' }))).body, { ok: false, reason: 'used' });
+  assert.equal((await handle({ action: 'hold', id: 'x', code: 'VAB123' }, pos({ success: false, message: 'x' }))).status, 502);
+  assert.equal((await handle({ action: 'free', id: 'x' }, pos('down'))).status, 502);
+  assert.equal((await handle({ action: 'ask', phone: '1' }, pos({ success: true }))).status, 400);
+  const open = await handle({ action: 'open', phone: '0812345678', code: '1234' }, pos({ success: true, token: 't', points: 80, pointBaht: 1, name: 'Ann', coupons: [{ code: 'V1', kind: 'FREE', value: null, label: 'a', title: 'b', lineId: 'secret' }], usual: [{ id: 'S01', qty: 1, pick: '|||||' }] }));
+  assert.doesNotMatch(JSON.stringify(open), /Ann|secret/);
+  assert.deepEqual([open.body.points, open.body.coupons.length, open.body.usual[0].id], [80, 1, 'S01']);
+  assert.equal((await handle({ action: 'constructor' }, pos({ success: true }))).status, 400);
+});
+
+test('where to join comes along only when it is a LINE address', async () => {
+  const join = async (x) => (await handle({ action: 'member', phone: '0812345678' }, pos({ success: true, found: false, join: x }))).body;
+  assert.deepEqual(await join('https://liff.line.me/1234-AbC'), { found: false, join: 'https://liff.line.me/1234-AbC' });
+  assert.deepEqual(await join('https://liff.line.me.example.com/'), { found: false });
 });
 
 test('an order: only its known parts go on, and a test order never carries a phone number', async () => {
