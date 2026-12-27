@@ -173,3 +173,10 @@ test('owners only: the check comes first, and the bare page shows nothing of the
   assert.match(gate, /demoMode \? null/);
   assert.match(gate, /role === 'owner'\) await import\('\.\/pos\.js'\);\nelse leave\(\);/);
 });
+
+test('white and black: the page itself uses only greys, the food pictures keep their colours', () => {
+  for (const [, c] of read('pos.css').matchAll(/#([0-9a-f]{3,8})\b/gi)) {
+    const rgb = c.length < 6 ? [...c.slice(0, 3)] : c.slice(0, 6).match(/../g);
+    assert.equal(new Set(rgb).size, 1, `#${c}`);
+  }
+});

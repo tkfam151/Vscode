@@ -3,7 +3,7 @@ export const LANGS = { en: 'EN', th: 'ไทย', ja: '日本語' };
 
 export const T = {
   en: {
-    test: 'TEST ONLY: payment is pretend and nothing is charged.', start: 'Touch a curtain to order', dine_in: 'Eat here', takeout: 'Takeaway', staff: 'Staff', star: 'Recommended', soldout: 'Sold out',
+    test: 'TEST ONLY: payment is pretend and nothing is charged.', start: 'Tap one to start', dine_in: 'Eat here', takeout: 'Takeaway', staff: 'Staff', star: 'Recommended', soldout: 'Sold out',
     order: 'Your order', empty: 'Nothing here yet. Tap a dish and it lands here.', change: 'Change', more: 'Add more dishes', total: 'Total', see: 'See my order', topay: 'Pay', restart: 'Start over',
     add: 'Add', close: 'Close', noodles: 'How firm should the noodles be?', extras: 'Add to your bowl', less: 'One less', plus: 'One more',
     payTitle: 'Pretend payment', payHint: 'Pick a way to try. No real money moves.', cash: 'Cash', qr: 'QR code', card: 'Card', fakeQr: 'Not a real QR code', fakeQr2: 'The PromptPay code would show here.', fakeCard: 'Not a real card reader', fakeCard2: 'The customer would tap their card here.',
@@ -12,7 +12,7 @@ export const T = {
     print: 'Print my ticket', retry: 'Try the printer again', done: 'Finish', next: (n) => `Ready for the next customer in ${n}`, still: 'Are you still there?', still2: (n) => `Your order clears in ${n} seconds.`, here: 'I’m still ordering', added: (n) => `${n} added`,
   },
   th: {
-    test: 'ทดสอบเท่านั้น: จ่ายเงินสมมติ ไม่มีการเก็บเงินจริง', start: 'แตะม่านเพื่อเริ่มสั่ง', dine_in: 'ทานที่ร้าน', takeout: 'กลับบ้าน', staff: 'พนักงาน', star: 'แนะนำ', soldout: 'หมด',
+    test: 'ทดสอบเท่านั้น: จ่ายเงินสมมติ ไม่มีการเก็บเงินจริง', start: 'แตะเพื่อเริ่มสั่ง', dine_in: 'ทานที่ร้าน', takeout: 'กลับบ้าน', staff: 'พนักงาน', star: 'แนะนำ', soldout: 'หมด',
     order: 'รายการของคุณ', empty: 'ยังไม่มีรายการ แตะเมนูเพื่อเริ่มสั่ง', change: 'เปลี่ยน', more: 'เพิ่มเมนูอื่น', total: 'รวม', see: 'ดูรายการ', topay: 'จ่ายเงิน', restart: 'เริ่มใหม่',
     add: 'เพิ่ม', close: 'ปิด', noodles: 'อยากได้เส้นแบบไหน', extras: 'เพิ่มท็อปปิ้ง', less: 'ลดหนึ่ง', plus: 'เพิ่มหนึ่ง',
     payTitle: 'การจ่ายเงินสมมติ', payHint: 'เลือกวิธีที่อยากลอง ไม่มีการใช้เงินจริง', cash: 'เงินสด', qr: 'คิวอาร์', card: 'บัตร', fakeQr: 'ไม่ใช่คิวอาร์จริง', fakeQr2: 'คิวอาร์พร้อมเพย์จะแสดงตรงนี้', fakeCard: 'ไม่ใช่เครื่องรับบัตรจริง', fakeCard2: 'ลูกค้าจะแตะบัตรตรงนี้',
@@ -21,7 +21,7 @@ export const T = {
     print: 'พิมพ์ตั๋ว', retry: 'ลองพิมพ์อีกครั้ง', done: 'เสร็จแล้ว', next: (n) => `พร้อมสำหรับลูกค้าคนต่อไปใน ${n}`, still: 'ยังอยู่ไหม', still2: (n) => `รายการจะถูกล้างใน ${n} วินาที`, here: 'ยังสั่งอยู่', added: (n) => `เพิ่ม ${n} แล้ว`,
   },
   ja: {
-    test: 'テスト専用：お支払いは練習で、料金は発生しません。', start: 'のれんを押してご注文ください', dine_in: '店内', takeout: 'お持ち帰り', staff: 'スタッフ', star: 'おすすめ', soldout: '売切',
+    test: 'テスト専用：お支払いは練習で、料金は発生しません。', start: 'どちらかを押してください', dine_in: '店内', takeout: 'お持ち帰り', staff: 'スタッフ', star: 'おすすめ', soldout: '売切',
     order: 'ご注文', empty: 'まだ何もありません。料理を押すとここに入ります。', change: '変更', more: '料理を追加', total: '合計', see: '注文を見る', topay: 'お支払い', restart: '最初から',
     add: '追加', close: '閉じる', noodles: '麺のかたさ', extras: 'トッピング', less: '1つ減らす', plus: '1つ増やす',
     payTitle: '練習用のお支払い', payHint: '方法を選んでください。本物のお金は動きません。', cash: '現金', qr: 'QRコード', card: 'カード', fakeQr: '本物のQRコードではありません', fakeQr2: 'ここにPromptPayのコードが出ます。', fakeCard: '本物のカード端末ではありません', fakeCard2: 'ここにカードをタッチします。',

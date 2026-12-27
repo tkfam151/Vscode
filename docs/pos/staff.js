@@ -3,7 +3,7 @@
 // again, and pick and connect the printer. Everything is kept on this device (store.js).
 import { backend } from '../js/backend.js';
 import { CATEGORIES, MAX_PRICE, clean, cleanMenu, sampleMenu, itemById, nameOf, baht, esc } from './menu.js';
-import { DRAWINGS, ICONS, picture, tint } from './art.js';
+import { DRAWINGS, ICONS, picture } from './art.js';
 import { printTicket, connectUsb, findUsb } from './print.js';
 import { BRANDS, brandById, canWay, canAskNetwork, cleanHost, deviceKind } from './printers.js';
 import { saveMenu, saveSettings, saveOrders, hasCode, setCode, checkCode, clearCode, cleanCode, codeWait, CODE_MIN, CODE_MAX } from './store.js';
@@ -85,7 +85,7 @@ export function staffSide({ S, $, sound, toast, paper, go, onMenu }) {
   const also = (x) => esc([x.en, x.th].filter((n) => n && n !== nameOf(x, S.lang)).join(' · '));
   const dishes = () => `<button class="plain wide" data-do="newDish">+ ${w('addDish')}</button>${CATEGORIES.map((c) => {
     const items = S.menu.items.filter((i) => i.cat === c.id);
-    return items.length ? `<h2>${c[S.lang]}</h2><ul class="rows">${items.map((i) => `<li class="${i.off ? 'off' : ''}"><i class="pic" style="--tint:${tint(i)}">${picture(i)}</i><div><b>${esc(nameOf(i, S.lang))}</b><small>${also(i)}<em>${i.off ? w('off') : ''}</em></small></div><b class="num">${baht(i.price)}</b>${toggle('dishOff', i)}<button class="plain" data-do="editDish" data-v="${i.id}">${w('edit')}</button></li>`).join('')}</ul>` : '';
+    return items.length ? `<h2>${c[S.lang]}</h2><ul class="rows">${items.map((i) => `<li class="${i.off ? 'off' : ''}"><i class="pic">${picture(i)}</i><div><b>${esc(nameOf(i, S.lang))}</b><small>${also(i)}<em>${i.off ? w('off') : ''}</em></small></div><b class="num">${baht(i.price)}</b>${toggle('dishOff', i)}<button class="plain" data-do="editDish" data-v="${i.id}">${w('edit')}</button></li>`).join('')}</ul>` : '';
   }).join('')}`;
   const extras = () => `<button class="plain wide" data-do="newExtra">+ ${w('addExtra')}</button><ul class="rows">${S.menu.extras.map((e) => `<li class="${e.off ? 'off' : ''}"><div><b>${esc(nameOf(e, S.lang))}</b><small>${also(e)}<em>${e.off ? w('off') : ''}</em></small></div><b class="num">+${baht(e.price)}</b>${toggle('extraOff', e)}<button class="plain" data-do="editExtra" data-v="${e.id}">${w('edit')}</button></li>`).join('')}</ul>`;
   const orders = () => {
@@ -171,10 +171,10 @@ export function staffSide({ S, $, sound, toast, paper, go, onMenu }) {
     const title = isNew ? w(dish ? 'addDish' : 'addExtra') : esc(nameOf(x, S.lang));
     $('sheet').className = 'sheet editor';
     $('sheet').setAttribute('aria-label', title);
-    $('sheet').innerHTML = `<form id="editor" novalidate><div class="edithead">${dish ? `<i class="pic" style="--tint:${tint(x)}">${picture(x)}</i>` : ''}<h2>${title}</h2><button type="button" class="x" data-do="close" aria-label="${w('cancel')}">×</button></div>
+    $('sheet').innerHTML = `<form id="editor" novalidate><div class="edithead">${dish ? `<i class="pic">${picture(x)}</i>` : ''}<h2>${title}</h2><button type="button" class="x" data-do="close" aria-label="${w('cancel')}">×</button></div>
       <div class="fields">${field('en', w('name'), x.en)}${field('th', `${w('nameTh')} ${w('optional')}`, x.th, 'lang="th"')}${field('ja', `${w('nameJa')} ${w('optional')}`, x.ja, 'lang="ja"')}${field('price', w('price'), x.price, `inputmode="numeric" type="number" min="0" max="${MAX_PRICE}" step="1"`)}
       ${dish ? `<label class="field"><span>${w('cat')}</span><select name="cat">${CATEGORIES.map((c) => `<option value="${c.id}" ${c.id === x.cat ? 'selected' : ''}>${c[S.lang]}</option>`).join('')}</select></label>
-        <div class="field"><span>${w('pic')}</span><div class="arts">${x.photo ? '' : DRAWINGS.map((a) => `<button type="button" data-do="art" data-v="${a}" aria-pressed="${a === x.art}" aria-label="${a}" style="--tint:${tint({ art: a })}">${picture({ art: a })}</button>`).join('')}</div>
+        <div class="field"><span>${w('pic')}</span><div class="arts">${x.photo ? '' : DRAWINGS.map((a) => `<button type="button" data-do="art" data-v="${a}" aria-pressed="${a === x.art}" aria-label="${a}">${picture({ art: a })}</button>`).join('')}</div>
           <div class="inline"><label class="plain file">${w('photo')}<input type="file" accept="image/*" id="photofile"></label>${x.photo ? `<button type="button" class="plain" data-do="unphoto">${w('unphoto')}</button>` : ''}</div></div>
         ${tick('noodles', x.noodles, w('askNoodles'))}${tick('extras', x.extras, w('askExtras'))}${tick('star', x.star, w('askStar'))}` : ''}</div>
       <div class="foot"><button class="go">${w('save')}</button>${isNew ? '' : `<button type="button" class="quiet bad" data-do="del">${w(sure === 'del' ? 'del2' : 'del')}</button>`}<p class="bad" role="alert">${edit.note || ''}</p></div></form>`;
