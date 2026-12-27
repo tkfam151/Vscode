@@ -14,7 +14,7 @@ import { canFull, isFull, fromHome, goFull, onFull } from './full.js';
 import { stateOf, open } from './payment.js';
 import { payHtml } from './pay.js';
 import { charge, payOut, answer } from './machine.js';
-import { TEST_MEMBER, isMobile, memberFront, memberSide } from './member.js';
+import { TEST_MEMBER, WELCOME, isMobile, memberFront, memberSide } from './member.js';
 import { link, checkLink, findMember, sender } from './link.js';
 import { staffSide } from './staff.js';
 
@@ -379,9 +379,19 @@ async function lookUp() {
   if (found === 'no') { S.look = 'no'; sound('no'); return draw(); }
   S.member = phone; // when the CRM can't be reached it goes with the order, and the CRM decides
   keep();
-  sound('add');
-  toast(t(found === 'yes' ? 'memberYes' : 'memberLater'));
-  go('menu');
+  if (found !== 'yes') { sound('add'); toast(t('memberLater')); return go('menu'); }
+  S.look = 'hi';
+  sound('ready');
+  say(`${t('welcome')} ${t('memberYes')}`);
+  draw();
+  clearTimeout(welcoming);
+  welcoming = setTimeout(toMenu, WELCOME);
+}
+/** From the welcome to the menu: by itself, or sooner with a tap. */
+let welcoming = 0;
+function toMenu() {
+  clearTimeout(welcoming);
+  if (S.screen === 'member' && S.look === 'hi') go('menu');
 }
 
 // ---- orders to Lumen POS ----
@@ -410,6 +420,7 @@ const DO = {
   digit: (v) => { if ($('sheet').open) return staff.DO.codeDigit(v); if (S.look === 'busy' || S.typed.length > 9) return; S.typed += v; S.look = ''; draw(); sound('tap'); },
   erase: (v) => { if ($('sheet').open) return staff.DO.codeErase(); if (S.look === 'busy') return; S.typed = v === 'all' ? '' : S.typed.slice(0, -1); S.look = ''; draw(); sound('tap'); },
   lookup: lookUp,
+  toMenu: () => { sound('tap'); toMenu(); },
   notMember: () => { S.member = ''; keep(); sound('tap'); go('menu'); },
   cat: (v) => { S.cat = v; drawFront(); $('front').querySelector('.tiles').scrollTop = 0; sound('tap'); },
   dish: (v, el) => {

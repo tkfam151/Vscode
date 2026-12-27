@@ -9,7 +9,7 @@ import { BRANDS, brandById, deviceKind, canAskNetwork, canWay, cleanHost, epsonU
 import { cleanSettings, cleanCode, isCode } from '../docs/pos/store.js';
 import { WAYS, cleanPay, missing, promptPay, promptPayId, crc16, stateOf, open } from '../docs/pos/payment.js';
 import { charge, payOut, answer } from '../docs/pos/machine.js';
-import { TEST_MEMBER, isMobile, hidden } from '../docs/pos/member.js';
+import { TEST_MEMBER, isMobile, hidden, memberFront, memberSide } from '../docs/pos/member.js';
 
 const menu = sampleMenu();
 const line = (id, extras = [], noodles = '', qty = 1) => ({ id, noodles, extras, qty });
@@ -229,6 +229,18 @@ test('the pretend machines: one thing at a time, and only answers they know', as
 test('a member: only a mobile number, and hidden once it is in', () => {
   assert.deepEqual([TEST_MEMBER, '0612345678', '0212345678', '08123', '+66812345678'].map(isMobile), [true, true, false, false, false]);
   assert.equal(hidden('0812345678'), '•••-•••-5678');
+});
+
+test('a member who is found gets a welcome in every language, with no name and no full number', () => {
+  for (const lang of Object.keys(LANGS)) {
+    const t = (k) => T[lang][k];
+    const both = (k) => `<b>${T.ja[k]}</b><small>${t(k)}</small>`;
+    const S = { look: 'hi', typed: '0812345678', member: '0812345678' };
+    const html = memberFront({ S, t, both }) + memberSide({ S, t, both });
+    assert.ok(t('welcome') && html.includes(t('welcome')) && html.includes(t('memberYes')) && html.includes(t('toMenu')));
+    assert.doesNotMatch(html, /0812345678|081-234|data-do="(digit|lookup)"/);
+    assert.ok(!memberFront({ S: { ...S, look: '' }, t, both }).includes(t('welcome')));
+  }
 });
 
 test('the page says when it is a test, loads nothing from outside, and only print.js sends anything itself, to the printer', () => {
