@@ -63,7 +63,7 @@ export const LABS = [
 ];
 
 /** The newest labs, marked New on the labs page. */
-const NEW_LABS = new Set(['joins', 'classes', 'lists', 'loops', 'dicts', 'files', 'exceptions', 'layout', 'validate', 'sitemap']);
+const NEW_LABS = new Set(['loops', 'layout', 'joins', 'classes', 'http', 'html', 'types', 'colours', 'recursion']);
 
 /** Labs switched on in at least one of the user's classes (all of them with no classes). */
 async function labsOn(backend) {

@@ -2,7 +2,7 @@
 // match, which are left out and where NULLs appear in the result.
 import { h } from './assignments.js';
 import { panel } from './labs.js';
-import { sqlJoin } from './lab-kit.js';
+import { sqlJoin, sqlGroup } from './lab-kit.js';
 
 const STUDENTS = [[1, 'Ploy', 'Blue'], [2, 'Sam', 'Red'], [3, 'Aiko', 'Blue'], [4, 'Ben', 'Green']];
 const CLUBS = [[1, 'Robotics'], [3, 'Chess'], [3, 'Coding'], [5, 'Drama']];
@@ -35,5 +35,34 @@ export function lab() {
     );
   };
   draw();
-  return panel('🔗 SQL joins: which rows come out?', h('p', { class: 'small muted' }, 'A join puts two tables together on a column they share, here StudentID. Pick a kind of join.'), kinds, out);
+  return h('div', {}, panel('🔗 SQL joins: which rows come out?', h('p', { class: 'small muted' }, 'A join puts two tables together on a column they share, here StudentID. Pick a kind of join.'), kinds, out), groupPanel());
 }
+
+// 🗃 GROUP BY and HAVING: house points rows gathered into one box per house, with the count, sum
+// and average each group gives, and HAVING crossing out the groups that fail its test.
+const POINTS = [['Ploy', 'Blue', 12], ['Sam', 'Red', 7], ['Aiko', 'Blue', 9], ['Ben', 'Green', 4], ['Kai', 'Red', 11], ['Mai', 'Blue', 6], ['Tom', 'Green', 8]];
+const GROUP_QUERIES = [
+  ['COUNT', 'SELECT House, COUNT(*) FROM Points GROUP BY House;', (g) => g.count, null, 'COUNT(*) counts the rows in each group.'],
+  ['SUM', 'SELECT House, SUM(Score) FROM Points GROUP BY House;', (g) => g.sum, null, 'SUM adds up a column inside each group.'],
+  ['AVG', 'SELECT House, AVG(Score) FROM Points GROUP BY House;', (g) => g.avg, null, 'AVG is the mean of the column in each group.'],
+  ['HAVING', 'SELECT House, COUNT(*) FROM Points GROUP BY House HAVING COUNT(*) > 2;', (g) => g.count, (g) => g.count > 2, 'HAVING is a WHERE for groups: it runs after the grouping, so it can test COUNT or SUM.'],
+  ['HAVING SUM', 'SELECT House, SUM(Score) FROM Points GROUP BY House HAVING SUM(Score) >= 18;', (g) => g.sum, (g) => g.sum >= 18, 'Only houses whose total is 18 or more are kept.'],
+];
+function groupPanel() {
+  const out = h('div', { 'aria-live': 'polite' });
+  const chips = h('div', { class: 'row git-chips' });
+  let at = 0;
+  const draw = () => {
+    const [, sql, val, having, tip] = GROUP_QUERIES[at];
+    chips.replaceChildren(...GROUP_QUERIES.map(([name], i) => h('button', { type: 'button', class: `chip${i === at ? ' on' : ''}`, 'aria-pressed': String(i === at), onclick: () => ((at = i), draw()) }, name)));
+    const groups = sqlGroup(POINTS, 1, 2, having);
+    out.replaceChildren(
+      h('p', { class: 'mono small' }, sql),
+      h('div', { class: 'gb-groups' }, groups.map((g) => h('div', { class: `gb-group${g.kept ? '' : ' out'}` }, h('h5', {}, `${g.key}: ${val(g)}`), g.rows.map((r) => h('div', { class: 'small mono' }, `${r[0]} ${r[2]}`)), g.kept ? '' : h('div', { class: 'small' }, 'left out by HAVING')))),
+      h('p', { class: 'small' }, tip),
+      h('table', { class: 'grid-table small' }, h('tr', {}, h('th', {}, 'House'), h('th', {}, GROUP_QUERIES[at][0].replace('HAVING SUM', 'SUM').replace('HAVING', 'COUNT'))), groups.filter((g) => g.kept).map((g) => h('tr', {}, h('td', {}, g.key), h('td', { class: 'mono' }, String(val(g)))))));
+  };
+  draw();
+  return panel('🗃 GROUP BY and HAVING: rows gathered into groups', h('p', { class: 'small muted' }, 'GROUP BY puts rows with the same value into one group and gives back one row per group. Each box is a group from the Points table (Name, House, Score).'), chips, out);
+}
+

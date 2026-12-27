@@ -2,6 +2,7 @@
 // frames and as a call tree with the value each call returns.
 import { h } from './assignments.js';
 import { panel, svg } from './labs.js';
+import { recLoopTab } from './lab-pytabs.js';
 
 const EXAMPLES = {
   Factorial: 'def factorial(n):\n    if n <= 1:\n        return 1\n    return n * factorial(n - 1)\n\nprint(factorial(5))',
@@ -167,5 +168,6 @@ export function lab() {
     {},
     panel('🌀 Recursion', h('div', { class: 'row' }, ex, h('button', { class: 'btn primary', type: 'button', onclick: go }, '▶ Run and show the calls')), code, controls, note, h('div', { class: 'rec-grid' }, h('div', {}, h('p', { class: 'small' }, h('b', {}, 'Call stack')), stackBox, h('p', { class: 'small' }, h('b', {}, 'Printed')), printed), h('div', {}, h('p', { class: 'small' }, h('b', {}, 'Call tree')), treeBox))),
     h('p', { class: 'muted small' }, 'A recursive function calls itself with a smaller problem until it reaches the base case, which returns without calling again. Without a base case the stack grows until it overflows.'),
+    recLoopTab(),
   );
 }
