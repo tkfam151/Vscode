@@ -50,18 +50,18 @@ const ramen = { cat: 'ramen', noodles: true, broth: true, spice: 'none', extras:
 export const SAMPLE = {
   cats: [CATEGORIES[0], { id: 'sets', en: 'Sets', th: 'เซต', ja: 'セット' }, ...CATEGORIES.slice(1)],
   items: [
-    { id: 'S01', ...ramen, star: true, price: 189, en: 'Tonkotsu Ramen', th: 'ราเมนทงคตสึ', ja: '豚骨ラーメン' },
-    { id: 'S02', ...ramen, price: 179, en: 'Shoyu Ramen', th: 'ราเมนโชยุ', ja: '醤油ラーメン' },
+    { id: 'S01', ...ramen, kids: 99, star: true, price: 189, en: 'Tonkotsu Ramen', th: 'ราเมนทงคตสึ', ja: '豚骨ラーメン' },
+    { id: 'S02', ...ramen, kids: 95, price: 179, en: 'Shoyu Ramen', th: 'ราเมนโชยุ', ja: '醤油ラーメン' },
     { id: 'S03', ...ramen, price: 189, en: 'Miso Ramen', th: 'ราเมนมิโซะ', ja: '味噌ラーメン' },
     { id: 'S04', ...ramen, spice: 'medium', star: true, price: 199, en: 'Spicy Miso Ramen', th: 'ราเมนมิโซะเผ็ด', ja: '辛味噌ラーメン' },
-    { id: 'S05', ...ramen, price: 169, en: 'Shio Ramen', th: 'ราเมนชิโอะ', ja: '塩ラーメン' },
+    { id: 'S05', ...ramen, kids: 89, price: 169, en: 'Shio Ramen', th: 'ราเมนชิโอะ', ja: '塩ラーメン' },
     { id: 'S06', ...ramen, price: 209, en: 'Tsukemen', th: 'สึเคเมง', ja: 'つけ麺' },
     { id: 'S31', cat: 'sets', star: true, price: 259, en: 'Ramen Set', th: 'เซตราเมน', ja: 'ラーメンセット', set: [['S01', 'S02', 'S03', 'S05'], ['S11', 'S12', 'S14'], ['S21', 'S22', 'S23']] },
     { id: 'S11', cat: 'sides', price: 89, en: 'Gyoza (5 pcs)', th: 'เกี๊ยวซ่า 5 ชิ้น', ja: '餃子 5個' },
     { id: 'S12', cat: 'sides', price: 99, en: 'Chicken Karaage', th: 'ไก่คาราอาเกะ', ja: '鶏の唐揚げ' },
-    { id: 'S13', cat: 'sides', price: 99, en: 'Chashu Rice', th: 'ข้าวหน้าชาชู', ja: 'チャーシュー丼' },
-    { id: 'S14', cat: 'sides', price: 59, en: 'Edamame', th: 'ถั่วแระญี่ปุ่น', ja: '枝豆' },
-    { id: 'S21', cat: 'drinks', price: 39, en: 'Iced Green Tea', th: 'ชาเขียวเย็น', ja: '冷たい緑茶' },
+    { id: 'S13', cat: 'sides', kids: 59, price: 99, en: 'Chashu Rice', th: 'ข้าวหน้าชาชู', ja: 'チャーシュー丼' },
+    { id: 'S14', cat: 'sides', kids: 35, price: 59, en: 'Edamame', th: 'ถั่วแระญี่ปุ่น', ja: '枝豆' },
+    { id: 'S21', cat: 'drinks', kids: 25, price: 39, en: 'Iced Green Tea', th: 'ชาเขียวเย็น', ja: '冷たい緑茶' },
     { id: 'S22', cat: 'drinks', price: 35, en: 'Cola', th: 'โคล่า', ja: 'コーラ' },
     { id: 'S23', cat: 'drinks', price: 20, en: 'Water', th: 'น้ำเปล่า', ja: '水' },
   ],
@@ -110,7 +110,7 @@ export function clean(raw, kind, cats = CATEGORIES) {
   if (kind === 'extra') return out;
   if (!cats.some((c) => c.id === raw.cat)) return null;
   const set = itsSet(raw);
-  return { ...out, cat: raw.cat, noodles: !set && raw.noodles === true, broth: !set && (raw.broth === undefined ? raw.noodles : raw.broth) === true, spice: set ? '' : itsSpice(raw, en), extras: !set && raw.extras === true, star: raw.star === true, left: portions(raw.left), set };
+  return { ...out, cat: raw.cat, noodles: !set && raw.noodles === true, broth: !set && (raw.broth === undefined ? raw.noodles : raw.broth) === true, spice: set ? '' : itsSpice(raw, en), extras: !set && raw.extras === true, star: raw.star === true, left: portions(raw.left), set, kids: set || raw.kids === undefined || raw.kids === null || String(raw.kids).trim() === '' || !(Number(raw.kids) >= 0 && Number(raw.kids) <= MAX_PRICE) ? null : Math.round(Number(raw.kids)) };
 }
 
 // ---- happy hour: prices that go down by themselves at set times ----
@@ -153,12 +153,22 @@ export function cleanType(raw) {
 }
 const once = (list) => list.filter((x, i, all) => x && all.findIndex((y) => y?.id === x.id) === i);
 
+/** A menu kept from before sets and kids' portions: its sample dishes get the sample ones, once. What staff changed stays. */
+function upgrade(raw) {
+  if (raw?.v || !Array.isArray(raw?.items) || !Array.isArray(raw.cats)) return raw;
+  const same = (x) => SAMPLE.items.find((s) => s.id === x?.id && s.en === x.en);
+  const items = raw.items.map((x) => (x && x.kids === undefined && same(x)?.kids ? { ...x, kids: same(x).kids } : x));
+  const set = SAMPLE.items.find((x) => x.set);
+  const fits = set.set.every((ids) => ids.some((id) => items.some((x) => x?.id === id && same(x)))) && !items.some((x) => x?.set) && raw.cats.length < MAX_TYPES && raw.cats.some((c) => c?.id === 'ramen');
+  return !fits ? { ...raw, items } : { ...raw, items: [...items, set], cats: raw.cats.flatMap((c) => (c?.id === 'ramen' ? [c, SAMPLE.cats.find((x) => x.id === 'sets')] : [c])) };
+}
 /** A whole menu. Unusable or repeated entries are left out; null when no dish is left. Menus kept by an earlier version have no types of their own. */
-export function cleanMenu(raw) {
+export function cleanMenu(kept) {
+  const raw = upgrade(kept);
   const own = once(listed(raw?.cats).slice(0, MAX_TYPES).map(cleanType));
   const cats = own.length ? own : CATEGORIES.map(cleanType);
   const items = once(listed(raw?.items).slice(0, 200).map((x) => clean(x, 'dish', cats)));
-  return items.length ? { cats, items, extras: once(listed(raw?.extras).slice(0, 200).map((x) => clean(x, 'extra'))), deals: once(listed(raw?.deals).slice(0, MAX_DEALS).map(cleanDeal)) } : null;
+  return items.length ? { v: 2, cats, items, extras: once(listed(raw?.extras).slice(0, 200).map((x) => clean(x, 'extra'))), deals: once(listed(raw?.deals).slice(0, MAX_DEALS).map(cleanDeal)) } : null;
 }
 /** Moves one type a place up or down. */
 export function moveType(cats, id, by) {
@@ -180,7 +190,8 @@ export const nameOf = (x, lang) => x[lang] || x.en;
 /** The extras of a line that this dish offers, in menu order. */
 export const extrasOf = (menu, item, line) => (item.extras ? menu.extras.filter((e) => line.extras.includes(e.id)) : []);
 /** An untouched line of a dish: how it starts before the customer changes anything. A set starts with the first dish that is there, for each choice. */
-export function startLine(menu, item) {
+export function startLine(menu, item, kid) {
+  if (kid) return { ...startLine(menu, item), spice: item.spice && 'none', kid: true };
   const line = { id: item.id, noodles: item.noodles ? 'normal' : '', broth: item.broth ? 'normal' : '', spice: item.spice, extras: [], qty: 1 };
   return item.set ? { ...line, picks: item.set.map((ids) => { const { qty, ...pick } = startLine(menu, itemById(menu, choicesIn(menu, ids)[0].id)); return pick; }) } : line;
 }
@@ -189,15 +200,16 @@ export const choicesIn = (menu, ids) => ids.map((id) => itemById(menu, id)).filt
 /** An extra costs the same on a dish of its own and in a set; the dishes of a set are in the set's price. */
 export const unitPrice = (menu, line) => {
   const item = itemById(menu, line.id);
-  return item.price + [line, ...(line.picks || [])].reduce((n, l) => n + extrasOf(menu, itemById(menu, l.id), l).reduce((m, e) => m + e.price, 0), 0);
+  return (line.kid ? item.kids : item.price) + [line, ...(line.picks || [])].reduce((n, l) => n + extrasOf(menu, itemById(menu, l.id), l).reduce((m, e) => m + e.price, 0), 0);
 };
+export const KID = { en: 'Kids’ portion', th: 'ขนาดเด็ก', ja: 'お子さまサイズ' };
 /** "Firm noodles, Rich broth, +Egg" in one language. The usual broth and no spice go without saying. */
 export function choices(menu, line, lang) {
   const item = itemById(menu, line.id);
   if (line.picks) return line.picks.map((l) => { const more = choices(menu, l, lang); return `${nameOf(itemById(menu, l.id), lang)}${more ? ` (${more})` : ''}`; }).join(' + ');
   const picked = (k) => item[k] && ASKS[k].find((x) => x.id === line[k]);
   const [n, b, s] = [picked('noodles'), picked('broth'), picked('spice')];
-  return [n && (lang === 'en' ? `${n.en} noodles` : n[lang]), b && b.id !== 'normal' && (lang === 'en' ? `${b.en} broth` : b[lang]), s && (s.id !== 'none' || item.spice !== 'none') && s[lang],
+  return [line.kid && KID[lang], n && (lang === 'en' ? `${n.en} noodles` : n[lang]), b && b.id !== 'normal' && (lang === 'en' ? `${b.en} broth` : b[lang]), s && (s.id !== 'none' || item.spice !== 'none') && s[lang],
     ...extrasOf(menu, item, line).map((e) => `+${nameOf(e, lang)}`)].filter(Boolean).join(', ');
 }
 /** What a line holds that some guests can't eat, as far as staff filled it in. */
@@ -208,7 +220,7 @@ export const holdsOf = (menu, line) => {
 
 export const cartCount = (cart) => cart.reduce((n, l) => n + l.qty, 0);
 export const cartTotal = (menu, cart) => cart.reduce((n, l) => n + l.qty * unitPrice(menu, l), 0);
-export const lineKey = (l) => [l.id, l.noodles, l.broth || '', l.spice || '', [...l.extras].sort().join(','), ...(l.picks || []).map(lineKey)].join('|');
+export const lineKey = (l) => [l.id, l.who || '', l.kid ? 'kid' : '', l.noodles, l.broth || '', l.spice || '', [...l.extras].sort().join(','), ...(l.picks || []).map(lineKey)].join('|');
 /** Adds dishes to the order, up to what one ticket holds. The same dish with the same choices goes on the same line. */
 export const addLine = (cart, line) => {
   const qty = Math.min(line.qty, MAX_QTY - cartCount(cart));
@@ -237,8 +249,13 @@ export const usable = (menu, cart) => (Array.isArray(cart) ? cart : []).filter((
   const item = l && itemById(menu, l.id);
   const extrasThere = (x) => Array.isArray(x.extras) && x.extras.every((e) => menu.extras.some((y) => y.id === e && !y.off));
   const picks = item?.set ? Array.isArray(l.picks) && l.picks.length === item.set.length && l.picks.every((x, n) => item.set[n].includes(x?.id) && choicesIn(menu, [x.id]).length && extrasThere(x)) : !l?.picks;
-  return item && !gone(menu, item) && !menu.cats.find((c) => c.id === item.cat)?.off && l.qty > 0 && extrasThere(l) && picks;
+  return item && !gone(menu, item) && !menu.cats.find((c) => c.id === item.cat)?.off && l.qty > 0 && extrasThere(l) && picks && (!l.kid || item.kids !== null);
 }).reduce((out, l) => addLine(out, { ...l, qty: Math.min(l.qty, roomFor(menu, out, l)) }), []);
+
+/** Friends who order together: who has dishes, and one friend's dishes as an order of their own. */
+export const friends = (cart) => [...new Set(cart.map((l) => l.who || 1))].sort((a, b) => a - b);
+export const dishesOf = (cart, who) => cart.filter((l) => (l.who || 1) === who);
+export const MAX_FRIENDS = 6;
 
 /** The next ticket number on this device: starts again at 1 each day. */
 export const nextNumber = (orders, day) => (orders.reduce((n, o) => (o.day === day ? Math.max(n, o.n) : n), 0) % 999) + 1;
@@ -246,7 +263,7 @@ export const nextNumber = (orders, day) => (orders.reduce((n, o) => (o.day === d
 export const ticketLines = (menu, cart) => cart.map((l) => {
   const said = (x) => { const { id, en, th, ja } = itemById(menu, x.id); return { id, en, th, ja, noteEn: choices(menu, x, 'en'), noteTh: choices(menu, x, 'th') }; };
   const { was, price, deal } = itemById(menu, l.id);
-  return { ...said(l), qty: l.qty, each: unitPrice(menu, l), ...(l.picks && { parts: l.picks.map(said) }), ...(was && { was: unitPrice(menu, l) - price + was, deal: { en: deal.en, th: deal.th } }) };
+  return { ...said(l), qty: l.qty, each: unitPrice(menu, l), ...(l.picks && { parts: l.picks.map(said) }), ...(l.who && { who: l.who }), ...(was && !l.kid && { was: unitPrice(menu, l) - price + was, deal: { en: deal.en, th: deal.th } }) };
 });
 
 export const baht = (n) => `฿${n.toLocaleString('en-US')}`;
