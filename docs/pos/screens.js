@@ -2,7 +2,7 @@
 // an order-ready screen (board.js) only shows what the machine tells it, and tells the machine what staff tapped.
 import { ICONS } from './art.js';
 import { esc } from './menu.js';
-import { qr } from './pay.js';
+import { qr } from './qr.js';
 import { joinRoom } from './room.js';
 import { newCode, isRoom } from './lock.js';
 

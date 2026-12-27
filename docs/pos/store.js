@@ -67,6 +67,13 @@ export function orderKey(at, n, test) {
 export const wasLinked = () => get(local, 'linked') === true;
 export const saveLinked = () => put(local, 'linked', true);
 
+// coupons and points taken for an order that isn't in Lumen POS yet (wallet.js)
+export const loadHeld = () => (get(local, 'held') || []).filter((x) => x && typeof x.id === 'string');
+export const saveHeld = (x) => put(local, 'held', x.length ? x : null);
+/** An order number that was taken for a payment is never given out again, also when nobody paid. */
+export const lastTaken = (day) => { const x = get(local, 'taken'); return x?.day === day ? x.n : 0; };
+export const saveTaken = (day, n) => put(local, 'taken', { day, n });
+
 /** What was handed to Star's app, so its answer finds the right ticket when the page opens again. */
 export const saveSent = (x) => put(local, 'sent', x);
 export const takeSent = () => { const x = get(local, 'sent'); put(local, 'sent', null); return x && Date.now() - x.at < 600000 ? x : null; };

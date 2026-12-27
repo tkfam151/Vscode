@@ -3,22 +3,13 @@ import { ICONS } from './art.js';
 import { baht, esc } from './menu.js';
 import { wayById, promptPay } from './payment.js';
 import { CARD, CHANGE, MONEY } from './machine.js';
-
-/** A QR code as a drawing (docs/vendor/qrcode). */
-export function qr(text) {
-  const q = qrcode(0, 'M');
-  q.addData(text);
-  q.make();
-  const n = q.getModuleCount();
-  let d = '';
-  for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (q.isDark(r, c)) d += `M${c} ${r}h1v1h-1z`;
-  return `<svg viewBox="-3 -3 ${n + 6} ${n + 6}" shape-rendering="crispEdges" aria-hidden="true"><path d="${d}"/></svg>`;
-}
+import { qr } from './qr.js';
 
 export function payHtml({ S, t, both, total }) {
   const { live, name } = S.pay;
   const way = wayById(S.way);
   if (S.card) return machineHtml({ S, t, both, total });
+  if (!total) return `<div class="paybox machinebox"><div class="code-icon">${ICONS.coupon}</div><h1>${both('nothingLeft')}</h1><strong class="num">${baht(0)}</strong></div>`;
   const amount = `<strong class="num">${baht(total)}</strong>`;
   let how = '';
   if (way.id === 'qr' || way.picture) {

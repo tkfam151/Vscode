@@ -3,6 +3,7 @@
 import { baht, esc } from './menu.js';
 import { canAskNetwork, epsonUrl, epsonXml, epsonAnswer, starLink } from './printers.js';
 import { saveSent } from './store.js';
+import { qr, qrBits } from './qr.js';
 import { COLOUR, COLOUR_WORDS } from './colour.js';
 
 export const PAPERS = { 80: { page: '80mm', wide: 72, dots: 576 }, 58: { page: '58mm', wide: 48, dots: 384 }, a4: { page: 'A4', wide: 76, dots: 576 } };
@@ -61,6 +62,11 @@ const TAX = 'Not a tax invoice / ไม่ใช่ใบกำกับภา�
 const THANKS = { en: 'Thank you! Please keep this.', th: 'ขอบคุณ กรุณาเก็บใบนี้ไว้', ja: 'ありがとうございます。この控えをお持ちください。' };
 const thanks = (o) => THANKS[o.lang] || THANKS.en;
 
+const JOIN = { en: 'Join free: scan this and use the same phone number. Your points are waiting.', th: 'สมัครฟรี: สแกนแล้วใช้เบอร์โทรเดิม แต้มรออยู่แล้ว', ja: '入会無料：読み取って同じ電話番号でご登録ください。ポイントが待っています。' };
+const join = (o) => JOIN[o.lang] || JOIN.en;
+/** What came off: the coupon and the points. */
+const offs = (o) => [o.off?.coupon && [`Coupon / คูปอง${o.off.label ? `: ${o.off.label}` : ''}`, o.off.coupon], o.off?.pointsBaht && [`${o.off.points} points / แต้ม`, o.off.pointsBaht]].filter(Boolean).map(([a, b]) => [a, `-${baht(b)}`]);
+
 /** One small ticket for each dish: two bowls are two tickets, the extras are on the ticket of their dish, and a set gives one for each of its dishes. */
 export const itemsOf = (o) => o.lines.flatMap((l) => Array.from({ length: l.qty }, () => (l.parts ? l.parts.map((x) => ({ ...x, set: l.en, who: l.who })) : l)).flat()).map((l, i, all) => ({ l, at: `${i + 1}/${all.length}` }));
 const names = (l) => [l.th !== l.en && l.th, l.ja !== l.en && l.ja].filter(Boolean);
@@ -79,10 +85,10 @@ export function receiptHtml(o, { again = false, logo = 'logo.png' } = {}) {
     <p class="title">${TITLE}</p><p class="tst">${paidWords(o).join('<br/>')}</p>${again ? `<p class="again">${AGAIN}</p>` : ''}
     <p class="no">${no(o)}</p><p class="mode">${LABEL[o.mode]}</p>
     <ul>${o.lines.map((l) => `<li><b>${l.qty}×</b><div><strong>${esc(l.en)}</strong>${under(l).map((x) => `<span>${esc(x)}</span>`).join('')}</div><div>${baht(l.qty * l.each)}</div></li>`).join('')}</ul>
-    <p class="sum"><span>Total / รวม</span><b>${baht(o.total)}</b></p>
+    ${offs(o).map(([a, b]) => `<p class="row"><span>${esc(a)}</span><span>${b}</span></p>`).join('')}<p class="sum"><span>Total / รวม</span><b>${baht(o.total)}</b></p>
     <p class="row"><span>${LABEL[o.way]}</span>${o.cashIn ? `<span>${baht(o.cashIn)}</span>` : ''}</p>${o.change ? `<p class="row"${o.owed ? ' style="font-weight:800"' : ''}><span>${changeWords(o)}</span><span>${baht(o.change)}</span></p>` : ''}${o.member ? `<p class="row"><span>${MEMBER}</span></p>` : ''}
     <p class="row"><span>${when(o)}</span><span>${esc(o.key || '')}</span></p><p class="row"><span>${TAX}</span></p>
-    <p class="end">${thanks(o)}</p></div>`;
+    ${o.join ? `<div class="join">${qr(o.join).replace('<svg ', '<svg style="display:block;width:9em;height:9em;margin:.5em auto 0" ')}<p class="end">${join(o)}</p></div>` : ''}<p class="end">${thanks(o)}</p></div>`;
 }
 /** The colouring ticket that a kids' order gets. */
 const colourHtml = (o) => `<div class="tk" lang="en"><p class="title">${COLOUR_WORDS[0]}</p>${COLOUR.replace('<svg ', '<svg style="display:block;width:22em;height:auto;margin:.6em auto 0" ')}<p class="end">${COLOUR_WORDS[1]}</p><p class="row"><span>${no(o)}</span><span>MENDOWA</span></p></div>`;
@@ -160,7 +166,7 @@ export async function ticketDots(o, dots, again) {
 function draw(o, dots, again, logo, item) {
   const em = dots / 24;
   const edge = em * 0.4;
-  const c = Object.assign(document.createElement('canvas'), { width: dots, height: Math.ceil(em * (item ? 60 : 46 + o.lines.reduce((n, l) => n + 14 + (l.parts?.length || 0) * 5, 0))) });
+  const c = Object.assign(document.createElement('canvas'), { width: dots, height: Math.ceil(em * (item ? 60 : 66 + o.lines.reduce((n, l) => n + 14 + (l.parts?.length || 0) * 5, 0))) });
   const g = c.getContext('2d', { willReadFrequently: true });
   g.fillStyle = '#fff';
   g.fillRect(0, 0, c.width, c.height);
@@ -239,6 +245,7 @@ function draw(o, dots, again, logo, item) {
     }
     dash();
     y += em * 0.5;
+    for (const [a, b] of offs(o)) sides(a, b, { size: 0.95 });
     const sumTop = y;
     text('Total / รวม', { size: 1.16, weight: 800, align: 'left', top: sumTop + em * 0.35 });
     y = text(baht(o.total), { size: 1.7, weight: 800, align: 'right', top: sumTop }) + em * 0.1;
@@ -247,6 +254,14 @@ function draw(o, dots, again, logo, item) {
     if (o.member) sides(MEMBER, '', { size: 0.9 });
     sides(when(o), o.key || '', { size: 0.9 });
     y = text(TAX, { size: 0.9, align: 'left' });
+    if (o.join) {
+      const q = qrBits(o.join);
+      const cell = Math.max(2, Math.floor((em * 9) / q.length));
+      const x = Math.round((dots - cell * q.length) / 2);
+      y = Math.ceil(y + em * 0.9);
+      q.forEach((r, i) => r.forEach((on, j) => { if (on) g.fillRect(x + j * cell, y + i * cell, cell, cell); }));
+      y = text(join(o), { weight: 700, top: y + cell * q.length + em * 0.5 });
+    }
     y = text(thanks(o), { weight: 700, top: y + em * 0.7 }) + em * 0.3;
   }
 

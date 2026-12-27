@@ -6,7 +6,7 @@ import { backend } from '../js/backend.js';
 import { wasLinked, saveLinked } from './store.js';
 
 const EVERY = 30000;
-export const link = { pos: 'checking', crm: 'checking', at: 0 }; // 'yes' · 'no' not set up · 'away' can't be reached · 'checking'
+export const link = { pos: 'checking', crm: 'checking', at: 0, can: [], join: '' }; // 'yes' · 'no' not set up · 'away' can't be reached · 'checking'
 
 const call = async (body) => {
   if (!backend.mendowaLink) throw Object.assign(new Error('missing'), { missing: true });
@@ -19,7 +19,7 @@ export async function checkLink(fresh) {
   if (!fresh && Date.now() - link.at < (link.pos === 'yes' ? 60000 : 25000)) return link;
   try {
     const r = await call({ action: 'status' });
-    Object.assign(link, { pos: r.pos, crm: r.crm, at: Date.now() });
+    Object.assign(link, { pos: r.pos, crm: r.crm, can: r.can || [], at: Date.now() });
     if (r.pos === 'yes') saveLinked();
   } catch (e) {
     const state = e.missing && !wasLinked() ? 'no' : 'away';
@@ -30,14 +30,24 @@ export async function checkLink(fresh) {
 
 /** 'yes' · 'no' · 'away' */
 export async function findMember(phone) {
-  try { return (await call({ action: 'member', phone })).found ? 'yes' : 'no'; } catch { return 'away'; }
+  link.join = '';
+  try {
+    const r = await call({ action: 'member', phone });
+    link.join = r.join || ''; // where someone who isn't a member yet can join
+    return r.found ? 'yes' : 'no';
+  } catch { return 'away'; }
+}
+/** Coupons, points and the usual order (wallet.js). { ok: true, … } · { ok: false, reason } a no · { ok: false } no answer */
+export async function more(action, body) {
+  try { return await call({ action, ...body }); } catch { return { ok: false }; }
 }
 
 /** What Lumen POS is told about an order. */
 export const forPos = (o) => ({
-  id: o.key, number: o.n, test: o.state === 'test', orderType: o.mode, way: o.way, total: o.total, createdAt: o.at, phone: o.phone || '', // only a real order has one
+  id: o.key, number: o.n, test: o.state === 'test', orderType: o.mode, way: o.way, total: o.state === 'test' && !link.can.includes('coupon') ? o.sum ?? o.total : o.total, createdAt: o.at, phone: o.phone || '', // only a real order has one
  
-  items: o.lines.map((l) => ({ id: l.id, name: l.en, qty: l.qty, price: l.each, note: [l.noteEn, l.was && `${l.deal.en}, usual price ${l.was}`].filter(Boolean).join(' · ').slice(0, 200) })),
+  ...(o.off?.coupon && link.can.includes('coupon') && { coupon: { code: o.off.code, label: o.off.label, off: o.off.coupon } }), ...(o.off?.points && link.can.includes('coupon') && { points: { n: o.off.points, off: o.off.pointsBaht } }),
+  items: o.lines.map((l) => ({ id: l.id, name: l.en, qty: l.qty, price: l.each, note: [l.noteEn, l.was && `${l.deal.en}, usual price ${l.was}`].filter(Boolean).join(' · ').slice(0, 200), ...(l.pick && { pick: l.pick }) })),
 });
 /** Orders that Lumen POS should have and hasn't yet: test ones at once, real ones when staff have confirmed the money. */
 export const waiting = (orders) => orders.filter((o) => o.key && !o.sent && !o.refused && ['test', 'paid'].includes(o.state));

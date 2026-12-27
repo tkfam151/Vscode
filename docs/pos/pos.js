@@ -7,10 +7,11 @@ import { MAX_QTY, itemById, nameOf, unitPrice, choices, startLine, priced, frien
 import { tile, names, holdSigns, ICONS } from './art.js';
 import { sheetHtml, legendHtml, plainDish } from './dish.js';
 import { pictureShow } from './show.js';
+import { walletSide, offLines } from './wallet.js';
 import { kidsHtml, forKids, groupBar, payHow } from './friends.js';
 import { piecesHtml, printTicket, findUsb, TICKET_CSS } from './print.js';
 import { starAnswer } from './printers.js';
-import { loadMenu, saveMenu, loadSettings, saveSettings, loadPay, orderKey, loadOrders, saveOrders, loadVisit, saveVisit, takeSent, saveAnswer, hasCode } from './store.js';
+import { loadMenu, saveMenu, loadSettings, saveSettings, loadPay, orderKey, loadOrders, saveOrders, loadVisit, saveVisit, takeSent, saveAnswer, hasCode, lastTaken, saveTaken } from './store.js';
 import { T, LANGS, staffWords } from './words.js';
 import { play } from './sound.js';
 import { canFull, isFull, fromHome, goFull, onFull } from './full.js';
@@ -58,6 +59,8 @@ const S = {
   staff: false,
   kids: false, // the kids' menu is showing
   group: 0, who: 1, bills: null, // friends who order together: how many, whose dishes are being added, and the bills still to pay
+  slot: null, // the order number that is being paid with a coupon or points: { n, day, key, at }
+  joinable: false, join: '', // a number that isn't a member yet: the points can wait until they join, and where that is
   typed: '', look: '', member: isMobile(visit.member || '') ? visit.member : '', // the member question: the number being keyed in, how the search went, the number that was found
 };
 // S.menu is the menu staff keep; S.shop is what customers see, with the happy hour prices of the moment this customer
@@ -87,6 +90,7 @@ function show(screen, fresh) {
   if (screen === 'pay' && !S.pay.ways.includes(S.way)) S.way = S.pay.ways[0];
   if (screen !== 'pay') { answer('cancelled'); Object.assign(S, { card: '', cash: 0 }); }
   if (screen !== 'member') Object.assign(S, { typed: '', look: '' });
+  if (screen !== 'pay' && S.slot) { S.slot = null; wallet.sweep(''); } // not paid after all: it goes back
   if (screen !== 'ticket') { S.ticket = null; clearInterval(leaving); }
   draw(fresh);
   hold();
@@ -149,7 +153,7 @@ function drawFront(fresh) {
   front.className = `front ${{ start: 'f-start', member: 'f-member', pay: 'f-pay', ticket: 'f-ticket' }[S.screen] || 'f-menu'}${fresh ? ' fresh' : ''}`;
   if (S.screen === 'start') front.innerHTML = `<span class="kanji" lang="ja" aria-hidden="true">麺</span><h1>${both('hello')}</h1><p class="tap">${both('start')}</p>${happy()}`;
   else if (S.screen === 'member') front.innerHTML = memberFront({ S, t, both, tryOne: tryNumber() });
-  else if (S.screen === 'pay') front.innerHTML = payHtml({ S, t, both, total: cartTotal(S.shop, S.cart) });
+  else if (S.screen === 'pay') front.innerHTML = payHtml({ S, t, both, total: wallet.bill().due });
   else if (S.screen === 'ticket') front.innerHTML = ticketScreen();
   else if (S.kids && forKids(S.shop).length) { front.innerHTML = kidsHtml({ S, t, both }); front.classList.add('f-kids'); lamps(); } else {
     if (!shown().some((c) => c.id === S.cat)) S.cat = shown()[0]?.id;
@@ -183,14 +187,15 @@ const byFriend = () => (S.group ? [...S.cart].sort((a, b) => (a.who || 1) - (b.w
 function drawSide() {
   const side = $('side');
   const count = cartCount(S.cart);
-  const sum = baht(cartTotal(S.shop, S.cart));
+  const b = wallet.bill();
+  const sum = baht(b.due);
   if (S.screen === 'start') side.innerHTML = `${LOGO}<div class="ways-in">${modeKey('dine_in', 'eat')}${modeKey('takeout', 'bag')}</div>`;
   else if (S.screen === 'ticket') side.innerHTML = ticketSide();
   else if (S.screen === 'member') side.innerHTML = brand() + memberSide({ S, t, both });
   else {
     const paying = S.screen === 'pay';
-    const total = cartTotal(S.shop, S.cart);
-    const coins = paying && S.way === 'cash' && S.pay.cashAt === 'machine';
+    const total = b.due;
+    const coins = paying && total > 0 && S.way === 'cash' && S.pay.cashAt === 'machine';
     const short = coins && S.cash < total;
     const was = side.querySelector('.lines')?.scrollTop || 0;
     side.innerHTML = `${brand()}
@@ -200,10 +205,10 @@ function drawSide() {
         const name = esc(nameOf(i, S.lang));
         const more = esc(choices(S.shop, l, S.lang));
         return `${S.group && l.who !== all[n - 1]?.who ? `<li class="whose">${t('friend')(l.who || 1)}</li>` : ''}<li>${names(i, S.lang)}${more ? `<small class="with">${more}</small>` : ''}<span class="cost num">${baht(l.qty * unitPrice(S.shop, l))}</span>
-          <div class="many" ${['wait', 'change'].includes(S.card) ? 'inert' : ''}><button data-do="qty" data-by="-1" data-v="${key}" aria-label="${t('less')}: ${name}">−</button><output class="num">${l.qty}</output><button data-do="qty" data-by="1" data-v="${key}" aria-label="${t('plus')}: ${name}" ${roomFor(S.shop, S.cart, l) <= 0 ? 'disabled' : ''}>+</button></div></li>`;
+          <div class="many" ${S.slot || ['wait', 'change'].includes(S.card) ? 'inert' : ''}><button data-do="qty" data-by="-1" data-v="${key}" aria-label="${t('less')}: ${name}">−</button><output class="num">${l.qty}</output><button data-do="qty" data-by="1" data-v="${key}" aria-label="${t('plus')}: ${name}" ${roomFor(S.shop, S.cart, l) <= 0 ? 'disabled' : ''}>+</button></div></li>`;
       }).join('')}</ul>${count ? '' : `<p class="empty">${t('empty')}</p>`}
-      <div class="sums">${waiting()}<p><span>${both('bought')}</span><b class="lit num">${sum}</b></p>${coins ? `<p><span>${both('inserted')}</span><b class="lit num" id="slot">${baht(S.cash)}</b></p><p><span>${both(short ? 'left' : 'change2')}</span><b class="lit num">${baht(Math.abs(total - S.cash))}</b></p>` : ''}</div>
-      <div class="keys">${paying && S.card ? cardKeys() : `<button class="grey" data-do="${paying ? 'back' : 'restart'}" ${count && !(paying && S.bills?.first) ? '' : 'disabled'}>${both(paying ? 'back' : 'restart')}</button>${S.screen === 'menu' || S.bills ? '' : `<button class="grey more" data-do="more">${both('more')}</button>`}<button class="issue" data-do="${paying ? (S.way === 'card' ? 'charge' : 'paid') : 'topay'}" ${count && !short ? '' : 'disabled'}>${both(paying ? { cash: 'get', card: 'byCard' }[S.way] || 'didpay' : 'topay')}</button>`}</div>`;
+      <div class="sums">${waiting()}${wallet.shown() && !S.slot ? `<button class="usecoupon" data-do="wallet">${ICONS.coupon}${t('couponTitle')}</button>` : ''}${offLines({ b, w: wallet.get(), t, locked: !!S.slot })}<p><span>${both('bought')}</span><b class="lit num">${sum}</b></p>${coins ? `<p><span>${both('inserted')}</span><b class="lit num" id="slot">${baht(S.cash)}</b></p><p><span>${both(short ? 'left' : 'change2')}</span><b class="lit num">${baht(Math.abs(total - S.cash))}</b></p>` : ''}</div>
+      <div class="keys">${paying && S.card ? cardKeys() : `<button class="grey" data-do="${paying ? 'back' : 'restart'}" ${count && !(paying && S.bills?.first) ? '' : 'disabled'}>${both(paying ? 'back' : 'restart')}</button>${S.screen === 'menu' || S.bills ? '' : `<button class="grey more" data-do="more">${both('more')}</button>`}<button class="issue" data-do="${paying ? (S.way === 'card' && total ? 'charge' : 'paid') : 'topay'}" ${count && !short ? '' : 'disabled'}>${both(paying ? (total ? { cash: 'get', card: 'byCard' }[S.way] || 'didpay' : 'get') : 'topay')}</button>`}</div>`;
     side.querySelector('.lines').scrollTop = was;
   }
   $('bar').innerHTML = count ? `<button class="issue" data-do="see"><span>${both('see')}</span><b class="num">${count}</b><strong class="num">${sum}</strong></button>` : '';
@@ -286,7 +291,8 @@ function newCustomer() {
   S.cart = [];
   S.since = Date.now();
   reprice();
-  Object.assign(S, { way: '', cat: '', member: '', typed: '', look: '', kids: false, group: 0, who: 1, bills: null });
+  Object.assign(S, { way: '', cat: '', member: '', typed: '', look: '', kids: false, group: 0, who: 1, bills: null, slot: null, join: '', joinable: false });
+  wallet.clear();
   keep();
   if ($('sheet').open) $('sheet').close();
   go('start');
@@ -324,7 +330,7 @@ async function byCard() {
   S.card = 'wait';
   drawFront();
   drawSide();
-  const said = await charge(cartTotal(S.shop, S.cart));
+  const said = await charge(wallet.bill().due);
   if (S.screen !== 'pay' || S.card !== 'wait') return;
   if (said === 'approved') { S.card = ''; return paid(); }
   S.card = said;
@@ -334,7 +340,7 @@ async function byCard() {
 }
 /** Cash in the machine: the change comes out first, then the ticket. A machine that can't give it owes it: the ticket says so. */
 async function byCash() {
-  const change = S.cash - cartTotal(S.shop, S.cart);
+  const change = S.cash - wallet.bill().due;
   if (S.screen !== 'pay' || S.card || change < 0) return;
   if (!change) return paid();
   S.card = 'change';
@@ -351,16 +357,44 @@ function nextBill() {
   Object.assign(S.bills, { who, rest });
   S.cart = usable(S.shop, dishesOf(S.bills.all, who));
   if (!S.cart.length) return rest.length ? nextBill() : newCustomer();
-  Object.assign(S, { way: '', cash: 0, card: '' });
+  Object.assign(S, { way: '', cash: 0, card: '', member: who > 1 ? '' : S.member, join: '' });
+  if (who > 1) wallet.clear();
   keep();
   go(who > 1 && S.bills.first && asksMember() ? 'member' : 'pay');
 }
+/** To the pay screen. What the CRM has to take first, a coupon or points, is taken for the number this order will have. */
+let holding = false;
+async function toPay() {
+  if (holding) return;
+  const b = wallet.bill();
+  if (b.coupon || b.points) {
+    holding = true;
+    const at = new Date();
+    const day = at.toDateString();
+    const n = newNumber(day);
+    S.slot = { n, day, key: orderKey(at, n, !S.pay.live), at };
+    saveTaken(day, n);
+    if (S.pay.live) toast(t('holdOn'));
+    const wrong = await wallet.hold(S.slot.key);
+    holding = false;
+    if (wrong) { S.slot = null; wallet.sweep(''); drawSide(); sound('no'); return toast(t(wrong)); }
+    if (!S.cart.length) { S.slot = null; return wallet.sweep(''); } // the customer left meanwhile
+  }
+  go('pay');
+}
+const newNumber = (day) => { const n = Math.max(nextNumber(S.orders, day), (lastTaken(day) % 999) + 1); return n; };
 async function paid(more) {
   if (!S.cart.length) return;
-  const at = new Date();
+  const b = wallet.bill();
+  const at = S.slot?.at || new Date();
   const day = at.toDateString();
-  const n = nextNumber(S.orders, day);
-  const o = { n, day, key: orderKey(at, n, !S.pay.live), state: stateOf(S.pay), at: at.toISOString(), lang: S.lang, mode: S.mode, way: S.way, total: cartTotal(S.shop, S.cart), member: !!S.member, lines: ticketLines(S.shop, S.cart), cook: toCook(S.shop, S.cart), eta: waitMinutes({ menu: S.shop, cart: S.cart, orders: S.orders, set: S.set }), served: false, prints: 0, ...more };
+  const n = S.slot?.n || newNumber(day);
+  const o = { n, day, key: orderKey(at, n, !S.pay.live), state: stateOf(S.pay), at: at.toISOString(), lang: S.lang, mode: S.mode, way: S.way, total: b.due, member: !!S.member, lines: ticketLines(S.shop, S.cart), cook: toCook(S.shop, S.cart), eta: waitMinutes({ menu: S.shop, cart: S.cart, orders: S.orders, set: S.set }), served: false, prints: 0, ...more };
+  if (b.coupon || b.points) Object.assign(o, { sum: b.sum, off: { coupon: b.coupon, code: wallet.get().coupon?.code || '', label: wallet.get().coupon?.label || '', points: b.points, pointsBaht: b.pointsBaht } });
+  if (!b.due && o.state === 'wait') o.state = 'paid'; // nothing left that staff have to check
+  if (S.join) o.join = S.join;
+  S.slot = null;
+  wallet.clear();
   if (S.cash) o.cashIn = S.cash;
   if (S.set.colour && S.cart.some((l) => l.kid)) o.colour = true;
   if (S.bills) { if (S.bills.first) o.first = S.bills.first; else S.bills.first = n; } // friends who pay apart: their tickets name the first one's number
@@ -434,7 +468,9 @@ async function lookUp() {
   await checkLink();
   const found = pretend() ? (phone === TEST_MEMBER ? 'yes' : 'no') : await findMember(phone);
   if (S.screen !== 'member' || S.typed !== phone) return;
+  S.joinable = found === 'no' && (pretend() || !!link.join);
   if (found === 'no') { S.look = 'no'; sound('no'); return draw(); }
+  S.join = '';
   S.member = phone; // when the CRM can't be reached it goes with the order, and the CRM decides
   keep();
   if (found !== 'yes') { sound('add'); toast(t('memberLater')); return go(afterMember()); }
@@ -455,6 +491,10 @@ function toMenu() {
 // ---- orders to Lumen POS ----
 const send = sender({ orders: () => S.orders, keep: () => saveOrders(S.orders), changed: () => staff.sent() });
 
+// ---- coupons, points and the usual order (wallet.js) ----
+const wallet = walletSide({ S, $, t, both, sound, toast, pretend, onUse: () => drawSide(), addAll: (lines) => { for (const l of lines) put(l); } });
+setInterval(() => wallet.sweep(S.slot?.key || ''), 30000);
+
 // ---- the kitchen's screen and the order-ready one (screens.js) ----
 const screens = machineRoom({ S, saveOrders, saveSettings, changed: () => staff.sent(), coming: () => { sound('ready'); toast(t('coming')); if ($('ask').classList.contains('called')) $('ask').close(); } });
 let called = 0;
@@ -471,13 +511,14 @@ function callStaff() {
 }
 
 // ---- the staff side ----
-const staff = staffSide({ S, $, sound, toast, paper, go, send, screens, redraw: () => draw(), onMenu: () => { reprice(); S.cart = usable(S.shop, S.cart); keep(); } });
+const staff = staffSide({ S, $, sound, toast, paper, go, send, screens, onVoid: () => wallet.sweep(S.slot?.key || ''), redraw: () => draw(), onMenu: () => { reprice(); S.cart = usable(S.shop, S.cart); keep(); } });
 function lock() { S.staff = false; staff.close(); }
 
 // ---- what each button does ----
 /** The dish a button is about: the one on the sheet, or one of a set. */
 const lineOf = (el) => (el.dataset.at ? S.dish.line.picks[Number(el.dataset.at)] : S.dish.line);
 const DO = {
+  ...wallet.DO,
   call: callStaff,
   wake: () => { slideshow.stop(); sound('tap'); },
   here: () => $('ask').close(),
@@ -494,11 +535,14 @@ const DO = {
   },
   swap: () => { S.mode = S.mode === 'dine_in' ? 'takeout' : 'dine_in'; keep(); drawSide(); sound('tap'); },
   member: () => go('member'),
-  digit: (v) => { if ($('sheet').open) return staff.DO.codeDigit(v); if (S.look === 'busy' || S.typed.length > 9) return; S.typed += v; S.look = ''; draw(); sound('tap'); },
-  erase: (v) => { if ($('sheet').open) return staff.DO.codeErase(); if (S.look === 'busy') return; S.typed = v === 'all' ? '' : S.typed.slice(0, -1); S.look = ''; draw(); sound('tap'); },
+  digit: (v) => { if ($('sheet').open) return $('sheet').classList.contains('wallet') ? wallet.DO.pinDigit(v) : staff.DO.codeDigit(v); if (S.look === 'busy' || S.typed.length > 9) return; S.typed += v; S.look = ''; draw(); sound('tap'); },
+  erase: (v) => { if ($('sheet').open) return $('sheet').classList.contains('wallet') ? wallet.DO.pinErase() : staff.DO.codeErase(); if (S.look === 'busy') return; S.typed = v === 'all' ? '' : S.typed.slice(0, -1); S.look = ''; draw(); sound('tap'); },
   lookup: lookUp,
   toMenu: () => { sound('tap'); toMenu(); },
-  notMember: () => { S.member = ''; keep(); sound('tap'); go(afterMember()); },
+  /** Not a member yet: the number goes with the order, the CRM keeps the points, and the receipt says where to join. */
+  joinLater: () => { if (!isMobile(S.typed)) return; S.member = S.typed; S.join = pretend() ? 'MENDOWA TEST: join here' : link.join; keep(); sound('add'); toast(t('joinKept')); go(afterMember()); },
+  toMember: () => { $('sheet').close(); go('member'); },
+  notMember: () => { S.join = ''; S.member = ''; keep(); sound('tap'); go(afterMember()); },
   cat: (v) => { S.cat = v; drawFront(); $('front').querySelector('.tiles').scrollTop = 0; sound('tap'); },
   dish: (v, el) => {
     const item = itemById(S.shop, v);
@@ -546,11 +590,11 @@ const DO = {
   more: () => go('menu'),
   topay: () => {
     sound('tap');
-    if (S.bills || friends(S.cart).length < 2) return go('pay');
+    if (S.bills || friends(S.cart).length < 2) return toPay();
     $('ask').innerHTML = payHow({ S, t, both });
     $('ask').showModal();
   },
-  payAll: () => { $('ask').close(); go('pay'); },
+  payAll: () => { $('ask').close(); toPay(); },
   /** Each friend pays for their own dishes, one after another, and gets a number of their own. */
   payApart: () => {
     $('ask').close();

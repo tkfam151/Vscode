@@ -20,9 +20,9 @@ export function memberFront({ S, t, both, tryOne }) {
   if (S.look === 'hi') return `<div class="welcome"><span class="seal">${ICONS.star}</span><h1>${t('welcome')}</h1>${ja('welcome') === t('welcome') ? '' : `<p class="ja" lang="ja">${ja('welcome')}</p>`}<p>${t('memberYes')}</p></div>`;
   const d = S.typed;
   const typed = !d && S.member ? hidden(S.member) : `${group(d.padEnd(10, '_')).replace(/_+/g, (blank) => `<i>${blank}</i>`).replace(/(<i>_+<\/i>)-(<i>_+<\/i>)/g, '$1-$2')}`;
-  const wrong = S.look === 'no' ? t('memberNo') : d.length === 10 && !isMobile(d) ? t('memberOdd') : '';
+  const wrong = S.look === 'no' ? t(S.joinable ? 'memberNoJoin' : 'memberNo') : d.length === 10 && !isMobile(d) ? t('memberOdd') : '';
   return `<h1>${both('member')}</h1><div class="phone num" role="status" aria-label="${t('memberNumber')}">${typed}</div>
     <p class="${wrong ? 'bad' : 'hint'}" role="alert">${wrong || (tryOne ? t('memberTry')(group(tryOne)) : '')}</p>${pad(t('erase'), t('clear'))}`;
 }
 export const memberSide = ({ S, t, both }) => (S.look === 'hi' ? `<p class="say"><b class="num">${hidden(S.member)}</b></p><button class="issue" data-do="toMenu">${both('toMenu')}</button>` : `<p class="say"><b>${t('points')}</b>${t('points2')}</p>
-  <button class="grey no" data-do="notMember">${both('memberSkip')}</button><button class="issue" data-do="lookup" ${isMobile(S.typed) && S.look !== 'busy' ? '' : 'disabled'}>${both(S.look === 'busy' ? 'memberBusy' : 'isMember')}</button>`);
+  ${S.look === 'no' && S.joinable ? `<button class="grey no" data-do="joinLater">${both('joinLater')}</button>` : ''}<button class="grey no" data-do="notMember">${both('memberSkip')}</button><button class="issue" data-do="lookup" ${isMobile(S.typed) && S.look !== 'busy' ? '' : 'disabled'}>${both(S.look === 'busy' ? 'memberBusy' : 'isMember')}</button>`);
