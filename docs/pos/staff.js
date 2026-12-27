@@ -3,7 +3,7 @@
 // again, and pick and connect the printer. Everything is kept on this device (store.js).
 import { backend } from '../js/backend.js';
 import { CATEGORIES, MAX_PRICE, clean, cleanMenu, sampleMenu, itemById, nameOf, baht, esc } from './menu.js';
-import { DRAWINGS, ICONS, picture } from './art.js';
+import { ICONS, face } from './art.js';
 import { printTicket, connectUsb, findUsb } from './print.js';
 import { BRANDS, brandById, canWay, canAskNetwork, cleanHost, deviceKind } from './printers.js';
 import { saveMenu, saveSettings, saveOrders, hasCode, setCode, checkCode, clearCode, cleanCode, codeWait, CODE_MIN, CODE_MAX } from './store.js';
@@ -83,9 +83,11 @@ export function staffSide({ S, $, sound, toast, paper, go, onMenu }) {
   }
   const toggle = (what, x) => `<button class="switch" role="switch" data-do="${what}" data-v="${x.id}" aria-checked="${!x.off}" aria-label="${esc(x.en)}"><i></i><span>${x.off ? w('off') : w('on')}</span></button>`;
   const also = (x) => esc([x.en, x.th].filter((n) => n && n !== nameOf(x, S.lang)).join(' · '));
+  /** The dish's button, as customers see it on the machine. */
+  const mini = (i) => `<i class="mini key lit ${i.cat}${i.star ? ' star' : ''}"><span class="face">${face(i, S.lang)}</span></i>`;
   const dishes = () => `<button class="plain wide" data-do="newDish">+ ${w('addDish')}</button>${CATEGORIES.map((c) => {
     const items = S.menu.items.filter((i) => i.cat === c.id);
-    return items.length ? `<h2>${c[S.lang]}</h2><ul class="rows">${items.map((i) => `<li class="${i.off ? 'off' : ''}"><i class="pic">${picture(i)}</i><div><b>${esc(nameOf(i, S.lang))}</b><small>${also(i)}<em>${i.off ? w('off') : ''}</em></small></div><b class="num">${baht(i.price)}</b>${toggle('dishOff', i)}<button class="plain" data-do="editDish" data-v="${i.id}">${w('edit')}</button></li>`).join('')}</ul>` : '';
+    return items.length ? `<h2>${c[S.lang]}</h2><ul class="rows">${items.map((i) => `<li class="${i.off ? 'off' : ''}">${mini(i)}<div><b>${esc(nameOf(i, S.lang))}</b><small>${also(i)}<em>${i.off ? w('off') : ''}</em></small></div><b class="num">${baht(i.price)}</b>${toggle('dishOff', i)}<button class="plain" data-do="editDish" data-v="${i.id}">${w('edit')}</button></li>`).join('')}</ul>` : '';
   }).join('')}`;
   const extras = () => `<button class="plain wide" data-do="newExtra">+ ${w('addExtra')}</button><ul class="rows">${S.menu.extras.map((e) => `<li class="${e.off ? 'off' : ''}"><div><b>${esc(nameOf(e, S.lang))}</b><small>${also(e)}<em>${e.off ? w('off') : ''}</em></small></div><b class="num">+${baht(e.price)}</b>${toggle('extraOff', e)}<button class="plain" data-do="editExtra" data-v="${e.id}">${w('edit')}</button></li>`).join('')}</ul>`;
   const orders = () => {
@@ -171,11 +173,10 @@ export function staffSide({ S, $, sound, toast, paper, go, onMenu }) {
     const title = isNew ? w(dish ? 'addDish' : 'addExtra') : esc(nameOf(x, S.lang));
     $('sheet').className = 'sheet editor';
     $('sheet').setAttribute('aria-label', title);
-    $('sheet').innerHTML = `<form id="editor" novalidate><div class="edithead">${dish ? `<i class="pic">${picture(x)}</i>` : ''}<h2>${title}</h2><button type="button" class="x" data-do="close" aria-label="${w('cancel')}">×</button></div>
+    $('sheet').innerHTML = `<form id="editor" novalidate><div class="edithead">${dish ? mini(x) : ''}<h2>${title}</h2><button type="button" class="x" data-do="close" aria-label="${w('cancel')}">×</button></div>
       <div class="fields">${field('en', w('name'), x.en)}${field('th', `${w('nameTh')} ${w('optional')}`, x.th, 'lang="th"')}${field('ja', `${w('nameJa')} ${w('optional')}`, x.ja, 'lang="ja"')}${field('price', w('price'), x.price, `inputmode="numeric" type="number" min="0" max="${MAX_PRICE}" step="1"`)}
       ${dish ? `<label class="field"><span>${w('cat')}</span><select name="cat">${CATEGORIES.map((c) => `<option value="${c.id}" ${c.id === x.cat ? 'selected' : ''}>${c[S.lang]}</option>`).join('')}</select></label>
-        <div class="field"><span>${w('pic')}</span><div class="arts">${x.photo ? '' : DRAWINGS.map((a) => `<button type="button" data-do="art" data-v="${a}" aria-pressed="${a === x.art}" aria-label="${a}">${picture({ art: a })}</button>`).join('')}</div>
-          <div class="inline"><label class="plain file">${w('photo')}<input type="file" accept="image/*" id="photofile"></label>${x.photo ? `<button type="button" class="plain" data-do="unphoto">${w('unphoto')}</button>` : ''}</div></div>
+        <div class="field"><span>${w('pic')}</span><div class="inline"><label class="plain file">${w('photo')}<input type="file" accept="image/*" id="photofile"></label>${x.photo ? `<button type="button" class="plain" data-do="unphoto">${w('unphoto')}</button>` : ''}</div></div>
         ${tick('noodles', x.noodles, w('askNoodles'))}${tick('extras', x.extras, w('askExtras'))}${tick('star', x.star, w('askStar'))}` : ''}</div>
       <div class="foot"><button class="go">${w('save')}</button>${isNew ? '' : `<button type="button" class="quiet bad" data-do="del">${w(sure === 'del' ? 'del2' : 'del')}</button>`}<p class="bad" role="alert">${edit.note || ''}</p></div></form>`;
   }
@@ -225,7 +226,10 @@ export function staffSide({ S, $, sound, toast, paper, go, onMenu }) {
     g.drawImage(bmp, (bmp.width - side) / 2, (bmp.height - side) / 2, side, side, 0, 0, 420, 420);
     return c.toDataURL('image/jpeg', 0.8);
   }
-  document.addEventListener('input', (e) => { if (e.target.id === 'host' && pick) pick.host = e.target.value; });
+  document.addEventListener('input', (e) => {
+    if (e.target.id === 'host' && pick) pick.host = e.target.value;
+    if (edit?.kind === 'dish' && e.target.closest('#editor') && e.target.type !== 'file') { typed(); $('sheet').querySelector('.mini').outerHTML = mini(edit.x); }
+  });
   document.addEventListener('change', async (e) => {
     const file = e.target.files?.[0];
     if (!file || !S.staff) return;
@@ -259,9 +263,9 @@ export function staffSide({ S, $, sound, toast, paper, go, onMenu }) {
     tab: (v) => { tab = v; sure = ''; pick = null; draw(); scrollTo(0, 0); }, lock: () => go('start'),
     dishOff: (v) => flip('dish', v), extraOff: (v) => flip('extra', v),
     editDish: (v) => openEdit('dish', itemById(S.menu, v)), editExtra: (v) => openEdit('extra', S.menu.extras.find((e) => e.id === v)),
-    newDish: () => openEdit('dish', { id: newId(), en: '', th: '', ja: '', price: '', cat: 'ramen', art: 'bowl', noodles: true, extras: true, star: false, off: false, photo: '' }, true),
+    newDish: () => openEdit('dish', { id: newId(), en: '', th: '', ja: '', price: '', cat: 'ramen', noodles: true, extras: true, star: false, off: false, photo: '' }, true),
     newExtra: () => openEdit('extra', { id: newId(), en: '', th: '', ja: '', price: '', off: false }, true),
-    art: (v) => { typed(); edit.x.art = v; drawEdit(); }, unphoto: () => { typed(); edit.x.photo = ''; drawEdit(); },
+    unphoto: () => { typed(); edit.x.photo = ''; drawEdit(); },
     del: () => {
       typed();
       const key = listOf(edit.kind);

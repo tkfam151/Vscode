@@ -2,8 +2,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { CATEGORIES, NOODLES, SAMPLE, sampleMenu, clean, cleanMenu, itemById, unitPrice, choices, cartCount, cartTotal, addLine, changeQty, lineKey, usable, nextNumber, ticketLines, esc, MAX_QTY } from '../docs/pos/menu.js';
-import { DRAWINGS, picture } from '../docs/pos/art.js';
+import { CATEGORIES, NOODLES, SAMPLE, sampleMenu, clean, cleanMenu, itemById, unitPrice, choices, cartTotal, settle, usable, nextNumber, ticketLines, esc } from '../docs/pos/menu.js';
+import { face, lamps } from '../docs/pos/art.js';
 import { T, LANGS, staffWords } from '../docs/pos/words.js';
 import { BRANDS, brandById, deviceKind, canAskNetwork, canWay, cleanHost, epsonUrl, epsonXml, epsonAnswer, starLink, starAnswer } from '../docs/pos/printers.js';
 import { cleanSettings, cleanCode } from '../docs/pos/store.js';
@@ -12,11 +12,20 @@ const menu = sampleMenu();
 const line = (id, extras = [], noodles = '', qty = 1) => ({ id, noodles, extras, qty });
 const read = (f) => fs.readFileSync(new URL(`../docs/pos/${f}`, import.meta.url), 'utf8');
 
-test('every sample dish has a drawing, a price, a category and all three languages', () => {
+test('every sample dish has a price, a category and all three languages', () => {
   assert.equal(menu.items.length, SAMPLE.items.length);
   for (const x of [...menu.items, ...menu.extras, ...CATEGORIES, ...NOODLES]) for (const l of ['en', 'th', 'ja']) assert.ok(x[l], `${x.id} ${l}`);
-  for (const i of menu.items) assert.ok(DRAWINGS.includes(i.art) && CATEGORIES.some((c) => c.id === i.cat) && i.price > 0, i.id);
-  for (const art of DRAWINGS) assert.doesNotMatch(picture({ art }, ['egg', 'nori', 'chashu', 'refill']), /NaN|undefined/, art);
+  for (const i of menu.items) assert.ok(CATEGORIES.some((c) => c.id === i.cat) && i.price > 0, i.id);
+});
+
+test('a button: Japanese first, the customer\'s language under it, and names from staff stay text', () => {
+  const egg = menu.extras[0];
+  assert.match(face(egg, 'th'), /<b [^>]*lang="ja">味玉<\/b><small [^>]*>ไข่<\/small>.*20<i>฿/);
+  assert.doesNotMatch(face(egg, 'ja'), /<small/);
+  assert.match(face({ ...egg, ja: '' }, 'th'), /<b [^>]*>ไข่<\/b><\/span>/);
+  assert.doesNotMatch(face({ price: 5, en: '<img src=x>', th: '', ja: '"><i>' }, 'en'), /<img|"><i>/);
+  assert.equal(lamps(8).match(/class="lit"/g).length, 7);
+  assert.equal(lamps(1071).match(/class="lit"/g).length, 2 + 6 + 3 + 2);
 });
 
 test('every word is there in every language', () => {
@@ -25,19 +34,15 @@ test('every word is there in every language', () => {
   assert.deepEqual(Object.keys(staffWords('th')).sort(), Object.keys(staffWords('en')).sort());
 });
 
-test('the order: extras add up, the same dish and choices share a line, lines leave at zero', () => {
+test('the order: extras add up, and presses of the same dish with the same choices share a line on the ticket', () => {
   assert.equal(unitPrice(menu, line('S01', ['egg', 'chashu'], 'firm')), 189 + 20 + 40);
   assert.equal(unitPrice(menu, line('S23', ['egg'])), 20); // water has no extras
   assert.equal(choices(menu, line('S01', ['chashu', 'egg'], 'firm'), 'en'), 'Firm noodles, +Egg, +Chashu');
-  let cart = addLine([], line('S01', ['egg'], 'firm'));
-  cart = addLine(cart, line('S01', ['egg'], 'firm', 2));
-  cart = addLine(cart, line('S01', [], 'soft'));
-  cart = addLine(cart, line('S11'));
-  assert.equal(cart.length, 3);
-  assert.equal(cartCount(cart), 5);
-  assert.equal(cartTotal(menu, cart), 3 * 209 + 189 + 89);
-  assert.equal(changeQty(cart, lineKey(line('S11')), -1).length, 2);
-  assert.equal(changeQty(cart, lineKey(cart[0]), 99)[0].qty, MAX_QTY);
+  const cart = [line('S01', ['egg', 'nori'], 'firm'), line('S01', ['nori', 'egg'], 'firm'), line('S01', [], 'soft'), line('S11'), line('S11')];
+  assert.equal(cartTotal(menu, cart), 2 * 224 + 189 + 2 * 89);
+  assert.deepEqual(settle(cart).map((l) => [l.id, l.qty]), [['S01', 2], ['S01', 1], ['S11', 2]]);
+  assert.equal(cartTotal(menu, settle(cart)), cartTotal(menu, cart));
+  assert.equal(cart[0].qty, 1);
 });
 
 test('staff changes: sold out and deleted dishes leave the order, printed tickets stay as they were', () => {
@@ -180,14 +185,17 @@ test("the page's own styles leave the ticket alone: it prints the same, in black
   for (const x of new Set(own)) assert.ok(!heads.includes(x), x);
 });
 
-test('each part of the menu has its own colour, and words on it can be read', () => {
+test('each row of buttons has its own colour, and its words can be read with the lamp on or off', () => {
   const css = read('pos.css');
-  const value = (name) => { const v = new RegExp(`--${name}: ([^;]+);`).exec(css)[1]; return v.startsWith('#') ? v : value(/--([\w]+)/.exec(v)[1]); };
   const light = (hex) => { const h = hex.length === 4 ? hex.replace(/[^#]/g, '$&$&') : hex; const [r, g, b] = [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255).map((x) => (x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4)); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
   const contrast = (a, b) => { const [x, y] = [light(a), light(b)].sort((m, n) => n - m); return (x + 0.05) / (y + 0.05); };
-  for (const c of CATEGORIES) {
-    const [, tab, on] = new RegExp(`\\.${c.id} \\{ --tab: var\\(--(\\w+)\\); --on: ([^;]+);`).exec(css);
-    assert.ok(contrast(value(tab), on.startsWith('#') ? on : value('ink')) >= 4.5, c.id);
+  const seen = new Set();
+  for (const row of [...CATEGORIES.map((c) => c.id), 'ramen.star', 'noodles', 'extras']) {
+    const [, card, word, glow] = new RegExp(`\\n\\.${row.replace('.', '\\.')} \\{ --card: (#\\w+); --word: (#\\w+); --glow: (#\\w+);`).exec(css);
+    assert.ok(contrast(card, word) >= 4.5 && contrast(glow, word) >= 4.5, row);
+    seen.add(card);
   }
-  for (const [a, b] of [['go', '#ffffff'], ['red', '#ffffff'], ['soft', value('wash')], ['ink', value('sun')], ['deep', value('sun')]]) assert.ok(contrast(value(a), b) >= 4.5, a);
+  assert.equal(seen.size, 6);
+  const value = (name) => new RegExp(`--${name}: (#\\w+);`).exec(css)[1];
+  for (const [a, b] of [['go', '#ffffff'], ['red', '#ffffff'], ['soft', value('wash')], ['soft', value('body')], ['ink', value('sun')], ['lamp', '#16110f']]) assert.ok(contrast(value(a), b) >= 4.5, a);
 });
