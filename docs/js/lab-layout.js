@@ -211,6 +211,104 @@ const POSITIONS = {
   fixed: 'Placed against the window, so it stays put when the box scrolls. In this lab it is held inside the grey box.',
   sticky: 'Normal until you scroll past it, then it sticks at top. Scroll the grey box to see.',
 };
+const AREA_LAYOUTS = {
+  'Header, sidebar, footer': '"head head"\n"side main"\n"foot foot"',
+  'Sidebar on the right': '"head head"\n"main side"\n"foot foot"',
+  'Phone (one column)': '"head"\n"main"\n"side"\n"foot"',
+  'Full-height sidebar': '"side head"\n"side main"\n"side foot"',
+};
+function gridAreasTab() {
+  const text = h('textarea', { class: 'mono', rows: 4, spellcheck: false, 'aria-label': 'grid-template-areas' });
+  text.value = Object.values(AREA_LAYOUTS)[0];
+  const stage = h('div', { class: 'ga-stage' });
+  const note = h('p', { 'aria-live': 'polite', class: 'small' });
+  const css = h('pre', { class: 'output small' });
+  const draw = () => {
+    const rows = text.value.split('\n').map((l) => l.trim()).filter(Boolean);
+    const cells = rows.map((r) => r.replace(/"/g, '').trim().split(/\s+/));
+    const cols = Math.max(...cells.map((r) => r.length));
+    const ok = cells.every((r) => r.length === cols);
+    stage.style.gridTemplateAreas = ok ? rows.map((r) => (r.startsWith('"') ? r : `"${r}"`)).join(' ') : '';
+    stage.style.gridTemplateColumns = cols === 1 ? '1fr' : `120px ${'1fr '.repeat(cols - 1)}`.trim();
+    const names = [...new Set(cells.flat())].filter((n) => n !== '.');
+    stage.replaceChildren(...names.map((n) => h('div', { class: 'ga-box', style: ok ? `grid-area:${n}` : '' }, n)));
+    note.className = ok ? 'small' : 'small error';
+    note.textContent = ok ? `${rows.length} rows and ${cols} column${cols === 1 ? '' : 's'}. Each name must make a rectangle, and a dot (.) leaves a cell empty.` : 'Every row needs the same number of names.';
+    css.textContent = `.page {\n  display: grid;\n  grid-template-areas:\n${rows.map((r) => `    ${r.startsWith('"') ? r : `"${r}"`}`).join('\n')};\n}\n${names.map((n) => `.${n} { grid-area: ${n}; }`).join('\n')}`;
+  };
+  text.oninput = draw;
+  draw();
+  return h('div', {}, h('p', { class: 'small muted' }, 'Name the parts of a page, then draw where they go: one line of names per row. Change the words and the layout follows.'),
+    h('div', { class: 'row git-chips' }, Object.entries(AREA_LAYOUTS).map(([k, v]) => h('button', { type: 'button', class: 'chip', onclick: () => ((text.value = v), draw()) }, k))), text, stage, note, css);
+}
+
+const EASES = ['ease', 'linear', 'ease-in', 'ease-out', 'ease-in-out', 'cubic-bezier(0.5, -0.6, 0.5, 1.6)'];
+function transitionTab() {
+  const v = { ms: 600, ease: 'ease', prop: 'all' };
+  const box = h('div', { class: 'tr-box', tabindex: 0 }, 'Hover or tap me');
+  const css = h('pre', { class: 'output small' });
+  const slider = h('label', { class: 'small bm-slider' }, 'duration ', h('input', { type: 'range', min: 0, max: 3000, step: 100, value: v.ms, 'aria-label': 'Duration in milliseconds', oninput: (e) => ((v.ms = Number(e.target.value)), draw()) }), h('span', { class: 'mono', 'data-ms': 1 }));
+  const eases = h('div', { class: 'row git-chips' });
+  const draw = () => {
+    slider.querySelector('[data-ms]').textContent = `${v.ms}ms`;
+    eases.replaceChildren(...EASES.map((e) => h('button', { type: 'button', class: `chip mono${e === v.ease ? ' on' : ''}`, 'aria-pressed': String(e === v.ease), onclick: () => ((v.ease = e), draw()) }, e.startsWith('cubic') ? 'bounce' : e)));
+    box.style.transition = `all ${v.ms}ms ${v.ease}`;
+    css.textContent = `.box {\n  transition: all ${v.ms}ms ${v.ease};\n}\n.box:hover {\n  transform: translateX(220px) rotate(8deg);\n  background: #f59f00;\n  border-radius: 50%;\n}`;
+  };
+  box.onclick = () => box.classList.toggle('go');
+  draw();
+  return h('div', {}, h('p', { class: 'small muted' }, 'A transition makes a change happen smoothly instead of all at once. Pick how long it takes and its easing (the speed curve), then hover over the box or tap it.'), slider, eases, h('div', { class: 'tr-track' }, box), css);
+}
+
+// 🧷 order and align-self: change one flex item at a time, where it goes in the row and how it
+// lines up across it, without touching the HTML.
+function orderTab() {
+  const items = [{ order: 0, self: 'auto' }, { order: 0, self: 'auto' }, { order: 0, self: 'auto' }];
+  const stage = h('div', { class: 'fo-stage' });
+  const ctrls = h('div', { class: 'fo-ctrls' });
+  const css = h('pre', { class: 'output small' });
+  const SELF = ['auto', 'flex-start', 'center', 'flex-end', 'stretch'];
+  const draw = () => {
+    stage.replaceChildren(...items.map((it, i) => h('div', { class: 'fo-box', style: `order:${it.order};align-self:${it.self};${it.self === 'stretch' ? '' : 'height:' + (40 + i * 14) + 'px'}` }, `Box ${i + 1}`)));
+    ctrls.replaceChildren(...items.map((it, i) => h('div', { class: 'fo-row small' }, h('b', {}, `Box ${i + 1}`),
+      h('label', {}, ' order ', h('input', { type: 'number', min: -3, max: 5, value: it.order, style: 'width:56px', 'aria-label': `Box ${i + 1} order`, onchange: (e) => ((it.order = Number(e.target.value) || 0), draw()) })),
+      h('label', {}, ' align-self ', h('select', { 'aria-label': `Box ${i + 1} align-self`, onchange: (e) => ((it.self = e.target.value), draw()) }, SELF.map((v) => h('option', { value: v, selected: v === it.self }, v)))))));
+    const rules = items.map((it, i) => (it.order || it.self !== 'auto' ? `.box${i + 1} {${it.order ? `\n  order: ${it.order};` : ''}${it.self !== 'auto' ? `\n  align-self: ${it.self};` : ''}\n}` : '')).filter(Boolean);
+    css.textContent = `.row {\n  display: flex;\n  align-items: flex-start;\n}${rules.length ? '\n' + rules.join('\n') : ''}`;
+  };
+  draw();
+  return h('div', {}, h('p', { class: 'small muted' }, 'order moves one box along the row: smaller numbers go first, and every box starts at 0. align-self lines up one box across the row, whatever align-items says for the rest. Try making Box 1 come last with order: 1.'), ctrls, stage, css);
+}
+
+// 📏 CSS units: the same width in px, %, em, rem, vw and ch, measured live so the difference shows.
+const UNITS = [
+  ['px', 200, 'Pixels: a fixed size on the screen.'],
+  ['%', 50, 'Percent of the parent box’s width.'],
+  ['em', 10, 'Times this element’s own font size, so it grows when the text is bigger: tick Big text.'],
+  ['rem', 10, 'Times the page’s root font size (16px), whatever the parent does.'],
+  ['vw', 30, 'Percent of the window’s width: try making the window narrower.'],
+  ['ch', 20, 'About the width of that many "0" characters.'],
+];
+function unitsTab() {
+  let big = false;
+  const vals = Object.fromEntries(UNITS.map(([u, v]) => [u, v]));
+  const box = h('div', { class: 'un-wrap' });
+  const draw = () => {
+    box.replaceChildren(...UNITS.map(([u, , tip]) => {
+      const bar = h('div', { class: 'un-bar', style: `width:${vals[u]}${u}` }, h('span', {}, `${vals[u]}${u}`));
+      const px = h('span', { class: 'small muted mono' });
+      const row = h('div', { class: 'un-row', style: big ? 'font-size:24px' : '' },
+        h('label', { class: 'small un-lab' }, h('input', { type: 'number', value: vals[u], min: 0, max: 400, style: 'width:64px', 'aria-label': `width in ${u}`, onchange: (e) => ((vals[u] = Number(e.target.value) || 0), draw()) }), ` ${u}`),
+        h('div', { class: 'un-track' }, bar), px, h('p', { class: 'small muted un-tip' }, tip));
+      requestAnimationFrame(() => (px.textContent = `= ${Math.round(bar.getBoundingClientRect().width)}px`));
+      return row;
+    }));
+  };
+  draw();
+  return h('div', {}, h('p', { class: 'small muted' }, 'Each bar sets width in a different unit. The number on the right is how wide it really is on your screen right now.'),
+    h('label', { class: 'small' }, h('input', { type: 'checkbox', onchange: (e) => ((big = e.target.checked), draw()) }), ' Big text (font-size: 24px on each row): watch em change but rem stay the same'), box);
+}
+
 function positionTab() {
   const v = { position: 'relative', top: 20, left: 30 };
   const stage = h('div', { class: 'ps-stage', tabindex: 0, 'aria-label': 'Example page, scrolls' });
@@ -272,7 +370,11 @@ export function lab() {
       ['🎯 Challenges', () => panel('🎯 Layout challenges', challenges())],
       ['📱 Responsive', () => panel('📱 Responsive pages with media queries', responsive())],
       ['📦 Box model', () => panel('📦 The box model: margin, border, padding', boxModel())],
+      ['🗺 Grid areas', () => panel('🗺 Grid areas: name the parts of a page', gridAreasTab())],
+      ['✨ Transitions', () => panel('✨ CSS transitions: smooth changes', transitionTab())],
       ['📍 Position', () => panel('📍 CSS position: static, relative, absolute, fixed, sticky', positionTab())],
+      ['🧷 Order', () => panel('🧷 order and align-self: move one box', orderTab())],
+      ['📏 Units', () => panel('📏 CSS units: px, %, em, rem, vw, ch', unitsTab())],
     ]),
     h('details', { class: 'card' }, h('summary', {}, '📖 What the properties do'), h('table', { class: 'grid-table small' }, [
       ['flex-direction', 'Which way the boxes go: in a row or a column (or reversed).'],

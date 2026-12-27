@@ -197,11 +197,51 @@ function tableTab() {
     text, out);
 }
 
+// 🚦 Status codes game: read what happened and pick the code the server would send back. The score
+// and best streak stay for the session.
+const STATUS_GAME = [
+  ['You open the school timetable page and it loads.', 200, [200, 404, 500]],
+  ['You POST a new student and the server makes them.', 201, [200, 201, 400]],
+  ['You type /api/studnets by mistake.', 404, [400, 404, 405]],
+  ['You ask for the private marks without a token.', 401, [401, 404, 500]],
+  ['You send JSON with a missing closing bracket.', 400, [400, 401, 500]],
+  ['The server code crashes while answering you.', 500, [404, 405, 500]],
+  ['You try DELETE on an address that only allows GET.', 405, [400, 405, 401]],
+  ['You delete a student and the server sends nothing back.', 204, [200, 204, 404]],
+  ['An old page address now points to a new one.', 301, [301, 404, 200]],
+  ['You are signed in but not allowed to see the staff page.', 403, [401, 403, 404]],
+];
+const EXTRA_CODES = { 301: ['Moved Permanently', 'The page has a new address; the browser follows it.'], 403: ['Forbidden', 'The server knows who you are, but you may not do this.'] };
+function statusTab() {
+  const box = h('div', { 'aria-live': 'polite' });
+  let score = 0;
+  let streak = 0;
+  let order = [];
+  const next = () => {
+    if (!order.length) order = [...STATUS_GAME].sort(() => Math.random() - 0.5);
+    const [what, code, opts] = order.pop();
+    const info = (c) => STATUS[c] || EXTRA_CODES[c];
+    const result = h('p', { class: 'small' });
+    const buttons = opts.map((c) => h('button', { class: 'btn', type: 'button', onclick: () => {
+      for (const b of buttons) b.disabled = true;
+      buttons[opts.indexOf(code)].classList.add('ok');
+      if (c === code) { score++; streak++; best('status-codes', streak); result.textContent = `✓ ${code} ${info(code)[0]}: ${info(code)[1]}`; }
+      else { streak = 0; buttons[opts.indexOf(c)].classList.add('bad'); result.textContent = `✗ It is ${code} ${info(code)[0]}: ${info(code)[1]}`; }
+      tally.textContent = `Score ${score} · streak ${streak}`;
+    } }, h('b', { class: 'mono' }, String(c)), ` ${info(c)[0]}`));
+    const tally = h('p', { class: 'small muted' }, `Score ${score} · streak ${streak}`);
+    box.replaceChildren(h('p', {}, what), h('div', { class: 'sc-opts' }, buttons), result, tally, h('button', { class: 'btn small', type: 'button', onclick: next }, 'Next ›'));
+  };
+  next();
+  return panel('🚦 Which status code?', h('p', { class: 'small muted' }, '2xx means it worked, 3xx means look somewhere else, 4xx means the request was wrong, and 5xx means the server went wrong.'), box);
+}
+
 export function lab() {
   return labTabs([
     ['📡 Requests', requestTab],
     ['🧾 JSON', jsonTab],
     ['📋 Table', tableTab],
     ['🧪 Tests', testsTab],
+    ['🚦 Status codes', statusTab],
   ]);
 }

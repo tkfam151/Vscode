@@ -3,7 +3,7 @@
 // common errors in plain English.
 import { h } from './assignments.js';
 import { panel } from './labs.js';
-import { tracePy } from './py-eval.js';
+import { tracePy, evalPy } from './py-eval.js';
 
 const EXAMPLES = {
   'Divide': ['text', ['5', 'abc', '0'], `try:
@@ -112,6 +112,39 @@ function runner() {
     h('div', { class: 'row' }, h('label', { class: 'small' }, label, val), h('button', { class: 'btn small', type: 'button', onclick: run }, '▶ Run')), chips, out);
 }
 
+const TEST_FN = `def grade(mark):
+    if mark >= 80:
+        return 'A'
+    if mark >= 60:
+        return 'B'
+    return 'C'`;
+const TESTS = "assert grade(95) == 'A'\nassert grade(80) == 'A'\nassert grade(79) == 'B'\nassert grade(60) == 'B'\nassert grade(59) == 'C'\nassert grade(0) == 'C'\nassert grade(100) == 'A+'";
+
+function unitTests() {
+  const code = h('textarea', { class: 'mono', rows: 7, spellcheck: false, 'aria-label': 'Your function' });
+  const tests = h('textarea', { class: 'mono', rows: 7, spellcheck: false, 'aria-label': 'Your tests, one assert per line' });
+  code.value = TEST_FN;
+  tests.value = TESTS;
+  const out = h('div', { 'aria-live': 'polite' });
+  const run = async () => {
+    const lines = tests.value.split('\n').map((s) => s.trim()).filter(Boolean);
+    out.replaceChildren(h('p', { class: 'muted small' }, 'Running Python…'));
+    try {
+      const res = await evalPy(code.value, lines);
+      const passed = res.filter((r) => !r.error).length;
+      out.replaceChildren(
+        h('p', { class: passed === lines.length ? 'ok-line' : 'error' }, `${passed} of ${lines.length} tests passed.`),
+        h('table', { class: 'grid-table small' }, lines.map((l, i) => h('tr', {}, h('td', {}, res[i].error ? '✗' : '✓'), h('td', { class: 'mono' }, l), h('td', { class: res[i].error ? 'error' : 'ok-line' }, res[i].error ? (res[i].error.startsWith('AssertionError') ? 'Failed: the answer was different' : res[i].error) : 'Passed')))),
+      );
+    } catch (e) {
+      out.replaceChildren(h('p', { class: 'error' }, e.message));
+    }
+  };
+  run();
+  return panel('🧪 Test your own function', h('p', { class: 'small muted' }, 'Write a function, then one assert per line to test it. Good tests check normal values and the boundaries (79 and 80 here). The last test fails on purpose: change it, or change the function, and run again.'),
+    code, h('label', { class: 'small' }, 'Tests, one per line'), tests, h('button', { class: 'btn small', type: 'button', onclick: run }, '▶ Run the tests'), out);
+}
+
 export function lab() {
-  return h('div', {}, runner(), panel('📖 Common errors in plain English', h('table', { class: 'grid-table small' }, ERRORS.map(([n, t]) => h('tr', {}, h('td', { class: 'mono' }, n), h('td', {}, t))))));
+  return h('div', {}, runner(), unitTests(), panel('📖 Common errors in plain English', h('table', { class: 'grid-table small' }, ERRORS.map(([n, t]) => h('tr', {}, h('td', { class: 'mono' }, n), h('td', {}, t))))));
 }

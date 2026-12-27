@@ -717,3 +717,38 @@ export function sitemapCheck(pages, home = 'index.html') {
   for (const [p, links] of Object.entries(pages)) if (!seen.has(p)) for (const to of links) if (!(to in pages)) broken.push([p, to]);
   return { reached: [...seen], orphans: Object.keys(pages).filter((p) => !seen.has(p)), broken };
 }
+
+/** Joins two tables (arrays of rows) on a column each: kind INNER, LEFT or RIGHT. Missing sides are null. */
+export function sqlJoin(left, right, li, ri, kind = 'INNER') {
+  const out = [];
+  const nl = left[0]?.length ?? 0;
+  const nr = right[0]?.length ?? 0;
+  const usedR = new Set();
+  for (const l of left) {
+    const ms = right.filter((r) => r[ri] === l[li]);
+    ms.forEach((r) => usedR.add(r));
+    if (ms.length) for (const r of ms) out.push([...l, ...r]);
+    else if (kind === 'LEFT') out.push([...l, ...Array(nr).fill(null)]);
+  }
+  if (kind === 'RIGHT') return [...out, ...right.filter((r) => !usedR.has(r)).map((r) => [...Array(nl).fill(null), ...r])];
+  return out;
+}
+
+/**
+ * SQL GROUP BY for the joins lab: rows grouped on column `by`, each group's COUNT, SUM and AVG of
+ * column `num`, and whether it passes HAVING (a test on the group, or none). Groups come A to Z.
+ */
+export function sqlGroup(rows, by, num, having = null) {
+  const groups = new Map();
+  for (const r of rows) {
+    if (!groups.has(r[by])) groups.set(r[by], []);
+    groups.get(r[by]).push(r);
+  }
+  return [...groups.keys()].sort((a, b) => String(a).localeCompare(String(b))).map((key) => {
+    const members = groups.get(key);
+    const sum = members.reduce((t, r) => t + r[num], 0);
+    const g = { key, rows: members, count: members.length, sum, avg: Math.round((sum / members.length) * 10) / 10 };
+    g.kept = having ? having(g) : true;
+    return g;
+  });
+}

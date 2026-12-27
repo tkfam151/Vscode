@@ -208,3 +208,26 @@ test('validation, page speed and sitemaps', async () => {
   assert.deepEqual(s.broken, [['shop.html', 'cart.html'], ['old.html', 'gone.html']]);
   assert.equal(s.reached.length, 3);
 });
+
+test('sql joins', async () => {
+  const { sqlJoin } = await import('../docs/js/lab-kit.js');
+  const S = [[1, 'Ploy'], [2, 'Sam'], [3, 'Aiko']];
+  const C = [[1, 'Robotics'], [3, 'Chess'], [3, 'Coding'], [5, 'Drama']];
+  assert.equal(sqlJoin(S, C, 0, 0, 'INNER').length, 3);
+  const left = sqlJoin(S, C, 0, 0, 'LEFT');
+  assert.equal(left.length, 4);
+  assert.deepEqual(left.find((r) => r[0] === 2), [2, 'Sam', null, null]);
+  const right = sqlJoin(S, C, 0, 0, 'RIGHT');
+  assert.equal(right.length, 4);
+  assert.deepEqual(right.at(-1), [null, null, 5, 'Drama']);
+});
+
+test('sql group by', async () => {
+  const { sqlGroup } = await import('../docs/js/lab-kit.js');
+  const rows = [['Ploy', 'Blue', 12], ['Sam', 'Red', 7], ['Aiko', 'Blue', 9], ['Ben', 'Green', 4]];
+  const g = sqlGroup(rows, 1, 2);
+  assert.deepEqual(g.map((x) => [x.key, x.count, x.sum]), [['Blue', 2, 21], ['Green', 1, 4], ['Red', 1, 7]]);
+  assert.equal(g[0].avg, 10.5);
+  const h = sqlGroup(rows, 1, 2, (x) => x.count > 1);
+  assert.deepEqual(h.filter((x) => x.kept).map((x) => x.key), ['Blue']);
+});

@@ -81,20 +81,26 @@ Skipped: a functions lab (the recursion view and memory diagrams already show ca
 
 51. 🧩 Classes lab (labclasses). 52. 🔐 Input validation lab (labvalidate). 53. 🤔 Truthy and falsy tab in the types lab (SQL UPDATE and DELETE were already in the SQL playground). 54. 🌐 Web page speed lab (labpagespeed). 55. ✅ assert example in the exceptions lab. 56. 📍 CSS position tab in the CSS layout lab. 57. 🔀 Sort by key tab in the lists lab (two's complement was already in the number bases lab). 58. 🗺 Sitemap checker lab (labsitemap). 59. 📝 Docstrings tab in the strings lab. 60. 🎲 random module tab in the loops lab.
 
+## Done Dec 14 (61 to 70, merged Dec 27)
+
+61. 🧮 Functions and scope tab (classes lab). 62. 🔗 SQL joins lab (labjoins). 63. 🗺 Grid areas tab and 64. ✨ Transitions tab (CSS layout lab). 65. 📦 Tuples tab and 66. ⚡ Comprehensions tab (lists lab). 67. 🔢 enumerate and zip tab (loops lab). 68. 🧮 Counting tab (dictionaries lab). 69. 🗂 JSON and CSV panel (files lab). 70. 🧪 Test your own function panel (exceptions lab).
+Skipped as already in ClassCode: search race (sorting and searching lab), file size calculator (pictures, sound and text lab), colour contrast (web colours lab), password strength (ciphers lab), pseudocode (pseudocode runner), character sets (pictures, sound and text lab), trace tables (quiz type), packet switching (network lab), keyboard events (events lab).
+
+## Done Dec 27 (71 to 80)
+
+71. 🔁 while loops tab (loops lab). 72. 🧷 order and align-self tab (CSS layout lab). 73. 🗃 GROUP BY and HAVING panel (SQL joins lab). 74. 🌳 Inheritance tab (classes lab). 75. 📏 CSS units tab (CSS layout lab). 76. 🚦 Status codes game (HTTP lab). 77. 📱 Viewport meta tag panel (HTML tree lab). 78. 🧮 math module tab (types lab). 79. 🎛 CSS variables panel (web colours lab). 80. 🔁 Recursion or a loop? panel (recursion lab).
+
+Skipped as already in ClassCode: the input() pitfalls quiz (the casting tab covers it) and salted hashing (the hashing lab has it). CSS units and CSS variables took their places.
+
 ## Next, best first
 
-61. 🧮 **Functions and scope tab**: local and global variables drawn as boxes, and what return gives back.
-62. 🔎 **Linear vs binary search race**: same list, count the comparisons side by side.
-63. 🗄 **SQL JOIN picture**: two tables with lines between matching rows for INNER and LEFT JOIN.
-64. 🖼 **Image file size calculator**: width × height × colour depth, and sound sample rate × bits × seconds.
-65. 🧱 **CSS grid areas tab**: name areas and see the page layout change.
-66. ♿ **Colour contrast checker**: two colours, the contrast ratio and whether it passes for text.
-67. 🔐 **Password strength meter**: length, character sets and time to guess by brute force.
-68. 📦 **Python tuples and unpacking tab** in the lists lab.
-69. 🧭 **Pseudocode to Python flashcards**: exam pseudocode lines and the Python they become.
-70. 🌍 **Character sets lab**: ASCII and Unicode codes for any text, and bits per character.
-71. 🧾 **Trace table builder**: step a short program and fill the trace table, then check it.
-72. 📡 **Packet switching race**: one message split into packets taking different routes.
-73. 🗂 **JSON vs CSV tab** in the files lab: the same data both ways.
-74. 🕹 **Keyboard events playground**: keydown key and code for anything you press.
-75. 🧪 **Unit tests for your own function**: write assert lines and see which pass.
+81. 🧵 **String methods race** in the strings lab: split, join, strip, replace, find on one sentence.
+82. 🗓 **Dates and times in Python**: datetime, days between two dates, and formatting.
+83. 🧾 **HTML tables builder**: rows, columns, th, colspan, and how screen readers read them.
+84. 📦 **Python modules and import tab**: import, from … import, as, and your own module file.
+85. 🧪 **Unit test with pytest-style output** in the exceptions lab: several tests, a summary line.
+86. 🖼 **Images on the web**: alt text, width and height, lazy loading, and file size.
+87. 🗝 **Dictionary of lists tab**: a class register, adding and looking up marks.
+88. 🔒 **HTTPS padlock explainer**: what the browser checks before it shows the lock.
+89. 🧭 **CSS pseudo-classes**: :hover, :focus, :nth-child and :not in the selectors game.
+90. 🧰 **Browser developer tools tour**: Elements, Console and Network, as a guided picture.

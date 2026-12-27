@@ -212,6 +212,7 @@ export const FEATURES = [
   ['labfiles', '🗂 Lab: files', 'open, write, append and read on a pretend file, stepped through with what the file holds after each line.'],
   ['labclasses', '🧩 Lab: classes and objects', 'Objects made from a class in real Python, stepped through with each object’s attributes, and a what-does-it-print quiz.'],
   ['labsql', '🗃 Lab: SQL playground', 'Query sample tables, with challenges, and a pretend login to break with SQL injection and then fix.'],
+  ['labjoins', '🔗 Lab: SQL joins', 'INNER, LEFT and RIGHT JOIN on two small tables, with matching rows lit and NULLs shown.'],
   ['labdatasci', '📊 Lab: data lab', 'CSV data as a table, summaries and charts, and Python to explore it.'],
   ['spritemaker', '👾 Sprite maker', 'Pixel-art sprites with animation frames, saved as PNG, sprite sheet or Python game-kit code (in the CS labs).'],
   ['labgit', '🌿 Lab: Git playground', 'A pretend terminal for real Git commands: commits, branches, merges and conflicts drawn as you go, with challenges.'],
