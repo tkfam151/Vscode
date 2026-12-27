@@ -15,5 +15,5 @@ export function groupBar({ S, t }) {
   return `<div class="friends" role="radiogroup" aria-label="${t('group')}">${Array.from({ length: S.group }, (_, i) => i + 1).map((n) => `<button role="radio" data-do="friend" data-v="${n}" aria-checked="${n === S.who}" aria-label="${t('friend')(n)}">${n}</button>`).join('')}${S.group < MAX_FRIENDS ? `<button class="more" data-do="addFriend" aria-label="${t('addFriend')}">+</button>` : ''}<button class="x2" data-do="alone" aria-label="${t('alone')}">×</button></div>`;
 }
 /** Together or separately, with what each one pays. */
-export const payHow = ({ S, t, both }) => `<h2>${both('payHow')}</h2><ul class="each">${friends(S.cart).map((n) => `<li><span>${t('friend')(n)}</span><b class="num">${baht(cartTotal(S.shop, dishesOf(S.cart, n)))}</b></li>`).join('')}</ul>
-  <button class="issue" data-do="payAll">${both('together')}<strong class="num">${baht(cartTotal(S.shop, S.cart))}</strong></button><button class="grey" data-do="payApart">${both('apart')}</button><button class="quiet" data-do="here">${esc(t('back'))}</button>`;
+export const payHow = ({ S, t, both, total }) => `<h2>${both('payHow')}</h2><ul class="each">${friends(S.cart).map((n) => `<li><span>${t('friend')(n)}</span><b class="num">${baht(cartTotal(S.shop, dishesOf(S.cart, n)))}</b></li>`).join('')}</ul>
+  <button class="issue" data-do="payAll">${both('together')}<strong class="num">${baht(total)}</strong></button><button class="grey" data-do="payApart">${both('apart')}</button><button class="quiet" data-do="here">${esc(t('back'))}</button>`;
