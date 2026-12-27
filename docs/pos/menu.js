@@ -53,6 +53,9 @@ const itsPic = (raw, en) => (typeof raw.pic === 'string' ? (PICS.includes(raw.pi
 const PHOTO = /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/;
 const text = (v) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, 60) : '');
 
+/** How many portions are left: null is no limit, which is how every dish starts. */
+export const portions = (v) => (v === null || v === undefined || v === '' || !Number.isFinite(Number(v)) ? null : Math.min(999, Math.max(0, Math.floor(Number(v)))));
+
 /** One dish or extra as staff typed it, or as it comes from a saved copy: only known parts, safe values. null = unusable. */
 export function clean(raw, kind, cats = CATEGORIES) {
   const id = typeof raw?.id === 'string' && /^[\w-]{1,24}$/.test(raw.id) ? raw.id : '';
@@ -63,7 +66,7 @@ export function clean(raw, kind, cats = CATEGORIES) {
     photo: typeof raw.photo === 'string' && raw.photo.length < 400000 && PHOTO.test(raw.photo) ? raw.photo : '' };
   if (kind === 'extra') return out;
   if (!cats.some((c) => c.id === raw.cat)) return null;
-  return { ...out, cat: raw.cat, noodles: raw.noodles === true, extras: raw.extras === true, star: raw.star === true };
+  return { ...out, cat: raw.cat, noodles: raw.noodles === true, extras: raw.extras === true, star: raw.star === true, left: portions(raw.left) };
 }
 
 /** One dish type: its names, and whether customers see it. */
@@ -122,18 +125,30 @@ export const addLine = (cart, line) => {
   return cart.some((l) => lineKey(l) === lineKey(line)) ? cart.map((l) => (lineKey(l) === lineKey(line) ? { ...l, qty: l.qty + qty } : l)) : [...cart, { ...line, qty }];
 };
 export const changeQty = (cart, key, by) => (by > 0 && cartCount(cart) >= MAX_QTY ? cart : cart.map((l) => (lineKey(l) === key ? { ...l, qty: l.qty + by } : l)).filter((l) => l.qty > 0));
-/** Drops what can't be ordered any more, after staff sold a dish out or removed it. */
+export const soldOut = (item) => item.off || item.left === 0;
+/** How many more of a dish fit: on the ticket, and of what the kitchen has left. */
+export const roomFor = (menu, cart, id) => {
+  const { left } = itemById(menu, id);
+  const room = MAX_QTY - cartCount(cart);
+  return left === null ? room : Math.min(room, left - cartCount(cart.filter((l) => l.id === id)));
+};
+/** Takes the dishes of an order off what's left, or with `back` puts them there again after it was cancelled. */
+export const sell = (menu, lines, back) => ({ ...menu, items: menu.items.map((i) => {
+  const n = cartCount(lines.filter((l) => l.id === i.id));
+  return i.left === null || !n ? i : { ...i, left: portions(back ? i.left + n : i.left - n) };
+}) });
+/** Drops what can't be ordered any more, after staff sold a dish out or removed it, and what the kitchen has no portions for. */
 export const usable = (menu, cart) => (Array.isArray(cart) ? cart : []).filter((l) => {
   const item = l && itemById(menu, l.id);
-  return item && !item.off && !menu.cats.find((c) => c.id === item.cat)?.off && l.qty > 0 && Array.isArray(l.extras) && l.extras.every((e) => menu.extras.some((x) => x.id === e && !x.off));
-});
+  return item && !soldOut(item) && !menu.cats.find((c) => c.id === item.cat)?.off && l.qty > 0 && Array.isArray(l.extras) && l.extras.every((e) => menu.extras.some((x) => x.id === e && !x.off));
+}).reduce((out, l) => addLine(out, { ...l, qty: Math.min(l.qty, roomFor(menu, out, l.id)) }), []);
 
 /** The next ticket number on this device: starts again at 1 each day. */
 export const nextNumber = (orders, day) => (orders.reduce((n, o) => (o.day === day ? Math.max(n, o.n) : n), 0) % 999) + 1;
 /** What goes on a ticket: names and prices as they are now, so a later menu change can't alter it. */
 export const ticketLines = (menu, cart) => cart.map((l) => {
   const item = itemById(menu, l.id);
-  return { id: item.id, qty: l.qty, each: unitPrice(menu, l), en: item.en, th: item.th, noteEn: choices(menu, l, 'en'), noteTh: choices(menu, l, 'th') };
+  return { id: item.id, qty: l.qty, each: unitPrice(menu, l), en: item.en, th: item.th, ja: item.ja, noteEn: choices(menu, l, 'en'), noteTh: choices(menu, l, 'th') };
 });
 
 export const baht = (n) => `฿${n.toLocaleString('en-US')}`;

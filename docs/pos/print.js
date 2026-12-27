@@ -26,9 +26,16 @@ export const TICKET_CSS = `
 .tk .sum{display:flex;justify-content:space-between;align-items:baseline;font-weight:800;font-size:1.16em;padding-top:.5em}
 .tk .sum b{font-size:1.45em}
 .tk .row{display:flex;justify-content:space-between;gap:1em;font-size:.86em}
-.tk .stub{border-top:.13em dashed #000;margin-top:1.1em;padding:.8em 0 .3em}
-.tk .stub p{font-weight:700}
-.tk .stub .no{font-size:3.4em}
+.tk .title{font-weight:800;font-size:1.5em;margin-top:.45em}
+.tk .top{display:flex;justify-content:space-between;align-items:center;text-align:right;font-weight:700}
+.tk .top .no{font-size:3.6em}
+.tk .top span{display:block;font-size:1.12em}
+.tk .dish{border:solid #000;border-width:.14em 0;margin-top:.35em;padding:.55em 0 .6em}
+.tk .dish strong{display:block;font-weight:800;font-size:2em;line-height:1.16}
+.tk .dish span{display:block;font-size:1.25em;font-weight:600}
+.tk .dish em{display:block;font-style:normal;font-size:1.12em;padding-top:.25em}
+.tk .end{font-size:.95em;font-weight:700;padding-top:.7em}
+.cutline{border:0;border-top:.14em dashed #000;margin:1em 0}
 @media print{.tk .mode{background:none;color:#000;border:.12em solid #000}}`;
 
 const when = (o) => new Date(o.at).toLocaleString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
@@ -41,23 +48,38 @@ const PAID = {
   test: ['TEST TICKET: NOT PAID', 'ตั๋วทดสอบ ไม่มีการจ่ายเงินจริง'], wait: ['STAFF: CHECK THE PAYMENT', 'พนักงาน: ตรวจการจ่ายเงินก่อน'],
   due: ['NOT PAID YET', 'ยังไม่ได้จ่ายเงิน'], paid: ['PAID', 'จ่ายแล้ว'], void: ['CANCELLED', 'ยกเลิกแล้ว'],
 };
-const isTest = (o) => !o.state || o.state === 'test';
 const paidWords = (o) => PAID[o.state === 'wait' && o.way === 'cash' ? 'due' : o.state] || PAID.test;
 const changeWords = (o) => (o.owed ? 'STAFF: GIVE THE CHANGE / พนักงาน: ให้เงินทอน' : 'Change / เงินทอน');
 const MEMBER = 'Member points / แต้มสมาชิก';
-const KEEP = { en: 'Keep this. Your number is', th: 'เก็บส่วนนี้ไว้ หมายเลขของคุณคือ', ja: 'この控えをお持ちください。番号は' };
+const AGAIN = 'PRINTED AGAIN / พิมพ์ซ้ำ';
+const TITLE = 'RECEIPT / ใบเสร็จ';
+const TAX = 'Not a tax invoice / ไม่ใช่ใบกำกับภาษี';
+const THANKS = { en: 'Thank you! Please keep this.', th: 'ขอบคุณ กรุณาเก็บใบนี้ไว้', ja: 'ありがとうございます。この控えをお持ちください。' };
+const thanks = (o) => THANKS[o.lang] || THANKS.en;
 
-/** The ticket, for staff: always English and Thai. On paper it also has a small part the customer keeps. */
-export function ticketHtml(o, { stub = false, again = false, logo = 'logo.png' } = {}) {
+/** One small ticket for each dish: two bowls are two tickets, and the extras are on the ticket of their dish. */
+export const itemsOf = (o) => o.lines.flatMap((l) => Array.from({ length: l.qty }, () => l)).map((l, i, all) => ({ l, at: `${i + 1}/${all.length}` }));
+const names = (l) => [l.th !== l.en && l.th, l.ja !== l.en && l.ja].filter(Boolean);
+const notes = (l) => [l.noteEn, l.noteTh !== l.noteEn && l.noteTh].filter(Boolean);
+
+/** The small ticket that goes to staff: the number, the dish and what's in it. Always English and Thai. */
+export const itemHtml = (o, { l, at }, again = false) => `<div class="tk" lang="en"><div class="top"><p class="no">${no(o)}</p><div><span>${LABEL[o.mode]}</span><span>${at}</span></div></div>
+    <div class="dish"><strong>${esc(l.en)}</strong>${names(l).map((x) => `<span>${esc(x)}</span>`).join('')}${notes(l).map((x) => `<em>${esc(x)}</em>`).join('')}</div>
+    <p class="tst">${paidWords(o).join('<br/>')}</p>${again ? `<p class="again">${AGAIN}</p>` : ''}<p class="row"><span>${when(o)}</span><span>MENDOWA</span></p></div>`;
+
+/** The receipt, which the customer keeps: every dish, the prices and how it was paid. */
+export function receiptHtml(o, { again = false, logo = 'logo.png' } = {}) {
   return `<div class="tk" lang="en">${logo ? `<img src="${logo}" alt="Mendowa" width="414" height="420"/>` : '<p class="name">MENDOWA</p>'}
-    <p class="tst">${paidWords(o).join('<br/>')}</p>${again ? '<p class="again">PRINTED AGAIN / พิมพ์ซ้ำ</p>' : ''}
+    <p class="title">${TITLE}</p><p class="tst">${paidWords(o).join('<br/>')}</p>${again ? `<p class="again">${AGAIN}</p>` : ''}
     <p class="no">${no(o)}</p><p class="mode">${LABEL[o.mode]}</p>
-    <ul>${o.lines.map((l) => `<li><b>${l.qty}×</b><div><strong>${esc(l.en)}</strong>${l.th && l.th !== l.en ? `<span>${esc(l.th)}</span>` : ''}${l.noteEn ? `<span>${esc(l.noteEn)}</span>` : ''}${l.noteTh && l.noteTh !== l.noteEn ? `<span>${esc(l.noteTh)}</span>` : ''}</div><div>${baht(l.qty * l.each)}</div></li>`).join('')}</ul>
+    <ul>${o.lines.map((l) => `<li><b>${l.qty}×</b><div><strong>${esc(l.en)}</strong>${l.th && l.th !== l.en ? `<span>${esc(l.th)}</span>` : ''}${notes(l).map((x) => `<span>${esc(x)}</span>`).join('')}</div><div>${baht(l.qty * l.each)}</div></li>`).join('')}</ul>
     <p class="sum"><span>Total / รวม</span><b>${baht(o.total)}</b></p>
     <p class="row"><span>${LABEL[o.way]}</span>${o.cashIn ? `<span>${baht(o.cashIn)}</span>` : ''}</p>${o.change ? `<p class="row"${o.owed ? ' style="font-weight:800"' : ''}><span>${changeWords(o)}</span><span>${baht(o.change)}</span></p>` : ''}${o.member ? `<p class="row"><span>${MEMBER}</span></p>` : ''}
-    <p class="row"><span>${when(o)}</span><span>classcode.net/pos</span></p>
-    ${stub ? `<div class="stub"><p>${KEEP[o.lang] || KEEP.en}</p><p class="no">${no(o)}</p>${isTest(o) ? '<p class="row" style="justify-content:center">TEST / ทดสอบ</p>' : ''}</div>` : ''}</div>`;
+    <p class="row"><span>${when(o)}</span><span>${esc(o.key || '')}</span></p><p class="row"><span>${TAX}</span></p>
+    <p class="end">${thanks(o)}</p></div>`;
 }
+/** Everything that comes out for one order, in this order: the small tickets, then the receipt. */
+export const piecesHtml = (o, more = {}) => [...itemsOf(o).map((x) => itemHtml(o, x, more.again)), receiptHtml(o, more)];
 
 // ---- the browser's print window ----
 function printWindow(o, paper, again) {
@@ -65,9 +87,15 @@ function printWindow(o, paper, again) {
   const p = PAPERS[paper];
   box.style.width = `${p.wide}mm`;
   box.style.fontSize = `${p.wide / 24}mm`;
-  box.innerHTML = ticketHtml(o, { stub: true, again });
-  const tall = Math.ceil((box.offsetHeight * 25.4) / 96) + 8; // as long as the ticket, so a roll doesn't feed a whole empty page
-  document.getElementById('page-size').textContent = paper === 'a4' ? '@page{size:A4;margin:12mm}' : `@page{size:${p.page} ${Math.max(tall, 90)}mm;margin:3mm 0 0}`;
+  const pieces = piecesHtml(o, { again });
+  // each piece is a page of its own length, so a receipt printer cuts between them. Where the browser can't mix
+  // lengths, or on A4, they come out as one strip with lines to tear along.
+  const apart = paper !== 'a4' && globalThis.CSS?.supports?.('page', 'p0');
+  box.innerHTML = apart ? pieces.map((x, i) => `<section style="page:p${i}${i ? ';break-before:page' : ''}">${x}</section>`).join('') : pieces.join('<hr class="cutline">');
+  const long = (el) => Math.ceil((el.offsetHeight * 25.4) / 96) + 8; // as long as the ticket, so a roll doesn't feed a whole empty page
+  document.getElementById('page-size').textContent = paper === 'a4' ? '@page{size:A4;margin:12mm}'
+    : apart ? [...box.children].map((el, i) => `@page p${i}{size:${p.page} ${Math.max(long(el), 45)}mm;margin:3mm 0 0}`).join('')
+      : `@page{size:${p.page} ${Math.max(long(box), 90)}mm;margin:3mm 0 0}`;
   print();
 }
 
@@ -113,9 +141,13 @@ export async function ticketDots(o, dots, again) {
   const logo = new Image();
   logo.src = 'logo.png';
   await logo.decode().catch(() => {});
+  return [...itemsOf(o).map((x) => draw(o, dots, again, logo, x)), draw(o, dots, again, logo)];
+}
+/** One piece: the small ticket of `item`, or the receipt when there is none. */
+function draw(o, dots, again, logo, item) {
   const em = dots / 24;
   const edge = em * 0.4;
-  const c = Object.assign(document.createElement('canvas'), { width: dots, height: Math.ceil(em * (46 + o.lines.length * 14)) });
+  const c = Object.assign(document.createElement('canvas'), { width: dots, height: Math.ceil(em * (item ? 50 : 46 + o.lines.length * 14)) });
   const g = c.getContext('2d', { willReadFrequently: true });
   g.fillStyle = '#fff';
   g.fillRect(0, 0, c.width, c.height);
@@ -133,50 +165,69 @@ export async function ticketDots(o, dots, again) {
   const dash = () => { g.lineWidth = em * 0.12; g.setLineDash([em * 0.45, em * 0.3]); g.beginPath(); g.moveTo(edge, y); g.lineTo(dots - edge, y); g.stroke(); g.setLineDash([]); };
   const sides = (left, right, opt) => { const end = text(left, { ...opt, align: 'left', wide: dots * 0.6 }); text(right, { ...opt, align: 'right' }); y = end; };
 
-  if (logo.naturalWidth) { const w = em * 6.4; const h = (w * logo.naturalHeight) / logo.naturalWidth; g.drawImage(logo, (dots - w) / 2, y, w, h); y += h; } else y = text('MENDOWA', { size: 2, weight: 800 });
-  y += em * 0.6;
-  const boxTop = y;
-  y = text(paidWords(o)[0], { size: 0.9, weight: 700, top: y + em * 0.25 });
-  y = text(paidWords(o)[1], { size: 0.9, weight: 700 }) + em * 0.25;
-  g.lineWidth = em * 0.13;
-  g.strokeRect(edge, boxTop, dots - 2 * edge, y - boxTop);
-  y += em * 0.5;
-  if (again) y = text('PRINTED AGAIN / พิมพ์ซ้ำ', { weight: 700 });
-  y = text(no(o), { size: 5.6, weight: 800, step: 1.08 });
-  g.fillRect(0, y, dots, em * 2.2);
-  g.fillStyle = '#fff';
-  text(LABEL[o.mode], { size: 1.32, weight: 700, top: y + em * 0.25 });
-  g.fillStyle = '#000';
-  y += em * 2.8;
-  dash();
-  y += em * 0.45;
-  for (const l of o.lines) {
-    const x = edge + em * 2.6;
+  const status = () => {
+    y += em * 0.5;
+    const from = y;
+    y = text(paidWords(o)[0], { size: 0.9, weight: 700, top: y + em * 0.25 });
+    y = text(paidWords(o)[1], { size: 0.9, weight: 700 }) + em * 0.25;
+    g.lineWidth = em * 0.13;
+    g.strokeRect(edge, from, dots - 2 * edge, y - from);
+    y += em * 0.5;
+    if (again) y = text(AGAIN, { weight: 700 });
+  };
+  const rule = () => { g.fillRect(edge, y, dots - 2 * edge, em * 0.14); y += em * 0.6; };
+  if (item) {
+    const { l, at } = item;
     const top = y;
-    const money = baht(l.qty * l.each);
-    font(1.1, 400);
-    const wide = dots - x - edge - g.measureText(money).width - em * 0.5;
-    text(`${l.qty}×`, { size: 1.35, weight: 700, align: 'left', top, step: 1.2 });
-    text(money, { size: 1.1, align: 'right', top });
-    y = text(l.en, { size: 1.15, weight: 700, align: 'left', x, wide, step: 1.25 });
-    for (const more of [l.th !== l.en && l.th, l.noteEn, l.noteTh !== l.noteEn && l.noteTh]) if (more) y = text(more, { size: 0.92, align: 'left', x, wide });
-    y = Math.max(y, top + em * 1.7) + em * 0.55;
+    y = text(no(o), { size: 3.6, weight: 800, step: 1.08, align: 'left' });
+    text(at, { size: 1.12, weight: 700, align: 'right', top: text(LABEL[o.mode], { size: 1.12, weight: 700, align: 'right', top: top + em * 0.5, x: dots * 0.4, wide: dots * 0.6 - edge }) });
+    y += em * 0.3;
+    rule();
+    y = text(l.en, { size: 2, weight: 800, step: 1.16 });
+    for (const x of names(l)) y = text(x, { size: 1.25, weight: 600 });
+    for (const x of notes(l)) y = text(x, { size: 1.12, top: y + em * 0.15 });
+    y += em * 0.5;
+    rule();
+    y -= em * 0.5;
+    status();
+    sides(when(o), 'MENDOWA', { size: 0.9 });
+    y += em * 0.3;
+  } else {
+  if (logo.naturalWidth) { const w = em * 6.4; const h = (w * logo.naturalHeight) / logo.naturalWidth; g.drawImage(logo, (dots - w) / 2, y, w, h); y += h; } else y = text('MENDOWA', { size: 2, weight: 800 });
+    y = text(TITLE, { size: 1.5, weight: 800, top: y + em * 0.4 });
+    status();
+    y = text(no(o), { size: 5.6, weight: 800, step: 1.08 });
+    g.fillRect(0, y, dots, em * 2.2);
+    g.fillStyle = '#fff';
+    text(LABEL[o.mode], { size: 1.32, weight: 700, top: y + em * 0.25 });
+    g.fillStyle = '#000';
+    y += em * 2.8;
+    dash();
+    y += em * 0.45;
+    for (const l of o.lines) {
+      const x = edge + em * 2.6;
+      const top = y;
+      const money = baht(l.qty * l.each);
+      font(1.1, 400);
+      const wide = dots - x - edge - g.measureText(money).width - em * 0.5;
+      text(`${l.qty}×`, { size: 1.35, weight: 700, align: 'left', top, step: 1.2 });
+      text(money, { size: 1.1, align: 'right', top });
+      y = text(l.en, { size: 1.15, weight: 700, align: 'left', x, wide, step: 1.25 });
+      for (const more of [l.th !== l.en && l.th, l.noteEn, l.noteTh !== l.noteEn && l.noteTh]) if (more) y = text(more, { size: 0.92, align: 'left', x, wide });
+      y = Math.max(y, top + em * 1.7) + em * 0.55;
+    }
+    dash();
+    y += em * 0.5;
+    const sumTop = y;
+    text('Total / รวม', { size: 1.16, weight: 800, align: 'left', top: sumTop + em * 0.35 });
+    y = text(baht(o.total), { size: 1.7, weight: 800, align: 'right', top: sumTop }) + em * 0.1;
+    sides(LABEL[o.way], o.cashIn ? baht(o.cashIn) : '', { size: 0.9 });
+    if (o.change) sides(changeWords(o), baht(o.change), { size: 0.9, weight: o.owed ? 800 : 400 });
+    if (o.member) sides(MEMBER, '', { size: 0.9 });
+    sides(when(o), o.key || '', { size: 0.9 });
+    y = text(TAX, { size: 0.9, align: 'left' });
+    y = text(thanks(o), { weight: 700, top: y + em * 0.7 }) + em * 0.3;
   }
-  dash();
-  y += em * 0.5;
-  const sumTop = y;
-  text('Total / รวม', { size: 1.16, weight: 800, align: 'left', top: sumTop + em * 0.35 });
-  y = text(baht(o.total), { size: 1.7, weight: 800, align: 'right', top: sumTop }) + em * 0.1;
-  sides(LABEL[o.way], o.cashIn ? baht(o.cashIn) : '', { size: 0.9 });
-  if (o.change) sides(changeWords(o), baht(o.change), { size: 0.9, weight: o.owed ? 800 : 400 });
-  if (o.member) sides(MEMBER, '', { size: 0.9 });
-  sides(when(o), 'classcode.net/pos', { size: 0.9 });
-  y += em * 1.2;
-  dash();
-  y += em * 0.8;
-  y = text(KEEP[o.lang] || KEEP.en, { weight: 700 });
-  y = text(no(o), { size: 3.4, weight: 800, step: 1.1 });
-  y = (isTest(o) ? text('TEST / ทดสอบ', { size: 0.9 }) : y) + em * 0.3;
 
   const high = Math.min(c.height, Math.ceil(y));
   const px = g.getImageData(0, 0, dots, high).data;
@@ -200,7 +251,9 @@ export function escpos({ row, high, bits }) {
 async function printUsb(o, paper, again) {
   const to = await findUsb();
   if (!to) throw new PrintError('eUsb');
-  const data = escpos(await ticketDots(o, PAPERS[paper].dots, again));
+  const pieces = (await ticketDots(o, PAPERS[paper].dots, again)).map(escpos); // each is cut off
+  const data = new Uint8Array(pieces.reduce((n, x) => n + x.length, 0));
+  pieces.reduce((n, x) => { data.set(x, n); return n + x.length; }, 0);
   let timer;
   const late = new Promise((_, no) => { timer = setTimeout(no, 12000, new PrintError('eReach')); }); // out of paper, lid open, off
   try {
@@ -239,7 +292,7 @@ async function printEpson(o, host, paper, again) {
 function printStar(o, paper, again, test) {
   saveSent({ n: o.n, day: o.day, test: test || null, at: Date.now() });
   const back = new URL('/pos/', location.origin).href;
-  location.href = starLink(ticketHtml(o, { stub: true, again, logo: '' }), TICKET_CSS, PAPERS[paper].dots, back);
+  location.href = starLink(piecesHtml(o, { again, logo: '' }).join('<hr class="cutline"/>'), TICKET_CSS, PAPERS[paper].dots, back);
   return new Promise((yes, fail) => {
     let left = false;
     const end = (run, x) => { clearTimeout(timer); removeEventListener('storage', heard); document.removeEventListener('visibilitychange', seen); run(x); };
