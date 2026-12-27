@@ -34,20 +34,29 @@ export const TICKET_CSS = `
 const when = (o) => new Date(o.at).toLocaleString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 const no = (o) => String(o.n).padStart(3, '0');
 const LABEL = {
-  dine_in: 'Eat here / ทานที่ร้าน', takeout: 'Takeaway / กลับบ้าน', cash: 'Pretend cash', qr: 'Pretend QR code', card: 'Pretend card',
+  dine_in: 'Eat here / ทานที่ร้าน', takeout: 'Takeaway / กลับบ้าน', cash: 'Cash / เงินสด', qr: 'PromptPay / พร้อมเพย์', card: 'Card / บัตร', truemoney: 'TrueMoney / ทรูมันนี่', touchngo: 'Touch ’n Go',
 };
+/** Whether it was paid, on the ticket: nothing here can see money arrive, so staff decide. */
+const PAID = {
+  test: ['TEST TICKET: NOT PAID', 'ตั๋วทดสอบ ไม่มีการจ่ายเงินจริง'], wait: ['STAFF: CHECK THE PAYMENT', 'พนักงาน: ตรวจการจ่ายเงินก่อน'],
+  due: ['NOT PAID YET', 'ยังไม่ได้จ่ายเงิน'], paid: ['PAID', 'จ่ายแล้ว'], void: ['CANCELLED', 'ยกเลิกแล้ว'],
+};
+const isTest = (o) => !o.state || o.state === 'test';
+const paidWords = (o) => PAID[o.state === 'wait' && o.way === 'cash' ? 'due' : o.state] || PAID.test;
+const changeWords = (o) => (o.owed ? 'STAFF: GIVE THE CHANGE / พนักงาน: ให้เงินทอน' : 'Change / เงินทอน');
+const MEMBER = 'Member points / แต้มสมาชิก';
 const KEEP = { en: 'Keep this. Your number is', th: 'เก็บส่วนนี้ไว้ หมายเลขของคุณคือ', ja: 'この控えをお持ちください。番号は' };
 
 /** The ticket, for staff: always English and Thai. On paper it also has a small part the customer keeps. */
 export function ticketHtml(o, { stub = false, again = false, logo = 'logo.png' } = {}) {
   return `<div class="tk" lang="en">${logo ? `<img src="${logo}" alt="Mendowa" width="414" height="420"/>` : '<p class="name">MENDOWA</p>'}
-    <p class="tst">TEST TICKET: NOT PAID<br/>ตั๋วทดสอบ ไม่มีการจ่ายเงินจริง</p>${again ? '<p class="again">PRINTED AGAIN / พิมพ์ซ้ำ</p>' : ''}
+    <p class="tst">${paidWords(o).join('<br/>')}</p>${again ? '<p class="again">PRINTED AGAIN / พิมพ์ซ้ำ</p>' : ''}
     <p class="no">${no(o)}</p><p class="mode">${LABEL[o.mode]}</p>
     <ul>${o.lines.map((l) => `<li><b>${l.qty}×</b><div><strong>${esc(l.en)}</strong>${l.th && l.th !== l.en ? `<span>${esc(l.th)}</span>` : ''}${l.noteEn ? `<span>${esc(l.noteEn)}</span>` : ''}${l.noteTh && l.noteTh !== l.noteEn ? `<span>${esc(l.noteTh)}</span>` : ''}</div><div>${baht(l.qty * l.each)}</div></li>`).join('')}</ul>
     <p class="sum"><span>Total / รวม</span><b>${baht(o.total)}</b></p>
-    <p class="row"><span>${LABEL[o.way]}</span><span>${baht(o.paid)}</span></p>${o.paid > o.total ? `<p class="row"><span>Change / เงินทอน</span><span>${baht(o.paid - o.total)}</span></p>` : ''}
+    <p class="row"><span>${LABEL[o.way]}</span>${o.cashIn ? `<span>${baht(o.cashIn)}</span>` : ''}</p>${o.change ? `<p class="row"${o.owed ? ' style="font-weight:800"' : ''}><span>${changeWords(o)}</span><span>${baht(o.change)}</span></p>` : ''}${o.member ? `<p class="row"><span>${MEMBER}</span></p>` : ''}
     <p class="row"><span>${when(o)}</span><span>classcode.net/pos</span></p>
-    ${stub ? `<div class="stub"><p>${KEEP[o.lang] || KEEP.en}</p><p class="no">${no(o)}</p><p class="row" style="justify-content:center">TEST / ทดสอบ</p></div>` : ''}</div>`;
+    ${stub ? `<div class="stub"><p>${KEEP[o.lang] || KEEP.en}</p><p class="no">${no(o)}</p>${isTest(o) ? '<p class="row" style="justify-content:center">TEST / ทดสอบ</p>' : ''}</div>` : ''}</div>`;
 }
 
 // ---- the browser's print window ----
@@ -127,8 +136,8 @@ export async function ticketDots(o, dots, again) {
   if (logo.naturalWidth) { const w = em * 6.4; const h = (w * logo.naturalHeight) / logo.naturalWidth; g.drawImage(logo, (dots - w) / 2, y, w, h); y += h; } else y = text('MENDOWA', { size: 2, weight: 800 });
   y += em * 0.6;
   const boxTop = y;
-  y = text('TEST TICKET: NOT PAID', { size: 0.9, weight: 700, top: y + em * 0.25 });
-  y = text('ตั๋วทดสอบ ไม่มีการจ่ายเงินจริง', { size: 0.9, weight: 700 }) + em * 0.25;
+  y = text(paidWords(o)[0], { size: 0.9, weight: 700, top: y + em * 0.25 });
+  y = text(paidWords(o)[1], { size: 0.9, weight: 700 }) + em * 0.25;
   g.lineWidth = em * 0.13;
   g.strokeRect(edge, boxTop, dots - 2 * edge, y - boxTop);
   y += em * 0.5;
@@ -158,15 +167,16 @@ export async function ticketDots(o, dots, again) {
   const sumTop = y;
   text('Total / รวม', { size: 1.16, weight: 800, align: 'left', top: sumTop + em * 0.35 });
   y = text(baht(o.total), { size: 1.7, weight: 800, align: 'right', top: sumTop }) + em * 0.1;
-  sides(LABEL[o.way], baht(o.paid), { size: 0.9 });
-  if (o.paid > o.total) sides('Change / เงินทอน', baht(o.paid - o.total), { size: 0.9 });
+  sides(LABEL[o.way], o.cashIn ? baht(o.cashIn) : '', { size: 0.9 });
+  if (o.change) sides(changeWords(o), baht(o.change), { size: 0.9, weight: o.owed ? 800 : 400 });
+  if (o.member) sides(MEMBER, '', { size: 0.9 });
   sides(when(o), 'classcode.net/pos', { size: 0.9 });
   y += em * 1.2;
   dash();
   y += em * 0.8;
   y = text(KEEP[o.lang] || KEEP.en, { weight: 700 });
   y = text(no(o), { size: 3.4, weight: 800, step: 1.1 });
-  y = text('TEST / ทดสอบ', { size: 0.9 }) + em * 0.3;
+  y = (isTest(o) ? text('TEST / ทดสอบ', { size: 0.9 }) : y) + em * 0.3;
 
   const high = Math.min(c.height, Math.ceil(y));
   const px = g.getImageData(0, 0, dots, high).data;

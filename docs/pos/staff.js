@@ -1,74 +1,98 @@
-// 🔑 classcode.net/pos: the staff side, behind a staff code because customers use the same screen.
-// Staff edit dishes, prices, photos and extras, mark things sold out, see today's tickets, print one
-// again, and pick and connect the printer. Everything is kept on this device (store.js).
+// 🔑 classcode.net/pos: the staff side, behind a 4-digit code because customers use the same screen.
+// Staff edit dish types, dishes, prices, photos and extras, mark things sold out, see today's tickets, confirm real
+// payments, print a ticket again, and pick and connect the printer. The Payment tab asks for the admin's own code
+// (admin.js). Everything is kept on this device (store.js).
 import { backend } from '../js/backend.js';
-import { CATEGORIES, MAX_PRICE, clean, cleanMenu, sampleMenu, itemById, nameOf, baht, esc } from './menu.js';
-import { ICONS, face } from './art.js';
+import { MAX_PRICE, MAX_TYPES, clean, cleanType, cleanMenu, moveType, dropType, sampleMenu, itemById, nameOf, baht, esc } from './menu.js';
+import { ICONS, tile, picture } from './art.js';
+import { canFull, fromHome, goFull, leaveFull } from './full.js';
 import { printTicket, connectUsb, findUsb } from './print.js';
 import { BRANDS, brandById, canWay, canAskNetwork, cleanHost, deviceKind } from './printers.js';
-import { saveMenu, saveSettings, saveOrders, hasCode, setCode, checkCode, clearCode, cleanCode, codeWait, CODE_MIN, CODE_MAX } from './store.js';
+import { saveMenu, saveSettings, saveOrders, savePay, hasCode, setCode, checkCode, clearCode, codeWait } from './store.js';
+import { pad } from './member.js';
+import { link, waiting } from './link.js';
+import { adminSide } from './admin.js';
 import { staffWords } from './words.js';
 
-export function staffSide({ S, $, sound, toast, paper, go, onMenu }) {
-  const w = (k) => staffWords(S.lang)[k];
+export function staffSide({ S, $, sound, toast, paper, go, send, redraw, onMenu }) {
+  const lang = () => S.set.lang || (S.lang === 'th' ? 'th' : 'en'); // staff choose their own language, apart from the customers'
+  const w = (k) => staffWords(lang())[k];
   let tab = 'dishes';
-  let code = null; // { step: 'ask' | 'new' | 'again' | 'forgot', first, note, shown }
+  let code = null; // { which: '' | 'admin', step: 'ask' | 'word' | 'new' | 'again' | 'forgot', typed, first, note }
   let pick = null; // choosing a printer: { brand, way, host, busy, note, good }
-  let edit = null; // { kind: 'dish' | 'extra', x, isNew }
+  let edit = null; // { kind: 'dish' | 'extra' | 'type', x, isNew }
   let sure = ''; // a button that needs a second tap
   const today = () => S.orders.filter((o) => o.day === new Date().toDateString());
 
-  // ---- the staff code ----
+  // ---- the codes: the staff side's, and the admin's for the Payment tab ----
   function drawCode() {
-    const wait = Math.ceil(codeWait() / 1000);
-    const head = { ask: [w('codeAsk'), w('codeAsk2')], new: [w('codeNew'), w('codeNew2')], again: [w('codeNew'), w('codeAgain')], forgot: [w('forgot'), w('forgot2')] }[code.step];
+    const { which, step, typed, note } = code;
+    const wait = Math.ceil(codeWait(which) / 1000);
+    const admin = which === 'admin';
+    const [head, more] = { ask: [w(admin ? 'admAsk' : 'codeAsk'), w(admin ? 'admAsk2' : 'codeAsk2')], word: [w('codeWord'), w('codeWord2')], new: [w(admin ? 'admNew' : 'codeNew'), w(admin ? 'admNew2' : 'codeNew2')], again: [w(admin ? 'admNew' : 'codeNew'), w('codeAgain')], forgot: [w('forgot'), w(admin ? 'admForgot2' : 'forgot2')] }[step];
+    const told = `<p class="bad" role="alert">${wait && ['ask', 'word'].includes(step) ? w('codeWait')(wait) : note || ''}</p>`;
     $('sheet').className = 'sheet code';
-    $('sheet').setAttribute('aria-label', head[0]);
-    $('sheet').innerHTML = `<button class="x" data-do="close" aria-label="${w('cancel')}">×</button><h2>${head[0]}</h2><p>${head[1]}</p>${code.step === 'forgot'
-      ? `<p class="bad" role="alert">${code.note || ''}</p><button class="go" data-do="codeReset">${w('forgotGo')}</button><button class="quiet" data-do="codeBack">${w('cancel')}</button>`
-      : `<form id="codeform" novalidate><div class="codebox${code.shown ? '' : ' hid'}"><input id="code" aria-label="${head[0]}" maxlength="${CODE_MAX}" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false"><button type="button" data-do="codeShow">${w(code.shown ? 'codeHide' : 'codeShow')}</button></div>
-        <p class="bad" role="alert">${wait && code.step === 'ask' ? w('codeWait')(wait) : code.note || ''}</p><button class="go">${w(code.step === 'new' ? 'codeNext' : code.step === 'ask' ? 'codeOpen' : 'save')}</button></form>
-        ${code.step === 'ask' ? `<button class="quiet" data-do="forgot">${w('forgot')}</button>` : ''}`}`;
+    $('sheet').setAttribute('aria-label', head);
+    $('sheet').innerHTML = `<button class="x" data-do="close" aria-label="${w('cancel')}">×</button><h2>${head}</h2><p>${more}</p>${{
+      forgot: () => `${told}<button class="go" data-do="codeReset">${w('forgotGo')}</button><button class="quiet" data-do="codeBack">${w('cancel')}</button>`,
+      word: () => `<form id="codeform" novalidate><input id="code" aria-label="${head}" maxlength="40" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false">${told}<button class="go">${w('codeNext')}</button></form>`,
+    }[step]?.() || `<div class="dots" role="status" aria-label="${typed.length} / 4">${[0, 1, 2, 3].map((n) => `<i class="${n < typed.length ? 'on' : ''}"></i>`).join('')}</div>${told}${pad(w('codeErase'))}`}${['ask', 'word'].includes(step) ? `<button class="quiet" data-do="forgot">${w('forgot')}</button>` : ''}`;
     $('code')?.focus();
   }
-  async function tryCode() {
-    if (!code || code.busy) return;
-    const typed = cleanCode($('code').value);
-    code.note = '';
-    if (code.step === 'ask') {
-      if (codeWait()) return drawCode();
-      code.busy = true;
-      const now = code;
-      const ok = await checkCode(typed);
-      if (code !== now) return;
-      if (ok) return enter();
-      code.note = w('codeBad');
-      sound('no');
-    } else if (code.step === 'new') {
-      if (typed.length < CODE_MIN) code.note = w('codeShort');
-      else Object.assign(code, { step: 'again', first: typed });
-    } else if (typed === code.first) {
-      code.busy = true;
-      await setCode(typed);
-      document.body.classList.remove('nocode');
-      if (!S.staff) return enter();
-      $('sheet').close();
-      return toast(w('saved'));
-    } else Object.assign(code, { step: 'new', first: '', note: w('codeDiff') });
-    code.busy = false;
-    drawCode();
-  }
+  const askCode = (step, which = '') => { code = { which, step, typed: '', first: '', note: '' }; if (!$('sheet').open) $('sheet').showModal(); drawCode(); };
+  /** The code asked for before the staff side or the Payment tab opens: the first time, a new one is chosen. */
+  const door = (which) => askCode({ none: 'new', word: 'word', four: 'ask' }[hasCode(which)], which);
   function enter() {
+    const { which } = code;
     $('sheet').close();
+    if (which === 'admin') { admin.enter(); tab = 'payment'; return draw(); }
     S.staff = true;
     tab = 'dishes';
     go('staff');
   }
-  const askCode = (step) => { code = { step, note: '', shown: false }; if (!$('sheet').open) $('sheet').showModal(); drawCode(); };
-  // the wait after too many tries counts down, without touching what's typed
+  async function digit(d) {
+    if (!code || code.busy || code.typed.length > 3) return;
+    code.typed += d;
+    code.note = '';
+    sound('tap');
+    drawCode();
+    if (code.typed.length === 4) tryCode(code.typed);
+  }
+  function erase() {
+    if (!code || code.busy) return;
+    code.typed = code.typed.slice(0, -1);
+    drawCode();
+  }
+  async function tryCode(typed) {
+    const now = code;
+    const { which } = now;
+    const again = (step, note, more) => { if (code !== now) return; Object.assign(now, { step, note, typed: '', busy: false, ...more }); if (note) sound('no'); drawCode(); };
+    now.busy = true;
+    if (now.step === 'ask' || now.step === 'word') {
+      if (codeWait(which)) return again(now.step, '');
+      const ok = await checkCode(typed, which);
+      if (code !== now) return;
+      if (!ok) return again(now.step, w('codeBad'));
+      return now.step === 'ask' ? enter() : again('new', '');
+    }
+    if (now.step === 'new') {
+      // the two codes have to differ. Asking counts as a try at the other one, so nobody can find it out this way
+      const other = which ? '' : 'admin';
+      if (codeWait(other)) return again('new', w('codeWait')(Math.ceil(codeWait(other) / 1000)));
+      return (await checkCode(typed, other)) ? again('new', w('codeSame')) : again('again', '', { first: typed });
+    }
+    if (typed !== now.first) return again('new', w('codeDiff'), { first: '' });
+    await setCode(typed, which);
+    if (code !== now) return;
+    document.body.classList.remove('nocode');
+    if (which ? !admin.inside() : !S.staff) return enter();
+    $('sheet').close();
+    toast(w('saved'));
+  }
+  // the wait after too many tries counts down
   setInterval(() => {
-    if (code?.step !== 'ask' || !$('sheet').open) return;
-    const wait = Math.ceil(codeWait() / 1000);
+    if (!['ask', 'word'].includes(code?.step) || !$('sheet').open) return;
+    const wait = Math.ceil(codeWait(code.which) / 1000);
     if (wait || code.waited) $('sheet').querySelector('.bad').textContent = wait ? w('codeWait')(wait) : '';
     code.waited = wait > 0;
   }, 1000);
@@ -77,24 +101,34 @@ export function staffSide({ S, $, sound, toast, paper, go, onMenu }) {
   // ---- the tabs ----
   function draw() {
     if (!S.staff) return;
-    const tabs = ['dishes', 'extras', 'orders', 'printer', 'settings'];
-    $('staff').innerHTML = `<div class="stafftop"><nav class="tabs">${tabs.map((k) => `<button data-do="tab" data-v="${k}" aria-current="${k === tab}">${w(k)}</button>`).join('')}</nav><button class="go small" data-do="lock">${w('lock')}</button></div>
-      <div class="stafftab">${{ dishes, extras, orders, printer, settings }[tab]()}</div>`;
+    const tabs = ['dishes', 'extras', 'orders', 'printer', 'payment', 'settings'];
+    const list = S.orders.filter((o) => o.state === 'wait').length;
+    $('staff').lang = lang();
+    $('staff').innerHTML = `<div class="stafftop"><nav class="tabs">${tabs.map((k) => `<button data-do="tab" data-v="${k}" aria-current="${k === tab}">${w(k)}${k === 'orders' && list ? `<i class="num">${list}</i>` : ''}</button>`).join('')}</nav><div class="slang" role="group" aria-label="Language">${[['en', 'EN'], ['th', 'ไทย']].map(([k, name]) => `<button data-do="staffLang" data-v="${k}" lang="${k}" aria-pressed="${k === lang()}">${name}</button>`).join('')}</div><button class="go small" data-do="lock">${w('lock')}</button></div>
+      <div class="stafftab">${{ dishes, extras, orders, printer, payment: admin.html, settings }[tab]()}</div>`;
   }
   const toggle = (what, x) => `<button class="switch" role="switch" data-do="${what}" data-v="${x.id}" aria-checked="${!x.off}" aria-label="${esc(x.en)}"><i></i><span>${x.off ? w('off') : w('on')}</span></button>`;
-  const also = (x) => esc([x.en, x.th].filter((n) => n && n !== nameOf(x, S.lang)).join(' · '));
-  /** The dish's button, as customers see it on the machine. */
-  const mini = (i) => `<i class="mini key lit ${i.cat}${i.star ? ' star' : ''}"><span class="face">${face(i, S.lang)}</span></i>`;
-  const dishes = () => `<button class="plain wide" data-do="newDish">+ ${w('addDish')}</button>${CATEGORIES.map((c) => {
+  const also = (x) => esc([x.en, x.th].filter((n) => n && n !== nameOf(x, lang())).join(' · '));
+  /** The dish's tile, as customers see it. */
+  const mini = (i) => `<i class="mini tile">${tile(i, lang())}</i>`;
+  const thumb = (i) => `<i class="thumb">${picture(i)}</i>`;
+  const dishes = () => `<div class="inline adds"><button class="plain" data-do="newDish">+ ${w('addDish')}</button>${S.menu.cats.length < MAX_TYPES ? `<button class="plain" data-do="newType">+ ${w('addType')}</button>` : `<span class="hint">${w('typesFull')}</span>`}</div>${S.menu.cats.map((c, n, all) => {
     const items = S.menu.items.filter((i) => i.cat === c.id);
-    return items.length ? `<h2>${c[S.lang]}</h2><ul class="rows">${items.map((i) => `<li class="${i.off ? 'off' : ''}">${mini(i)}<div><b>${esc(nameOf(i, S.lang))}</b><small>${also(i)}<em>${i.off ? w('off') : ''}</em></small></div><b class="num">${baht(i.price)}</b>${toggle('dishOff', i)}<button class="plain" data-do="editDish" data-v="${i.id}">${w('edit')}</button></li>`).join('')}</ul>` : '';
+    return `<div class="typehead ${c.off ? 'off' : ''}"><h2>${esc(nameOf(c, lang()))}${c.off ? ` <small>${w('typeHidden')}</small>` : ''}</h2><button class="plain" data-do="typeUp" data-v="${c.id}" aria-label="${w('up')}: ${esc(c.en)}" ${n ? '' : 'disabled'}>↑</button><button class="plain" data-do="typeDown" data-v="${c.id}" aria-label="${w('down')}: ${esc(c.en)}" ${n < all.length - 1 ? '' : 'disabled'}>↓</button><button class="plain" data-do="editType" data-v="${c.id}">${w('editType')}</button></div>${items.length ? `<ul class="rows">${items.map((i) => `<li class="${i.off ? 'off' : ''}">${thumb(i)}<div><b>${esc(nameOf(i, lang()))}</b><small>${also(i)}<em>${i.off ? w('off') : ''}</em></small></div><b class="num">${baht(i.price)}</b>${toggle('dishOff', i)}<button class="plain" data-do="editDish" data-v="${i.id}">${w('edit')}</button></li>`).join('')}</ul>` : `<p class="hint none">${w('typeEmpty')}</p>`}`;
   }).join('')}`;
-  const extras = () => `<button class="plain wide" data-do="newExtra">+ ${w('addExtra')}</button><ul class="rows">${S.menu.extras.map((e) => `<li class="${e.off ? 'off' : ''}"><div><b>${esc(nameOf(e, S.lang))}</b><small>${also(e)}<em>${e.off ? w('off') : ''}</em></small></div><b class="num">+${baht(e.price)}</b>${toggle('extraOff', e)}<button class="plain" data-do="editExtra" data-v="${e.id}">${w('edit')}</button></li>`).join('')}</ul>`;
+  const extras = () => `<button class="plain wide" data-do="newExtra">+ ${w('addExtra')}</button><ul class="rows">${S.menu.extras.map((e) => `<li class="${e.off ? 'off' : ''}"><div><b>${esc(nameOf(e, lang()))}</b><small>${also(e)}<em>${e.off ? w('off') : ''}</em></small></div><b class="num">+${baht(e.price)}</b>${toggle('extraOff', e)}<button class="plain" data-do="editExtra" data-v="${e.id}">${w('edit')}</button></li>`).join('')}</ul>`;
+  const money = (o) => ({ wait: `<b class="bad">${w('toCheck')}</b>`, paid: `<b class="good">${w('paidIs')}</b>`, void: w('voided') }[o.state] || w('testIs'));
   const orders = () => {
-    const list = today();
+    const list = S.orders.filter((o) => o.day === new Date().toDateString() || o.state === 'wait');
+    const line = waiting(S.orders).length;
     if (!list.length) return `<p class="empty">${w('noOrders')}</p>`;
-    return `<p class="hint">${w('sum')(list.length, baht(list.reduce((n, o) => n + o.total, 0)))}</p><ul class="rows tickets">${list.map((o) => `<li class="${o.served ? 'off' : ''}"><b class="big num">${String(o.n).padStart(3, '0')}</b><div><b>${esc(o.lines.map((l) => `${l.qty}× ${S.lang === 'th' && l.th ? l.th : l.en}`).join(', '))}</b><small>${new Date(o.at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })} · ${baht(o.total)}${o.served ? ` · ${w('collected')}` : ''}</small></div>
-      <button class="plain" data-do="reprint" data-v="${o.n}">${w('again')}</button><button class="plain" data-do="served" data-v="${o.n}">${w(o.served ? 'undo' : 'collect')}</button></li>`).join('')}</ul>`;
+    const sum = (of) => { const some = today().filter(of); return [some.length, baht(some.reduce((n, o) => n + o.total, 0))]; };
+    const real = today().some((o) => o.state && o.state !== 'test');
+    return `<p class="hint">${real ? w('sumPaid')(...sum((o) => o.state === 'paid')) : w('sum')(...sum(() => true))}${line && link.pos !== 'no' ? ` · ${w('queue')(line)}` : ''}</p><ul class="rows tickets">${list.map((o) => {
+      const v = `data-v="${esc(o.key || o.n)}"`;
+      return `<li class="${o.served || o.state === 'void' ? 'off' : ''}"><b class="big num">${String(o.n).padStart(3, '0')}</b><div><b>${esc(o.lines.map((l) => `${l.qty}× ${lang() === 'th' && l.th ? l.th : l.en}`).join(', '))}</b><small>${new Date(o.at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })} · ${baht(o.total)} · ${w('pay_' + o.way)} · ${money(o)}${o.served ? ` · ${w('collected')}` : ''}</small></div>
+      ${o.state === 'wait' ? `<button class="go small" data-do="gotMoney" ${v}>${w('gotMoney')}</button><button class="quiet bad" data-do="voidIt" ${v}>${w(sure === `void${o.key}` ? 'void2' : 'voidIt')}</button>` : `<button class="plain" data-do="reprint" ${v}>${w('again')}</button><button class="plain" data-do="served" ${v}>${w(o.served ? 'undo' : 'collect')}</button>`}</li>`;
+    }).join('')}</ul>`;
   };
   const oneOf = (name, value, list) => `<div class="ways" role="radiogroup">${list.map(([v, title]) => `<button role="radio" data-do="${name}" data-v="${v}" aria-checked="${v === value}">${title}</button>`).join('')}</div>`;
   const onOff = (name, on, label) => `<button class="switch long" role="switch" data-do="${name}" aria-checked="${on}"><span>${label}</span><i></i></button>`;
@@ -102,7 +136,7 @@ export function staffSide({ S, $, sound, toast, paper, go, onMenu }) {
   // ---- the printer: which one, connect it, try it ----
   const brandName = (id) => brandById(id)?.name || w('otherBrand');
   const steps = (list) => `<ol class="steps">${list.map((x) => `<li>${x}</li>`).join('')}</ol>`;
-  const at = (ms) => new Date(ms).toLocaleString(S.lang === 'th' ? 'th' : 'en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  const at = (ms) => new Date(ms).toLocaleString(lang() === 'th' ? 'th' : 'en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
   function printer() {
     const { brand, way, ok, wrong, host, paper: size, auto } = S.set;
     if (pick) return picker();
@@ -131,7 +165,7 @@ export function staffSide({ S, $, sound, toast, paper, go, onMenu }) {
   const bestWay = (brand) => brandById(brand).ways.find((x) => canWay(x));
   function testTicket() {
     const item = S.menu.items[0];
-    return { n: 0, at: new Date().toISOString(), lang: S.lang, mode: 'dine_in', way: 'cash', total: item.price, paid: item.price, lines: [{ qty: 1, each: item.price, en: item.en, th: item.th, noteEn: '', noteTh: '' }], prints: 0 };
+    return { n: 0, at: new Date().toISOString(), lang: S.lang, mode: 'dine_in', way: 'cash', state: 'test', total: item.price, lines: [{ id: item.id, qty: 1, each: item.price, en: item.en, th: item.th, noteEn: '', noteTh: '' }], prints: 0 };
   }
   // a printer is kept only once it has really printed the test ticket; the print window can't say, so it's kept as that
   async function connect() {
@@ -160,7 +194,9 @@ export function staffSide({ S, $, sound, toast, paper, go, onMenu }) {
     }
   }
 
-  const settings = () => `<div class="panel">${onOff('sound', S.set.sound, w('sound'))}<div class="inline"><button class="plain" data-do="newCode">${w('newCode')}</button>${document.fullscreenEnabled ? `<button class="plain" data-do="full">${w('full2')}</button>` : ''}</div></div>
+  const settings = () => `<div class="panel">${onOff('sound', S.set.sound, w('sound'))}<div class="inline"><button class="plain" data-do="newCode">${w('newCode')}</button></div></div>
+    <div class="panel">${fromHome() ? `<h3>${w('full2')}</h3><p class="hint">${w('fullHome')}</p>` : canFull() ? `${onOff('full', S.set.full, w('full2'))}<p class="hint">${w(S.set.full ? 'fullIs' : 'fullOff2')}</p><p class="hint">${w('fullLeave')}</p>` : `<h3>${w('full2')}</h3><p class="hint">${w('fullCant')}</p>`}
+      <div class="two"><div><h3>${w('lockHead')}</h3><p class="hint">${w('lockWhy')}</p>${steps(w('lockSteps'))}</div>${fromHome() ? '' : `<div><h3>${w('homeHead')}</h3>${steps(w('homeSteps'))}</div>`}</div></div>
     <div class="panel"><h3>${w('copy')}</h3><p class="hint">${w('copy2')}</p><div class="inline"><button class="plain" data-do="saveCopy">${w('saveCopy')}</button><label class="plain file">${w('loadCopy')}<input type="file" accept=".json,application/json" id="copyfile"></label></div>
       <button class="quiet bad" data-do="reset">${w(sure === 'reset' ? 'reset2' : 'reset')}</button></div>`;
 
@@ -169,13 +205,15 @@ export function staffSide({ S, $, sound, toast, paper, go, onMenu }) {
   function drawEdit() {
     const { x, kind, isNew } = edit;
     const dish = kind === 'dish';
+    const type = kind === 'type';
+    const inside = type ? S.menu.items.filter((i) => i.cat === x.id).length : 0;
     const tick = (name, on, label) => `<label class="tick"><input type="checkbox" name="${name}" ${on ? 'checked' : ''}><span>${label}</span></label>`;
-    const title = isNew ? w(dish ? 'addDish' : 'addExtra') : esc(nameOf(x, S.lang));
+    const title = isNew ? w(dish ? 'addDish' : type ? 'addType' : 'addExtra') : esc(nameOf(x, lang()));
     $('sheet').className = 'sheet editor';
     $('sheet').setAttribute('aria-label', title);
     $('sheet').innerHTML = `<form id="editor" novalidate><div class="edithead">${dish ? mini(x) : ''}<h2>${title}</h2><button type="button" class="x" data-do="close" aria-label="${w('cancel')}">×</button></div>
-      <div class="fields">${field('en', w('name'), x.en)}${field('th', `${w('nameTh')} ${w('optional')}`, x.th, 'lang="th"')}${field('ja', `${w('nameJa')} ${w('optional')}`, x.ja, 'lang="ja"')}${field('price', w('price'), x.price, `inputmode="numeric" type="number" min="0" max="${MAX_PRICE}" step="1"`)}
-      ${dish ? `<label class="field"><span>${w('cat')}</span><select name="cat">${CATEGORIES.map((c) => `<option value="${c.id}" ${c.id === x.cat ? 'selected' : ''}>${c[S.lang]}</option>`).join('')}</select></label>
+      <div class="fields">${field('en', w('name'), x.en)}${field('th', `${w('nameTh')} ${w('optional')}`, x.th, 'lang="th"')}${field('ja', `${w('nameJa')} ${w('optional')}`, x.ja, 'lang="ja"')}${type ? `${tick('show', !x.off, w('typeShow'))}${inside && !isNew && S.menu.cats.length > 1 ? `<label class="field"><span>${w('typeMove')(inside)}</span><select name="to">${S.menu.cats.filter((c) => c.id !== x.id).map((c) => `<option value="${c.id}" ${c.id === x.to ? 'selected' : ''}>${esc(nameOf(c, lang()))}</option>`).join('')}</select></label>` : ''}` : field('price', w('price'), x.price, `inputmode="numeric" type="number" min="0" max="${MAX_PRICE}" step="1"`)}
+      ${dish ? `<label class="field"><span>${w('cat')}</span><select name="cat">${S.menu.cats.map((c) => `<option value="${c.id}" ${c.id === x.cat ? 'selected' : ''}>${esc(nameOf(c, lang()))}</option>`).join('')}</select></label>
         <div class="field"><span>${w('pic')}</span><div class="inline"><label class="plain file">${w('photo')}<input type="file" accept="image/*" id="photofile"></label>${x.photo ? `<button type="button" class="plain" data-do="unphoto">${w('unphoto')}</button>` : ''}</div></div>
         ${tick('noodles', x.noodles, w('askNoodles'))}${tick('extras', x.extras, w('askExtras'))}${tick('star', x.star, w('askStar'))}` : ''}</div>
       <div class="foot"><button class="go">${w('save')}</button>${isNew ? '' : `<button type="button" class="quiet bad" data-do="del">${w(sure === 'del' ? 'del2' : 'del')}</button>`}<p class="bad" role="alert">${edit.note || ''}</p></div></form>`;
@@ -184,11 +222,12 @@ export function staffSide({ S, $, sound, toast, paper, go, onMenu }) {
   function typed() {
     const f = new FormData($('editor'));
     for (const k of ['en', 'th', 'ja', 'price']) edit.x[k] = f.get(k);
+    if (edit.kind === 'type') Object.assign(edit.x, { off: !f.has('show'), to: f.get('to') });
     if (edit.kind === 'dish') Object.assign(edit.x, { cat: f.get('cat'), noodles: f.has('noodles'), extras: f.has('extras'), star: f.has('star') });
   }
   const openEdit = (kind, x, isNew) => { edit = { kind, x: { ...x }, isNew, note: '' }; sure = ''; drawEdit(); $('sheet').showModal(); };
   const newId = () => `N${Date.now().toString(36)}`;
-  const listOf = (kind) => (kind === 'dish' ? 'items' : 'extras');
+  const listOf = (kind) => ({ dish: 'items', extra: 'extras', type: 'cats' })[kind];
   function change(menu, note = w('saved')) {
     if (!saveMenu(menu)) return false;
     S.menu = menu;
@@ -200,13 +239,14 @@ export function staffSide({ S, $, sound, toast, paper, go, onMenu }) {
   const flip = (kind, id) => change({ ...S.menu, [listOf(kind)]: S.menu[listOf(kind)].map((x) => (x.id === id ? { ...x, off: !x.off } : x)) }) || toast(w('full'));
   document.addEventListener('submit', (e) => {
     e.preventDefault();
-    if (e.target.id === 'codeform') return tryCode();
+    if (e.target.id === 'codeform') return code && !code.busy && tryCode($('code').value);
     if (e.target.id === 'printerform') return connect();
     if (!edit) return;
     typed();
     const price = Number(edit.x.price);
-    const x = clean(edit.x, edit.kind);
-    edit.note = !String(edit.x.en || edit.x.th || edit.x.ja || '').trim() ? w('needName') : edit.x.price === '' || !(price >= 0 && price <= MAX_PRICE) || !x ? w('needPrice') : '';
+    const type = edit.kind === 'type';
+    const x = type ? cleanType(edit.x) : clean(edit.x, edit.kind, S.menu.cats);
+    edit.note = !String(edit.x.en || edit.x.th || edit.x.ja || '').trim() ? w('needName') : type ? '' : edit.x.price === '' || !(price >= 0 && price <= MAX_PRICE) || !x ? w('needPrice') : '';
     if (edit.note) return drawEdit();
     const list = S.menu[listOf(edit.kind)];
     const next = { ...S.menu, [listOf(edit.kind)]: edit.isNew ? [...list, x] : list.map((y) => (y.id === x.id ? x : y)) };
@@ -215,15 +255,16 @@ export function staffSide({ S, $, sound, toast, paper, go, onMenu }) {
     drawEdit();
   });
 
-  /** A photo from the camera or the library: cut square and made small, so many fit on the device. */
+  /** A photo from the camera or the library: cut to the tile's shape and made small, so many fit on the device. */
   async function photo(file) {
     const bmp = await createImageBitmap(file);
-    const side = Math.min(bmp.width, bmp.height);
-    const c = Object.assign(document.createElement('canvas'), { width: 420, height: 420 });
+    const [wide, high] = [640, 480];
+    const k = Math.max(wide / bmp.width, high / bmp.height);
+    const c = Object.assign(document.createElement('canvas'), { width: wide, height: high });
     const g = c.getContext('2d');
     g.fillStyle = '#fff';
-    g.fillRect(0, 0, 420, 420);
-    g.drawImage(bmp, (bmp.width - side) / 2, (bmp.height - side) / 2, side, side, 0, 0, 420, 420);
+    g.fillRect(0, 0, wide, high);
+    g.drawImage(bmp, (wide - bmp.width * k) / 2, (high - bmp.height * k) / 2, bmp.width * k, bmp.height * k);
     return c.toDataURL('image/jpeg', 0.8);
   }
   document.addEventListener('input', (e) => {
@@ -231,8 +272,10 @@ export function staffSide({ S, $, sound, toast, paper, go, onMenu }) {
     if (edit?.kind === 'dish' && e.target.closest('#editor') && e.target.type !== 'file') { typed(); $('sheet').querySelector('.mini').outerHTML = mini(edit.x); }
   });
   document.addEventListener('change', async (e) => {
+    if (S.staff && !e.target.files) admin.typed(e.target);
     const file = e.target.files?.[0];
     if (!file || !S.staff) return;
+    if (await admin.file(e.target, file)) return;
     if (e.target.id === 'photofile' && edit) {
       typed();
       const mine = edit;
@@ -249,33 +292,48 @@ export function staffSide({ S, $, sound, toast, paper, go, onMenu }) {
   });
 
   const set = (more) => { S.set = { ...S.set, ...more }; saveSettings(S.set); draw(); };
-  const orderByNumber = (n) => today().find((o) => o.n === Number(n));
+  const orderBy = (v) => S.orders.find((o) => String(o.key || o.n) === v);
+  const admin = adminSide({ S, $, w, sound, toast, draw, redraw, onOff, askCode });
   const DO = {
-    forgot: () => askCode('forgot'), codeBack: () => askCode('ask'), newCode: () => askCode('new'),
-    codeShow: () => { const v = $('code').value; code.shown = !code.shown; drawCode(); $('code').value = v; },
+    codeDigit: digit, codeErase: erase,
+    forgot: () => askCode('forgot', code.which), codeBack: () => door(code.which), newCode: () => askCode('new'),
     codeReset: async () => {
       // only an owner can get back in after this, so a customer can't choose a new code
       await backend.signOut({ keepOnDevice: true }).catch(() => {});
       if (await backend.init().catch(() => 'unsure')) { code.note = w('forgotFail'); return drawCode(); }
-      clearCode();
+      clearCode(code.which);
+      if (code.which) savePay({ ...S.pay, live: false });
       location.replace('/');
     },
-    tab: (v) => { tab = v; sure = ''; pick = null; draw(); scrollTo(0, 0); }, lock: () => go('start'),
+    tab: (v) => {
+      if (v === 'payment' && !admin.inside()) return door('admin');
+      if (v !== 'payment') admin.leave();
+      tab = v;
+      sure = '';
+      pick = null;
+      draw();
+      scrollTo(0, 0);
+    },
+    staffLang: (v) => { S.set = { ...S.set, lang: v }; saveSettings(S.set); redraw(); }, lock: async () => { if (S.set.full) await goFull(); go('start'); },
     dishOff: (v) => flip('dish', v), extraOff: (v) => flip('extra', v),
+    typeUp: (v) => change({ ...S.menu, cats: moveType(S.menu.cats, v, -1) }), typeDown: (v) => change({ ...S.menu, cats: moveType(S.menu.cats, v, 1) }),
+    editType: (v) => openEdit('type', { ...S.menu.cats.find((c) => c.id === v), to: S.menu.cats.find((c) => c.id !== v)?.id }), newType: () => openEdit('type', { id: newId(), en: '', th: '', ja: '', off: false }, true),
     editDish: (v) => openEdit('dish', itemById(S.menu, v)), editExtra: (v) => openEdit('extra', S.menu.extras.find((e) => e.id === v)),
-    newDish: () => openEdit('dish', { id: newId(), en: '', th: '', ja: '', price: '', cat: 'ramen', noodles: true, extras: true, star: false, off: false, photo: '' }, true),
+    newDish: () => openEdit('dish', { id: newId(), en: '', th: '', ja: '', price: '', cat: S.menu.cats[0].id, noodles: false, extras: false, star: false, off: false, photo: '' }, true),
     newExtra: () => openEdit('extra', { id: newId(), en: '', th: '', ja: '', price: '', off: false }, true),
     unphoto: () => { typed(); edit.x.photo = ''; drawEdit(); },
     del: () => {
       typed();
       const key = listOf(edit.kind);
-      if (key === 'items' && S.menu.items.length === 1) { edit.note = w('last'); return drawEdit(); }
+      if (key !== 'extras' && S.menu[key].length === 1) { edit.note = w(key === 'items' ? 'last' : 'lastType'); return drawEdit(); }
       if (sure !== 'del') { sure = 'del'; return drawEdit(); }
-      change({ ...S.menu, [key]: S.menu[key].filter((x) => x.id !== edit.x.id) });
+      change(key === 'cats' ? dropType(S.menu, edit.x.id, edit.x.to) : { ...S.menu, [key]: S.menu[key].filter((x) => x.id !== edit.x.id) });
       $('sheet').close();
     },
-    reprint: async (v) => { const o = orderByNumber(v); const { said, wrong } = await paper(o, o.prints > 0); draw(); if (!said) toast(w(wrong)); },
-    served: (v) => { const o = orderByNumber(v); o.served = !o.served; saveOrders(S.orders); draw(); },
+    reprint: async (v) => { const o = orderBy(v); const { said, wrong } = await paper(o, o.prints > 0); draw(); if (!said) toast(w(wrong)); },
+    gotMoney: (v) => { const o = orderBy(v); o.state = 'paid'; saveOrders(S.orders); sound('ready'); draw(); send(); },
+    voidIt: (v) => { if (sure !== `void${v}`) { sure = `void${v}`; return draw(); } const o = orderBy(v); o.state = 'void'; delete o.phone; sure = ''; saveOrders(S.orders); draw(); },
+    served: (v) => { const o = orderBy(v); o.served = !o.served; saveOrders(S.orders); draw(); },
     auto: () => set({ auto: !S.set.auto }), sound: () => set({ sound: !S.set.sound }), paperSize: (v) => set({ paper: v }),
     changePrinter: () => { pick = { brand: S.set.brand, way: S.set.brand ? S.set.way : '', host: S.set.host || '', busy: false, note: '' }; draw(); scrollTo(0, 0); },
     keepPrinter: () => { pick = null; draw(); },
@@ -288,15 +346,22 @@ export function staffSide({ S, $, sound, toast, paper, go, onMenu }) {
       draw();
       toast(w(wrong || (said === 'yes' ? 'connectedNow' : 'sentWindow')));
     },
-    full: () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => {}),
+    // straight from this tap, or the browser refuses
+    full: async () => {
+      const on = !S.set.full;
+      set({ full: on });
+      if (!on) return leaveFull();
+      if (!(await goFull())) { set({ full: false }); toast(w('fullNo')); }
+    },
     saveCopy: () => {
       const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(new Blob([JSON.stringify({ kind: 'mendowa-menu', ...S.menu })], { type: 'application/json' })), download: 'mendowa-menu.json' });
       a.click();
       setTimeout(() => URL.revokeObjectURL(a.href), 60000);
     },
+    ...admin.DO,
     reset: () => { if (sure !== 'reset') { sure = 'reset'; return draw(); } sure = ''; change(sampleMenu()); },
   };
   // the staff buttons only work while the staff side is open; the code ones before that
-  for (const [k, run] of Object.entries(DO)) if (!['forgot', 'codeBack', 'codeReset', 'codeShow'].includes(k)) DO[k] = (...a) => (S.staff ? run(...a) : undefined);
-  return { DO, draw, open: () => (S.staff ? go('staff') : askCode(hasCode() ? 'ask' : 'new')), close: () => { tab = 'dishes'; sure = ''; pick = null; if ($('sheet').open) $('sheet').close(); } };
+  for (const [k, run] of Object.entries(DO)) if (!['forgot', 'codeBack', 'codeReset', 'codeDigit', 'codeErase'].includes(k)) DO[k] = (...a) => (S.staff ? run(...a) : undefined);
+  return { DO, draw, lang, sent: () => (S.staff && tab === 'orders' ? draw() : admin.links()), open: () => (S.staff ? go('staff') : door('')), close: () => { tab = 'dishes'; admin.leave(); sure = ''; pick = null; if ($('sheet').open) $('sheet').close(); } };
 }

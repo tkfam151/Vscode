@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <!-- 🍜 classcode.net/pos: a TEMPORARY test page, for signed-in ClassCode owners only (gate.js checks, then
-     loads the page; everyone else goes to classcode.net). Nothing here takes money. No other ClassCode page
+     loads the page; everyone else goes to classcode.net). It starts in test mode, where no money moves. No other ClassCode page
      uses it: to remove it, delete the docs/pos folder and test/pos-test-page.test.js. -->
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -12,6 +12,7 @@
 <base href="/pos/">
 <link rel="icon" href="../favicon.png">
 <script defer src="../vendor/supabase/supabase.js"></script>
+<script defer src="../vendor/qrcode/qrcode.js"></script>
 <script type="module" src="gate.js"></script>
 </head>
 <body>

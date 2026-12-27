@@ -2,6 +2,7 @@
 // settings and the staff code are kept in this browser only; nothing is sent anywhere.
 import { cleanMenu, sampleMenu } from './menu.js';
 import { brandById, cleanHost } from './printers.js';
+import { cleanPay, open } from './payment.js';
 
 const get = (store, key) => { try { return JSON.parse(store().getItem(`mendowa-pos-${key}`)); } catch { return null; } };
 const put = (store, key, v) => {
@@ -26,14 +27,29 @@ export const cleanSettings = (x) => {
   const host = way === 'lan' ? cleanHost(s.host) : '';
   if (way === 'lan' && !host) way = 'window';
   const paper = ['80', '58', 'a4'].includes(s.paper) ? s.paper : '80';
-  return { auto: s.auto !== false, sound: s.sound !== false, brand: brand?.id || '', way, host, paper: paper === 'a4' && way !== 'window' ? '80' : paper, ok: Number(s.ok) || 0, wrong: /^e[A-Z][A-Za-z]{2,12}$/.test(s.wrong) ? s.wrong : '' };
+  return { auto: s.auto !== false, sound: s.sound !== false, full: s.full === true, lang: ['en', 'th'].includes(s.lang) ? s.lang : '', brand: brand?.id || '', way, host, paper: paper === 'a4' && way !== 'window' ? '80' : paper, ok: Number(s.ok) || 0, wrong: /^e[A-Z][A-Za-z]{2,12}$/.test(s.wrong) ? s.wrong : '' };
 };
 export const loadSettings = () => cleanSettings(get(local, 'settings'));
 export const saveSettings = (s) => put(local, 'settings', s);
 
-/** Today's tickets, newest first. Older days are dropped when a new one is saved. */
+// how the shop takes money, set by the admin (payment.js). Test mode is on until the admin turns it off.
+export const loadPay = () => cleanPay(get(local, 'pay'));
+export const savePay = (p) => put(local, 'pay', p);
+
+/** Today's tickets, newest first. Older days are dropped when a new one is saved, but for those still to be sent. */
 export const loadOrders = () => (get(local, 'orders') || []).filter((o) => o && Array.isArray(o.lines));
-export const saveOrders = (orders) => put(local, 'orders', orders.slice(0, 300));
+export const saveOrders = (orders) => put(local, 'orders', orders.filter((o, i) => i < 300 || open(o)));
+
+/** An order's own number, so sending it twice counts once: this device, the day, the ticket. */
+export function orderKey(at, n, test) {
+  let me = get(local, 'device');
+  if (!/^[A-Z0-9]{4}$/.test(me)) { me = [...crypto.getRandomValues(new Uint8Array(4))].map((b) => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[b % 32]).join(''); put(local, 'device', me); }
+  const day = [at.getFullYear(), at.getMonth() + 1, at.getDate()].map((x) => String(x).padStart(2, '0')).join('');
+  return `${test ? 'TEST-' : ''}K${me}-${day}-${String(n).padStart(3, '0')}`;
+}
+// whether Lumen POS was ever linked from here: tells "not set up" from "can't be reached just now"
+export const wasLinked = () => get(local, 'linked') === true;
+export const saveLinked = () => put(local, 'linked', true);
 
 /** What was handed to Star's app, so its answer finds the right ticket when the page opens again. */
 export const saveSent = (x) => put(local, 'sent', x);
@@ -43,12 +59,13 @@ export const saveAnswer = (wrong) => put(local, 'answer', { wrong, at: Date.now(
 export const loadVisit = () => get(session, 'visit') || {};
 export const saveVisit = (v) => put(session, 'visit', v);
 
-// ---- the staff code: keeps customers out of the staff side. Words or numbers; capitals and extra spaces
-// don't count. Staff choose it on this device, and only a scrambled form is kept here. It is a lock on this
-// screen, not an account: the page itself is still only for a signed-in owner. ----
-export const CODE_MIN = 4;
-export const CODE_MAX = 40;
-export const cleanCode = (typed) => String(typed ?? '').normalize('NFKC').toLowerCase().trim().replace(/\s+/g, ' ').slice(0, CODE_MAX);
+// ---- the codes: four digits for the staff side, and four others for the admin's payment set-up. Both are chosen on
+// this device and only a scrambled form is kept. They are locks on this screen, not accounts: four digits keep a
+// customer's or a colleague's fingers out, not someone who can take the device away and open its storage.
+// `which` is '' for the staff code and 'admin' for the admin's. ----
+export const isCode = (typed) => /^\d{4}$/.test(typed);
+// staff codes used to be words; one kept from then still opens the staff side once, to choose four digits
+export const cleanCode = (typed) => String(typed ?? '').normalize('NFKC').toLowerCase().trim().replace(/\s+/g, ' ').slice(0, 40);
 const hex = (buf) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
 async function hashCode(code, salt) {
   const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(cleanCode(code)), 'PBKDF2', false, ['deriveBits']);
@@ -56,18 +73,20 @@ async function hashCode(code, salt) {
 }
 const TRIES = 5;
 const WAIT = 60000;
-export const hasCode = () => !!get(local, 'pin')?.hash;
-export async function setCode(code) {
+const place = (which) => (which ? `pin-${which}` : 'pin');
+/** 'none' · 'word' from an earlier version · 'four' */
+export const hasCode = (which = '') => { const p = get(local, place(which)); return !p?.hash ? 'none' : p.four ? 'four' : 'word'; };
+export async function setCode(code, which = '') {
   const salt = hex(crypto.getRandomValues(new Uint8Array(16)));
-  return put(local, 'pin', { salt, hash: await hashCode(code, salt), wrong: 0, until: 0 });
+  return put(local, place(which), { salt, hash: await hashCode(code, salt), four: isCode(code), wrong: 0, until: 0 });
 }
-export const clearCode = () => put(local, 'pin', null);
-export const codeWait = () => Math.min(WAIT, Math.max(0, (get(local, 'pin')?.until || 0) - Date.now()));
-export async function checkCode(code) {
-  const p = get(local, 'pin');
-  if (!p?.hash || codeWait() > 0) return false;
+export const clearCode = (which = '') => put(local, place(which), null);
+export const codeWait = (which = '') => Math.min(WAIT, Math.max(0, (get(local, place(which))?.until || 0) - Date.now()));
+export async function checkCode(code, which = '') {
+  const p = get(local, place(which));
+  if (!p?.hash || codeWait(which) > 0) return false;
   const ok = (await hashCode(code, p.salt)) === p.hash;
   const wrong = ok ? 0 : (p.wrong || 0) + 1;
-  put(local, 'pin', { ...p, wrong: wrong >= TRIES ? 0 : wrong, until: wrong >= TRIES ? Date.now() + WAIT : 0 });
+  put(local, place(which), { ...p, wrong: wrong >= TRIES ? 0 : wrong, until: wrong >= TRIES ? Date.now() + WAIT : 0 });
   return ok;
 }

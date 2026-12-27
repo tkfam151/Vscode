@@ -74,6 +74,13 @@ export function create(url, anonKey) {
     throw new Error(message);
   };
 
+  // 🔗 Mendowa's ticket machine (docs/pos, owners only) to Lumen POS and the CRM (supabase/functions/mendowa-link)
+  const mendowaLink = async (body) => {
+    const { data, error } = await sb.functions.invoke('mendowa-link', { body });
+    if (!error) return data;
+    throw Object.assign(new Error('mendowa-link'), { missing: error.context?.status === 404 || (error.name === 'FunctionsFetchError' && navigator.onLine) });
+  };
+
   const profile = async (authUser) => {
     if (!authUser) return null;
     const row = ok(await sb.from('profiles').select('*').eq('id', authUser.id).maybeSingle());
@@ -152,6 +159,7 @@ export function create(url, anonKey) {
 
     // ---- ✨ AI helper: { action: 'status' } -> { limit, used, left }; { action: 'ask', question, history, file, code } -> { reply, limit, used, left } ----
     aiHelper: (body) => aiCall(body),
+    mendowaLink,
 
     // ---- admin: teacher accounts (supabase/functions/admin-users) ----
     async listStaff() {
