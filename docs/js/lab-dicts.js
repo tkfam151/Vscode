@@ -3,6 +3,7 @@
 import { h } from './assignments.js';
 import { panel, labTabs, best, rand } from './labs.js';
 import { evalPy } from './py-eval.js';
+import { countTab } from './lab-pytabs.js';
 
 const START = "{'name': 'Ploy', 'age': 12, 'class': '7A'}";
 const METHODS = [
@@ -94,5 +95,6 @@ export function lab() {
   return labTabs([
     ['📖 Methods', methodsTab],
     ['🤔 Quiz', quizTab],
+    ['🧮 Counting', countTab],
   ]);
 }

@@ -717,3 +717,19 @@ export function sitemapCheck(pages, home = 'index.html') {
   for (const [p, links] of Object.entries(pages)) if (!seen.has(p)) for (const to of links) if (!(to in pages)) broken.push([p, to]);
   return { reached: [...seen], orphans: Object.keys(pages).filter((p) => !seen.has(p)), broken };
 }
+
+/** Joins two tables (arrays of rows) on a column each: kind INNER, LEFT or RIGHT. Missing sides are null. */
+export function sqlJoin(left, right, li, ri, kind = 'INNER') {
+  const out = [];
+  const nl = left[0]?.length ?? 0;
+  const nr = right[0]?.length ?? 0;
+  const usedR = new Set();
+  for (const l of left) {
+    const ms = right.filter((r) => r[ri] === l[li]);
+    ms.forEach((r) => usedR.add(r));
+    if (ms.length) for (const r of ms) out.push([...l, ...r]);
+    else if (kind === 'LEFT') out.push([...l, ...Array(nr).fill(null)]);
+  }
+  if (kind === 'RIGHT') return [...out, ...right.filter((r) => !usedR.has(r)).map((r) => [...Array(nl).fill(null), ...r])];
+  return out;
+}

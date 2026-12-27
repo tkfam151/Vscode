@@ -5,7 +5,7 @@ import { h } from './assignments.js';
 import { panel } from './labs.js';
 import { evalPy } from './py-eval.js';
 
-function pyTable(title, intro, setup, rows, own) {
+export function pyTable(title, intro, setup, rows, own) {
   const code = h('textarea', { class: 'mono', rows: Math.min(10, setup.split('\n').length + 1), spellcheck: false, 'aria-label': 'Setup code' });
   code.value = setup;
   const mine = h('input', { class: 'mono', placeholder: own, 'aria-label': 'Your own Python' });
@@ -18,7 +18,7 @@ function pyTable(title, intro, setup, rows, own) {
         exprs.map((e, i) => {
           const r = res[i];
           const shown = r.error ? h('td', { class: 'error' }, r.error) : h('td', { class: 'mono' }, r.printed ? h('pre', { class: 'output small' }, r.printed) : '', r.repr != null && !(r.printed && r.repr === 'None') ? r.repr : r.printed ? '' : '(ran)');
-          return h('tr', {}, h('td', { class: 'mono' }, e), shown);
+          return h('tr', {}, h('td', { class: 'mono py-step' }, e), shown);
         })));
     } catch (e) {
       out.replaceChildren(h('p', { class: 'error' }, e.message));
@@ -26,7 +26,7 @@ function pyTable(title, intro, setup, rows, own) {
   };
   mine.onkeydown = (e) => e.key === 'Enter' && mine.value.trim() && run([mine.value.trim()]);
   return panel(title, h('p', { class: 'small muted' }, intro), code,
-    h('div', { class: 'row git-chips' }, rows.map(([e, tip]) => h('button', { type: 'button', class: 'chip mono', title: tip, onclick: () => run([e]) }, e))),
+    h('div', { class: 'row git-chips' }, rows.map(([e, tip]) => h('button', { type: 'button', class: 'chip mono py-step', title: tip, onclick: () => run([e]) }, e))),
     h('div', { class: 'row' }, mine, h('button', { class: 'btn small', type: 'button', onclick: () => mine.value.trim() && run([mine.value.trim()]) }, 'Run'), h('button', { class: 'btn small', type: 'button', onclick: () => run(rows.map((r) => r[0])) }, 'Run them all')),
     out);
 }
@@ -51,3 +51,33 @@ export const randomTab = () => pyTable('🎲 The random module', 'random picks n
   "import random\nrandom.seed(42)\nnames = ['Ploy', 'Sam', 'Aiko', 'Ben']",
   [['random.randint(1, 6)', 'a dice roll: 1 to 6, both included'], ['[random.randint(1, 6) for i in range(10)]', 'ten rolls'], ['random.random()', 'a decimal from 0 up to (not including) 1'], ['random.choice(names)', 'one item'], ['random.sample(names, 2)', 'two different items'], ['random.shuffle(names)', 'mixes the list itself and gives back None'], ['names', 'see the shuffled list'], ['random.randrange(0, 100, 10)', 'like range(), but one value'], ['round(random.uniform(1.5, 2.5), 2)', 'a decimal in a range']],
   'Try random.choices(names, k=5)');
+
+export const scopeTab = () => pyTable('🧮 Functions and scope', 'A variable made inside a function is local: it lives only while the function runs. One made outside is global. A function gives a value back with return; without return it gives back None.',
+  "score = 10\n\ndef add_bonus(points):\n    bonus = 5\n    return points + bonus\n\ndef no_return(points):\n    points + 5\n\ndef change_score():\n    global score\n    score = score + 1\n\ndef shadow():\n    score = 99\n    return score",
+  [['add_bonus(score)', 'return gives the answer back'], ['bonus', 'bonus was local, so it is gone'], ['no_return(score)', 'no return gives back None'], ['shadow()', 'a local score that hides the global one'], ['score', 'the global score did not change'], ['change_score()', 'global lets the function change it'], ['score', 'now it changed'], ['total = add_bonus(add_bonus(1))', 'one function’s answer fed into another'], ['total', 'see the result']],
+  'Try add_bonus(points=3)');
+
+export const tupleTab = () => pyTable('📦 Tuples and unpacking', 'A tuple is like a list in round brackets that can’t be changed. Unpacking puts each item into its own variable in one line, which is how a function gives back more than one value.',
+  "point = (3, 7)\nrgb = (255, 128, 0)\na, b = 'left', 'right'\ndef min_max(nums):\n    return min(nums), max(nums)",
+  [['point[0]', 'index like a list'], ['x, y = point', 'unpack into two variables'], ['y', 'y got the second item'], ['point[0] = 5', 'tuples can’t be changed'], ['red, green, blue = rgb', 'three at once'], ['a, b = b, a', 'swap two variables in one line'], ['(a, b)', 'see the swap'], ['low, high = min_max([4, 9, 1, 7])', 'a function that gives back two values'], ['(low, high)', 'see both'], ['first, *rest = [1, 2, 3, 4]', '* takes everything left'], ['rest', 'see the rest'], ['len(point)', 'len works on tuples'], ["type((5,))", 'a one-item tuple needs a comma']],
+  'Try x, y = (1, 2, 3)');
+
+export const comprehensionTab = () => pyTable('⚡ List comprehensions', 'A list comprehension builds a new list in one line: [what for item in list if test]. Each one here does the same job as a for loop that appends.',
+  "nums = [3, 8, 1, 6, 10, 5]\nnames = ['ploy', 'sam', 'aiko']",
+  [['[n * 2 for n in nums]', 'double every number'], ['[n for n in nums if n > 4]', 'keep only some'], ['[n * n for n in range(1, 6)]', 'squares from range()'], ['[name.title() for name in names]', 'change text'], ["['even' if n % 2 == 0 else 'odd' for n in nums]", 'if and else go before for'], ['sum([n for n in nums if n % 2 == 0])', 'add up the even ones'], ['{name: len(name) for name in names}', 'a dictionary comprehension'], ['list(map(str, nums))', 'map does the same as [str(n) for n in nums]'], ['list(filter(lambda n: n > 4, nums))', 'filter does the same as the if version']],
+  'Try [c for c in "hello" if c != "l"]');
+
+export const enumerateTab = () => pyTable('🔢 enumerate() and zip()', 'enumerate() gives each item with its index, so you don’t need range(len(...)). zip() walks two lists side by side.',
+  "names = ['Ploy', 'Sam', 'Aiko']\nmarks = [72, 91, 85]",
+  [['list(enumerate(names))', 'pairs of (index, item)'], ["for i, name in enumerate(names):\n    print(i, name)", 'index and item in one loop'], ["for i, name in enumerate(names, start=1):\n    print(str(i) + '.', name)", 'count from 1'], ['list(zip(names, marks))', 'pairs from two lists'], ["for name, mark in zip(names, marks):\n    print(name, 'scored', mark)", 'two lists in one loop'], ['dict(zip(names, marks))', 'make a dictionary from two lists'], ['max(zip(marks, names))', 'top mark with its name']],
+  'Try list(zip(names, range(3)))');
+
+export const countTab = () => pyTable('🧮 Counting with a dictionary', 'A dictionary is a good way to count things: the thing is the key and its count is the value. get() gives 0 the first time a key turns up.',
+  "votes = ['pizza', 'sushi', 'pizza', 'ramen', 'pizza', 'sushi']\ncounts = {}",
+  [["for v in votes:\n    counts[v] = counts.get(v, 0) + 1", 'count each vote'], ['counts', 'see the counts'], ['max(counts, key=counts.get)', 'the winner'], ['sorted(counts.items(), key=lambda kv: kv[1], reverse=True)', 'most votes first'], ["letters = {}\nfor c in 'banana':\n    letters[c] = letters.get(c, 0) + 1", 'count letters'], ['letters', 'see the letters'], ['from collections import Counter', 'Python has a counter built in'], ["Counter('banana').most_common(2)", 'the two most common']],
+  'Try Counter(votes)');
+
+export const jsonCsvTab = () => pyTable('🗂 The same data as JSON and as CSV', 'CSV keeps a table: one row per line, values split by commas. JSON keeps nested data like lists and dictionaries. Python has a module for each. Here the "files" are text in memory.',
+  "import json, csv, io\nstudents = [{'name': 'Ploy', 'mark': 72}, {'name': 'Sam', 'mark': 91}]",
+  [['print(json.dumps(students, indent=2))', 'as JSON text'], ["buf = io.StringIO()\nw = csv.DictWriter(buf, fieldnames=['name', 'mark'])\nw.writeheader()\nw.writerows(students)\nprint(buf.getvalue())", 'as CSV text'], ["back = json.loads('[{\"name\": \"Aiko\", \"mark\": 85}]')", 'read JSON back'], ["back[0]['mark']", 'numbers stay numbers in JSON'], ["rows = list(csv.DictReader(io.StringIO('name,mark\\nBen,64\\n')))", 'read CSV back'], ["rows[0]['mark']", 'CSV gives back text, so use int()'], ["int(rows[0]['mark']) + 1", 'now it’s a number']],
+  'Try json.dumps({"house": "Blue", "points": [3, 5]})');
