@@ -46,6 +46,10 @@ export const SAMPLE = {
 export const MAX_TYPES = 8;
 export const MAX_QTY = 20; // on one ticket
 export const MAX_PRICE = 99999;
+/** The ready-made pictures staff can pick, by file name in food/. Each sample dish starts with its own. */
+export const PICS = [...SAMPLE.items, ...SAMPLE.extras].map((x) => x.id);
+// a menu kept from before the pictures has none written down: a sample dish that still has its name gets its own
+const itsPic = (raw, en) => (typeof raw.pic === 'string' ? (PICS.includes(raw.pic) ? raw.pic : '') : [...SAMPLE.items, ...SAMPLE.extras].some((x) => x.id === raw.id && x.en === en) ? raw.id : '');
 const PHOTO = /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/;
 const text = (v) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, 60) : '');
 
@@ -55,11 +59,11 @@ export function clean(raw, kind, cats = CATEGORIES) {
   const en = text(raw?.en) || text(raw?.th) || text(raw?.ja);
   const price = Math.round(Number(raw?.price));
   if (!id || !en || !(price >= 0 && price <= MAX_PRICE) || raw.price === '' || raw.price === null) return null;
-  const out = { id, price, en, th: text(raw.th), ja: text(raw.ja), off: raw.off === true };
+  const out = { id, price, en, th: text(raw.th), ja: text(raw.ja), off: raw.off === true, pic: itsPic(raw, en),
+    photo: typeof raw.photo === 'string' && raw.photo.length < 400000 && PHOTO.test(raw.photo) ? raw.photo : '' };
   if (kind === 'extra') return out;
   if (!cats.some((c) => c.id === raw.cat)) return null;
-  return { ...out, cat: raw.cat, noodles: raw.noodles === true, extras: raw.extras === true, star: raw.star === true,
-    photo: typeof raw.photo === 'string' && raw.photo.length < 400000 && PHOTO.test(raw.photo) ? raw.photo : '' };
+  return { ...out, cat: raw.cat, noodles: raw.noodles === true, extras: raw.extras === true, star: raw.star === true };
 }
 
 /** One dish type: its names, and whether customers see it. */

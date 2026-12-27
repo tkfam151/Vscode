@@ -3,7 +3,7 @@
 // payments, print a ticket again, and pick and connect the printer. The Payment tab asks for the admin's own code
 // (admin.js). Everything is kept on this device (store.js).
 import { backend } from '../js/backend.js';
-import { MAX_PRICE, MAX_TYPES, clean, cleanType, cleanMenu, moveType, dropType, sampleMenu, itemById, nameOf, baht, esc } from './menu.js';
+import { MAX_PRICE, MAX_TYPES, PICS, clean, cleanType, cleanMenu, moveType, dropType, SAMPLE, sampleMenu, itemById, nameOf, baht, esc } from './menu.js';
 import { ICONS, tile, picture } from './art.js';
 import { canFull, fromHome, goFull, leaveFull } from './full.js';
 import { printTicket, connectUsb, findUsb } from './print.js';
@@ -116,7 +116,7 @@ export function staffSide({ S, $, sound, toast, paper, go, send, redraw, onMenu 
     const items = S.menu.items.filter((i) => i.cat === c.id);
     return `<div class="typehead ${c.off ? 'off' : ''}"><h2>${esc(nameOf(c, lang()))}${c.off ? ` <small>${w('typeHidden')}</small>` : ''}</h2><button class="plain" data-do="typeUp" data-v="${c.id}" aria-label="${w('up')}: ${esc(c.en)}" ${n ? '' : 'disabled'}>↑</button><button class="plain" data-do="typeDown" data-v="${c.id}" aria-label="${w('down')}: ${esc(c.en)}" ${n < all.length - 1 ? '' : 'disabled'}>↓</button><button class="plain" data-do="editType" data-v="${c.id}">${w('editType')}</button></div>${items.length ? `<ul class="rows">${items.map((i) => `<li class="${i.off ? 'off' : ''}">${thumb(i)}<div><b>${esc(nameOf(i, lang()))}</b><small>${also(i)}<em>${i.off ? w('off') : ''}</em></small></div><b class="num">${baht(i.price)}</b>${toggle('dishOff', i)}<button class="plain" data-do="editDish" data-v="${i.id}">${w('edit')}</button></li>`).join('')}</ul>` : `<p class="hint none">${w('typeEmpty')}</p>`}`;
   }).join('')}`;
-  const extras = () => `<button class="plain wide" data-do="newExtra">+ ${w('addExtra')}</button><ul class="rows">${S.menu.extras.map((e) => `<li class="${e.off ? 'off' : ''}"><div><b>${esc(nameOf(e, lang()))}</b><small>${also(e)}<em>${e.off ? w('off') : ''}</em></small></div><b class="num">+${baht(e.price)}</b>${toggle('extraOff', e)}<button class="plain" data-do="editExtra" data-v="${e.id}">${w('edit')}</button></li>`).join('')}</ul>`;
+  const extras = () => `<button class="plain wide" data-do="newExtra">+ ${w('addExtra')}</button><ul class="rows">${S.menu.extras.map((e) => `<li class="${e.off ? 'off' : ''}">${thumb(e)}<div><b>${esc(nameOf(e, lang()))}</b><small>${also(e)}<em>${e.off ? w('off') : ''}</em></small></div><b class="num">+${baht(e.price)}</b>${toggle('extraOff', e)}<button class="plain" data-do="editExtra" data-v="${e.id}">${w('edit')}</button></li>`).join('')}</ul>`;
   const money = (o) => ({ wait: `<b class="bad">${w('toCheck')}</b>`, paid: `<b class="good">${w('paidIs')}</b>`, void: w('voided') }[o.state] || w('testIs'));
   const orders = () => {
     const list = S.orders.filter((o) => o.day === new Date().toDateString() || o.state === 'wait');
@@ -126,7 +126,7 @@ export function staffSide({ S, $, sound, toast, paper, go, send, redraw, onMenu 
     const real = today().some((o) => o.state && o.state !== 'test');
     return `<p class="hint">${real ? w('sumPaid')(...sum((o) => o.state === 'paid')) : w('sum')(...sum(() => true))}${line && link.pos !== 'no' ? ` · ${w('queue')(line)}` : ''}</p><ul class="rows tickets">${list.map((o) => {
       const v = `data-v="${esc(o.key || o.n)}"`;
-      return `<li class="${o.served || o.state === 'void' ? 'off' : ''}"><b class="big num">${String(o.n).padStart(3, '0')}</b><div><b>${esc(o.lines.map((l) => `${l.qty}× ${lang() === 'th' && l.th ? l.th : l.en}`).join(', '))}</b><small>${new Date(o.at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })} · ${baht(o.total)} · ${w('pay_' + o.way)} · ${money(o)}${o.refused ? ` · <b class="bad">${w('refused')}</b>` : ''}${o.served ? ` · ${w('collected')}` : ''}</small></div>
+      return `<li class="${o.served || o.state === 'void' ? 'off' : ''}"><b class="big num">${String(o.n).padStart(3, '0')}</b><div><b>${esc(o.lines.map((l) => `${l.qty}× ${lang() === 'th' && l.th ? l.th : l.en}`).join(', '))}</b><small>${new Date(o.at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })} · ${baht(o.total)} · ${w('pay_' + o.way)} · ${money(o)}${o.state && o.state !== 'test' && o.state !== 'void' ? ` · ${w(o.member ? 'withNumber' : 'noNumber')}` : ''}${o.refused ? ` · <b class="bad">${w('refused')}</b>` : ''}${o.served ? ` · ${w('collected')}` : ''}</small></div>
       ${o.state === 'wait' ? `<button class="go small" data-do="gotMoney" ${v}>${w('gotMoney')}</button><button class="quiet bad" data-do="voidIt" ${v}>${w(sure === `void${o.key}` ? 'void2' : 'voidIt')}</button>` : `<button class="plain" data-do="reprint" ${v}>${w('again')}</button><button class="plain" data-do="served" ${v}>${w(o.served ? 'undo' : 'collect')}</button>`}</li>`;
     }).join('')}</ul>`;
   };
@@ -201,6 +201,10 @@ export function staffSide({ S, $, sound, toast, paper, go, send, redraw, onMenu 
       <button class="quiet bad" data-do="reset">${w(sure === 'reset' ? 'reset2' : 'reset')}</button></div>`;
 
   // ---- editing one dish or extra ----
+  /** The ready-made pictures, the empty plate first, and a photo of the shop's own. */
+  const pics = (x) => `<div class="field"><span>${w('pic')}</span><div class="picgrid" role="radiogroup" aria-label="${w('pic')}">${['', ...PICS].map((id) => `<button type="button" role="radio" data-do="setPic" data-v="${id || 'none'}" aria-checked="${!x.photo && (x.pic || '') === id}" aria-label="${id ? esc(nameOf(picName(id), lang())) : w('picNone')}">${picture({ pic: id, cat: x.cat })}</button>`).join('')}</div>
+    <div class="inline"><label class="plain file">${w('photo')}<input type="file" accept="image/*" id="photofile"></label>${x.photo ? `<button type="button" class="plain" data-do="unphoto">${w('unphoto')}</button>` : ''}</div></div>`;
+  const picName = (id) => [...SAMPLE.items, ...SAMPLE.extras].find((s) => s.id === id);
   const field = (name, label, value, more = '') => `<label class="field"><span>${label}</span><input name="${name}" value="${esc(value)}" maxlength="60" autocomplete="off" ${more}></label>`;
   function drawEdit() {
     const { x, kind, isNew } = edit;
@@ -211,11 +215,10 @@ export function staffSide({ S, $, sound, toast, paper, go, send, redraw, onMenu 
     const title = isNew ? w(dish ? 'addDish' : type ? 'addType' : 'addExtra') : esc(nameOf(x, lang()));
     $('sheet').className = 'sheet editor';
     $('sheet').setAttribute('aria-label', title);
-    $('sheet').innerHTML = `<form id="editor" novalidate><div class="edithead">${dish ? mini(x) : ''}<h2>${title}</h2><button type="button" class="x" data-do="close" aria-label="${w('cancel')}">×</button></div>
+    $('sheet').innerHTML = `<form id="editor" novalidate><div class="edithead">${type ? '' : mini(x)}<h2>${title}</h2><button type="button" class="x" data-do="close" aria-label="${w('cancel')}">×</button></div>
       <div class="fields">${field('en', w('name'), x.en)}${field('th', `${w('nameTh')} ${w('optional')}`, x.th, 'lang="th"')}${field('ja', `${w('nameJa')} ${w('optional')}`, x.ja, 'lang="ja"')}${type ? `${tick('show', !x.off, w('typeShow'))}${inside && !isNew && S.menu.cats.length > 1 ? `<label class="field"><span>${w('typeMove')(inside)}</span><select name="to">${S.menu.cats.filter((c) => c.id !== x.id).map((c) => `<option value="${c.id}" ${c.id === x.to ? 'selected' : ''}>${esc(nameOf(c, lang()))}</option>`).join('')}</select></label>` : ''}` : field('price', w('price'), x.price, `inputmode="numeric" type="number" min="0" max="${MAX_PRICE}" step="1"`)}
       ${dish ? `<label class="field"><span>${w('cat')}</span><select name="cat">${S.menu.cats.map((c) => `<option value="${c.id}" ${c.id === x.cat ? 'selected' : ''}>${esc(nameOf(c, lang()))}</option>`).join('')}</select></label>
-        <div class="field"><span>${w('pic')}</span><div class="inline"><label class="plain file">${w('photo')}<input type="file" accept="image/*" id="photofile"></label>${x.photo ? `<button type="button" class="plain" data-do="unphoto">${w('unphoto')}</button>` : ''}</div></div>
-        ${tick('noodles', x.noodles, w('askNoodles'))}${tick('extras', x.extras, w('askExtras'))}${tick('star', x.star, w('askStar'))}` : ''}</div>
+        ${tick('noodles', x.noodles, w('askNoodles'))}${tick('extras', x.extras, w('askExtras'))}${tick('star', x.star, w('askStar'))}` : ''}${type ? '' : pics(x)}</div>
       <div class="foot"><button class="go">${w('save')}</button>${isNew ? '' : `<button type="button" class="quiet bad" data-do="del">${w(sure === 'del' ? 'del2' : 'del')}</button>`}<p class="bad" role="alert">${edit.note || ''}</p></div></form>`;
   }
   // what's typed so far, so redrawing the form (a new picture) keeps it
@@ -269,7 +272,7 @@ export function staffSide({ S, $, sound, toast, paper, go, send, redraw, onMenu 
   }
   document.addEventListener('input', (e) => {
     if (e.target.id === 'host' && pick) pick.host = e.target.value;
-    if (edit?.kind === 'dish' && e.target.closest('#editor') && e.target.type !== 'file') { typed(); $('sheet').querySelector('.mini').outerHTML = mini(edit.x); }
+    if (edit && edit.kind !== 'type' && e.target.closest('#editor') && e.target.type !== 'file') { typed(); $('sheet').querySelector('.mini').outerHTML = mini(edit.x); }
   });
   document.addEventListener('change', async (e) => {
     if (S.staff && !e.target.files) admin.typed(e.target);
@@ -319,9 +322,10 @@ export function staffSide({ S, $, sound, toast, paper, go, send, redraw, onMenu 
     typeUp: (v) => change({ ...S.menu, cats: moveType(S.menu.cats, v, -1) }), typeDown: (v) => change({ ...S.menu, cats: moveType(S.menu.cats, v, 1) }),
     editType: (v) => openEdit('type', { ...S.menu.cats.find((c) => c.id === v), to: S.menu.cats.find((c) => c.id !== v)?.id }), newType: () => openEdit('type', { id: newId(), en: '', th: '', ja: '', off: false }, true),
     editDish: (v) => openEdit('dish', itemById(S.menu, v)), editExtra: (v) => openEdit('extra', S.menu.extras.find((e) => e.id === v)),
-    newDish: () => openEdit('dish', { id: newId(), en: '', th: '', ja: '', price: '', cat: S.menu.cats[0].id, noodles: false, extras: false, star: false, off: false, photo: '' }, true),
-    newExtra: () => openEdit('extra', { id: newId(), en: '', th: '', ja: '', price: '', off: false }, true),
+    newDish: () => openEdit('dish', { id: newId(), en: '', th: '', ja: '', price: '', cat: S.menu.cats[0].id, noodles: false, extras: false, star: false, off: false, pic: '', photo: '' }, true),
+    newExtra: () => openEdit('extra', { id: newId(), en: '', th: '', ja: '', price: '', off: false, pic: '', photo: '' }, true),
     unphoto: () => { typed(); edit.x.photo = ''; drawEdit(); },
+    setPic: (v) => { typed(); Object.assign(edit.x, { pic: v === 'none' ? '' : v, photo: '' }); const was = $('sheet').scrollTop; const over = $('sheet').querySelector('.picgrid').scrollLeft; drawEdit(); $('sheet').scrollTop = was; $('sheet').querySelector('.picgrid').scrollLeft = over; },
     del: () => {
       typed();
       const key = listOf(edit.kind);

@@ -2,10 +2,10 @@
 // ramen shops (a big picture, the name, the price), and the icons.
 import { esc, nameOf, baht } from './menu.js';
 
-/** A dish's picture: the shop's own photo, or a quiet space for it in a soft colour. */
-const SOFT = ['#efe2d3', '#f3dccb', '#ead8c3', '#f4e4cc', '#eadfd4', '#f0d9c4'];
-const drawn = { ramen: 'eat', sides: 'plate', drinks: 'glass' };
-export const picture = (x) => (x.photo ? `<img src="${x.photo}" alt="">` : `<i class="space" style="--soft-bg:${SOFT[[...x.id].reduce((n, c) => n + c.charCodeAt(0), 0) % SOFT.length]}">${ICONS[drawn[x.cat] || (x.cat ? 'plate' : 'plus')]}</i>`);
+/** A dish's picture: the shop's own photo, a ready-made one that staff picked (food/), or an empty bowl or plate. */
+const blank = { ramen: 'bowl', drinks: 'glass' };
+export const pictureSrc = (x) => x.photo || `food/${x.pic || blank[x.cat] || 'plate'}.jpg`;
+export const picture = (x) => `<img src="${pictureSrc(x)}" alt="" width="800" height="600" decoding="async">`;
 
 /** Japanese first, the customer's language under it. --n is about how many full-width letters a name has, so long ones get smaller, not cut. */
 const wide = (s) => [...s].reduce((sum, c) => sum + (c > '\u2fff' ? 1 : /[\u0e31\u0e34-\u0e3a\u0e47-\u0e4e]/.test(c) ? 0 : 0.58), 0).toFixed(1);

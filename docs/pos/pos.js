@@ -322,7 +322,7 @@ async function paid(more) {
   const n = nextNumber(S.orders, day);
   const o = { n, day, key: orderKey(at, n, !S.pay.live), state: stateOf(S.pay), at: at.toISOString(), lang: S.lang, mode: S.mode, way: S.way, total: cartTotal(S.menu, S.cart), member: !!S.member, lines: ticketLines(S.menu, S.cart), served: false, prints: 0, ...more };
   if (S.cash) o.cashIn = S.cash;
-  if (S.pay.live && S.member) o.phone = S.member; // for the points; a test order never carries it
+  if (S.pay.live && isMobile(S.member) && S.member !== TEST_MEMBER) o.phone = S.member; // for the points; a test order never carries it
   S.orders = [o, ...S.orders.filter((x) => x.day === day || open(x))];
   saveOrders(S.orders);
   S.cart = [];
@@ -502,6 +502,8 @@ const back = starAnswer(location.search); // Star's app just came back: null whe
 history.replaceState({ screen: first }, '', location.pathname);
 show(first);
 checkLink();
+// asked again while the page stays open: a link that comes later switches the member question on by itself
+setInterval(() => { if (!document.hidden && Date.now() - link.at > (link.crm === 'yes' ? 600000 : 60000)) checkLink(true).then(() => staff.sent()); }, 15000);
 if (hasCode() === 'none') document.body.classList.add('nocode'); // the Staff button glows until a staff code is set
 if (back !== null) fromStar(takeSent(), back);
 
