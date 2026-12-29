@@ -11,17 +11,21 @@ import { walletSide, offLines } from './wallet.js';
 import { kidsHtml, forKids, groupBar, payHow } from './friends.js';
 import { piecesHtml, printTicket, findUsb, TICKET_CSS } from './print.js';
 import { starAnswer } from './printers.js';
-import { loadMenu, saveMenu, loadSettings, saveSettings, loadPay, orderKey, loadOrders, saveOrders, loadVisit, saveVisit, takeSent, saveAnswer, hasCode, lastTaken, saveTaken } from './store.js';
+import { loadMenu, saveMenu, loadSettings, saveSettings, loadPay, orderKey, loadOrders, saveOrders, loadVisit, saveVisit, takeSent, saveAnswer, hasCode, lastTaken, saveTaken, lastDrawing, saveDrawing, loadDesk, saveDesk, loadDays } from './store.js';
+import { pickDrawing } from './colour.js';
 import { T, LANGS, staffWords } from './words.js';
 import { play } from './sound.js';
 import { canFull, isFull, fromHome, goFull, onFull } from './full.js';
 import { stateOf, open } from './payment.js';
 import { payHtml } from './pay.js';
 import { charge, payOut, answer } from './machine.js';
-import { TEST_MEMBER, WELCOME, isMobile, memberFront, memberSide } from './member.js';
+import { TEST_MEMBER, TEST_NAME, WELCOME, isMobile, memberFront, memberSide } from './member.js';
 import { link, checkLink, findMember, sender } from './link.js';
 import { staffSide } from './staff.js';
 import { machineRoom } from './screens.js';
+import { deskMachine, deskStaff } from './desk.js';
+import { PAGE, KIOSK } from './page.js';
+import { isRoom } from './lock.js';
 import { waitMinutes, toCook } from './wait.js';
 
 const IDLE = 75; // seconds with no touch before "Are you still there?"
@@ -38,7 +42,8 @@ add('style', { id: 'page-size' });
 add('meta', { name: 'apple-mobile-web-app-capable', content: 'yes' }); // opened from the Home Screen: no browser bars
 add('meta', { name: 'apple-mobile-web-app-status-bar-style', content: 'default' });
 add('link', { rel: 'apple-touch-icon', href: 'logo.png' });
-document.title = 'Mendowa ticket machine';
+document.title = PAGE === 'staff' ? 'Mendowa staff' : 'Mendowa ticket machine';
+document.body.dataset.page = PAGE;
 document.body.innerHTML = `<p class="test" id="test" role="note"></p>
 <main>
   <section class="machine" id="machine">
@@ -47,6 +52,7 @@ document.body.innerHTML = `<p class="test" id="test" role="note"></p>
     <aside class="side" id="side"></aside>
   </section>
   <section class="staff" id="staff"></section>
+  <section class="door" id="door"></section>
 </main>
 <div class="bar" id="bar"></div><section class="reel" id="reel" data-do="wake" hidden></section><section class="hold" id="hold" hidden></section><section class="turn" id="turn"></section>
 <dialog class="sheet" id="sheet"></dialog><dialog class="ask" id="ask"></dialog><p class="toast" id="toast" role="status"></p><p class="sr" id="say" aria-live="polite"></p><div id="paper" aria-hidden="true"></div>`;
@@ -61,6 +67,7 @@ const S = {
   group: 0, who: 1, bills: null, // friends who order together: how many, whose dishes are being added, and the bills still to pay
   slot: null, // the order number that is being paid with a coupon or points: { n, day, key, at }
   joinable: false, join: '', // a number that isn't a member yet: the points can wait until they join, and where that is
+  name: '', // the member's first name, only while the welcome shows
   typed: '', look: '', member: isMobile(visit.member || '') ? visit.member : '', // the member question: the number being keyed in, how the search went, the number that was found
 };
 // S.menu is the menu staff keep; S.shop is what customers see, with the happy hour prices of the moment this customer
@@ -89,7 +96,7 @@ function show(screen, fresh) {
   document.body.dataset.screen = screen;
   if (screen === 'pay' && !S.pay.ways.includes(S.way)) S.way = S.pay.ways[0];
   if (screen !== 'pay') { answer('cancelled'); Object.assign(S, { card: '', cash: 0 }); }
-  if (screen !== 'member') Object.assign(S, { typed: '', look: '' });
+  if (screen !== 'member') Object.assign(S, { typed: '', look: '', name: '' });
   if (screen !== 'pay' && S.slot) { S.slot = null; wallet.sweep(''); } // not paid after all: it goes back
   if (screen !== 'ticket') { S.ticket = null; clearInterval(leaving); }
   draw(fresh);
@@ -108,7 +115,7 @@ addEventListener('popstate', (e) => {
 // ---- the full screen, which staff switch on (staff.js). An iPad always lets someone leave it: then the page stops
 // and asks for staff, who turn it on again behind their code. A ticket on screen stays, so nobody loses a number. ----
 let typing = false; // a keyboard over the code box can end full screen by itself: that isn't a customer leaving
-const wanted = () => S.set.full && canFull() && !fromHome() && !isFull();
+const wanted = () => PAGE !== 'staff' && S.set.full && canFull() && !fromHome() && !isFull();
 function hold() {
   const on = wanted() && !['staff', 'ticket'].includes(S.screen);
   $('hold').hidden = !on;
@@ -129,9 +136,10 @@ const shown = () => S.shop.cats.filter((c) => !c.off && S.shop.items.some((i) =>
 
 function draw(fresh) {
   document.documentElement.lang = S.lang;
-  const live = S.pay.live;
+  const live = away ? !!remote?.live : S.pay.live;
   $('test').textContent = !live ? t('test') : S.screen === 'staff' ? staffWords(staff.lang()).liveNow : '';
   $('test').classList.toggle('live', live);
+  if (PAGE === 'staff') { const w = (k) => staffWords(staff.lang())[k]; $('door').innerHTML = `${LOGO}<h1>${w('doorHead')}</h1><button class="go" data-do="staff">${w('doorOpen')}</button><a class="plain" href="${KIOSK}">${w('doorKiosk')}</a>`; }
   $('turn').innerHTML = `<div>${ICONS.turn}<h1>${both('turn')}</h1><p>${both('turn2')}</p></div>`;
   $('hello').innerHTML = S.screen === 'start' ? '' : both('hello');
   $('langs').innerHTML = Object.entries(LANGS).map(([k, name]) => `<button data-do="lang" data-v="${k}" lang="${k}" aria-pressed="${k === S.lang}">${name}</button>`).join('');
@@ -406,7 +414,7 @@ async function paid(more) {
   S.slot = null;
   wallet.clear();
   if (S.cash) o.cashIn = S.cash;
-  if (S.set.colour && S.cart.some((l) => l.kid)) o.colour = true;
+  if (S.set.colour && S.cart.some((l) => l.kid)) { o.colour = pickDrawing(lastDrawing()); saveDrawing(o.colour); } // one for the order, however many kids
   if (S.bills) { if (S.bills.first) o.first = S.bills.first; else S.bills.first = n; } // friends who pay apart: their tickets name the first one's number
   if (S.pay.live && isMobile(S.member) && S.member !== TEST_MEMBER) o.phone = S.member; // for the points; a test order never carries it
   S.orders = [o, ...S.orders.filter((x) => x.day === day || open(x))];
@@ -446,6 +454,7 @@ const slideshow = pictureShow({ box: $('reel'), S, both });
 for (const ev of ['pointerdown', 'keydown', 'scroll', 'touchmove']) addEventListener(ev, awake, { passive: true });
 setInterval(() => {
   quiet += 1;
+  if (PAGE === 'staff') { if (S.staff && quiet > 1800) go('start'); return; }
   slideshow.tick(quiet, $('sheet').open || $('ask').open || !$('hold').hidden);
   if (S.screen === 'start' && !S.cart.length) newPrices();
   if (S.screen === 'staff') { if (quiet > 180) go('start'); return; }
@@ -485,8 +494,10 @@ async function lookUp() {
   keep();
   if (found !== 'yes') { sound('add'); toast(t('memberLater')); return go(afterMember()); }
   S.look = 'hi';
+  S.name = pretend() ? TEST_NAME : link.name;
+  link.name = '';
   sound('ready');
-  say(`${t('welcome')} ${t('memberYes')}`);
+  say(`${S.name ? t('welcomeName')(S.name) : t('welcome')} ${t('memberYes')}`);
   draw();
   clearTimeout(welcoming);
   welcoming = setTimeout(toMenu, WELCOME);
@@ -499,16 +510,26 @@ function toMenu() {
 }
 
 // ---- orders to Lumen POS ----
-const send = sender({ orders: () => S.orders, keep: () => saveOrders(S.orders), changed: () => staff.sent() });
+// The staff page of another device leaves this to the ticket machine: it only shows its orders.
+const away = PAGE === 'staff' ? deskCode() : '';
+if (away) S.orders = [];
+const send = away ? () => {} : sender({ orders: () => S.orders, keep: () => saveOrders(S.orders), changed: () => staff.sent() });
+/** The machine this staff page looks after: from the code that was just scanned, or from last time. '' for this device's own. */
+function deskCode() {
+  const scanned = /^#desk-(\w+)$/.exec(location.hash)?.[1];
+  if (isRoom(scanned)) saveDesk(scanned === S.set.room ? '' : scanned);
+  return loadDesk();
+}
 
 // ---- coupons, points and the usual order (wallet.js) ----
 const wallet = walletSide({ S, $, t, both, sound, toast, pretend, onUse: () => drawSide(), addAll: (lines) => { for (const l of lines) put(l); } });
 // a coupon put on while paying, as a friend with their own bill can, is taken right away
 $('sheet').addEventListener('close', () => { const b = wallet.bill(); if (S.screen === 'pay' && !S.slot && (b.coupon || b.points)) toPay(); });
-setInterval(() => wallet.sweep(S.slot?.key || ''), 30000);
+if (!away) setInterval(() => wallet.sweep(S.slot?.key || ''), 30000);
 
 // ---- the kitchen's screen and the order-ready one (screens.js) ----
-const screens = machineRoom({ S, saveOrders, saveSettings, changed: () => staff.sent(), coming: () => { sound('ready'); toast(t('coming')); if ($('ask').classList.contains('called')) $('ask').close(); } });
+const desk = deskMachine({ S, link, days: loadDays, run: (...a) => staff.run(...a) });
+const screens = away ? { here: () => [], refresh() {}, fresh() {}, ring: () => false } : machineRoom({ S, desk, quiet: PAGE === 'staff', saveOrders, saveSettings, changed: () => staff.sent(), coming: () => { sound('ready'); toast(t('coming')); if ($('ask').classList.contains('called')) $('ask').close(); } });
 let called = 0;
 /** A customer asks for staff: the kitchen screen rings, and without one this device rings itself. */
 function callStaff() {
@@ -523,7 +544,9 @@ function callStaff() {
 }
 
 // ---- the staff side ----
-const staff = staffSide({ S, $, sound, toast, paper, go, send, screens, onVoid: () => wallet.sweep(S.slot?.key || ''), redraw: () => draw(), onMenu: () => { reprice(); S.cart = usable(S.shop, S.cart); keep(); } });
+let remote = null; // on a staff page of its own: the ticket machine it looks after (desk.js)
+const staff = staffSide({ S, page: PAGE, away: !!away, remote: () => remote, $, sound, toast, paper, go, send, screens, onVoid: () => wallet.sweep(S.slot?.key || ''), redraw: () => draw(), onMenu: () => { reprice(); S.cart = usable(S.shop, S.cart); keep(); } });
+if (away) remote = await deskStaff({ code: away, S, changed: () => { if (S.staff) draw(); }, failed: (word) => { sound('no'); toast(staffWords(staff.lang())[word]); }, called: (call) => staff.called(call) });
 function lock() { S.staff = false; staff.close(); }
 
 // ---- what each button does ----
@@ -664,11 +687,34 @@ const first = S.cart.length ? 'menu' : 'start';
 const back = starAnswer(location.search); // Star's app just came back: null when it didn't
 history.replaceState({ screen: first }, '', location.pathname);
 show(first);
-checkLink();
+if (PAGE === 'staff') staff.open(); // the code first, always
+if (!away) checkLink();
 // asked again while the page stays open: a link that comes later switches the member question on by itself
-setInterval(() => { if (!document.hidden && Date.now() - link.at > (link.crm === 'yes' ? 600000 : 60000)) checkLink(true).then(() => staff.sent()); }, 15000);
+if (!away) setInterval(() => { if (!document.hidden && Date.now() - link.at > (link.crm === 'yes' ? 600000 : 60000)) checkLink(true).then(() => staff.sent()); }, 15000);
 if (hasCode() === 'none') document.body.classList.add('nocode'); // the Staff button glows until a staff code is set
 if (back !== null) fromStar(takeSent(), back);
+
+// ---- the kiosk and the staff page can be open on one device, each in its own tab: they share what is kept there ----
+function catchUp(e) {
+  if (away || (e && e.key !== null && !/^mendowa-pos-(menu|orders|settings|pay)$/.test(e.key))) return;
+  const { menu, orders, settings, pay } = { menu: loadMenu(), orders: loadOrders(), settings: loadSettings(), pay: loadPay() };
+  const moved = JSON.stringify([S.menu, S.set, S.pay]) !== JSON.stringify([menu, settings, pay]);
+  Object.assign(S, { menu, orders, set: settings, pay });
+  if (S.ticket) S.ticket = orders.find((o) => o.key === S.ticket.key) || S.ticket;
+  if (moved && S.screen === 'start') { newPrices(); reprice(); draw(); }
+  staff.sent();
+}
+addEventListener('storage', (e) => { if (/^mendowa-pos-/.test(e.key || 'mendowa-pos-')) catchUp(e); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) catchUp(); });
+
+// ---- the kiosk page has no staff button. Staff hold the shop's sign for two seconds, then key in their code. ----
+if (PAGE === 'kiosk') {
+  let held = 0;
+  const off = () => clearTimeout(held);
+  document.addEventListener('pointerdown', (e) => { off(); if (e.target.closest('.logo, .brand img, #hello') && !$('sheet').open && !$('ask').open) held = setTimeout(() => DO.staff(), 2000); });
+  for (const ev of ['pointerup', 'pointercancel']) document.addEventListener(ev, off);
+  document.addEventListener('contextmenu', (e) => { if (e.target.closest('.logo, .brand, .hello')) e.preventDefault(); });
+}
 
 /** Star's app opened this page again with its answer: show the ticket it was printing, or how the test went. */
 function fromStar(sent, wrong) {

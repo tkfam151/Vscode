@@ -5,8 +5,9 @@ import { esc } from './menu.js';
 import { qr } from './qr.js';
 import { joinRoom } from './room.js';
 import { newCode, isRoom } from './lock.js';
+import { STAFF } from './page.js';
 
-export const KINDS = ['kitchen', 'ready'];
+export const KINDS = ['staff', 'kitchen', 'ready'];
 const BEAT = 15000;
 const HOURS = 4;
 /** The orders a screen needs: not collected, not cancelled, from the last hours. No phone number, no money. */
@@ -25,19 +26,24 @@ export function mark(orders, k, to, now = Date.now()) {
   return true;
 }
 
-export function machineRoom({ S, saveOrders, saveSettings, changed, coming }) {
+/** `desk` answers the staff page (desk.js). `quiet` is for a second page on the machine's own device: it only listens. */
+export function machineRoom({ S, saveOrders, saveSettings, changed, coming, desk, quiet }) {
   let room = null;
   let joined = '';
   let call = null; // { id, at }: a customer asked for staff and nobody has answered yet
   let soon = 0;
   const seen = new Map(); // the screens that spoke lately: id -> { kind, at }
   const here = () => { for (const [id, x] of seen) if (Date.now() - x.at > 60000) seen.delete(id); return [...seen.values()]; };
-  const tell = () => room?.send('state', { orders: forScreens(S.orders), call, late: S.set.late, now: Date.now() });
+  const tell = () => { if (!quiet) room?.send('state', { orders: forScreens(S.orders), call, late: S.set.late, now: Date.now() }); };
+  /** The staff page gets more than the kitchen: only when one is there. */
+  const tellDesk = () => { if (!quiet && here().some((x) => x.kind === 'staff')) room?.send('desk', desk.state()); };
   /** Several changes close together are told once. */
-  const push = () => { clearTimeout(soon); soon = setTimeout(tell, 120); };
+  const push = () => { clearTimeout(soon); soon = setTimeout(() => { tell(); tellDesk(); }, 120); };
   function take(kind, x) {
     if (kind === 'open') return tell();
-    if (kind === 'hello' && KINDS.includes(x?.kind) && typeof x.id === 'string') { const was = here().length; seen.set(x.id.slice(0, 20), { kind: x.kind, at: Date.now() }); if (x.first) tell(); if (here().length !== was) changed(); }
+    if (kind === 'hello' && KINDS.includes(x?.kind) && typeof x.id === 'string') { const was = here().length; seen.set(x.id.slice(0, 20), { kind: x.kind, at: Date.now() }); if (x.first) { tell(); if (x.kind === 'staff') tellDesk(); } if (here().length !== was) changed(); }
+    if (quiet) return;
+    if (['days', 'photos', 'do'].includes(kind)) desk.take(kind, x, (k, body) => room?.send(k, body));
     if (kind === 'mark' && mark(S.orders, x?.k, x?.to)) { saveOrders(S.orders); changed(); }
     if (kind === 'coming' && call && x?.id === call.id) { call = null; tell(); coming(); }
   }
@@ -69,7 +75,7 @@ export function machineRoom({ S, saveOrders, saveSettings, changed, coming }) {
   };
 }
 
-const address = (kind, code) => `${location.origin}/pos/#${kind}-${code}`;
+const address = (kind, code) => (kind === 'staff' ? `${location.origin}${STAFF}#desk-${code}` : `${location.origin}/pos/#${kind}-${code}`);
 /** Staff, Screens: the two codes to scan, and the kitchen's times. */
 export function screensHtml({ S, w, here, oneOf, onOff, sure }) {
   const { room, late, prep, atOnce, wait } = S.set;

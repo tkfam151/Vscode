@@ -22,7 +22,18 @@ test('linked or not, in words the page knows, and never with the address or the 
   for (const x of ['down', 'html']) assert.deepEqual(await status(pos(x)), { pos: 'away', crm: 'away' });
 });
 
-test('a member question gives yes or no only', async () => {
+test('a member question gives yes or no and the first name, and an order how the points went', async () => {
+  const member = async (more) => (await handle({ action: 'member', phone: '0812345678' }, pos({ success: true, found: true, points: 80, ...more }))).body;
+  assert.deepEqual(await member({ name: 'Som Chai' }), { found: true, name: 'Som' });
+  assert.deepEqual(await member({ name: 'สมชาย' }), { found: true, name: 'สมชาย' });
+  assert.deepEqual(await member({ name: '<img>' }), { found: true, name: 'img' });
+  assert.equal((await member({ name: 'A'.repeat(99) })).name.length, 20);
+  assert.deepEqual(await member({ found: false, name: 'Som' }), { found: false });
+  const went = async (points) => (await handle({ action: 'order', order }, pos({ success: true, points }))).body;
+  assert.deepEqual(await went({ status: 'earned', n: 12, line: true, name: 'Som' }), { ok: true, points: { status: 'earned', n: 12, line: true } });
+  assert.deepEqual(await went({ status: 'error', why: 'phone' }), { ok: true, points: { status: 'error', n: 0, line: false, why: 'phone' } });
+  for (const odd of [undefined, null, 'x', { status: 'gold' }]) assert.deepEqual(await went(odd), { ok: true });
+
   assert.deepEqual(await handle({ action: 'member', phone: '0812345678' }, pos({ success: true, found: true, member: { name: 'Ann' } })), { status: 200, body: { found: true } });
   assert.equal((await handle({ action: 'member', phone: '1' }, pos({ success: true }))).status, 400);
   assert.equal((await handle({ action: 'member', phone: '0812345678' }, pos('down'))).status, 502);

@@ -6,7 +6,7 @@ import { backend } from '../js/backend.js';
 import { wasLinked, saveLinked } from './store.js';
 
 const EVERY = 30000;
-export const link = { pos: 'checking', crm: 'checking', at: 0, can: [], join: '' }; // 'yes' · 'no' not set up · 'away' can't be reached · 'checking'
+export const link = { pos: 'checking', crm: 'checking', at: 0, can: [], join: '', name: '' }; // 'yes' · 'no' not set up · 'away' can't be reached · 'checking'
 
 const call = async (body) => {
   if (!backend.mendowaLink) throw Object.assign(new Error('missing'), { missing: true });
@@ -30,10 +30,11 @@ export async function checkLink(fresh) {
 
 /** 'yes' · 'no' · 'away' */
 export async function findMember(phone) {
-  link.join = '';
+  link.join = link.name = '';
   try {
     const r = await call({ action: 'member', phone });
     link.join = r.join || ''; // where someone who isn't a member yet can join
+    link.name = r.found && typeof r.name === 'string' ? r.name : ''; // the first name, for the welcome only
     return r.found ? 'yes' : 'no';
   } catch { return 'away'; }
 }
@@ -62,10 +63,11 @@ export function sender({ orders, keep, changed }) {
       if ((await checkLink()).pos !== 'yes') return;
       for (const o of waiting(orders()).reverse()) {
         const r = await call({ action: 'order', order: forPos(o) });
-        if (r?.refused) o.refused = true; // it will never fit: staff see it, and the others still go
-        else if (r?.ok) o.sent = Date.now();
+        const now = orders().find((x) => x.key === o.key) || o; // another page on this device may have changed the list meanwhile
+        if (r?.refused) now.refused = true; // it will never fit: staff see it, and the others still go
+        else if (r?.ok) { now.sent = Date.now(); if (r.points) now.pts = r.points; } // how the points went: staff see it under Tickets
         else break;
-        delete o.phone; // it has done its work
+        delete now.phone; // it has done its work
         keep();
       }
     } catch { link.at = 0; /* tried again in half a minute */ } finally { busy = false; changed(); }

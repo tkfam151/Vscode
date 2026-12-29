@@ -22,6 +22,12 @@ const order = (o) => ({
 
 const PHONE = /^0[689]\d{8}$/;
 const REASONS = ['phone', 'none', 'used', 'expired', 'many', 'line', 'wrong', 'old', 'off', 'few', 'back', 'id'];
+/** The first name for the welcome: one word, 20 letters at most (Kiosk.gs cuts it too). */
+const name = (r) => { const n = Array.from(String(r.name ?? '').trim().split(/\s+/)[0].replace(/[<>&"'`]/g, '')).slice(0, 20).join(''); return n && { name: n }; };
+/** How the points of an order went, for staff: a word and a number, nothing about the member. */
+const WENT = ['earned', 'pending', 'later', 'off', 'error'];
+const WHY = ['limit', 'phone', 'key', 'member', 'other'];
+const went = (p) => (WENT.includes(p?.status) ? { points: { status: p.status, n: Number(p.n) || 0, line: p.line === true, ...(WHY.includes(p.why) && { why: p.why }) } } : {});
 const CAN = ['coupon', 'join', 'wallet', 'points'];
 /** Coupons, points and the usual order (Kiosk.gs v2): what goes to Lumen POS, and what of its answer the page gets. */
 const MORE = {
@@ -56,9 +62,9 @@ export async function handle(body, pos) {
   if (body.action === 'member') {
     if (!PHONE.test(body.phone)) return { status: 400, body: { error: 'Not a mobile number' } };
     const r = await ask(pos, { action: 'kioskMember', phone: body.phone });
-    return r?.success ? { status: 200, body: { found: r.found === true, ...(/^https:\/\/(liff\.line\.me|line\.me)\/[\w\/?=&.~%-]+$/.test(r.join || '') && { join: r.join }) } } : { status: 502, body: { error: 'No answer' } };
+    return r?.success ? { status: 200, body: { found: r.found === true, ...(r.found === true && name(r)), ...(/^https:\/\/(liff\.line\.me|line\.me)\/[\w\/?=&.~%-]+$/.test(r.join || '') && { join: r.join }) } } : { status: 502, body: { error: 'No answer' } };
   }
   const r = await ask(pos, { action: 'kioskOrder', order: order(body.order) });
-  if (r?.success) return { status: 200, body: { ok: true } };
+  if (r?.success) return { status: 200, body: { ok: true, ...went(r.points) } };
   return r?.refused ? { status: 200, body: { ok: false, refused: true } } : { status: 502, body: { error: 'No answer' } };
 }
