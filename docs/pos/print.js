@@ -4,7 +4,7 @@ import { baht, esc } from './menu.js';
 import { canAskNetwork, epsonUrl, epsonXml, epsonAnswer, starLink } from './printers.js';
 import { saveSent } from './store.js';
 import { qr, qrBits } from './qr.js';
-import { COLOUR, COLOUR_WORDS } from './colour.js';
+import { drawing, COLOUR_WORDS } from './colour.js';
 
 export const PAPERS = { 80: { page: '80mm', wide: 72, dots: 576 }, 58: { page: '58mm', wide: 48, dots: 384 }, a4: { page: 'A4', wide: 76, dots: 576 } };
 /** Something staff can fix. `word` is what words.js calls it. */
@@ -91,7 +91,7 @@ export function receiptHtml(o, { again = false, logo = 'logo.png' } = {}) {
     ${o.join ? `<div class="join">${qr(o.join).replace('<svg ', '<svg style="display:block;width:9em;height:9em;margin:.5em auto 0" ')}<p class="end">${join(o)}</p></div>` : ''}<p class="end">${thanks(o)}</p></div>`;
 }
 /** The colouring ticket that a kids' order gets. */
-const colourHtml = (o) => `<div class="tk" lang="en"><p class="title">${COLOUR_WORDS[0]}</p>${COLOUR.replace('<svg ', '<svg style="display:block;width:22em;height:auto;margin:.6em auto 0" ')}<p class="end">${COLOUR_WORDS[1]}</p><p class="row"><span>${no(o)}</span><span>MENDOWA</span></p></div>`;
+const colourHtml = (o) => `<div class="tk" lang="en"><p class="title">${COLOUR_WORDS[0]}</p>${drawing(o).replace('<svg ', '<svg style="display:block;width:22em;height:auto;margin:.6em auto 0" ')}<p class="end">${COLOUR_WORDS[1]}</p><p class="row"><span>${no(o)}</span><span>MENDOWA</span></p></div>`;
 /** Everything that comes out for one order, in this order: the small tickets, the receipt, and a colouring ticket for kids. */
 export const piecesHtml = (o, more = {}) => [...itemsOf(o).map((x) => itemHtml(o, x, more.again)), receiptHtml(o, more), ...(o.colour ? [colourHtml(o)] : [])];
 
@@ -158,7 +158,7 @@ export async function ticketDots(o, dots, again) {
   const pieces = [...itemsOf(o).map((x) => draw(o, dots, again, logo, x)), draw(o, dots, again, logo)];
   if (!o.colour) return pieces;
   const art = new Image();
-  art.src = `data:image/svg+xml,${encodeURIComponent(COLOUR)}`;
+  art.src = `data:image/svg+xml,${encodeURIComponent(drawing(o))}`;
   await art.decode().catch(() => {});
   return [...pieces, draw(o, dots, again, logo, { art })];
 }

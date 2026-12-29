@@ -9,6 +9,7 @@ import { BRANDS, brandById, deviceKind, canAskNetwork, canWay, cleanHost, epsonU
 import { cleanSettings, cleanCode, isCode } from '../docs/pos/store.js';
 import { WAYS, cleanPay, missing, promptPay, promptPayId, crc16, stateOf, open } from '../docs/pos/payment.js';
 import { charge, payOut, answer } from '../docs/pos/machine.js';
+import { DRAWINGS, drawing, pickDrawing } from '../docs/pos/colour.js';
 import { TEST_MEMBER, isMobile, hidden, memberFront, memberSide } from '../docs/pos/member.js';
 
 const menu = sampleMenu();
@@ -406,12 +407,48 @@ test('the pretend machines: one thing at a time, and only answers they know', as
   assert.equal(await payOut(0), 'cancelled');
 });
 
+test('the staff page of another device: no phone number goes to it, and its changes keep what orders changed meanwhile', async () => {
+  const { bare, forDesk, menuDiff, menuPatch, deskMachine } = await import('../docs/pos/desk.js');
+  const photo = 'data:image/jpeg;base64,AAAA';
+  const mine = cleanMenu({ ...menu, items: menu.items.map((i) => (i.id === 'S01' ? { ...i, photo, left: 5 } : i)) });
+  const b = bare(mine);
+  assert.ok(!JSON.stringify(b.menu).includes('base64') && b.own.S01);
+  const day = new Date().toDateString();
+  const orders = [{ key: 'K1', n: 1, day, state: 'wait', phone: '0812345678', join: 'x', lines: [], total: 5 }, { key: 'K0', n: 9, day: 'old', state: 'paid', lines: [] }];
+  assert.deepEqual(forDesk(orders).map((o) => o.key), ['K1']);
+  assert.doesNotMatch(JSON.stringify(forDesk(orders)), /0812345678|join/);
+  // staff change a price and remove a dish while an order takes two bowls
+  const there = { ...cleanMenu(b.menu), items: cleanMenu(b.menu).items.map((i) => (i.id === 'S01' ? { ...i, price: 999 } : i)).filter((i) => i.id !== 'S11') };
+  const diff = menuDiff(cleanMenu(b.menu), there);
+  assert.deepEqual([diff.items.put.length, diff.items.del, diff.cats, diff.extras], [1, ['S11'], undefined, undefined]);
+  const after = menuPatch({ ...mine, items: mine.items.map((i) => (i.id === 'S01' ? { ...i, left: 3 } : i)) }, JSON.parse(JSON.stringify(diff)));
+  assert.deepEqual([itemById(after, 'S01').price, itemById(after, 'S01').left, itemById(after, 'S01').photo, itemById(after, 'S11')], [999, 3, photo, undefined]);
+  assert.equal(itemById(menuPatch(mine, menuDiff(mine, { ...mine, items: mine.items.map((i) => (i.id === 'S01' ? { ...i, photo: '', left: 0 } : i)) })), 'S01').photo, '');
+  assert.equal(menuPatch(mine, { items: { put: 'x' } }), null);
+  assert.deepEqual(menuPatch(mine, {}), cleanMenu(mine));
+  // the same tap sent twice is done once, and nothing outside the list is done
+  const did = [];
+  const said = [];
+  const d = deskMachine({ S: { menu: mine, orders, pay: {}, set: {} }, link: {}, days: () => ({}), run: (...a) => { did.push(a); return ''; } });
+  for (const act of ['gotMoney', 'gotMoney', 'reset']) await d.take('do', { id: act, act, v: 'K1' }, (k, x) => said.push([k, x.id]));
+  assert.deepEqual([did.length, said.length], [1, 2]);
+});
+
 test('a member: only a mobile number, and hidden once it is in', () => {
   assert.deepEqual([TEST_MEMBER, '0612345678', '0212345678', '08123', '+66812345678'].map(isMobile), [true, true, false, false, false]);
   assert.equal(hidden('0812345678'), '•••-•••-5678');
 });
 
-test('a member who is found gets a welcome in every language, with no name and no full number', () => {
+test('colouring tickets: several drawings of our own, one by chance, never the same twice in a row', () => {
+  const all = Object.keys(DRAWINGS);
+  assert.ok(all.length >= 6);
+  for (const last of [...all, '']) for (let i = 0; i < 20; i++) { const next = pickDrawing(last, () => i / 20); assert.ok(all.includes(next) && next !== last); }
+  for (const svg of Object.values(DRAWINGS)) assert.ok(svg.startsWith('<svg xmlns=') && svg.endsWith('</svg>') && !/undefined|NaN/.test(svg));
+  assert.equal(drawing({ colour: true }), DRAWINGS.bowl); // an order from before
+  assert.equal(drawing({ colour: 'cat' }), DRAWINGS.cat);
+});
+
+test('a member who is found gets a welcome in every language, with the first name only and no full number', () => {
   for (const lang of Object.keys(LANGS)) {
     const t = (k) => T[lang][k];
     const both = (k) => `<b>${T.ja[k]}</b><small>${t(k)}</small>`;
@@ -420,6 +457,8 @@ test('a member who is found gets a welcome in every language, with no name and n
     assert.ok(t('welcome') && html.includes(t('welcome')) && html.includes(t('memberYes')) && html.includes(t('toMenu')));
     assert.doesNotMatch(html, /0812345678|081-234|data-do="(digit|lookup)"/);
     assert.ok(!memberFront({ S: { ...S, look: '' }, t, both }).includes(t('welcome')));
+    const named = memberFront({ S: { ...S, name: '<i>Som' }, t, both });
+    assert.ok(named.includes('&#60;i') && named.includes('Som') && !named.includes('<i>Som'));
   }
 });
 
@@ -437,12 +476,14 @@ test('the page says when it is a test, loads nothing from outside, and only prin
 });
 
 test('owners only: the check comes first, and the bare page shows nothing of the ticket machine', () => {
-  const html = read('index.html');
-  assert.doesNotMatch(html, /mendowa|pos\.js|menu\.js|pos\.css/i);
-  assert.match(html, /<script type="module" src="gate\.js">/);
+  for (const html of ['index.html', 'kiosk/index.html', 'staff/index.html'].map(read)) {
+    assert.doesNotMatch(html, /mendowa|pos\.js|menu\.js|pos\.css/i);
+    assert.match(html, /<base href="\/pos\/">[^]*<script type="module" src="gate\.js">/);
+    assert.match(html, /noindex/);
+  }
   const gate = read('gate.js');
   assert.match(gate, /demoMode \? null/);
-  assert.match(gate, /role === 'owner'\) await import\(\/\^#\(kitchen\|ready\)-\/\.test\(location\.hash\) \? '\.\/board\.js' : '\.\/pos\.js'\);\nelse leave\(\);/);
+  assert.match(gate, /role === 'owner'\) await import\(PAGE === 'all' && \/\^#\(kitchen\|ready\)-\/\.test\(location\.hash\) \? '\.\/board\.js' : '\.\/pos\.js'\);\nelse leave\(\);/);
 });
 
 test("the page's own styles leave the ticket alone: it prints the same, in black on white", () => {

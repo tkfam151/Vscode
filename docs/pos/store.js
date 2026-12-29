@@ -74,6 +74,14 @@ export const saveHeld = (x) => put(local, 'held', x.length ? x : null);
 export const lastTaken = (day) => { const x = get(local, 'taken'); return x?.day === day ? x.n : 0; };
 export const saveTaken = (day, n) => put(local, 'taken', { day, n });
 
+/** The colouring picture that came out last, so the next kids' order gets another one. */
+export const lastDrawing = () => get(local, 'drawing') || '';
+export const saveDrawing = (name) => put(local, 'drawing', name);
+
+/** On the staff page: the ticket machine on another device that it looks after, and the language there. */
+export const loadDesk = () => { const c = get(local, 'desk'); return isRoom(c) ? c : ''; };
+export const saveDesk = (code) => put(local, 'desk', code || null);
+
 /** What was handed to Star's app, so its answer finds the right ticket when the page opens again. */
 export const saveSent = (x) => put(local, 'sent', x);
 export const takeSent = () => { const x = get(local, 'sent'); put(local, 'sent', null); return x && Date.now() - x.at < 600000 ? x : null; };

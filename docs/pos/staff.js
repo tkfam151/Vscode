@@ -8,7 +8,7 @@ import { ICONS, tile, picture } from './art.js';
 import { canFull, fromHome, goFull, leaveFull } from './full.js';
 import { printTicket, connectUsb, findUsb } from './print.js';
 import { BRANDS, brandById, canWay, canAskNetwork, cleanHost, deviceKind } from './printers.js';
-import { saveMenu, saveSettings, saveOrders, loadDays, savePay, hasCode, setCode, checkCode, clearCode, codeWait } from './store.js';
+import { saveMenu, saveSettings, saveOrders, loadDays, savePay, hasCode, setCode, checkCode, clearCode, codeWait, saveDesk } from './store.js';
 import { pad } from './member.js';
 import { link, waiting } from './link.js';
 import { adminSide } from './admin.js';
@@ -16,12 +16,18 @@ import { offersSide } from './offers.js';
 import { salesHtml } from './sales.js';
 import { screensHtml } from './screens.js';
 import { minutesOld } from './wait.js';
+import { menuDiff, menuPatch } from './desk.js';
+import { KIOSK, STAFF } from './page.js';
+import { play } from './sound.js';
 import { staffWords } from './words.js';
 
-export function staffSide({ S, $, sound, toast, paper, go, send, screens, onVoid, redraw, onMenu }) {
+export function staffSide({ S, $, sound, toast, paper, go, send, screens, onVoid, redraw, onMenu, page = 'all', away = false, remote = () => null }) {
   const lang = () => S.set.lang || (S.lang === 'th' ? 'th' : 'en'); // staff choose their own language, apart from the customers'
   const w = (k) => staffWords(lang())[k];
-  let tab = 'dishes';
+  // the staff page of another device shows what the ticket machine has; its printer, payment and settings stay there
+  const TABS = away ? ['orders', 'dishes', 'offers', 'extras', 'sales', 'kiosk'] : page === 'staff' ? ['orders', 'dishes', 'offers', 'extras', 'sales', 'screens', 'printer', 'payment', 'settings'] : ['dishes', 'offers', 'extras', 'orders', 'sales', 'screens', 'printer', 'payment', 'settings'];
+  const first = TABS[0];
+  let tab = first;
   let code = null; // { which: '' | 'admin', step: 'ask' | 'word' | 'new' | 'again' | 'forgot', typed, first, note }
   let pick = null; // choosing a printer: { brand, way, host, busy, note, good }
   let edit = null; // { kind: 'dish' | 'extra' | 'type' | 'deal', x, isNew }
@@ -55,7 +61,7 @@ export function staffSide({ S, $, sound, toast, paper, go, send, screens, onVoid
     $('sheet').close();
     if (which === 'admin') { admin.enter(); tab = 'payment'; return draw(); }
     S.staff = true;
-    tab = 'dishes';
+    tab = first;
     go('staff');
   }
   async function digit(d) {
@@ -109,11 +115,21 @@ export function staffSide({ S, $, sound, toast, paper, go, send, screens, onVoid
   // ---- the tabs ----
   function draw() {
     if (!S.staff) return;
-    const tabs = ['dishes', 'offers', 'extras', 'orders', 'sales', 'screens', 'printer', 'payment', 'settings'];
+    const tabs = TABS;
+    const call = remote()?.call;
+    const lost = away && !!remote()?.heard && remote().lost();
     const list = S.orders.filter((o) => o.state === 'wait').length;
     $('staff').lang = lang();
     $('staff').innerHTML = `<div class="stafftop"><nav class="tabs">${tabs.map((k) => `<button data-do="tab" data-v="${k}" aria-current="${k === tab}">${w(k)}${k === 'orders' && list ? `<i class="num">${list}</i>` : ''}</button>`).join('')}</nav><div class="slang" role="group" aria-label="Language">${[['en', 'EN'], ['th', 'ไทย']].map(([k, name]) => `<button data-do="staffLang" data-v="${k}" lang="${k}" aria-pressed="${k === lang()}">${name}</button>`).join('')}</div><button class="go small" data-do="lock">${w('lock')}</button></div>
-      <div class="stafftab">${{ dishes, offers: offers.html, extras, orders, sales, screens: () => screensHtml({ S, w, here: screens.here, oneOf, onOff, sure: sure === 'room' }), printer, payment: admin.html, settings }[tab]()}</div>`;
+      ${call ? `<p class="callbar" role="alert">${ICONS.bell}<span>${w('k_call')}</span><button data-do="coming">${w('k_coming')}</button></p>` : lost ? `<p class="callbar lost" role="alert">${w('k_lost')}</p>` : ''}<div class="stafftab">${away && !remote()?.heard && tab !== 'kiosk' ? `<p class="empty">${w('k_wait')}</p>` : { kiosk: kioskTab, dishes, offers: offers.html, extras, orders, sales, screens: () => screensHtml({ S, w, here: screens.here, oneOf, onOff, sure: sure === 'room' }), printer, payment: admin.html, settings }[tab]()}</div>`;
+  }
+  /** On another device: which machine this page looks after, and how it is. */
+  function kioskTab() {
+    const r = remote();
+    const ok = !!r?.heard && !r.lost();
+    const row = (name, state) => `<div class="linkrow"><div><b>${name}</b></div><b class="${{ yes: 'good', away: 'bad' }[state] || 'hint'}">${w({ yes: 'linkYes', no: 'linkNo', away: 'linkAway' }[state] || 'linkWait')}</b></div>`;
+    return `<div class="panel"><h3>${w('deskHead')}</h3><p>${ok ? `<b class="good">${w('connected')}</b>` : `<b class="${r?.heard ? 'bad' : 'hint'}">${w(r?.heard ? 'k_lost' : 'k_wait')}</b>`}</p>${ok ? `<p>${w(r.live ? 'testOff' : 'testOn')}</p>${row('Lumen POS', r.links.pos)}${row('CRM', r.links.crm)}` : ''}<p class="hint">${w('deskKeeps')}</p></div>
+      <div class="panel"><div class="inline"><button class="plain" data-do="newCode">${w('newCode')}</button><button class="quiet bad" data-do="unlinkDesk">${w(sure === 'desk' ? 'deskOff2' : 'deskOff')}</button></div></div>`;
   }
   const toggle = (what, x) => `<button class="switch" role="switch" data-do="${what}" data-v="${x.id}" aria-checked="${!x.off}" aria-label="${esc(x.en)}"><i></i><span>${x.off ? w('off') : w('on')}</span></button>`;
   const also = (x) => esc([x.en, x.th].filter((n) => n && n !== nameOf(x, lang())).join(' · '));
@@ -130,17 +146,18 @@ export function staffSide({ S, $, sound, toast, paper, go, send, screens, onVoid
   const orders = () => {
     const list = S.orders.filter((o) => o.day === new Date().toDateString() || o.state === 'wait');
     const line = waiting(S.orders).length;
-    if (!list.length) return `<p class="empty">${w('noOrders')}</p>`;
+    const own = page === 'staff' && !away ? `<p class="hint">${w('deskOwn')}</p>` : '';
+    if (!list.length) return `${own}<p class="empty">${w('noOrders')}</p>`;
     const sum = (of) => { const some = today().filter(of); return [some.length, baht(some.reduce((n, o) => n + o.total, 0))]; };
     const real = today().some((o) => o.state && o.state !== 'test');
-    return `<p class="hint">${real ? w('sumPaid')(...sum((o) => o.state === 'paid')) : w('sum')(...sum(() => true))}${line && link.pos !== 'no' ? ` · ${w('queue')(line)}` : ''}</p><ul class="rows tickets">${list.map((o) => {
+    return `${own}<p class="hint">${real ? w('sumPaid')(...sum((o) => o.state === 'paid')) : w('sum')(...sum(() => true))}${line && link.pos !== 'no' ? ` · ${w('queue')(line)}` : ''}</p><ul class="rows tickets">${list.map((o) => {
       const v = `data-v="${esc(o.key || o.n)}"`;
-      return `<li class="${o.served || o.state === 'void' ? 'off' : lateNow(o) ? 'late' : ''}"><b class="big num">${String(o.n).padStart(3, '0')}</b><div><b>${esc(o.lines.map((l) => `${l.qty}× ${lang() === 'th' && l.th ? l.th : l.en}`).join(', '))}</b><small>${new Date(o.at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })} · ${baht(o.total)} · ${w('pay_' + o.way)} · ${money(o)}${o.state && o.state !== 'test' && o.state !== 'void' ? ` · ${w(o.member ? 'withNumber' : 'noNumber')}` : ''}${o.refused ? ` · <b class="bad">${w('refused')}</b>` : ''}${o.served ? ` · ${w('collected')}` : o.ready ? ` · <b class="good">${w('isReady')}</b>` : lateNow(o) ? ` · <b class="bad">${w('k_late')}, ${w('k_min')(minutesOld(o))}</b>` : ''}</small></div>
+      return `<li class="${o.served || o.state === 'void' ? 'off' : lateNow(o) ? 'late' : ''}"><b class="big num">${String(o.n).padStart(3, '0')}</b><div><b>${esc(o.lines.map((l) => `${l.qty}× ${lang() === 'th' && l.th ? l.th : l.en}`).join(', '))}</b><small>${new Date(o.at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })} · ${baht(o.total)} · ${w('pay_' + o.way)} · ${money(o)}${o.state && o.state !== 'test' && o.state !== 'void' ? ` · ${o.pts && o.state === 'paid' ? `<b class="${{ earned: o.pts.line ? 'good' : '', error: 'bad', off: 'bad' }[o.pts.status] || ''}">${esc(w(`pts_${o.pts.status}`)(o.pts))}</b>` : w(o.member ? 'withNumber' : 'noNumber')}` : ''}${o.refused ? ` · <b class="bad">${w('refused')}</b>` : ''}${o.served ? ` · ${w('collected')}` : o.ready ? ` · <b class="good">${w('isReady')}</b>` : lateNow(o) ? ` · <b class="bad">${w('k_late')}, ${w('k_min')(minutesOld(o))}</b>` : ''}</small></div>
       ${o.state === 'wait' ? `<button class="go small" data-do="gotMoney" ${v}>${w('gotMoney')}</button><button class="quiet bad" data-do="voidIt" ${v}>${w(sure === `void${o.key}` ? 'void2' : 'voidIt')}</button>` : `<button class="plain" data-do="reprint" ${v}>${w('again')}</button>${o.served || o.ready || o.state === 'void' ? '' : `<button class="plain" data-do="makeReady" ${v}>${w('k_ready')}</button>`}<button class="plain" data-do="served" ${v}>${w(o.served ? 'undo' : 'collect')}</button>`}</li>`;
     }).join('')}</ul>`;
   };
   const sales = () => {
-    const days = loadDays();
+    const days = away ? remote()?.days || {} : loadDays();
     const test = !Object.values(days).some((d) => d.real?.n);
     return salesHtml({ days: Object.fromEntries(Object.entries(days).map(([k, d]) => [k, test ? d.test : d.real]).filter(([, d]) => d?.hours)), test, range, hour, w, lang: lang() });
   };
@@ -208,7 +225,8 @@ export function staffSide({ S, $, sound, toast, paper, go, send, screens, onVoid
     }
   }
 
-  const settings = () => `<div class="panel">${onOff('sound', S.set.sound, w('sound'))}${onOff('slides', S.set.slides, w('slides'))}<p class="hint">${w('slidesHint')}</p>${onOff('colour', S.set.colour, w('colourTicket'))}<div class="inline"><button class="plain" data-do="newCode">${w('newCode')}</button></div></div>
+  const settings = () => `<div class="panel"><h3>${w('pagesHead')}</h3><div class="inline"><a class="plain" href="${KIOSK}">${w('pageKiosk')}</a><a class="plain" href="${STAFF}">${w('pageStaff')}</a></div><p class="hint">${w('holdSign')}</p></div>
+    <div class="panel">${onOff('sound', S.set.sound, w('sound'))}${onOff('slides', S.set.slides, w('slides'))}<p class="hint">${w('slidesHint')}</p>${onOff('colour', S.set.colour, w('colourTicket'))}<div class="inline"><button class="plain" data-do="newCode">${w('newCode')}</button></div></div>
     <div class="panel">${fromHome() ? `<h3>${w('full2')}</h3><p class="hint">${w('fullHome')}</p>` : canFull() ? `${onOff('full', S.set.full, w('full2'))}<p class="hint">${w(S.set.full ? 'fullIs' : 'fullOff2')}</p><p class="hint">${w('fullLeave')}</p>` : `<h3>${w('full2')}</h3><p class="hint">${w('fullCant')}</p>`}
       <div class="two"><div><h3>${w('lockHead')}</h3><p class="hint">${w('lockWhy')}</p>${steps(w('lockSteps'))}</div>${fromHome() ? '' : `<div><h3>${w('homeHead')}</h3>${steps(w('homeSteps'))}</div>`}</div></div>
     <div class="panel"><h3>${w('copy')}</h3><p class="hint">${w('copy2')}</p><div class="inline"><button class="plain" data-do="saveCopy">${w('saveCopy')}</button><label class="plain file">${w('loadCopy')}<input type="file" accept=".json,application/json" id="copyfile"></label></div>
@@ -257,9 +275,10 @@ export function staffSide({ S, $, sound, toast, paper, go, send, screens, onVoid
   const newId = () => `N${Date.now().toString(36)}`;
   const listOf = (kind) => ({ dish: 'items', extra: 'extras', type: 'cats', deal: 'deals' })[kind];
   function change(menu, note = w('saved')) {
-    if (!saveMenu(menu)) return false;
+    if (away) remote().ask('menu', menuDiff(S.menu, menu));
+    else if (!saveMenu(menu)) return false;
     S.menu = menu;
-    onMenu();
+    if (!away) onMenu();
     draw();
     toast(note);
     return true;
@@ -323,7 +342,47 @@ export function staffSide({ S, $, sound, toast, paper, go, send, screens, onVoid
   const set = (more) => { S.set = { ...S.set, ...more }; saveSettings(S.set); draw(); };
   const orderBy = (v) => S.orders.find((o) => String(o.key || o.n) === v);
   const admin = adminSide({ S, $, w, sound, toast, draw, redraw, onOff, askCode });
+  // ---- what staff do to an order, here or for the staff page of another device (desk.js) ----
+  const ACT = {
+    gotMoney: (o) => { if (o.state === 'wait') o.state = 'paid'; },
+    voidIt: (o) => { o.state = 'void'; delete o.phone; },
+    makeReady: (o) => { o.ready ||= Date.now(); },
+    served: (o, to) => { o.served = to; },
+  };
+  /** Changes the order that this device keeps, with all that follows from it. */
+  function keepAct(name, o, to) {
+    if (name === 'voidIt' && o.state === 'void') return;
+    ACT[name](o, to);
+    saveOrders(S.orders);
+    if (name === 'voidIt') { S.menu = sell(S.menu, o.lines, true); saveMenu(S.menu); onVoid(); }
+    if (name === 'gotMoney') send();
+  }
+  function act(name, v, to) {
+    const o = orderBy(v);
+    if (!o) return;
+    if (away) { ACT[name](o, to); remote().ask(name, v, to); } else keepAct(name, o, to);
+    draw();
+  }
+  /** Asked by the staff page of another device. Gives back a word for what went wrong, or ''. */
+  async function run(name, v, to) {
+    if (name === 'menu') {
+      const menu = menuPatch(S.menu, v);
+      if (!menu || !saveMenu(menu)) return 'full';
+      S.menu = menu;
+      onMenu();
+    } else {
+      const o = orderBy(v);
+      if (!o) return 'eDesk';
+      if (name === 'reprint') return (await paper(o, o.prints > 0)).wrong || '';
+      keepAct(name, o, to === true);
+    }
+    screens.refresh();
+    if (S.staff) draw();
+    return '';
+  }
   const DO = {
+    coming: () => { remote()?.coming(); draw(); },
+    unlinkDesk: () => { if (sure !== 'desk') { sure = 'desk'; return draw(); } saveDesk(''); location.reload(); },
     codeDigit: digit, codeErase: erase,
     forgot: () => askCode('forgot', code.which), codeBack: () => door(code.which), newCode: () => askCode('new'),
     codeReset: async () => {
@@ -340,10 +399,11 @@ export function staffSide({ S, $, sound, toast, paper, go, send, screens, onVoid
       tab = v;
       sure = '';
       pick = null;
+      if (v === 'sales') remote()?.wantDays();
       draw();
       scrollTo(0, 0);
     },
-    staffLang: (v) => { S.set = { ...S.set, lang: v }; saveSettings(S.set); redraw(); }, lock: async () => { if (S.set.full) await goFull(); go('start'); },
+    staffLang: (v) => { S.set = { ...S.set, lang: v }; saveSettings(S.set); redraw(); }, lock: async () => { if (S.set.full && page !== 'staff') await goFull(); go('start'); if (page === 'kiosk') toast(w('holdSign')); },
     // a dish that ran out goes back on sale with a new count
     dishOff: (v) => { const x = itemById(S.menu, v); if (x.left !== 0) return flip('dish', v); openEdit('dish', { ...x, off: false }); const box = $('sheet').querySelector('[name=left]'); box.value = ''; box.focus(); }, extraOff: (v) => flip('extra', v),
     typeUp: (v) => change({ ...S.menu, cats: moveType(S.menu.cats, v, -1) }), typeDown: (v) => change({ ...S.menu, cats: moveType(S.menu.cats, v, 1) }),
@@ -369,14 +429,14 @@ export function staffSide({ S, $, sound, toast, paper, go, send, screens, onVoid
       change(key === 'cats' ? dropType(S.menu, edit.x.id, edit.x.to) : { ...S.menu, [key]: S.menu[key].filter((x) => x.id !== edit.x.id) });
       $('sheet').close();
     },
-    reprint: async (v) => { const o = orderBy(v); const { said, wrong } = await paper(o, o.prints > 0); draw(); if (!said) toast(w(wrong)); },
-    gotMoney: (v) => { const o = orderBy(v); o.state = 'paid'; saveOrders(S.orders); sound('ready'); draw(); send(); },
-    voidIt: (v) => { if (sure !== `void${v}`) { sure = `void${v}`; return draw(); } const o = orderBy(v); o.state = 'void'; delete o.phone; sure = ''; saveOrders(S.orders); S.menu = sell(S.menu, o.lines, true); saveMenu(S.menu); draw(); onVoid(); },
-    makeReady: (v) => { const o = orderBy(v); o.ready = Date.now(); saveOrders(S.orders); sound('ready'); draw(); },
+    reprint: async (v) => { const o = orderBy(v); if (away) { remote().ask('reprint', v); return toast(w('printing2')); } const { said, wrong } = await paper(o, o.prints > 0); draw(); if (!said) toast(w(wrong)); },
+    gotMoney: (v) => { sound('ready'); act('gotMoney', v); },
+    voidIt: (v) => { if (sure !== `void${v}`) { sure = `void${v}`; return draw(); } sure = ''; act('voidIt', v); },
+    makeReady: (v) => { sound('ready'); act('makeReady', v); },
     range: (v) => { range = Number(v); hour = -1; draw(); }, hour: (v) => { hour = Number(v); draw(); },
     newRoom: () => { if (S.set.room && sure !== 'room') { sure = 'room'; return draw(); } sure = ''; screens.fresh(); draw(); },
     wait: () => set({ wait: !S.set.wait }), ...Object.fromEntries(['late', 'prep', 'atOnce'].map((k) => [k, (v) => { set({ [k]: Number(v) }); screens.refresh(); }])),
-    served: (v) => { const o = orderBy(v); o.served = !o.served; saveOrders(S.orders); draw(); },
+    served: (v) => act('served', v, !orderBy(v)?.served),
     auto: () => set({ auto: !S.set.auto }), sound: () => set({ sound: !S.set.sound }), slides: () => set({ slides: !S.set.slides }), colour: () => set({ colour: !S.set.colour }), paperSize: (v) => set({ paper: v }),
     changePrinter: () => { pick = { brand: S.set.brand, way: S.set.brand ? S.set.way : '', host: S.set.host || '', busy: false, note: '' }; draw(); scrollTo(0, 0); },
     keepPrinter: () => { pick = null; draw(); },
@@ -406,5 +466,5 @@ export function staffSide({ S, $, sound, toast, paper, go, send, screens, onVoid
   };
   // the staff buttons only work while the staff side is open; the code ones before that
   for (const [k, run] of Object.entries(DO)) if (!['forgot', 'codeBack', 'codeReset', 'codeDigit', 'codeErase'].includes(k)) DO[k] = (...a) => (S.staff ? run(...a) : undefined);
-  return { DO, draw, lang, sent: () => (S.staff && ['orders', 'screens'].includes(tab) ? draw() : admin.links()), open: () => (S.staff ? go('staff') : door('')), close: () => { tab = 'dishes'; admin.leave(); sure = ''; pick = null; if ($('sheet').open) $('sheet').close(); } };
+  return { DO, draw, lang, run, called: (call) => { if (call) play('call', true); if (S.staff) draw(); }, sent: () => (S.staff && (away || ['orders', 'screens'].includes(tab)) ? draw() : admin.links()), open: () => (S.staff ? go('staff') : door('')), close: () => { tab = first; admin.leave(); sure = ''; pick = null; if ($('sheet').open) $('sheet').close(); } };
 }
