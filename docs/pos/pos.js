@@ -25,6 +25,7 @@ import { staffSide } from './staff.js';
 import { machineRoom } from './screens.js';
 import { deskMachine, deskStaff } from './desk.js';
 import { PAGE, KIOSK } from './page.js';
+import { takeKeys } from './keys.js';
 import { isRoom } from './lock.js';
 import { waitMinutes, toCook } from './wait.js';
 
@@ -680,6 +681,7 @@ document.addEventListener('click', (e) => {
   (DO[el.dataset.do] || staff.DO[el.dataset.do])?.(el.dataset.v, el);
   if (!el.isConnected && document.activeElement === document.body) document.querySelector(near)?.focus({ preventScroll: true }); // a redrawn button keeps the focus
 });
+takeKeys($); // the number pads take a keyboard too
 
 if (S.set.way === 'usb') findUsb().catch(() => {});
 new Image().src = 'logo.png'; // ready before the first ticket prints
