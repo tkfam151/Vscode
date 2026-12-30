@@ -525,3 +525,22 @@ test('the colours can be read', () => {
   for (const [a, b] of [['go', white], ['blue', white], ['blue', value('mid')], ['deep', white], ['bad', value('wash')], ['night', white], ['soft', value('wash')], ['soft', value('mid')], ['ink', value('sun')]]) assert.ok(contrast(value(a), b) >= 4.5, `${a} ${b}`);
   assert.ok(contrast(value('hot'), white) >= 4.5);
 });
+
+test('the number pads take a real keyboard: digits on top and at the side, Backspace and Enter, on a Thai layout too', async () => {
+  const { meaning, buttonFor } = await import('../docs/pos/keys.js');
+  assert.equal(meaning({ key: '5', code: 'Digit5' }), '5');
+  assert.equal(meaning({ key: '5', code: 'Numpad5' }), '5');
+  assert.equal(meaning({ key: 'ถ', code: 'Digit5' }), '5');
+  assert.equal(meaning({ key: 'v', code: 'KeyV' }), 'V');
+  assert.equal(meaning({ key: 'อ', code: 'KeyV' }), 'V');
+  assert.equal(meaning({ key: 'Backspace', code: 'Backspace' }), 'back');
+  assert.equal(meaning({ key: 'Enter', code: 'NumpadEnter' }), 'go');
+  for (const key of ['Shift', 'ArrowDown', ' ', 'Escape', 'F5']) assert.equal(meaning({ key, code: key }), '');
+  const box = (...there) => ({ querySelector: (q) => (there.some((x) => q === x || q.startsWith(`${x} `)) || (!q.startsWith('.') && there.length) ? q : null) });
+  assert.equal(buttonFor('5', box()), null); // no pad: nothing
+  assert.equal(buttonFor('5', box('.pad')), '.pad [data-do=digit][data-v="5"]');
+  assert.match(buttonFor('back', box('.pad')), /erase/);
+  assert.match(buttonFor('go', box('.pad')), /lookup/);
+  assert.equal(buttonFor('V', box('.letters')), '.letters [data-do=letter][data-v="V"]');
+  assert.match(buttonFor('go', box('.letters')), /tryCoupon/);
+});
