@@ -28,7 +28,11 @@ test('the hello plays once, waits for its film, stops when the customer moves on
     assert.deepEqual([made, el.on, el.kids.length], [1, true, 1]);
     show.stop();
     assert.deepEqual([gone, el.on, el.kids.length], [1, false, 0]);
+    const t0 = Date.now();
+    assert.deepEqual([show.due(t0 + 59000), show.due(t0 + 61000)], [false, true], 'again after a minute');
+    assert.deepEqual([show.busy(t0 + 5000), show.busy(t0 + 12000)], [true, false], 'the picture show waits for it');
     start = false;
+    assert.equal(show.due(t0 + 61000), false, 'not while someone orders');
     show.play();
     assert.equal(made, 1, 'never on another screen');
     await helloShow({ box: () => el, still: () => false, load: async () => { throw new Error('offline'); } }).ready();
