@@ -35,3 +35,7 @@ test('the hello plays once, waits for its film, stops when the customer moves on
     assert.ok(HELLO > 5000 && statSync(new URL('../docs/pos/mascot/hello.webp', import.meta.url)).size < 1_000_000);
   } finally { globalThis.Image = had.Image; URL.createObjectURL = had.make; URL.revokeObjectURL = had.drop; }
 });
+
+test('the three pictures that the LINE messages load keep their place and name', () => {
+  for (const m of MOODS) assert.ok(statSync(new URL(`../docs/pos/mascot/line-${m}.png`, import.meta.url)).size > 1000);
+});
