@@ -28,14 +28,14 @@ export function mark(orders, k, to, now = Date.now()) {
 }
 
 /** `desk` answers the staff page (desk.js). `quiet` is for a second page on the machine's own device: it only listens. */
-export function machineRoom({ S, saveOrders, saveSettings, changed, coming, desk, quiet }) {
+export function machineRoom({ S, low, saveOrders, saveSettings, changed, coming, desk, quiet }) {
   let room = null;
   let joined = '';
   let call = null; // { id, at }: a customer asked for staff and nobody has answered yet
   let soon = 0;
   const seen = new Map(); // the screens that spoke lately: id -> { kind, at }
   const here = () => { for (const [id, x] of seen) if (Date.now() - x.at > 60000) seen.delete(id); return [...seen.values()]; };
-  const tell = () => { if (!quiet) room?.send('state', { orders: forScreens(S.orders), call, late: S.set.late, now: Date.now() }); };
+  const tell = () => { if (!quiet) room?.send('state', { orders: forScreens(S.orders), call, late: S.set.late, ...(low() && { paper: 'low' }), now: Date.now() }); };
   /** The staff page gets more than the kitchen: only when one is there. */
   const tellDesk = () => { if (!quiet && here().some((x) => x.kind === 'staff')) room?.send('desk', desk.state()); };
   /** Several changes close together are told once. */
