@@ -1,6 +1,6 @@
 // 🎞 classcode.net/pos: the picture show on the first screen when nobody is ordering. The recommended dishes take
 // turns; one tap brings the first screen back. Staff switch it off under Settings.
-import { KAEDAMA, gone, nameOf, baht, esc } from './menu.js';
+import { KAEDAMA, TODAY, gone, nameOf, baht, esc } from './menu.js';
 import { pictureSrc, names } from './art.js';
 
 const AFTER = 30; // seconds with no touch on the first screen
@@ -9,12 +9,12 @@ const EACH = 6000;
 export function slides(menu) {
   const open = menu.items.filter((i) => i.id !== KAEDAMA && !gone(menu, i) && !menu.cats.find((c) => c.id === i.cat)?.off && (i.photo || i.pic));
   const best = open.filter((i) => i.star);
-  return (best.length > 1 ? best : open).slice(0, 8);
+  return (best.length > 1 ? best : open).sort((a, b) => (b.id === TODAY) - (a.id === TODAY)).slice(0, 8);
 }
 export function pictureShow({ box, S, both }) {
   let at = 0;
   let timer = 0;
-  const one = (i) => `<div class="slide"><img src="${pictureSrc(i)}" alt=""><div>${i.deal ? `<em>${esc(nameOf(i.deal, S.lang))} −${i.deal.percent}%</em>` : ''}<h2>${names(i, S.lang)}</h2><p class="num">${i.was ? `<s>${baht(i.was)}</s> ` : ''}${baht(i.price)}</p><span class="tapto">${both('showStart')}</span></div></div>`;
+  const one = (i) => `<div class="slide"><img src="${pictureSrc(i)}" alt=""><div>${i.id === TODAY ? `<em>${both('todays')}</em>` : ''}${i.deal ? `<em>${esc(nameOf(i.deal, S.lang))} −${i.deal.percent}%</em>` : ''}<h2>${names(i, S.lang)}</h2><p class="num">${i.was ? `<s>${baht(i.was)}</s> ` : ''}${baht(i.price)}</p><span class="tapto">${both('showStart')}</span></div></div>`;
   function next() {
     const list = slides(S.shop);
     if (!list.length) return stop();

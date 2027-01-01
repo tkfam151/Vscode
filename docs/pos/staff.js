@@ -3,7 +3,7 @@
 // payments, print a ticket again, and pick and connect the printer. The Payment tab asks for the admin's own code
 // (admin.js). Everything is kept on this device (store.js).
 import { backend } from '../js/backend.js';
-import { KAEDAMA, newKaedama, dishesAt, MAX_PRICE, MAX_TYPES, MAX_OUTS, PICS, THINGS, startLine, ticketLines, clean, cleanOut, gone, sell, cleanType, cleanDeal, cleanMenu, moveType, dropType, SAMPLE, sampleMenu, itemById, nameOf, baht, esc, asPicked, sizesOf } from './menu.js';
+import { KAEDAMA, TODAY, newToday, shopDay, newKaedama, dishesAt, MAX_PRICE, MAX_TYPES, MAX_OUTS, PICS, THINGS, startLine, ticketLines, clean, cleanOut, gone, sell, cleanType, cleanDeal, cleanMenu, moveType, dropType, SAMPLE, sampleMenu, itemById, nameOf, baht, esc, asPicked, sizesOf } from './menu.js';
 import { ICONS, tile, picture } from './art.js';
 import { holdNames } from './asks.js';
 import { allergyCells, hitCells, shot, signCells, typedCell } from './look.js';
@@ -433,6 +433,8 @@ export function staffSide({ S, $, sound, toast, paper, go, send, screens, onVoid
     dishOff: (v) => { const x = itemById(S.menu, v); if (x.left !== 0) return flip('dish', v); openEdit('dish', { ...x, off: false }); const box = $('sheet').querySelector('[name=left]'); box.value = ''; box.focus(); }, extraOff: (v) => flip('extra', v), outOff: (v) => flip('out', v), sayOff: (v) => flip('say', v), editSay: (v) => openEdit('say', S.menu.says.find((x) => x.id === v)), newSay: () => openEdit('say', { id: newId(), icon: '', en: '', th: '', ja: '', off: false }, true), editOut: (v) => openEdit('out', S.menu.outs.find((x) => x.id === v)), newOut: () => openEdit('out', { id: newId(), icon: '', en: '', th: '', ja: '', off: false }, true),
     typeUp: (v) => change({ ...S.menu, cats: moveType(S.menu.cats, v, -1) }), typeDown: (v) => change({ ...S.menu, cats: moveType(S.menu.cats, v, 1) }),
     editType: (v) => openEdit('type', { ...S.menu.cats.find((c) => c.id === v), to: S.menu.cats.find((c) => c.id !== v)?.id }), newType: () => openEdit('type', { id: newId(), en: '', th: '', ja: '', off: false, quick: false }, true),
+    newDay: () => { const old = itemById(S.menu, TODAY); openEdit('dish', { ...newToday(S.menu.cats), ...(old && { cat: old.cat, num: old.num }) }, !old); },
+    dayAgain: () => change({ ...S.menu, items: S.menu.items.map((i) => (i.id === TODAY ? { ...i, day: shopDay(), off: false, left: i.left === 0 ? null : i.left } : i)) }) || toast(w('full')),
     newKaedama: () => openEdit('dish', newKaedama(S.menu.cats), true),
     newSet: () => openEdit('dish', { id: newId(), en: '', th: '', ja: '', price: '', noodles: false, broth: false, spice: '', extras: false, star: false, off: false, left: null, pic: 'S31', photo: '', has: [], ...offers.newSet() }, true),
     newDeal: () => openEdit('deal', { id: newId(), ...offers.newDeal() }, true), editDeal: (v) => openEdit('deal', S.menu.deals.find((d) => d.id === v)), dealOff: (v) => flip('deal', v),

@@ -32,8 +32,16 @@ export const SPICES = [
  *  menu. It is not there until staff give it a price. */
 export const KAEDAMA = 'KAEDAMA';
 export const newKaedama = (cats) => ({ id: KAEDAMA, cat: (cats.find((c) => c.id === 'ramen') || cats[0]).id, price: '', en: 'Extra noodles (kaedama)', th: 'เพิ่มเส้น (คาเอดามะ)', ja: '替え玉', pic: 'refill', noodles: true, broth: false, spice: '', extras: false, outs: [], says: [], has: [], star: false, off: false, left: null, kids: null, set: null });
+/** The dish of the day: typed once, first on the menu until the shop closes, and gone by itself the next day. A day starts at 4 in
+ *  the morning, so a late night still belongs to the evening before. */
+export const TODAY = 'TODAY';
+export const shopDay = (now = Date.now()) => { const d = new Date(now - 4 * 3600000); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+export const isOver = (item, now) => item.id === TODAY && item.day !== shopDay(now);
+export const newToday = (cats) => ({ id: TODAY, day: shopDay(), cat: (cats.find((c) => c.id === 'ramen') || cats[0]).id, price: '', en: '', th: '', ja: '', pic: '', noodles: false, broth: false, spice: '', extras: false, outs: [], says: [], has: [], star: true, off: false, left: null, kids: null, set: null });
 /** The dishes of one type, as the menu shows them. */
-export const dishesAt = (menu, cat) => menu.items.filter((i) => i.cat === cat && i.id !== KAEDAMA);
+export const dishesAt = (menu, cat) => menu.items.filter((i) => i.cat === cat && i.id !== KAEDAMA && !isOver(i));
+/** What customers see under a tab: the dish of the day first, on the first tab too, then what staff recommend. */
+export const tabOf = (menu, cat, first) => { const day = menu.items.find((i) => i.id === TODAY && !isOver(i)); const list = dishesAt(menu, cat).filter((i) => i !== day).sort((a, b) => b.star - a.star); return day && (first || day.cat === cat) ? [day, ...list] : list; };
 /** What can be asked about a bowl, one choice each. */
 export const ASKS = { noodles: NOODLES, broth: BROTHS, spice: SPICES };
 /** How big a portion is. Regular is the dish's own price; customers see another size only where staff set its price. */
@@ -166,7 +174,7 @@ export function clean(raw, kind, cats = CATEGORIES) {
   if (kind === 'extra') return { ...out, icon: itsIcon(raw) };
   if (!cats.some((c) => c.id === raw.cat)) return null;
   const set = itsSet(raw);
-  return { ...out, cat: raw.cat, noodles: !set && raw.noodles === true, broth: !set && (raw.broth === undefined ? raw.noodles : raw.broth) === true, spice: set ? '' : itsSpice(raw, en), extras: !set && raw.extras === true, num: itsNum(raw.num), outs: set ? [] : itsList(raw, en, 'outs', OUTS.map((x) => x.id)), says: set ? [] : itsList(raw, en, 'says', NOODLE_SAYS), star: raw.star === true, left: portions(raw.left), set, kids: set ? null : maybe(raw.kids), small: set ? null : maybe(raw.small), big: set ? null : maybe(raw.big) };
+  return { ...out, ...(id === TODAY && { day: /^\d{4}-\d\d-\d\d$/.test(raw.day) ? raw.day : '' }), cat: raw.cat, noodles: !set && raw.noodles === true, broth: !set && (raw.broth === undefined ? raw.noodles : raw.broth) === true, spice: set ? '' : itsSpice(raw, en), extras: !set && raw.extras === true, num: itsNum(raw.num), outs: set ? [] : itsList(raw, en, 'outs', OUTS.map((x) => x.id)), says: set ? [] : itsList(raw, en, 'says', NOODLE_SAYS), star: raw.star === true, left: portions(raw.left), set, kids: set ? null : maybe(raw.kids), small: set ? null : maybe(raw.small), big: set ? null : maybe(raw.big) };
 }
 
 // ---- happy hour: prices that go down by themselves at set times ----
@@ -311,7 +319,7 @@ export const addLine = (cart, line) => {
   return cart.some((l) => lineKey(l) === lineKey(line)) ? cart.map((l) => (lineKey(l) === lineKey(line) ? { ...l, qty: l.qty + qty } : l)) : [...cart, { ...line, qty }];
 };
 export const changeQty = (cart, key, by) => (by > 0 && cartCount(cart) >= MAX_QTY ? cart : cart.map((l) => (lineKey(l) === key ? { ...l, qty: l.qty + by } : l)).filter((l) => l.qty > 0));
-export const soldOut = (item) => item.off || item.left === 0;
+export const soldOut = (item) => item.off || item.left === 0 || isOver(item);
 /** Sold out, or a set with a choice that nothing is left for. */
 export const gone = (menu, item) => soldOut(item) || !!item.set?.some((ids) => !choicesIn(menu, ids).length);
 /** Every dish the kitchen makes for a line: a set is itself and each dish picked in it. */
