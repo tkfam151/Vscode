@@ -1,13 +1,14 @@
 // 🏷 classcode.net/pos: the Offers tab. Staff make set menus (one price, one dish picked for each choice) and happy
 // hours (prices that go down and back up by themselves). staff.js opens this and keeps what is saved.
-import { MAX_PARTS, MAX_DEALS, SPICES, HOLDS, dealOn, itemById, nameOf, baht, esc } from './menu.js';
+import { KAEDAMA, dishesAt, MAX_PARTS, MAX_DEALS, SPICES, HOLDS, dealOn, itemById, nameOf, baht, esc } from './menu.js';
 import { holdSigns, picture } from './art.js';
 
 const WEEK = [1, 2, 3, 4, 5, 6, 0]; // Monday first
-export function offersSide({ S, w, lang, soldOut }) {
+export function offersSide({ S, w, lang, soldOut, toggle }) {
+  const kaedama = () => { const i = itemById(S.menu, KAEDAMA); return `<div class="panel"><h3>${w('kaeHead')}</h3><p class="hint">${w('kaeHint')}</p>${i ? `<ul class="rows"><li class="${soldOut(i) ? 'off' : ''}"><i class="thumb">${picture(i)}</i><div><b>${esc(nameOf(i, lang()))}</b></div><b class="num">${baht(i.price)}</b>${toggle('dishOff', { ...i, off: soldOut(i) })}<button class="plain" data-do="editDish" data-v="${i.id}">${w('edit')}</button></li></ul>` : `<div class="inline"><button class="plain" data-do="newKaedama">+ ${w('kaeAdd')}</button></div>`}</div>`; };
   // 4 January 2026 was a Sunday
   const day = (d) => new Date(2026, 0, 4 + d).toLocaleDateString(lang() === 'th' ? 'th' : 'en-GB', { weekday: 'short' });
-  const dishes = (cat) => S.menu.items.filter((i) => i.cat === cat && !i.set);
+  const dishes = (cat) => dishesAt(S.menu, cat).filter((i) => !i.set);
   /** Every dish as a key that is on or off, by type, with one key for the whole type. */
   const chooser = (ids, at) => S.menu.cats.map((c) => { const list = dishes(c.id); if (!list.length) return ''; const all = list.every((i) => ids.includes(i.id));
     return `<div class="chips">${list.length > 1 ? `<button type="button" class="chip all" data-do="chipAll" data-v="${c.id}" data-at="${at}" aria-pressed="${all}">${w('allOf')(esc(nameOf(c, lang())))}</button>` : ''}${list.map((i) => `<button type="button" class="chip" data-do="chip" data-v="${i.id}" data-at="${at}" aria-pressed="${ids.includes(i.id)}">${esc(nameOf(i, lang()))}</button>`).join('')}</div>`; }).join('');
@@ -17,7 +18,7 @@ export function offersSide({ S, w, lang, soldOut }) {
     html: () => {
       const now = new Date();
       return `<div class="panel"><h3>${w('happyHead')}</h3><p class="hint">${w('happyHint')}</p>${S.menu.deals.length ? `<ul class="rows">${S.menu.deals.map((d) => `<li class="${d.off ? 'off' : ''}"><div><b>${esc(nameOf(d, lang()))} −${d.percent}%${dealOn(d, now) ? ` <span class="good">${w('happyNow')}</span>` : ''}</b><small class="num">${d.from}–${d.to} · ${WEEK.filter((x) => d.days.includes(x)).map(day).join(' ')} · ${w('dealCount')(d.ids.filter((id) => itemById(S.menu, id)).length)}</small></div><button class="switch" role="switch" data-do="dealOff" data-v="${d.id}" aria-checked="${!d.off}" aria-label="${esc(d.en)}"><i></i><span>${w(d.off ? 'dealOff' : 'dealOn')}</span></button><button class="plain" data-do="editDeal" data-v="${d.id}">${w('edit')}</button></li>`).join('')}</ul>` : `<p class="hint none">${w('happyNone')}</p>`}${S.menu.deals.length < MAX_DEALS ? `<div class="inline"><button class="plain" data-do="newDeal">+ ${w('addHappy')}</button></div>` : ''}</div>
-      <div class="panel"><h3>${w('setsHead')}</h3><p class="hint">${w('setsHint')}</p>${sets().length ? `<ul class="rows">${sets().map((i) => `<li class="${soldOut(i) ? 'off' : ''}"><i class="thumb">${picture(i)}</i><div><b>${esc(nameOf(i, lang()))}</b><small>${w('setHolds')(i.set.length)}</small></div><b class="num">${baht(i.price)}</b><button class="plain" data-do="editDish" data-v="${i.id}">${w('edit')}</button></li>`).join('')}</ul>` : `<p class="hint none">${w('setsNone')}</p>`}<div class="inline"><button class="plain" data-do="newSet">+ ${w('addSet')}</button></div></div>`;
+      <div class="panel"><h3>${w('setsHead')}</h3><p class="hint">${w('setsHint')}</p>${sets().length ? `<ul class="rows">${sets().map((i) => `<li class="${soldOut(i) ? 'off' : ''}"><i class="thumb">${picture(i)}</i><div><b>${esc(nameOf(i, lang()))}</b><small>${w('setHolds')(i.set.length)}</small></div><b class="num">${baht(i.price)}</b><button class="plain" data-do="editDish" data-v="${i.id}">${w('edit')}</button></li>`).join('')}</ul>` : `<p class="hint none">${w('setsNone')}</p>`}<div class="inline"><button class="plain" data-do="newSet">+ ${w('addSet')}</button></div></div>${kaedama()}`;
     },
     /** A set to start from: a bowl, a side and a drink, where the menu has those types. */
     newSet: () => { const lists = S.menu.cats.map((c) => dishes(c.id).map((i) => i.id)).filter((x) => x.length).slice(0, 3); return { cat: (S.menu.cats.find((c) => c.id === 'sets') || S.menu.cats[0]).id, set: lists.length ? lists : [[]] }; },

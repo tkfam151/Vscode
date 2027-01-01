@@ -3,14 +3,14 @@
 // member or not, tap the dishes, see the order at the side, pay, get the ticket. In test mode, how it starts, paying
 // is pretend (payment.js). The menu, the tickets and the settings stay on this device (store.js); a ticket goes to the
 // printer staff picked, and orders go to Lumen POS once that is linked (link.js).
-import { MAX_QTY, itemById, nameOf, unitPrice, choices, startLine, priced, friends, dishesOf, MAX_FRIENDS, cartCount, cartTotal, addLine, changeQty, lineKey, usable, gone, roomFor, sell, nextNumber, ticketLines, baht, esc } from './menu.js';
+import { KAEDAMA, dishesAt, MAX_QTY, itemById, nameOf, unitPrice, choices, startLine, priced, friends, dishesOf, MAX_FRIENDS, cartCount, cartTotal, addLine, changeQty, lineKey, usable, gone, roomFor, sell, nextNumber, ticketLines, baht, esc } from './menu.js';
 import { tile, names, holdSigns, ICONS } from './art.js';
 import { sheetHtml, legendHtml, plainDish } from './dish.js';
 import { MAX, allergyBar, allergyFront, allergyKey, allergySide, askedHtml, clashHtml, clashes, cleanAllergy, cleanAnswers, forOrder, hits, holdNames, tidy, writeHtml } from './asks.js';
 import { asksPlace, cleanSpot, clock, placeHtml, placeKey, placeOf } from './place.js';
 import { ranOut, swapHtml } from './swap.js';
 import { pictureShow } from './show.js';
-import { prepare } from './signs.js';
+import { prepare, signSvg } from './signs.js';
 import { helloShow, mascotHtml, watchMood } from './mascot.js';
 import { walletSide, offLines } from './wallet.js';
 import { kidsHtml, forKids, groupBar, payHow } from './friends.js';
@@ -148,7 +148,7 @@ $('sheet').addEventListener('cancel', () => setTimeout(hold)); // closed with th
 
 // ---- drawing ----
 const picked = (id) => cartCount(S.cart.filter((l) => l.id === id));
-const shown = () => S.shop.cats.filter((c) => !c.off && S.shop.items.some((i) => i.cat === c.id));
+const shown = () => S.shop.cats.filter((c) => !c.off && dishesAt(S.shop, c.id).length);
 
 function draw(fresh) {
   document.documentElement.lang = S.lang;
@@ -183,7 +183,7 @@ function drawFront(fresh) {
   else if (S.screen === 'ticket') front.innerHTML = ticketScreen();
   else if (S.kids && forKids(S.shop).length) { front.innerHTML = allergyBar({ a: cantEat(), t, lang: S.lang }) + kidsHtml({ S, t, both, a: cantEat() }); front.classList.add('f-kids'); lamps(); } else {
     if (!shown().some((c) => c.id === S.cat)) S.cat = shown()[0]?.id;
-    const items = S.shop.items.filter((i) => i.cat === S.cat).sort((a, b) => b.star - a.star);
+    const items = dishesAt(S.shop, S.cat).sort((a, b) => b.star - a.star);
     front.innerHTML = `<nav class="cats${shown().length + (forKids(S.shop).length ? 1 : 0) > 4 ? ' lots' : ''}">${shown().map((c) => `<button data-do="cat" data-v="${c.id}" aria-current="${c.id === S.cat}">${names(c, S.lang)}</button>`).join('')}${forKids(S.shop).length ? `<button class="kidstab" data-do="kids">${both('kidsTab')}</button>` : ''}</nav>${allergyBar({ a: cantEat(), t, lang: S.lang }) || legendHtml(items, S.lang, t)}
       <div class="tiles n${Math.min(items.length, 7)}">${items.map((i) => `<button class="tile" data-do="${gone(S.shop, i) ? 'soldOut' : 'dish'}" data-v="${i.id}"${gone(S.shop, i) ? ' data-out' : ''}>${tile(i, S.lang)}${i.has.length ? `<span class="signs">${holdSigns(i.has, S.lang)}</span>` : ''}${gone(S.shop, i) ? `<em class="gone">${both('soldout')}</em>` : hits(S.shop, startLine(S.shop, i), cantEat()).length ? `<em class="gone cant-it">${esc(t('contains')(holdNames(hits(S.shop, startLine(S.shop, i), cantEat()), S.lang)))}</em>` : i.left !== null && i.left <= FEW ? `<em class="gone few">${t('fewLeft')(i.left)}</em>` : i.deal ? `<em class="gone few">−${i.deal.percent}% ${t('until')(i.deal.to)}</em>` : i.star ? `<em class="pick">${both('star')}</em>` : ''}<span class="lamp num" hidden></span></button>`).join('')}</div>`;
     front.querySelector('.tiles').scrollTop = was;
@@ -206,6 +206,8 @@ function lamps() {
 const LOGO = `<div class="logo"><img src="logo.png" alt="Mendowa, the flow of craft" width="414" height="420"></div>`;
 const brand = () => `<div class="brand">${S.member && S.screen !== 'member' ? '' : '<img src="mark-light.png" alt="" width="292" height="292">'}<button class="where" data-do="swap" aria-label="${t(S.mode)}. ${t('change')}">${ICONS[S.mode === 'dine_in' ? 'eat' : 'bag']}<span lang="ja">${T.ja[S.mode]}</span>${S.lang === 'ja' ? '' : `<small>${t(S.mode)}</small>`}</button>${S.member && S.screen !== 'member' ? `<button class="where" data-do="member" aria-label="${t('isMember')}. ${t('change')}">${ICONS.star}<small class="num">•••${S.member.slice(6)}</small></button>` : ''}${['menu', 'order', 'pay'].includes(S.screen) ? allergyKey({ a: cantEat(), t, lang: S.lang, locked: !!S.bills || !!S.card }) : ''}</div>`;
 const modeKey = (m, icon) => `<button class="way-in" data-do="mode" data-v="${m}">${ICONS[icon]}<span>${both(m)}</span></button>`;
+/** More noodles, straight from the first screen, once staff have given it a price. */
+const kaedamaKey = () => { const i = itemById(S.shop, KAEDAMA); return i && !gone(S.shop, i) ? `<button class="way-in noodles" data-do="kaedama"><i class="sg">${signSvg({ k: 'plus', i: 'noodles' })}</i><span>${names(i, S.lang)}</span><strong class="num">${baht(i.price)}</strong></button>` : ''; };
 const cardKeys = () => (S.card === 'change' ? '' : S.card === 'wait' ? `<button class="grey" data-do="answer" data-v="cancelled">${both('cardStop')}</button>` : `<button class="grey" data-do="otherWay">${both('otherWay')}</button><button class="issue" data-do="charge">${both('cardRetry')}</button>`);
 /** About how long this order takes, before it is paid. */
 const wait = () => (S.set.wait ? waitMinutes({ menu: S.shop, cart: S.cart, orders: S.orders, set: S.set }) : 0);
@@ -216,7 +218,7 @@ function drawSide() {
   const count = cartCount(S.cart);
   const b = wallet.bill();
   const sum = baht(b.due);
-  if (S.screen === 'start') side.innerHTML = `${LOGO}<div class="ways-in">${modeKey('dine_in', 'eat')}${modeKey('takeout', 'bag')}</div>`;
+  if (S.screen === 'start') side.innerHTML = `${LOGO}<div class="ways-in">${modeKey('dine_in', 'eat')}${modeKey('takeout', 'bag')}${kaedamaKey()}</div>`;
   else if (S.screen === 'ticket') side.innerHTML = ticketSide();
   else if (S.screen === 'member') side.innerHTML = brand() + memberSide({ S, t, both });
   else if (S.screen === 'allergy') side.innerHTML = brand() + allergySide({ S, t, both });
@@ -658,6 +660,8 @@ const DO = {
     if (plainDish(S.shop, item) && !hits(S.shop, line, cantEat()).length) return put(line, el.firstElementChild);
     openDish({ item, line });
   },
+  /** Someone who is eating wants more noodles: how firm, then paying. */
+  kaedama: () => { const item = itemById(S.shop, KAEDAMA); if (!item || gone(S.shop, item)) return; S.mode = 'dine_in'; keep(); go('menu'); openDish({ item, line: startLine(S.shop, item) }); },
   soldOut: (v, el) => offer(itemById(S.shop, v), { kid: !!el.dataset.kid }),
   instead: (v, el) => { $('ask').close(); if (S.screen !== 'menu') go('menu'); const item = itemById(S.shop, v); if (!item || gone(S.shop, item)) return; const line = startLine(S.shop, item, !!el.dataset.kid); if (!full(line)) openDish({ item, line }); },
   /** A dish that is in the order already: its choices, what to leave out and the comment. */

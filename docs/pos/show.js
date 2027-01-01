@@ -1,13 +1,13 @@
 // 🎞 classcode.net/pos: the picture show on the first screen when nobody is ordering. The recommended dishes take
 // turns; one tap brings the first screen back. Staff switch it off under Settings.
-import { gone, nameOf, baht, esc } from './menu.js';
+import { KAEDAMA, gone, nameOf, baht, esc } from './menu.js';
 import { pictureSrc, names } from './art.js';
 
 const AFTER = 30; // seconds with no touch on the first screen
 const EACH = 6000;
 /** What the show holds: the recommended dishes that can be ordered now, or a few others when none is marked. */
 export function slides(menu) {
-  const open = menu.items.filter((i) => !gone(menu, i) && !menu.cats.find((c) => c.id === i.cat)?.off && (i.photo || i.pic));
+  const open = menu.items.filter((i) => i.id !== KAEDAMA && !gone(menu, i) && !menu.cats.find((c) => c.id === i.cat)?.off && (i.photo || i.pic));
   const best = open.filter((i) => i.star);
   return (best.length > 1 ? best : open).slice(0, 8);
 }
