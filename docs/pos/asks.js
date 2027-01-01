@@ -3,8 +3,9 @@
 // The machine only knows what staff filled in for each dish, so it never says that a dish is safe: it warns where it
 // can, and always sends people to the staff. An allergy stays with its order, on this device for that day, and is
 // never kept for the member.
-import { HOLDS, friends, holdsOf, itemById, leaves, nameOf, esc } from './menu.js';
+import { HOLDS, friends, holdsOf, itemById, leaves, nameOf, wishes, esc } from './menu.js';
 import { holdSigns, ICONS } from './art.js';
+import { signSvg } from './signs.js';
 
 export const MAX = { other: 60, dish: 80, order: 120 };
 /** What a customer typed: one line, nothing invisible, and not longer than fits on a ticket. */
@@ -47,11 +48,11 @@ export const clashHtml = ({ list, S, t, both }) => `${ICONS.alert}<h2>${both('cl
 // ---- typing: the device's own keyboard, in a box of its own ----
 export const writeHtml = ({ kind, value, t, both }) => `<button class="x" data-do="close" aria-label="${t('close')}">×</button><h2>${both(kind === 'other' ? 'allergyOther' : 'comment')}</h2><p class="hint">${t(kind === 'other' ? 'allergyOtherHow' : 'commentHow')}</p>
   <textarea id="words" rows="3" maxlength="${MAX[kind]}" enterkeyhint="done" autocomplete="off" aria-label="${t(kind === 'other' ? 'allergyOther' : 'comment')}">${esc(value)}</textarea><button class="issue" data-do="wrote">${both('done2')}</button>`;
-/** On a dish's sheet: what to leave out, and a comment for the kitchen. */
-export const outsHtml = ({ list, line, lang, both, at }) => (list.length ? `<fieldset><legend>${both('outs')}</legend><div class="outs">${list.map((x) => `<button data-do="out" data-v="${esc(x.id)}" data-at="${at}" aria-pressed="${!!line.outs?.includes(x.id)}"><b${x.ja ? ' lang="ja"' : ''}>${esc(x.ja || nameOf(x, lang))}</b>${x.ja && lang !== 'ja' ? `<small>${esc(nameOf(x, lang))}</small>` : ''}</button>`).join('')}</div></fieldset>` : '');
+/** On a dish's sheet, with a picture each: what to leave out (`do` is 'out'), and what people often ask for ('say'). */
+export const tapsHtml = ({ list, line, lang, both, at, what = 'out', picked = line[`${what}s`] }) => (list.length ? `<fieldset><legend>${both(`${what}s`)}</legend><div class="outs ${what}s">${list.map((x) => `<button data-do="${what}" data-v="${esc(x.id)}" data-at="${at}" aria-pressed="${!!picked?.includes(x.id)}">${x.icon ? `<i class="sg">${signSvg({ k: 'wish', i: x.icon })}</i>` : ''}<span><b${x.ja ? ' lang="ja"' : ''}>${esc(x.ja || nameOf(x, lang))}</b>${x.ja && lang !== 'ja' ? `<small>${esc(nameOf(x, lang))}</small>` : ''}</span></button>`).join('')}</div></fieldset>` : '');
 export const noteHtml = ({ line, t, both }) => `<fieldset><legend>${both('dishNote')}</legend><input id="dishnote" maxlength="${MAX.dish}" value="${esc(line.note || '')}" placeholder="${t('dishNoteEg')}" enterkeyhint="done" autocomplete="off" aria-label="${t('dishNote')}"></fieldset>`;
 /** Under a dish in the order: what is left out, the comment, and a warning. */
-export const askedHtml = ({ menu, line, a, t, lang }) => { const out = leaves(menu, line, lang); return `${out ? `<small class="left-out">${esc(out)}</small>` : ''}${line.note ? `<small class="said">“${esc(line.note)}”</small>` : ''}${warnHtml(hits(menu, line, a), t, lang)}`; };
+export const askedHtml = ({ menu, line, a, t, lang }) => { const out = leaves(menu, line, lang); const say = wishes(menu, line, lang); return `${out ? `<small class="left-out">${esc(out)}</small>` : ''}${say ? `<small class="left-out">${esc(say)}</small>` : ''}${line.note ? `<small class="said">“${esc(line.note)}”</small>` : ''}${warnHtml(hits(menu, line, a), t, lang)}`; };
 /** The dishes of a set's choice, or an extra, that have what this person can't eat. */
 export const hasIt = (x, a) => (a ? x.has.filter((id) => a.ids.includes(id)) : []);
 
@@ -59,7 +60,8 @@ const NOTE = 200; // as much as Lumen POS keeps of a dish's note
 /** A dish's note for the tills: an allergy first, then what to leave out, the comments, and the choices. Cut with a mark when it's too long. */
 export function noteOf(o, l, i) {
   const a = allergyOf(o, l);
-  const outs = l.parts ? l.parts.filter((x) => x.outEn).map((x) => `${x.en}: ${x.outEn}`).join(' · ') : l.outEn;
+  const asked = (x) => [x.outEn, x.sayEn].filter(Boolean).join(', ');
+  const outs = l.parts ? l.parts.filter(asked).map((x) => `${x.en}: ${asked(x)}`).join(' · ') : asked(l);
   const all = [a && `ALLERGY: ${allergyWords(a, 'en')}`, outs, l.note && `"${l.note}"`, o.note && !i && `Order comment: "${o.note}"`, l.noteEn, l.was && `${l.deal.en}, usual price ${l.was}`].filter(Boolean).join(' · ');
   return all.length > NOTE ? `${all.slice(0, NOTE - 1)}…` : all;
 }

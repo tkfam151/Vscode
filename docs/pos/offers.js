@@ -30,7 +30,7 @@ export function offersSide({ S, w, lang, soldOut }) {
     /** What the dish holds. Nothing is ticked until staff tick it. */
     holdField: (x) => `<div class="field"><span>${w('hasHead')} ${w('optional')}</span><div class="chips">${HOLDS.map((h) => `<button type="button" class="chip" data-do="holds" data-v="${h.id}" aria-pressed="${x.has.includes(h.id)}">${holdSigns([h.id], lang())}${esc(nameOf(h, lang()))}</button>`).join('')}</div><small class="hint">${w('hasHint')}</small></div>`,
     /** What customers can leave out of this dish. */
-    outField: (x) => (S.menu.outs.length ? `<div class="field"><span>${w('dishOuts')} ${w('optional')}</span><div class="chips">${S.menu.outs.map((o) => `<button type="button" class="chip" data-do="outOn" data-v="${o.id}" aria-pressed="${!!x.outs?.includes(o.id)}">${esc(nameOf(o, lang()))}</button>`).join('')}</div><small class="hint">${w('dishOutsHint')}</small></div>` : ''),
+    tapField: (x, k, all = S.menu[`${k}s`], name = k === 'out' ? 'dishOuts' : 'dishSays') => (all.length ? `<div class="field"><span>${w(name)} ${w('optional')}</span><div class="chips">${all.map((o) => `<button type="button" class="chip" data-do="${k}On" data-v="${o.id}" aria-pressed="${!!x[`${k}s`]?.includes(o.id)}">${esc(nameOf(o, lang()))}</button>`).join('')}</div><small class="hint">${w(`${name}Hint`)}</small></div>` : ''),
     /** A key that is on or off, in the list it belongs to. */
     chip: (x, v, at, all) => {
       const list = x.set ? x.set[at] : x.ids;

@@ -1,15 +1,15 @@
 // 🍥 classcode.net/pos: the sheet for one dish or one set, where customers pick the noodles, the broth, the spice, the
 // toppings and a set's dishes. It also says what a dish holds, as far as staff filled it in, and to ask staff.
-import { ASKS, choicesIn, holdsOf, itemById, outsFor, roomFor, unitPrice, baht, esc } from './menu.js';
+import { ASKS, choicesIn, holdsOf, itemById, outsFor, saysFor, roomFor, unitPrice, baht, esc } from './menu.js';
 import { tile, holdWords } from './art.js';
-import { hasIt, hits, holdNames, noteHtml, outsHtml, warnHtml } from './asks.js';
+import { hasIt, hits, holdNames, noteHtml, tapsHtml, warnHtml } from './asks.js';
 
 /** The choices of one dish. `at` is its place in a set, '' when it stands alone. */
 function asksHtml({ menu, line, lang, t, both, at, a }) {
   const item = itemById(menu, line.id);
   const offered = item.extras ? menu.extras.filter((e) => !e.off) : [];
   const one = (k) => `<fieldset><legend>${both(k)}</legend><div class="picks k${ASKS[k].length}">${ASKS[k].map((c) => `<button data-do="${k}" data-v="${c.id}" data-at="${at}" aria-pressed="${line[k] === c.id}"><b lang="ja">${c.ja}</b>${lang === 'ja' ? '' : `<small>${c[lang]}</small>`}</button>`).join('')}</div></fieldset>`;
-  return `${Object.keys(ASKS).filter((k) => item[k]).map(one).join('')}${offered.length ? `<fieldset><legend>${both('extras')}</legend><div class="tops">${offered.map((e) => `<button class="tile" data-do="extra" data-v="${e.id}" data-at="${at}" aria-pressed="${line.extras.includes(e.id)}">${tile(e, lang)}${warnHtml(hasIt(e, a), t, lang)}<i class="tickmark" aria-hidden="true">✓</i></button>`).join('')}</div></fieldset>` : ''}${outsHtml({ list: outsFor(menu, item), line, lang, both, at })}`;
+  return `${Object.keys(ASKS).filter((k) => item[k]).map(one).join('')}${offered.length ? `<fieldset><legend>${both('extras')}</legend><div class="tops">${offered.map((e) => `<button class="tile" data-do="extra" data-v="${e.id}" data-at="${at}" aria-pressed="${line.extras.includes(e.id)}">${tile(e, lang)}${warnHtml(hasIt(e, a), t, lang)}<i class="tickmark" aria-hidden="true">✓</i></button>`).join('')}</div></fieldset>` : ''}${tapsHtml({ list: outsFor(menu, item), line, lang, both, at })}${tapsHtml({ list: saysFor(menu, item), line, lang, both, at, what: 'say' })}`;
 }
 /** A set: for each choice its dishes, and under the picked one what can be asked about it. */
 const setHtml = ({ menu, item, line, lang, t, both, a }) => item.set.map((ids, at) => {
@@ -34,4 +34,4 @@ export const legendHtml = (items, lang, t) => {
   return all.size ? `<p class="legend"><b>${esc(t('signs'))}</b>${holdWords([...all], lang)}</p>` : '';
 };
 /** Opens at once, with nothing to choose. */
-export const plainDish = (menu, item) => !item.set && !outsFor(menu, item).length && !Object.keys(ASKS).some((k) => item[k]) && !(item.extras && menu.extras.some((e) => !e.off));
+export const plainDish = (menu, item) => !item.set && !outsFor(menu, item).length && !saysFor(menu, item).length && !Object.keys(ASKS).some((k) => item[k]) && !(item.extras && menu.extras.some((e) => !e.off));

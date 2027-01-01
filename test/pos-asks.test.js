@@ -65,7 +65,7 @@ test('what can be left out: a menu from before gets the sample list on its ramen
   assert.deepEqual(itemById(cleanMenu({ ...m, outs: [] }), 'S01').outs, []);
   assert.deepEqual(clean({ id: 'N1', en: 'New', price: 1, cat: 'ramen', outs: ['garlic', 'a b', 3] }, 'dish').outs, ['garlic']);
   assert.ok(cleanMenu({ ...m, outs: Array.from({ length: 99 }, (_, i) => ({ id: `o${i}`, en: 'x' })) }).outs.length <= MAX_OUTS);
-  const next = { ...m, outs: [...m.outs.slice(1), { id: 'N9', en: 'Coriander', th: '', ja: '', off: false }] };
+  const next = { ...m, outs: [...m.outs.slice(1), { id: 'N9', icon: 'leaf', en: 'Coriander', th: '', ja: '', off: false }] };
   assert.deepEqual(menuPatch(m, menuDiff(m, next)).outs, next.outs); // from the staff page of another device
 });
 
@@ -75,7 +75,7 @@ test('the allergy is on every ticket of its person, with the wishes, and on the 
   const o = order(m, cart, { 1: cleanAllergy({ ids: ['egg'], other: '<i>kiwi' }) }, { note: 'we share' });
   const tickets = itemsOf(o).map((x) => itemHtml(o, x));
   assert.equal(tickets.length, 7);
-  for (const t of tickets) { assert.match(t, /ALLERGY[^]*Egg, &#60;i&#62;kiwi[^]*ไข่/); assert.match(t, /we share/); assert.doesNotMatch(t, /<i>kiwi|a <b>/); }
+  for (const t of tickets) { assert.match(t, /ALLERGY[^]*Egg<[^]*ไข่<[^]*&#60;i&#62;kiwi/); assert.match(t, /we share/); assert.doesNotMatch(t, /<i>kiwi|a <b>/); }
   assert.match(tickets[0], /THIS DISH HAS: Egg[^]*No egg[^]*ไม่ใส่ไข่[^]*“a &#60;b&#62;”/);
   assert.doesNotMatch(tickets[2], /THIS DISH HAS/);
   assert.match(receiptHtml(o), /ALLERGY[^]*Egg[^]*No egg[^]*we share/);
@@ -105,9 +105,9 @@ test('the kitchen, the staff page and Lumen POS get it too, the allergy first', 
   cart[0].picks[0].outs = ['egg'];
   const o = order(m, cart, { 1: cleanAllergy({ ids: ['egg'], other: 'kiwi' }) }, { note: 'we share' });
   const [k] = forScreens([o], Date.parse(o.at));
-  assert.deepEqual(k.al, [{ en: 'Egg, kiwi', th: 'ไข่, kiwi' }]);
+  assert.deepEqual(k.al, [{ ids: ['egg'], other: 'kiwi' }]);
   assert.equal(k.note, 'we share');
-  assert.deepEqual(k.lines.map((l) => [l.outEn, l.note, l.hitEn]), [['No egg', 'hot', 'Egg'], [undefined, undefined, undefined], [undefined, undefined, undefined], ['No garlic', undefined, 'Egg']]);
+  assert.deepEqual(k.lines.map((l) => [l.signs.find((x) => x.k === 'out')?.i, l.note, l.hit?.[0], l.num]), [['egg', 'hot', 'egg', 1], [undefined, undefined, undefined, 8], [undefined, undefined, undefined, 12], ['garlic', undefined, 'egg', 1]]);
   assert.deepEqual(forDesk([o], 'x')[0].allergies, o.allergies);
   const notes = o.lines.map((l, i) => noteOf(o, l, i));
   assert.match(notes[0], /^ALLERGY: Egg, kiwi · Tonkotsu Ramen: No egg · "hot" · Order comment: "we share" · /);

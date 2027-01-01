@@ -11,7 +11,7 @@
 #call button { min-height: 44px; padding: 4px 18px; border: 0; border-radius: 22px; background: #fff; color: var(--bad); font-weight: 700; }
 @keyframes beat2 { 50% { box-shadow: 0 0 0 9px #ffffff55; } }
 
-.kitchen main { display: grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); align-items: start; align-content: start; gap: 14px; padding: 14px; overflow: auto; }
+.kitchen main { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 372px), 1fr)); align-items: start; align-content: start; gap: 14px; padding: 14px; overflow: auto; }
 .lost main { opacity: .55; }
 .nothing { grid-column: 1 / -1; padding: 20vh 0; text-align: center; font-size: 24px; color: var(--soft); }
 .card { overflow: hidden; border-radius: 18px; background: #fff; }
@@ -24,8 +24,8 @@
 .unpaid { padding: 8px 16px; background: var(--sun); font-weight: 700; }
 .card ul { list-style: none; margin: 0; padding: 6px 0; }
 .card li + li { border-top: 1px solid var(--line); }
-.card li button { display: flex; gap: 12px; width: 100%; min-height: 52px; padding: 8px 16px; border: 0; background: none; text-align: left; line-height: 1.25; }
-.card li b { flex: none; min-width: 30px; height: 30px; border-radius: 9px; background: var(--mid); color: var(--brass); font-size: 19px; line-height: 30px; text-align: center; }
+.card li button { display: flex; flex-wrap: wrap; gap: 12px; width: 100%; min-height: 52px; padding: 8px 16px; border: 0; background: none; text-align: left; line-height: 1.25; }
+.card li .qty { flex: none; min-width: 42px; height: 42px; border-radius: 9px; background: var(--mid); color: var(--ink); font-size: 27px; line-height: 42px; text-align: center; }
 .card li strong { display: block; font-size: 19px; }
 .card li small { display: block; font-size: 15.5px; color: #4d453a; }
 .card li [aria-pressed="true"] { opacity: .4; }
@@ -62,9 +62,18 @@
 /* the ticket machine asks for a turn to the side; these screens work either way */
 .board .turn { display: none; }
 /* an allergy, what to leave out, and comments */
-.card .allergy { padding: 9px 16px 10px; background: var(--bad); color: #fff; font-size: 21px; font-weight: 700; line-height: 1.25; overflow-wrap: anywhere; }
-.card .allergy + .allergy { border-top: 2px solid #fff; }
-.card .allergy b { display: block; font-size: 15px; letter-spacing: .04em; }
 .card li em { display: block; font-size: 17px; font-weight: 700; overflow-wrap: anywhere; }
 .card li .hit { color: var(--bad); }
 .card .said { padding: 8px 16px 10px; border-top: 1px solid var(--line); font-weight: 700; overflow-wrap: anywhere; }
+.kitchen .card .what { flex: 1; min-width: 0; }
+.kitchen .card .todo { flex-basis: 100%; }
+.kitchen .card .sgns { justify-content: flex-start; margin-top: 2px; }
+.kitchen .allergy { margin: 0; border-radius: 0; padding: 10px 14px 12px; }
+.card header .sg { width: 42px; height: 42px; --paper: var(--night); }
+.card.late header .sg { --paper: var(--bad); }
+.card.due header .sg { --paper: #6b6154; }
+.unpaid { display: flex; align-items: center; gap: 10px; }
+.unpaid .sg { width: 38px; height: 38px; --paper: var(--sun); }
+.card .sgn { color: var(--ink); }
+.card .allergy .sgn { color: #fff; }
+.card .said .sgn { border: 0; }
