@@ -14,7 +14,7 @@ const HOURS = 4;
 export function forScreens(orders, now = Date.now()) {
   return orders.filter((o) => !o.served && o.state !== 'void' && now - Date.parse(o.at) < HOURS * 3600000).slice(0, 60).reverse().map((o) => ({
     k: o.key || String(o.n), n: o.n, at: Date.parse(o.at), mode: o.mode, test: o.state === 'test', due: o.state === 'wait', ready: o.ready || 0,
-    ...(o.note && { note: o.note }), ...(o.allergies && { al: o.allergies }),
+    ...(o.table && { table: o.table }), ...(o.get && { get: o.get }), ...(o.note && { note: o.note }), ...(o.allergies && { al: o.allergies }),
     lines: o.lines.flatMap((l) => (l.parts || [l]).map((x, i) => ({ qty: l.qty, id: x.id, en: x.en, th: x.th, ...(x.num && { num: x.num, ...(x.own ? { own: true } : { pic: x.pic }) }), ...(x.signs ? { signs: x.signs } : { noteEn: x.noteEn, noteTh: x.noteTh }), ...(l.parts && { set: l.en }), ...(l.note && !i && { note: l.note }), ...(x.hit && { hit: x.hit }), ...(o.allergies?.some((a) => a.who === l.who) && l.who && { who: l.who }) }))),
   }));
 }

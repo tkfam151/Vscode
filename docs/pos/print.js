@@ -9,6 +9,7 @@ import { drawing, COLOUR_WORDS } from './colour.js';
 import { dishSvg, load, own, plain, ready, signSvg } from './signs.js';
 import { holdSvg } from './art.js';
 import { HOLDS, isUsual, signWords } from './menu.js';
+import { clock } from './place.js';
 
 export const PAPERS = { 80: { page: '80mm', wide: 72, dots: 576 }, 58: { page: '58mm', wide: 48, dots: 384 }, a4: { page: 'A4', wide: 76, dots: 576 } };
 /** Something staff can fix. `word` is what words.js calls it. */
@@ -55,6 +56,9 @@ export const TICKET_CSS = `
 .tk .md{display:flex;align-items:center;gap:.5em}
 .tk .md i{width:4.1em;height:4.1em}
 .tk .md b{font-size:1.5em}
+.tk .tbl{display:flex;align-items:center;justify-content:center;gap:.6em;border:.14em solid #000;margin:.35em 0;padding:.3em;font-weight:700;text-align:left;line-height:1.15}
+.tk .tbl i{flex:none;width:3.4em;height:3.4em}
+.tk .tbl b{font-size:3em;line-height:1;font-weight:800;font-variant-numeric:tabular-nums}
 .tk .pic{display:flex;align-items:center;justify-content:center;gap:.5em}
 .tk .pic i{flex:none;width:15em;height:11.25em}
 .tk .pic i img{width:100%}
@@ -128,6 +132,10 @@ const under = (l) => [l.th !== l.en && l.th, ...(l.parts ? l.parts.map((x) => `�
 
 const two = (x) => [...new Set([x.en, x.th])];
 const SHOW = { dine_in: 'eat', takeout: 'bag' };
+/** The table, or when it is picked up: beside its sign, large. */
+const PLACE = { table: 'Table / โต๊ะ', clock: 'Pick up / รับเวลา' };
+const placed = (o) => (o.table ? { k: 'table', says: String(o.table) } : o.get ? { k: 'clock', says: clock(o.get) } : null);
+const placeHtml = (o) => { const x = placed(o); return x ? `<div class="tbl">${pic({ k: x.k })}<b>${x.says}</b><span>${PLACE[x.k].replace(' / ', '<br>')}</span></div>` : ''; };
 const MONEY = { paid: 'paid', wait: 'unpaid' };
 const ALLERGIC = { k: 'warn' };
 const ASKS = { k: 'ask' }; // words that were typed: someone who can read them has to
@@ -141,7 +149,7 @@ const dishHtml = (l) => { const d = l.own ? (own.get(l.id) ? `<img src="${own.ge
 const todo = (l) => (l.signs ? (l.signs.length ? `<div class="cs">${l.signs.map((x) => `<u${isUsual(x) ? ' class="us"' : ''}>${pic(x)}${words(signWords(x))}</u>`).join('')}</div>` : '') : [...without(l), ...notes(l)].map((x) => `<em>${esc(x)}</em>`).join(''));
 
 /** The small ticket that goes to staff: the number, and the dish and what to do as pictures, for who can't read the words. The words are always English and Thai. */
-export const itemHtml = (o, { l, at }, again = false) => `<div class="tk" lang="en"><div class="top"><p class="no">${no(o)}</p><div class="md"><div><span>${LABEL[o.mode].replace(' / ', '<br>')}</span><b>${at}</b></div>${pic({ k: SHOW[o.mode] })}</div></div>${allergyOf(o, l) ? allergyHtml(allergyOf(o, l), true) : ''}
+export const itemHtml = (o, { l, at }, again = false) => `<div class="tk" lang="en"><div class="top"><p class="no">${no(o)}</p><div class="md"><div><span>${LABEL[o.mode].replace(' / ', '<br>')}</span><b>${at}</b></div>${pic({ k: SHOW[o.mode] })}</div></div>${placeHtml(o)}${allergyOf(o, l) ? allergyHtml(allergyOf(o, l), true) : ''}
     <div class="dish">${dishHtml(l)}<strong>${esc(l.en)}</strong>${names(l).length ? `<span class="also">${names(l).map(esc).join(' · ')}</span>` : ''}${l.hit ? `<div class="hit">${pic(ALLERGIC)}${l.hit.map((id) => `<i>${holdSvg(id)}</i>`).join('')}${pic({ k: 'has' })}<span>${esc(warn(l))}</span></div>` : ''}${todo(l)}${l.note ? askHtml(`“${l.note}”`) : ''}${l.set ? `<em>${SET}: ${esc(l.set)}</em>` : ''}${l.who ? `<div class="whose">${pic({ k: 'who' })}<b>${l.who}</b><small>${FRIEND} ${l.who}</small></div>` : ''}</div>${o.note ? askHtml(`${SAID}: “${o.note}”`) : ''}
     <div class="tst money">${MONEY[o.state] ? pic({ k: MONEY[o.state] }) : ''}<p>${paidWords(o).join('<br/>')}</p></div>${again ? `<p class="again">${AGAIN}</p>` : ''}${o.first ? `<p class="again">${WITH} ${String(o.first).padStart(3, '0')}</p>` : ''}<p class="row"><span>${when(o)}</span><span>MENDOWA</span></p></div>`;
 
@@ -149,7 +157,7 @@ export const itemHtml = (o, { l, at }, again = false) => `<div class="tk" lang="
 export function receiptHtml(o, { again = false, logo = 'logo.png' } = {}) {
   return `<div class="tk" lang="en">${logo ? `<img src="${logo}" alt="Mendowa" width="414" height="420"/>` : '<p class="name">MENDOWA</p>'}
     <p class="title">${TITLE}</p><p class="tst">${paidWords(o).join('<br/>')}</p>${again ? `<p class="again">${AGAIN}</p>` : ''}
-    <p class="no">${no(o)}</p><p class="mode">${LABEL[o.mode]}</p>${(o.allergies || []).map((a) => allergyHtml(a)).join('')}
+    <p class="no">${no(o)}</p><p class="mode">${LABEL[o.mode]}</p>${placeHtml(o)}${(o.allergies || []).map((a) => allergyHtml(a)).join('')}
     <ul>${o.lines.map((l) => `<li><b>${l.qty}×</b><div><strong>${l.num ? `<b class="nb">${l.num}</b>` : ''}${esc(l.en)}</strong>${under(l).map((x) => `<span>${esc(x)}</span>`).join('')}</div><div>${baht(l.qty * l.each)}</div></li>`).join('')}</ul>${o.note ? askHtml(`${SAID}: “${o.note}”`) : ''}
     ${offs(o).map(([a, b]) => `<p class="row"><span>${esc(a)}</span><span>${b}</span></p>`).join('')}<p class="sum"><span>Total / รวม</span><b>${baht(o.total)}</b></p>
     <p class="row"><span>${LABEL[o.way]}</span>${o.cashIn ? `<span>${baht(o.cashIn)}</span>` : ''}</p>${o.change ? `<p class="row"${o.owed ? ' style="font-weight:800"' : ''}><span>${changeWords(o)}</span><span>${baht(o.change)}</span></p>` : ''}${o.member ? `<p class="row"><span>${MEMBER}</span></p>` : ''}
@@ -240,7 +248,7 @@ async function pictures(o) {
     const x = (dark ? svg.replaceAll('var(--paper,#fff)', '#000').replaceAll('currentColor', '#fff').replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" ') : plain(svg)).replace('<svg ', `<svg width="${w * k}" height="${h * k}" `);
     all.set(dark ? `!${svg}` : svg, load(asUrl(x)).catch(() => null));
   };
-  for (const k of ['warn', 'ask', 'who', 'eat', 'bag', 'paid', 'unpaid', 'has']) put(signSvg({ k }));
+  for (const k of ['warn', 'ask', 'who', 'eat', 'bag', 'paid', 'unpaid', 'has', 'table', 'clock']) put(signSvg({ k }));
   for (const k of ['warn', 'ask']) put(signSvg({ k }), true);
   for (const a of o.allergies || []) for (const x of foods(a)) { put(x.svg, true); put(x.svg); }
   for (const l of o.lines.flatMap((x) => x.parts || [x])) { if (!l.own) put(dishSvg(l.pic)); for (const x of l.signs || []) put(signSvg(x)); }
@@ -261,7 +269,7 @@ export async function ticketDots(o, dots, again) {
 const lines = (list, per) => list.reduce((n, x) => n + Math.ceil([...String(x)].length / per), 0);
 /** Room for everything on a piece, in letter heights. Long allergies and comments need more. */
 const foodRoom = (a) => (a ? 9 + Math.ceil(a.ids.length / 3) * 8 + lines([a.other], 9) * 2 : 0);
-const room = (o, item) => (item ? 78 + (item.l ? foodRoom(allergyOf(o, item.l)) + Math.ceil((item.l.signs?.length || 0) / 4) * 11 + lines([...without(item.l), ...notes(item.l), item.l.note || '', o.note || '', item.l.en, ...names(item.l)], 9) * 2 : 0)
+const room = (o, item) => (o.table || o.get ? 5 : 0) + (item ? 78 + (item.l ? foodRoom(allergyOf(o, item.l)) + Math.ceil((item.l.signs?.length || 0) / 4) * 11 + lines([...without(item.l), ...notes(item.l), item.l.note || '', o.note || '', item.l.en, ...names(item.l)], 9) * 2 : 0)
   : 80 + (o.allergies || []).reduce((n, a) => n + foodRoom(a), 0) + lines([o.note || ''], 16) * 2 + o.lines.reduce((n, l) => n + 5 + lines([l.en, ...under(l)], 11) * 1.4, 0));
 /** One piece: the small ticket of `item`, the colouring ticket, or the receipt when there is none. */
 function draw(o, dots, again, logo, item, art) {
@@ -338,6 +346,22 @@ function draw(o, dots, again, logo, item, art) {
     box(edge, from, dots - 2 * edge, y - from);
     y += em * 0.35;
   };
+  const place = () => {
+    const x = placed(o);
+    if (!x) return;
+    const from = y;
+    font(3, 800);
+    const number = g.measureText(x.says).width;
+    const [en, thai] = PLACE[x.k].split(' / ');
+    font(1, 700);
+    const said = Math.max(g.measureText(en).width, g.measureText(thai).width) + em * 0.2;
+    const left = (dots - number - said - em * 4.8) / 2;
+    sign({ k: x.k }, left, from + em * 0.3, 3.4);
+    text(x.says, { size: 3, weight: 800, align: 'left', x: left + em * 4, wide: number * 1.1, top: from + em * 0.5, step: 1 });
+    text(thai, { size: 1, weight: 700, align: 'left', x: left + em * 4.7 + number, wide: said, step: 1.15, top: text(en, { size: 1, weight: 700, align: 'left', x: left + em * 4.7 + number, wide: said, step: 1.15, top: from + em * 0.85 }) });
+    box(edge, from, dots - 2 * edge, em * 4, 0.14);
+    y = from + em * 4.5;
+  };
   const rule = () => { g.fillRect(edge, y, dots - 2 * edge, em * 0.14); y += em * 0.6; };
   if (item?.art) {
     y = text(COLOUR_WORDS[0], { size: 1.3, weight: 800 }) + em * 0.4;
@@ -355,6 +379,7 @@ function draw(o, dots, again, logo, item, art) {
     const beside = { align: 'right', x: dots * 0.35, wide: dots * 0.65 - edge - em * 4.6 };
     text(at, { ...beside, size: 1.5, weight: 800, step: 1.15, top: text(thai, { ...beside, size: 1.05, weight: 700, step: 1.2, top: text(en, { ...beside, size: 1.05, weight: 700, step: 1.2, top }) }) });
     y += em * 0.3;
+    place();
     if (allergyOf(o, l)) allergy(allergyOf(o, l));
     rule();
     const photo = l.own ? own.get(l.id)?.at(Math.round(15 * em), Math.round(11.25 * em)) : dishSvg(l.pic);
@@ -406,6 +431,7 @@ function draw(o, dots, again, logo, item, art) {
     text(LABEL[o.mode], { size: 1.32, weight: 700, top: y + em * 0.25 });
     g.fillStyle = '#000';
     y += em * 2.8;
+    place();
     for (const a of o.allergies || []) allergy(a);
     dash();
     y += em * 0.45;

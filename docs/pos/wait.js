@@ -14,3 +14,5 @@ export function waitMinutes({ menu, cart, orders, set, now = Date.now() }) {
 }
 /** How long ago it was ordered. */
 export const minutesOld = (o, now = Date.now()) => Math.max(0, Math.floor((now - new Date(o.at)) / 60000));
+/** Too long in the kitchen. One that is picked up later is late once that time has come. */
+export const isLate = (o, late, now = Date.now()) => minutesOld(o, now) >= late && !(o.get > now);

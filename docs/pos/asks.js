@@ -6,6 +6,7 @@
 import { HOLDS, friends, holdsOf, itemById, leaves, nameOf, wishes, esc } from './menu.js';
 import { holdSigns, ICONS } from './art.js';
 import { signSvg } from './signs.js';
+import { clock } from './place.js';
 
 export const MAX = { other: 60, dish: 80, order: 120 };
 /** What a customer typed: one line, nothing invisible, and not longer than fits on a ticket. */
@@ -62,6 +63,6 @@ export function noteOf(o, l, i) {
   const a = allergyOf(o, l);
   const asked = (x) => [x.outEn, x.sayEn].filter(Boolean).join(', ');
   const outs = l.parts ? l.parts.filter(asked).map((x) => `${x.en}: ${asked(x)}`).join(' · ') : asked(l);
-  const all = [a && `ALLERGY: ${allergyWords(a, 'en')}`, outs, l.note && `"${l.note}"`, o.note && !i && `Order comment: "${o.note}"`, l.noteEn, l.was && `${l.deal.en}, usual price ${l.was}`].filter(Boolean).join(' · ');
+  const all = [a && `ALLERGY: ${allergyWords(a, 'en')}`, !i && o.table && `Table ${o.table}`, !i && o.get && `Pick up ${clock(o.get)}`, outs, l.note && `"${l.note}"`, o.note && !i && `Order comment: "${o.note}"`, l.noteEn, l.was && `${l.deal.en}, usual price ${l.was}`].filter(Boolean).join(' · ');
   return all.length > NOTE ? `${all.slice(0, NOTE - 1)}…` : all;
 }
