@@ -3,10 +3,11 @@
 // together or one after another.
 import { cartTotal, dishesOf, friends, gone, baht, esc, MAX_FRIENDS } from './menu.js';
 import { picture, names, ICONS } from './art.js';
+import { hasIt, holdNames } from './asks.js';
 
 export const forKids = (menu) => menu.items.filter((i) => i.kids !== null && !i.set && !menu.cats.find((c) => c.id === i.cat)?.off);
-export const kidsHtml = ({ S, t, both }) => `<div class="kidshead"><h1>${both('kidsHello')}</h1><p>${t('kidsHello2')}</p><button class="grey" data-do="kids">${both('kidsDone')}</button></div>
-  <div class="tiles kidtiles">${forKids(S.shop).map((i) => `<button class="tile" data-do="kid" data-v="${i.id}" ${gone(S.shop, i) ? 'disabled' : ''}><span class="shot">${picture(i)}</span><span class="label"><span class="words">${names(i, S.lang)}</span><span class="yen num">${baht(i.kids)}</span></span>${gone(S.shop, i) ? `<em class="gone">${both('soldout')}</em>` : ''}</button>`).join('')}</div>`;
+export const kidsHtml = ({ S, t, both, a }) => `<div class="kidshead"><h1>${both('kidsHello')}</h1><p>${t('kidsHello2')}</p><button class="grey" data-do="kids">${both('kidsDone')}</button></div>
+  <div class="tiles kidtiles">${forKids(S.shop).map((i) => `<button class="tile" data-do="kid" data-v="${i.id}" ${gone(S.shop, i) ? 'disabled' : ''}><span class="shot">${picture(i)}</span><span class="label"><span class="words">${names(i, S.lang)}</span><span class="yen num">${baht(i.kids)}</span></span>${gone(S.shop, i) ? `<em class="gone">${both('soldout')}</em>` : hasIt(i, a).length ? `<em class="gone cant-it">${esc(t('contains')(holdNames(hasIt(i, a), S.lang)))}</em>` : ''}</button>`).join('')}</div>`;
 
 /** Whose dishes are being added, over the order. Not while friends pay one after another. */
 export function groupBar({ S, t }) {

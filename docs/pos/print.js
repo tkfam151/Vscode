@@ -1,6 +1,7 @@
 // 🖨 classcode.net/pos: tickets on paper, by the way staff picked under Printer (printers.js says which exist).
 // A direct way answers whether the ticket printed, so its message can say what's wrong. The print window can't.
 import { baht, esc } from './menu.js';
+import { allergyOf, allergyWords, holdNames } from './asks.js';
 import { canAskNetwork, epsonUrl, epsonXml, epsonAnswer, starLink } from './printers.js';
 import { saveSent } from './store.js';
 import { qr, qrBits } from './qr.js';
@@ -36,9 +37,15 @@ export const TICKET_CSS = `
 .tk .dish strong{display:block;font-weight:800;font-size:2em;line-height:1.16}
 .tk .dish span{display:block;font-size:1.25em;font-weight:600}
 .tk .dish em{display:block;font-style:normal;font-size:1.12em;padding-top:.25em}
+.tk .al{background:#000;color:#fff;padding:.4em .5em .45em;margin:.45em 0 .1em}
+.tk .al b{display:block;font-size:1.3em;line-height:1.2}
+.tk .al span{display:block;font-size:1.35em;font-weight:800;line-height:1.25;overflow-wrap:anywhere}
+.tk .dish .wo{font-weight:800;font-size:1.4em;line-height:1.25}
+.tk .dish .hit,.tk .saidit{border:.12em solid #000;font-weight:700;padding:.2em .4em;margin-top:.35em}
+.tk em,.tk .saidit{overflow-wrap:anywhere}
 .tk .end{font-size:.95em;font-weight:700;padding-top:.7em}
 .cutline{border:0;border-top:.14em dashed #000;margin:1em 0}
-@media print{.tk .mode{background:none;color:#000;border:.12em solid #000}}`;
+@media print{.tk .al{background:none;color:#000;border:.2em solid #000}.tk .mode{background:none;color:#000;border:.12em solid #000}}`;
 
 const when = (o) => new Date(o.at).toLocaleString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 const no = (o) => String(o.n).padStart(3, '0');
@@ -68,23 +75,31 @@ const join = (o) => JOIN[o.lang] || JOIN.en;
 const offs = (o) => [o.off?.coupon && [`Coupon / คูปอง${o.off.label ? `: ${o.off.label}` : ''}`, o.off.coupon], o.off?.pointsBaht && [`${o.off.points} points / แต้ม`, o.off.pointsBaht]].filter(Boolean).map(([a, b]) => [a, `-${baht(b)}`]);
 
 /** One small ticket for each dish: two bowls are two tickets, the extras are on the ticket of their dish, and a set gives one for each of its dishes. */
-export const itemsOf = (o) => o.lines.flatMap((l) => Array.from({ length: l.qty }, () => (l.parts ? l.parts.map((x) => ({ ...x, set: l.en, who: l.who })) : l)).flat()).map((l, i, all) => ({ l, at: `${i + 1}/${all.length}` }));
+export const itemsOf = (o) => o.lines.flatMap((l) => Array.from({ length: l.qty }, () => (l.parts ? l.parts.map((x) => ({ ...x, set: l.en, who: l.who, ...(l.note && { note: l.note }) })) : l)).flat()).map((l, i, all) => ({ l, at: `${i + 1}/${all.length}` }));
 const names = (l) => [l.th !== l.en && l.th, l.ja !== l.en && l.ja].filter(Boolean);
+const ALLERGY = 'ALLERGY / แพ้อาหาร';
+const SAID = 'Comment / ข้อความ';
+/** An allergy in English and Thai, once where both read the same. */
+const cant = (a) => [...new Set([allergyWords(a, 'en'), allergyWords(a, 'th')])];
+/** What to leave out, in English and Thai. */
+const without = (l) => (l.outEn ? [...new Set([l.outEn, l.outTh])] : []);
+/** The dish has something this person can't eat, as far as staff filled in. */
+const warn = (l) => (l.hit ? `THIS DISH HAS: ${holdNames(l.hit, 'en')} / จานนี้มี: ${holdNames(l.hit, 'th')}` : '');
 const notes = (l) => [l.noteEn, l.noteTh !== l.noteEn && l.noteTh].filter(Boolean);
 /** What the receipt says under a dish: its Thai name, its choices or the set's dishes, and the usual price in a happy hour. */
-const under = (l) => [l.th !== l.en && l.th, ...(l.parts ? l.parts.map((x) => `· ${x.en}${x.noteEn ? ` (${x.noteEn})` : ''}`) : notes(l)), l.was && `${l.deal.en}: ${baht(l.was)} > ${baht(l.each)}`, l.who && `${FRIEND} ${l.who}`].filter(Boolean);
+const under = (l) => [l.th !== l.en && l.th, ...(l.parts ? l.parts.map((x) => `· ${x.en}${x.noteEn || x.outEn ? ` (${[x.noteEn, x.outEn].filter(Boolean).join(', ')})` : ''}`) : [...notes(l), ...without(l)]), l.note && `“${l.note}”`, l.was && `${l.deal.en}: ${baht(l.was)} > ${baht(l.each)}`, l.who && `${FRIEND} ${l.who}`].filter(Boolean);
 
 /** The small ticket that goes to staff: the number, the dish and what's in it. Always English and Thai. */
-export const itemHtml = (o, { l, at }, again = false) => `<div class="tk" lang="en"><div class="top"><p class="no">${no(o)}</p><div><span>${LABEL[o.mode]}</span><span>${at}</span></div></div>
-    <div class="dish"><strong>${esc(l.en)}</strong>${names(l).map((x) => `<span>${esc(x)}</span>`).join('')}${notes(l).map((x) => `<em>${esc(x)}</em>`).join('')}${l.set ? `<em>${SET}: ${esc(l.set)}</em>` : ''}${l.who ? `<em>${FRIEND} ${l.who}</em>` : ''}</div>
+export const itemHtml = (o, { l, at }, again = false) => `<div class="tk" lang="en"><div class="top"><p class="no">${no(o)}</p><div><span>${LABEL[o.mode]}</span><span>${at}</span></div></div>${allergyOf(o, l) ? `<div class="al"><b>${ALLERGY}</b>${cant(allergyOf(o, l)).map((x) => `<span>${esc(x)}</span>`).join('')}</div>` : ''}
+    <div class="dish"><strong>${esc(l.en)}</strong>${names(l).map((x) => `<span>${esc(x)}</span>`).join('')}${warn(l) ? `<em class="hit">${esc(warn(l))}</em>` : ''}${without(l).map((x) => `<em class="wo">${esc(x)}</em>`).join('')}${l.note ? `<em class="wo">“${esc(l.note)}”</em>` : ''}${notes(l).map((x) => `<em>${esc(x)}</em>`).join('')}${l.set ? `<em>${SET}: ${esc(l.set)}</em>` : ''}${l.who ? `<em>${FRIEND} ${l.who}</em>` : ''}</div>${o.note ? `<p class="saidit">${SAID}: “${esc(o.note)}”</p>` : ''}
     <p class="tst">${paidWords(o).join('<br/>')}</p>${again ? `<p class="again">${AGAIN}</p>` : ''}${o.first ? `<p class="again">${WITH} ${String(o.first).padStart(3, '0')}</p>` : ''}<p class="row"><span>${when(o)}</span><span>MENDOWA</span></p></div>`;
 
 /** The receipt, which the customer keeps: every dish, the prices and how it was paid. */
 export function receiptHtml(o, { again = false, logo = 'logo.png' } = {}) {
   return `<div class="tk" lang="en">${logo ? `<img src="${logo}" alt="Mendowa" width="414" height="420"/>` : '<p class="name">MENDOWA</p>'}
     <p class="title">${TITLE}</p><p class="tst">${paidWords(o).join('<br/>')}</p>${again ? `<p class="again">${AGAIN}</p>` : ''}
-    <p class="no">${no(o)}</p><p class="mode">${LABEL[o.mode]}</p>
-    <ul>${o.lines.map((l) => `<li><b>${l.qty}×</b><div><strong>${esc(l.en)}</strong>${under(l).map((x) => `<span>${esc(x)}</span>`).join('')}</div><div>${baht(l.qty * l.each)}</div></li>`).join('')}</ul>
+    <p class="no">${no(o)}</p><p class="mode">${LABEL[o.mode]}</p>${(o.allergies || []).map((a) => `<div class="al"><b>${ALLERGY}${a.who ? ` · ${FRIEND} ${a.who}` : ''}</b>${cant(a).map((x) => `<span>${esc(x)}</span>`).join('')}</div>`).join('')}
+    <ul>${o.lines.map((l) => `<li><b>${l.qty}×</b><div><strong>${esc(l.en)}</strong>${under(l).map((x) => `<span>${esc(x)}</span>`).join('')}</div><div>${baht(l.qty * l.each)}</div></li>`).join('')}</ul>${o.note ? `<p class="saidit">${SAID}: “${esc(o.note)}”</p>` : ''}
     ${offs(o).map(([a, b]) => `<p class="row"><span>${esc(a)}</span><span>${b}</span></p>`).join('')}<p class="sum"><span>Total / รวม</span><b>${baht(o.total)}</b></p>
     <p class="row"><span>${LABEL[o.way]}</span>${o.cashIn ? `<span>${baht(o.cashIn)}</span>` : ''}</p>${o.change ? `<p class="row"${o.owed ? ' style="font-weight:800"' : ''}><span>${changeWords(o)}</span><span>${baht(o.change)}</span></p>` : ''}${o.member ? `<p class="row"><span>${MEMBER}</span></p>` : ''}
     <p class="row"><span>${when(o)}</span><span>${esc(o.key || '')}</span></p><p class="row"><span>${TAX}</span></p>
@@ -162,11 +177,16 @@ export async function ticketDots(o, dots, again) {
   await art.decode().catch(() => {});
   return [...pieces, draw(o, dots, again, logo, { art })];
 }
+/** About how many lines some text takes on a ticket: enough, never too few. */
+const lines = (list, per) => list.reduce((n, x) => n + Math.ceil([...String(x)].length / per), 0);
+/** Room for everything on a piece, in letter heights. Long allergies and comments need more. */
+const room = (o, item) => (item ? 60 + lines(item.l ? [...(allergyOf(o, item.l) ? cant(allergyOf(o, item.l)) : []), ...without(item.l), item.l.note || '', o.note || ''] : [], 11) * 2
+  : 72 + (o.allergies || []).reduce((n, a) => n + 3 + lines(cant(a), 11) * 2, 0) + lines([o.note || ''], 16) * 2 + o.lines.reduce((n, l) => n + 5 + lines([l.en, ...under(l)], 11) * 1.4, 0));
 /** One piece: the small ticket of `item`, the colouring ticket, or the receipt when there is none. */
 function draw(o, dots, again, logo, item) {
   const em = dots / 24;
   const edge = em * 0.4;
-  const c = Object.assign(document.createElement('canvas'), { width: dots, height: Math.ceil(em * (item ? 60 : 66 + o.lines.reduce((n, l) => n + 14 + (l.parts?.length || 0) * 5, 0))) });
+  const c = Object.assign(document.createElement('canvas'), { width: dots, height: Math.ceil(em * room(o, item)) });
   const g = c.getContext('2d', { willReadFrequently: true });
   g.fillStyle = '#fff';
   g.fillRect(0, 0, c.width, c.height);
@@ -195,6 +215,27 @@ function draw(o, dots, again, logo, item) {
     if (again) y = text(AGAIN, { weight: 700 });
     if (item && o.first) y = text(`${WITH} ${String(o.first).padStart(3, '0')}`, { weight: 700 });
   };
+  /** White on black, so nobody misses it. */
+  const allergy = (a) => {
+    const words = [[ALLERGY + (a.who && !item ? ` · ${FRIEND} ${a.who}` : ''), 1.2], ...cant(a).map((x) => [x, 1.35])];
+    const from = y + em * 0.2;
+    let to = from + em * 0.3;
+    for (const [x, size] of words) { font(size, 800); to += wrap(g, x, dots - 4 * edge).length * size * em * 1.3; }
+    g.fillRect(0, from, dots, to + em * 0.3 - from);
+    g.fillStyle = '#fff';
+    y = from + em * 0.3;
+    for (const [x, size] of words) y = text(x, { size, weight: 800, step: 1.3, x: 2 * edge, wide: dots - 4 * edge });
+    g.fillStyle = '#000';
+    y = to + em * 0.6;
+  };
+  /** In a frame: something that has to be read. */
+  const framed = (x) => {
+    const from = y + em * 0.3;
+    y = text(x, { size: 1.1, weight: 700, top: from + em * 0.2, x: 2 * edge, wide: dots - 4 * edge }) + em * 0.25;
+    g.lineWidth = em * 0.12;
+    g.strokeRect(edge, from, dots - 2 * edge, y - from);
+    y += em * 0.3;
+  };
   const rule = () => { g.fillRect(edge, y, dots - 2 * edge, em * 0.14); y += em * 0.6; };
   if (item?.art) {
     y = text(COLOUR_WORDS[0], { size: 1.3, weight: 800 }) + em * 0.4;
@@ -209,12 +250,16 @@ function draw(o, dots, again, logo, item) {
     y = text(no(o), { size: 3.6, weight: 800, step: 1.08, align: 'left' });
     text(at, { size: 1.12, weight: 700, align: 'right', top: text(LABEL[o.mode], { size: 1.12, weight: 700, align: 'right', top: top + em * 0.5, x: dots * 0.4, wide: dots * 0.6 - edge }) });
     y += em * 0.3;
+    if (allergyOf(o, l)) allergy(allergyOf(o, l));
     rule();
     y = text(l.en, { size: 2, weight: 800, step: 1.16 });
     for (const x of names(l)) y = text(x, { size: 1.25, weight: 600 });
+    if (warn(l)) framed(warn(l));
+    for (const x of [...without(l), ...(l.note ? [`“${l.note}”`] : [])]) y = text(x, { size: 1.4, weight: 800, step: 1.25, top: y + em * 0.15 });
     for (const x of [...notes(l), ...(l.set ? [`${SET}: ${l.set}`] : []), ...(l.who ? [`${FRIEND} ${l.who}`] : [])]) y = text(x, { size: 1.12, top: y + em * 0.15 });
     y += em * 0.5;
     rule();
+    if (o.note) framed(`${SAID}: “${o.note}”`);
     y -= em * 0.5;
     status();
     sides(when(o), 'MENDOWA', { size: 0.9 });
@@ -229,6 +274,7 @@ function draw(o, dots, again, logo, item) {
     text(LABEL[o.mode], { size: 1.32, weight: 700, top: y + em * 0.25 });
     g.fillStyle = '#000';
     y += em * 2.8;
+    for (const a of o.allergies || []) allergy(a);
     dash();
     y += em * 0.45;
     for (const l of o.lines) {
@@ -245,6 +291,7 @@ function draw(o, dots, again, logo, item) {
     }
     dash();
     y += em * 0.5;
+    if (o.note) framed(`${SAID}: “${o.note}”`);
     for (const [a, b] of offs(o)) sides(a, b, { size: 0.95 });
     const sumTop = y;
     text('Total / รวม', { size: 1.16, weight: 800, align: 'left', top: sumTop + em * 0.35 });

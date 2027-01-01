@@ -798,3 +798,76 @@ body[data-page="staff"]:not([data-screen="staff"]) .door { display: grid; flex: 
 .ticketkey[aria-pressed="true"] { border: 2px solid var(--brass); background: #fbf3e6; }
 .wallet > .issue { margin-top: 14px; }
 @media (max-width: 520px) { .sheet.wallet { padding: 18px 12px; } .letters, .letters div { gap: 4px; } .letters button { height: 46px; } .boxes i { width: 42px; height: 50px; } }
+
+/* what someone can't eat, what to leave out, and comments (asks.js) */
+.f-allergy { display: flex; flex-direction: column; justify-content: safe center; gap: 12px; overflow: auto; padding: 18px var(--pad); }
+.f-allergy h1 { text-align: center; font-size: 26px; line-height: 1.25; }
+.f-allergy h1 small { display: block; font-size: 19px; color: var(--soft); }
+.f-allergy .hint { text-align: center; font-size: 16px; }
+.cant { display: grid; grid-template-columns: repeat(auto-fill, minmax(148px, 1fr)); gap: 10px; }
+.cant button { display: flex; align-items: center; gap: 12px; min-height: 76px; padding: 8px 14px; border: 0; border-radius: 18px; background: var(--mid); line-height: 1.2; text-align: left; }
+.cant button > svg, .cant .holds { flex: none; width: 38px; height: 38px; margin: 0; }
+.cant .holds { display: grid; place-items: center; border-radius: 50%; background: #fff; color: var(--brass); }
+.cant button > svg { color: var(--brass); }
+.cant .holds svg { width: 27px; height: 27px; }
+.cant span { min-width: 0; overflow-wrap: anywhere; }
+.cant b { display: block; font-size: 17px; }
+.cant small { display: block; font-size: 15px; color: var(--soft); }
+.cant [aria-pressed="true"] { background: var(--bad); color: #fff; }
+.cant [aria-pressed="true"] small, .cant [aria-pressed="true"] > svg { color: #fff; }
+.cant [aria-pressed="true"] .holds { color: var(--bad); }
+body[data-screen="allergy"] .side { display: grid; gap: 12px; padding: 12px var(--pad) calc(16px + env(safe-area-inset-bottom)); }
+body[data-screen="allergy"] :is(.no, .issue) { min-height: 74px; border-radius: 20px; }
+body[data-screen="allergy"] .side .issue b { font-size: 20px; }
+.brand:has(.cantkey) { flex-wrap: wrap; }
+.brand .cantkey { justify-content: flex-start; width: 100%; min-height: 44px; margin: 0 !important; white-space: normal; }
+.cantkey svg { flex: none; }
+.cantkey small { min-width: 0; overflow-wrap: anywhere; }
+.cantkey.has { background: #fdecef; box-shadow: 0 0 0 1.5px var(--bad); }
+.cantkey.has :is(svg, small) { color: var(--bad); }
+.cantbar { display: flex; align-items: center; gap: 10px; padding: 7px 14px; border-radius: 14px; background: #fdecef; color: var(--bad); font-size: 13.5px; line-height: 1.3; }
+.cantbar svg { flex: none; width: 24px; height: 24px; }
+.cantbar b { margin-right: 4px; }
+.gone.cant-it { max-width: calc(100% - 20px); background: var(--bad); font-weight: 700; }
+em.has { display: block; width: max-content; max-width: 100%; padding: 2px 10px 3px; border-radius: 11px; background: var(--bad); color: #fff; font-size: 12.5px; font-weight: 700; line-height: 1.3; }
+.tops .tile > em.has { position: absolute; top: 7px; left: 7px; max-width: calc(100% - 44px); }
+.lines em.has { grid-column: 1; margin-top: 3px; }
+.lines li > .left-out { color: var(--ink); font-weight: 700; }
+.lines li > .said { color: var(--ink); overflow-wrap: anywhere; }
+.lines .edit { display: flex; align-items: center; gap: 5px; grid-column: 1; width: max-content; min-height: 34px; margin: 2px 0 -4px -6px; padding: 0 10px 0 6px; border: 0; border-radius: 17px; background: none; color: var(--soft); font-size: 13px; font-weight: 600; }
+.lines .edit:active { background: var(--mid); }
+.lines .edit svg { width: 17px; height: 17px; }
+.lines .many { grid-row: 2 / 8; }
+.besides { display: flex; gap: 8px; }
+.besides .usecoupon { flex: 1 1 0; min-width: 0; padding: 4px 12px; font-size: 14px; line-height: 1.15; }
+.besides svg { flex: none; }
+.addnote span { min-width: 0; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; text-align: left; }
+.clash { padding: 11px 16px; margin: 8px 0 0; border-radius: 14px; background: #fdecef; color: var(--bad); }
+.outs { display: flex; flex-wrap: wrap; gap: 8px; }
+.outs button { min-height: 48px; padding: 5px 16px; border: 0; border-radius: 24px; background: var(--mid); line-height: 1.15; }
+.outs b { display: block; font-size: 15px; }
+.outs small { display: block; font-size: 13px; color: var(--soft); }
+.outs [aria-pressed="true"] { background: var(--night); color: #fff; text-decoration: line-through; text-decoration-thickness: 2px; }
+.outs [aria-pressed="true"] small { color: #d9cdbb; }
+#dishnote, #words { width: 100%; border: 0; border-radius: 16px; background: var(--mid); color: var(--ink); font-size: 17px; line-height: 1.35; -webkit-user-select: text; user-select: text; }
+#dishnote { min-height: 52px; padding: 8px 16px; }
+#words { display: block; margin: 12px 0 14px; padding: 13px 16px; resize: none; }
+.sheet.write { width: min(560px, calc(100vw - 24px)); max-width: none; margin: 5dvh auto auto; padding: 22px 24px 24px; border-radius: 24px; } /* high up: the keyboard takes the lower half */
+.write h2 { margin: 0 44px 4px 0; font-size: 22px; }
+.write h2 small { margin-left: 8px; font-size: 16px; color: var(--soft); }
+.ask.clashes > svg { width: 52px; height: 52px; color: var(--bad); }
+.ask .each li b { color: var(--bad); }
+.staff .allergic { padding: 4px 10px; margin: 5px 0 2px; border-radius: 10px; background: var(--bad); color: #fff; font-size: 14px; line-height: 1.35; }
+.rows .allergic b { display: inline; }
+.rows .asked { color: var(--ink); overflow-wrap: anywhere; }
+@media (min-width: 900px) and (orientation: landscape) {
+  .cant { grid-template-columns: repeat(3, 1fr); }
+  .f-allergy h1 { font-size: 34px; }
+  .f-allergy h1 small { font-size: 22px; }
+  .f-allergy .hint { font-size: 18px; margin-bottom: 8px; }
+  .cant button { min-height: clamp(76px, 12.5vh, 112px); }
+  body[data-screen="allergy"] .side { grid-template-rows: auto 1fr auto auto; padding: 12px 18px calc(18px + env(safe-area-inset-bottom)); }
+  body[data-screen="allergy"] .side :is(.no, .issue) { min-height: 96px; }
+  body[data-screen="allergy"] .side :is(.no, .issue) b { font-size: 25px; }
+}
+@media (min-width: 1120px) and (orientation: landscape) { .cant { grid-template-columns: repeat(4, 1fr); } }

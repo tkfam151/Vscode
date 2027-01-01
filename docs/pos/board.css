@@ -61,3 +61,10 @@
 @media (max-width: 639px) { .board { height: auto; overflow: visible; } .board .top { flex-wrap: wrap; } .ready main { grid-template-columns: 1fr; } .kitchen footer { position: sticky; bottom: 0; } }
 /* the ticket machine asks for a turn to the side; these screens work either way */
 .board .turn { display: none; }
+/* an allergy, what to leave out, and comments */
+.card .allergy { padding: 9px 16px 10px; background: var(--bad); color: #fff; font-size: 21px; font-weight: 700; line-height: 1.25; overflow-wrap: anywhere; }
+.card .allergy + .allergy { border-top: 2px solid #fff; }
+.card .allergy b { display: block; font-size: 15px; letter-spacing: .04em; }
+.card li em { display: block; font-size: 17px; font-weight: 700; overflow-wrap: anywhere; }
+.card li .hit { color: var(--bad); }
+.card .said { padding: 8px 16px 10px; border-top: 1px solid var(--line); font-weight: 700; overflow-wrap: anywhere; }
