@@ -18,7 +18,8 @@ import { adminSide } from './admin.js';
 import { offersSide } from './offers.js';
 import { salesHtml } from './sales.js';
 import { screensHtml } from './screens.js';
-import { minutesOld } from './wait.js';
+import { isLate, minutesOld } from './wait.js';
+import { MAX_TABLES, cleanTables, placeMark } from './place.js';
 import { menuDiff, menuPatch } from './desk.js';
 import { KIOSK, STAFF } from './page.js';
 import { play } from './sound.js';
@@ -154,7 +155,7 @@ export function staffSide({ S, $, sound, toast, paper, go, send, screens, onVoid
     return `${(o.allergies || []).map((a) => allergyCells(a, lang(), `${w('allergyIs')}${a.who ? ` · ${w('forFriend')(a.who)}` : ''}`)).join('')}${o.lines.flatMap((l) => (l.parts || [l]).map((x) => one(l, x))).join('')}${o.note ? `<span class="sgns">${typedCell(`“${o.note}”`)}</span>` : ''}`;
   };
   const modeSign = (o) => `<i class="sg mode">${signSvg({ k: o.mode === 'takeout' ? 'bag' : 'eat' })}</i>`;
-  const lateNow = (o) => !o.served && !o.ready && ['test', 'paid'].includes(o.state || 'test') && o.day === new Date().toDateString() && minutesOld(o) >= S.set.late;
+  const lateNow = (o) => !o.served && !o.ready && ['test', 'paid'].includes(o.state || 'test') && o.day === new Date().toDateString() && isLate(o, S.set.late);
   const money = (o) => ({ wait: `<b class="bad">${w('toCheck')}</b>`, paid: `<b class="good">${w('paidIs')}</b>`, void: w('voided') }[o.state] || w('testIs'));
   const orders = () => {
     const list = S.orders.filter((o) => o.day === new Date().toDateString() || o.state === 'wait');
@@ -165,7 +166,7 @@ export function staffSide({ S, $, sound, toast, paper, go, send, screens, onVoid
     const real = today().some((o) => o.state && o.state !== 'test');
     return `${own}<p class="hint">${real ? w('sumPaid')(...sum((o) => o.state === 'paid')) : w('sum')(...sum(() => true))}${line && link.pos !== 'no' ? ` · ${w('queue')(line)}` : ''}</p><ul class="rows tickets">${list.map((o) => {
       const v = `data-v="${esc(o.key || o.n)}"`;
-      return `<li class="${o.served || o.state === 'void' ? 'off' : lateNow(o) ? 'late' : ''}"><b class="big num">${String(o.n).padStart(3, '0')}</b><div class="what"><small>${modeSign(o)}${new Date(o.at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })} · ${baht(o.total)} · ${w('pay_' + o.way)} · ${money(o)}${o.state && o.state !== 'test' && o.state !== 'void' ? ` · ${o.pts && o.state === 'paid' ? `<b class="${{ earned: o.pts.line ? 'good' : '', error: 'bad', off: 'bad' }[o.pts.status] || ''}">${esc(w(`pts_${o.pts.status}`)(o.pts))}</b>` : w(o.member ? 'withNumber' : 'noNumber')}` : ''}${o.refused ? ` · <b class="bad">${w('refused')}</b>` : ''}${o.served ? ` · ${w('collected')}` : o.ready ? ` · <b class="good">${w('isReady')}</b>` : lateNow(o) ? ` · <b class="bad">${w('k_late')}, ${w('k_min')(minutesOld(o))}</b>` : ''}</small>${said(o)}</div>
+      return `<li class="${o.served || o.state === 'void' ? 'off' : lateNow(o) ? 'late' : ''}"><b class="big num">${String(o.n).padStart(3, '0')}</b><div class="what"><small>${modeSign(o)}${new Date(o.at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })} · ${baht(o.total)} · ${w('pay_' + o.way)} · ${money(o)}${o.state && o.state !== 'test' && o.state !== 'void' ? ` · ${o.pts && o.state === 'paid' ? `<b class="${{ earned: o.pts.line ? 'good' : '', error: 'bad', off: 'bad' }[o.pts.status] || ''}">${esc(w(`pts_${o.pts.status}`)(o.pts))}</b>` : w(o.member ? 'withNumber' : 'noNumber')}` : ''}${o.refused ? ` · <b class="bad">${w('refused')}</b>` : ''}${o.served ? ` · ${w('collected')}` : o.ready ? ` · <b class="good">${w('isReady')}</b>` : lateNow(o) ? ` · <b class="bad">${w('k_late')}, ${w('k_min')(minutesOld(o))}</b>` : ''}</small>${placeMark(o)}${said(o)}</div>
       ${o.state === 'wait' ? `<button class="go small" data-do="gotMoney" ${v}>${ICONS.cash}${w('gotMoney')}</button><button class="quiet bad" data-do="voidIt" ${v}>${w(sure === `void${o.key}` ? 'void2' : 'voidIt')}</button>` : `<button class="plain" data-do="reprint" ${v}>${ICONS.window}${w('again')}</button>${o.served || o.ready || o.state === 'void' ? '' : `<button class="plain" data-do="makeReady" ${v}>${ICONS.bell}${w('k_ready')}</button>`}<button class="plain" data-do="served" ${v}>${o.served ? '' : ICONS.eat}${w(o.served ? 'undo' : 'collect')}</button>`}</li>`;
     }).join('')}</ul>`;
   };
@@ -239,7 +240,7 @@ export function staffSide({ S, $, sound, toast, paper, go, send, screens, onVoid
   }
 
   const settings = () => `<div class="panel"><h3>${w('pagesHead')}</h3><div class="inline"><a class="plain" href="${KIOSK}">${w('pageKiosk')}</a><a class="plain" href="${STAFF}">${w('pageStaff')}</a></div><p class="hint">${w('holdSign')}</p></div>
-    <div class="panel">${onOff('sound', S.set.sound, w('sound'))}${onOff('slides', S.set.slides, w('slides'))}<p class="hint">${w('slidesHint')}</p>${onOff('colour', S.set.colour, w('colourTicket'))}<h3>${w('camHead')}</h3>${oneOf('camSide', S.set.cam, [['user', w('camFront')], ['environment', w('camBack')]])}<p class="hint">${w('camHint')}</p><div class="inline"><button class="plain" data-do="newCode">${w('newCode')}</button></div></div>
+    <div class="panel">${onOff('sound', S.set.sound, w('sound'))}${onOff('slides', S.set.slides, w('slides'))}<p class="hint">${w('slidesHint')}</p>${onOff('colour', S.set.colour, w('colourTicket'))}<h3>${w('camHead')}</h3>${oneOf('camSide', S.set.cam, [['user', w('camFront')], ['environment', w('camBack')]])}<p class="hint">${w('camHint')}</p><h3>${w('tablesHead')}</h3><div class="stepper"><button class="plain" data-do="tables" data-by="-1" aria-label="${w('fewer')}" ${S.set.tables ? '' : 'disabled'}>−</button><output class="num">${S.set.tables || w('tablesOff')}</output><button class="plain" data-do="tables" data-by="1" aria-label="${w('moreOf')}" ${S.set.tables < MAX_TABLES ? '' : 'disabled'}>+</button></div><p class="hint">${w('tablesHint')}</p><div class="inline"><button class="plain" data-do="newCode">${w('newCode')}</button></div></div>
     <div class="panel">${fromHome() ? `<h3>${w('full2')}</h3><p class="hint">${w('fullHome')}</p>` : canFull() ? `${onOff('full', S.set.full, w('full2'))}<p class="hint">${w(S.set.full ? 'fullIs' : 'fullOff2')}</p><p class="hint">${w('fullLeave')}</p>` : `<h3>${w('full2')}</h3><p class="hint">${w('fullCant')}</p>`}
       <div class="two"><div><h3>${w('lockHead')}</h3><p class="hint">${w('lockWhy')}</p>${steps(w('lockSteps'))}</div>${fromHome() ? '' : `<div><h3>${w('homeHead')}</h3>${steps(w('homeSteps'))}</div>`}</div></div>
     <div class="panel"><h3>${w('copy')}</h3><p class="hint">${w('copy2')}</p><div class="inline"><button class="plain" data-do="saveCopy">${w('saveCopy')}</button><label class="plain file">${w('loadCopy')}<input type="file" accept=".json,application/json" id="copyfile"></label></div>
@@ -464,7 +465,7 @@ export function staffSide({ S, $, sound, toast, paper, go, send, screens, onVoid
     newRoom: () => { if (S.set.room && sure !== 'room') { sure = 'room'; return draw(); } sure = ''; screens.fresh(); draw(); },
     wait: () => set({ wait: !S.set.wait }), ...Object.fromEntries(['late', 'prep', 'atOnce'].map((k) => [k, (v) => { set({ [k]: Number(v) }); screens.refresh(); }])),
     served: (v) => act('served', v, !orderBy(v)?.served),
-    auto: () => set({ auto: !S.set.auto }), sound: () => set({ sound: !S.set.sound }), slides: () => set({ slides: !S.set.slides }), colour: () => set({ colour: !S.set.colour }), camSide: (v) => set({ cam: v }), paperSize: (v) => set({ paper: v }),
+    auto: () => set({ auto: !S.set.auto }), sound: () => set({ sound: !S.set.sound }), slides: () => set({ slides: !S.set.slides }), colour: () => set({ colour: !S.set.colour }), camSide: (v) => set({ cam: v }), tables: (v, el) => set({ tables: cleanTables(S.set.tables + Number(el.dataset.by)) }), paperSize: (v) => set({ paper: v }),
     changePrinter: () => { pick = { brand: S.set.brand, way: S.set.brand ? S.set.way : '', host: S.set.host || '', busy: false, note: '' }; draw(); scrollTo(0, 0); },
     keepPrinter: () => { pick = null; draw(); },
     brand: (v) => { if (pick.busy) return; Object.assign(pick, { brand: v, way: v === S.set.brand ? S.set.way : bestWay(v), note: '' }); draw(); $('staff').querySelector('.routes').scrollIntoView({ block: 'nearest' }); },

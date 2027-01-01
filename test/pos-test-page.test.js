@@ -263,7 +263,7 @@ test('every printer problem has words, in English and Thai', () => {
 });
 
 test('printer settings kept on a device are checked, and the ones from the first version still work', () => {
-  assert.deepEqual(cleanSettings(null), { auto: true, sound: true, slides: true, room: '', late: 12, prep: 8, atOnce: 4, wait: true, colour: true, cam: 'user', full: false, lang: '', brand: '', way: 'window', host: '', paper: '80', ok: 0, wrong: '' });
+  assert.deepEqual(cleanSettings(null), { auto: true, sound: true, slides: true, room: '', late: 12, prep: 8, atOnce: 4, wait: true, colour: true, cam: 'user', tables: 0, full: false, lang: '', brand: '', way: 'window', host: '', paper: '80', ok: 0, wrong: '' });
   assert.equal(cleanSettings({ way: 'usb', paper: '58' }).brand, 'other');
   assert.equal(cleanSettings({ way: 'usb', paper: '58' }).way, 'usb');
   assert.equal(cleanSettings({ brand: 'star', way: 'usb' }).way, 'window');

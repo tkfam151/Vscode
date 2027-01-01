@@ -3,7 +3,8 @@
 // beeps, and a customer's call for staff rings here. The order-ready screen shows customers their number, big.
 import { joinRoom } from './room.js';
 import { isRoom } from './lock.js';
-import { minutesOld } from './wait.js';
+import { isLate, minutesOld } from './wait.js';
+import { placeMark, startsAt } from './place.js';
 import { esc } from './menu.js';
 import { ICONS } from './art.js';
 import { allergyCells, hitCells, mark, shot, signCells, typedCell } from './look.js';
@@ -66,12 +67,12 @@ function tapTo(k, to) {
 }
 
 function kitchen(list) {
-  const cook = list.filter((o) => (waiting.get(o.k) || (o.ready ? 'ready' : 'cook')) === 'cook');
+  const cook = list.filter((o) => (waiting.get(o.k) || (o.ready ? 'ready' : 'cook')) === 'cook').sort((a, b) => startsAt(a, state.late) - startsAt(b, state.late));
   const ready = list.filter((o) => (waiting.get(o.k) || (o.ready ? 'ready' : 'cook')) === 'ready');
   const card = (o) => {
     const age = minutesOld(o, now());
-    const late = !o.due && age >= state.late;
-    return `<article class="card${late ? ' late' : ''}${o.due ? ' due' : ''}"><header><b class="num">${no(o.n)}</b><div><span>${w(`k_${o.mode}`)}${o.test ? ' · TEST' : ''}</span><span class="num">${late ? `${w('k_late')} · ` : ''}${w('k_min')(age)}</span></div>${mark(o.mode === 'takeout' ? 'bag' : 'eat')}</header>${o.due ? `<p class="unpaid">${mark('unpaid')}${w('k_due')}</p>` : ''}${(o.al || []).map((a) => allergyCells(a, lang, `${w('allergyIs')}${a.who ? ` · ${w('forFriend')(a.who)}` : ''}`)).join('')}
+    const late = !o.due && isLate(o, state.late, now());
+    return `<article class="card${late ? ' late' : ''}${o.due ? ' due' : ''}"><header><b class="num">${no(o.n)}</b><div><span>${w(`k_${o.mode}`)}${o.test ? ' · TEST' : ''}</span><span class="num">${late ? `${w('k_late')} · ` : ''}${w('k_min')(age)}</span></div>${mark(o.mode === 'takeout' ? 'bag' : 'eat')}</header>${placeMark(o)}${o.due ? `<p class="unpaid">${mark('unpaid')}${w('k_due')}</p>` : ''}${(o.al || []).map((a) => allergyCells(a, lang, `${w('allergyIs')}${a.who ? ` · ${w('forFriend')(a.who)}` : ''}`)).join('')}
       <ul>${o.lines.map((l, i) => { const d = `${o.k} ${i}`; const note = lang === 'th' ? l.noteTh : l.noteEn; const todo = `${l.hit ? hitCells(l.hit, w('hasThat')(holdNames(l.hit, lang))) : ''}${signCells(l, lang)}${l.note ? `<span class="sgns">${typedCell(`“${l.note}”`)}</span>` : ''}`; return `<li><button data-do="dish" data-v="${esc(d)}" aria-pressed="${done.has(d)}"><b class="qty num">${l.qty}</b>${shot(l, photo)}<span class="what"><strong>${esc((lang === 'th' && l.th) || l.en)}</strong>${note ? `<small>${esc(note)}</small>` : ''}${l.set ? `<small>${esc(l.set)}</small>` : ''}${l.who ? `<em class="hit">${w('allergyIs')} · ${w('forFriend')(l.who)}</em>` : ''}</span>${todo ? `<span class="todo">${todo}</span>` : ''}</button></li>`; }).join('')}</ul>${o.note ? `<p class="said">${typedCell(`“${o.note}”`)}</p>` : ''}
       <button class="done" data-do="ready" data-v="${esc(o.k)}"><i aria-hidden="true">✓</i> ${w('k_ready')}</button></article>`;
   };
@@ -136,7 +137,7 @@ else {
     if (tick % 5 === 0 || Date.now() - heard > QUIET) draw();
     if (kind !== 'kitchen' || !state) return;
     if (state.call && tick % 4 === 0) play('call', true);
-    const late = state.orders.filter((o) => !o.ready && !o.due && !waiting.has(o.k) && minutesOld(o, now()) >= state.late);
+    const late = state.orders.filter((o) => !o.ready && !o.due && !waiting.has(o.k) && isLate(o, state.late, now()));
     if (late.some((o) => Date.now() - (rang[o.k] || 0) > 60000)) { play('late', true); rang = Object.fromEntries(late.map((o) => [o.k, Date.now()])); draw(); }
   }, 1000);
 }

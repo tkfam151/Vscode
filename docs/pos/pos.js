@@ -7,6 +7,7 @@ import { MAX_QTY, itemById, nameOf, unitPrice, choices, startLine, priced, frien
 import { tile, names, holdSigns, ICONS } from './art.js';
 import { sheetHtml, legendHtml, plainDish } from './dish.js';
 import { MAX, allergyBar, allergyFront, allergyKey, allergySide, askedHtml, clashHtml, clashes, cleanAllergy, cleanAnswers, forOrder, hits, holdNames, tidy, writeHtml } from './asks.js';
+import { asksPlace, cleanSpot, clock, placeHtml, placeKey, placeOf } from './place.js';
 import { pictureShow } from './show.js';
 import { prepare } from './signs.js';
 import { helloShow, mascotHtml, watchMood } from './mascot.js';
@@ -72,6 +73,7 @@ const S = {
   slot: null, // the order number that is being paid with a coupon or points: { n, day, key, at }
   joinable: false, join: '', // a number that isn't a member yet: the points can wait until they join, and where that is
   allergy: cleanAnswers(visit.allergy), pick: { ids: [], other: '' }, back: 'menu', // what each friend can't eat; the answer being given, and the screen it came from
+  spot: cleanSpot(visit.spot, loadSettings().tables), // their table, or when they pick it up (place.js)
   note: tidy(visit.note, MAX.order), // what they want to tell the kitchen about the whole order
   name: '', // the member's first name, only while the welcome shows
   typed: '', look: '', member: isMobile(visit.member || '') ? visit.member : '', // the member question: the number being keyed in, how the search went, the number that was found
@@ -83,7 +85,7 @@ const reprice = () => { S.shop = priced(S.menu, new Date(S.since)); prepare(S.me
 reprice();
 S.cart = usable(S.shop, visit.cart);
 S.group = Math.min(MAX_FRIENDS, Math.max(Number(visit.group) || 0, S.cart.some((l) => l.who) ? Math.max(...S.cart.map((l) => l.who || 1)) : 0));
-const keep = () => saveVisit({ lang: S.lang, mode: S.mode, cart: S.cart, member: S.member, since: S.since, group: S.group, allergy: S.allergy, note: S.note });
+const keep = () => saveVisit({ lang: S.lang, mode: S.mode, cart: S.cart, member: S.member, since: S.since, group: S.group, allergy: S.allergy, note: S.note, spot: S.spot });
 /** Whose dishes are being added or paid now, and what they can't eat. */
 const whoNow = () => (S.bills ? S.bills.who : S.group ? S.who : 1);
 const cantEat = (who = whoNow()) => S.allergy[who];
@@ -232,7 +234,7 @@ function drawSide() {
         return `${S.group && l.who !== all[n - 1]?.who ? `<li class="whose">${t('friend')(l.who || 1)}</li>` : ''}<li>${names(i, S.lang)}${more ? `<small class="with">${more}</small>` : ''}${askedHtml({ menu: S.shop, line: l, a: cantEat(S.bills?.who || (S.group ? l.who || 1 : 1)), t, lang: S.lang })}${paying || S.bills ? '' : `<button class="edit" data-do="edit" data-v="${key}" aria-label="${t('edit')}: ${name}">${ICONS.pen}${t('edit')}</button>`}<span class="cost num">${baht(l.qty * unitPrice(S.shop, l))}</span>
           <div class="many" ${S.slot || ['wait', 'change'].includes(S.card) ? 'inert' : ''}><button data-do="qty" data-by="-1" data-v="${key}" aria-label="${t('less')}: ${name}">−</button><output class="num">${l.qty}</output><button data-do="qty" data-by="1" data-v="${key}" aria-label="${t('plus')}: ${name}" ${roomFor(S.shop, S.cart, l) <= 0 ? 'disabled' : ''}>+</button></div></li>`;
       }).join('')}</ul>${count ? '' : `<p class="empty">${t('empty')}</p>`}
-      <div class="sums">${waiting()}<div class="besides">${wallet.shown() && !S.slot && !S.card ? `<button class="usecoupon" data-do="wallet">${ICONS.coupon}<span>${t('couponTitle')}</span></button>` : ''}${count && !S.bills && !S.slot && !S.card ? `<button class="usecoupon addnote" data-do="write" data-v="order">${ICONS.pen}<span>${S.note ? `“${esc(S.note)}”` : t('comment')}</span></button>` : ''}</div>${offLines({ b, w: wallet.get(), t, locked: !!S.slot })}<p><span>${both('bought')}</span><b class="lit num">${sum}</b></p>${coins ? `<p><span>${both('inserted')}</span><b class="lit num" id="slot">${baht(S.cash)}</b></p><p><span>${both(short ? 'left' : 'change2')}</span><b class="lit num">${baht(Math.abs(total - S.cash))}</b></p>` : ''}</div>
+      <div class="sums">${waiting()}<div class="besides">${wallet.shown() && !S.slot && !S.card ? `<button class="usecoupon" data-do="wallet">${ICONS.coupon}<span>${t('couponTitle')}</span></button>` : ''}${count && !S.bills && !S.slot && !S.card ? `<button class="usecoupon addnote" data-do="write" data-v="order">${ICONS.pen}<span>${S.note ? `“${esc(S.note)}”` : t('comment')}</span></button>${placeKey({ S, t })}` : ''}</div>${offLines({ b, w: wallet.get(), t, locked: !!S.slot })}<p><span>${both('bought')}</span><b class="lit num">${sum}</b></p>${coins ? `<p><span>${both('inserted')}</span><b class="lit num" id="slot">${baht(S.cash)}</b></p><p><span>${both(short ? 'left' : 'change2')}</span><b class="lit num">${baht(Math.abs(total - S.cash))}</b></p>` : ''}</div>
       <div class="keys">${paying && S.card ? cardKeys() : `<button class="grey" data-do="${paying ? 'back' : 'restart'}" ${count && !(paying && S.bills?.first) ? '' : 'disabled'}>${both(paying ? 'back' : 'restart')}</button>${S.screen === 'menu' || S.bills ? '' : `<button class="grey more" data-do="more">${both('more')}</button>`}<button class="issue" data-do="${paying ? (S.way === 'card' && total ? 'charge' : 'paid') : 'topay'}" ${count && !short ? '' : 'disabled'}>${both(paying ? (total ? { cash: 'get', card: 'byCard' }[S.way] || 'didpay' : 'get') : 'topay')}</button>`}</div>`;
     side.querySelector('.lines').scrollTop = was;
   }
@@ -248,7 +250,7 @@ const ticketScreen = () => `<div class="heads${S.printed === 'no' ? ' bad' : ''}
 function ticketSide() {
   const o = S.ticket;
   return `${LOGO}<div class="big"><p>${both('number')}</p><b class="lit num">${String(o.n).padStart(3, '0')}</b></div>
-    ${S.set.wait && o.eta ? `<p class="about">${ICONS.clock}<span>${t('about')(o.eta)}</span></p>` : ''}${o.change ? `<div class="sums"><p><span>${both(o.owed ? 'owed' : 'change2')}</span><b class="lit num">${baht(o.change)}</b></p></div>` : ''}
+    ${o.get || (S.set.wait && o.eta) ? `<p class="about">${ICONS.clock}<span>${o.get ? t('pickAt')(clock(o.get)) : t('about')(o.eta)}</span></p>` : ''}${o.change ? `<div class="sums"><p><span>${both(o.owed ? 'owed' : 'change2')}</span><b class="lit num">${baht(o.change)}</b></p></div>` : ''}
     <div class="after">${S.printed === 'unsure' ? `<p>${t('nopaper')}</p>` : ''}${['', 'no'].includes(S.printed) ? `<button class="grey" data-do="print">${both(S.printed ? 'retry' : 'print')}</button>` : ''}<button class="issue" data-do="again">${S.bills?.rest.length ? `<b>${t('nextFriend')(S.bills.rest[0])}</b>` : both('done')}</button><p id="next"></p></div>`;
 }
 const drawTicket = () => { if (S.ticket && S.screen === 'ticket') { drawFront(S.printed === 'going'); drawSide(); } };
@@ -270,6 +272,14 @@ function drawSheet() {
   $('sheet').querySelector('.pickers').scrollTop = was;
 }
 
+let placing = false; // on the way to paying
+function askPlace(then) {
+  placing = then;
+  $('ask').innerHTML = placeHtml({ S, t, both, wait: wait() });
+  $('ask').classList.add('wheres');
+  $('ask').showModal();
+  sound('tap');
+}
 /** Says why no more of this dish fits. */
 function full(line) {
   if (roomFor(S.shop, S.cart, line) > 0) return false;
@@ -324,7 +334,7 @@ function newCustomer() {
   S.cart = [];
   S.since = Date.now();
   reprice();
-  Object.assign(S, { way: '', cat: '', member: '', typed: '', look: '', kids: false, group: 0, who: 1, bills: null, slot: null, join: '', joinable: false, allergy: {}, note: '', back: 'menu' });
+  Object.assign(S, { way: '', cat: '', member: '', typed: '', look: '', kids: false, group: 0, who: 1, bills: null, slot: null, join: '', joinable: false, allergy: {}, note: '', back: 'menu', spot: cleanSpot() });
   wallet.clear();
   keep();
   if ($('sheet').open) $('sheet').close();
@@ -436,6 +446,7 @@ async function paid(more) {
   const allergies = forOrder(S.cart, S.group ? S.allergy : { 1: S.allergy[1] }, S.group);
   if (allergies.length) o.allergies = allergies;
   if (S.note) o.note = S.note;
+  Object.assign(o, placeOf(S, at.getTime()));
   if (b.coupon || b.points) Object.assign(o, { sum: b.sum, off: { coupon: b.coupon, code: wallet.get().coupon?.code || '', label: wallet.get().coupon?.label || '', points: b.points, pointsBaht: b.pointsBaht } });
   if (!b.due && o.state === 'wait') o.state = 'paid'; // nothing left that staff have to check
   if (S.join) o.join = S.join;
@@ -501,7 +512,7 @@ setInterval(() => {
   clearInterval(asking);
   asking = setInterval(tick, 1000);
 }, 1000);
-$('ask').addEventListener('close', () => { awake(); $('ask').classList.remove('called', 'clashes'); });
+$('ask').addEventListener('close', () => { awake(); $('ask').classList.remove('called', 'clashes', ...($('ask').open ? [] : ['wheres'])); });
 
 watchMood();
 if (PAGE !== 'staff' && !calm()) { const wave = () => setTimeout(() => { waving.play(); waving.ready(); }, 800); if (document.readyState === 'complete') wave(); else addEventListener('load', wave); }
@@ -719,9 +730,19 @@ const DO = {
       $('ask').showModal();
       return sound('no');
     }
+    if (!S.bills && asksPlace(S)) return askPlace(true);
     if (S.bills || friends(S.cart).length < 2) return toPay();
     $('ask').innerHTML = payHow({ S, t, both, total: wallet.bill().due });
     $('ask').showModal();
+  },
+  askPlace: () => askPlace(false),
+  place: (v) => {
+    S.spot[S.mode === 'dine_in' ? 'table' : 'soon'] = Number(v);
+    keep();
+    $('ask').close();
+    if (placing) return DO.topay('sure');
+    sound('add');
+    drawSide();
   },
   payAll: () => { $('ask').close(); toPay(); },
   /** Each friend pays for their own dishes, one after another, and gets a number of their own. */

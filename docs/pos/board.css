@@ -77,3 +77,6 @@
 .card .sgn { color: var(--ink); }
 .card .allergy .sgn { color: #fff; }
 .card .said .sgn { border: 0; }
+.card > .plc { margin: 10px 16px 2px; }
+.card > .plc b { font-size: 34px; }
+.card > .plc .sg { width: 42px; height: 42px; }
