@@ -6,6 +6,8 @@ import { isRoom } from './lock.js';
 import { minutesOld } from './wait.js';
 import { esc } from './menu.js';
 import { ICONS } from './art.js';
+import { allergyCells, hitCells, mark, shot, signCells, typedCell } from './look.js';
+import { holdNames } from './asks.js';
 import { T, staffWords } from './words.js';
 import { play } from './sound.js';
 import { goFull, canFull, fromHome } from './full.js';
@@ -39,8 +41,12 @@ const now = () => Date.now() - off;
 const no = (n) => String(n).padStart(3, '0');
 
 let room = null;
+const photos = new Map(); // the shop's own photos, asked for when an order needs one
+const wanted = new Map();
+const photo = (id) => photos.get(id) || (() => { if (room && Date.now() - (wanted.get(id) || 0) > 20000) { wanted.set(id, Date.now()); room.send('photos', { ids: [id] }); } return ''; })();
 function take(what, x) {
   if (what === 'open') return hello(true);
+  if (what === 'desk-photo' && typeof x?.photo === 'string' && x.photo.startsWith('data:image/')) { photos.set(x.id, x.photo); return draw(); }
   if (what !== 'state' || !Array.isArray(x?.orders)) return;
   state = x;
   heard = Date.now();
@@ -65,9 +71,9 @@ function kitchen(list) {
   const card = (o) => {
     const age = minutesOld(o, now());
     const late = !o.due && age >= state.late;
-    return `<article class="card${late ? ' late' : ''}${o.due ? ' due' : ''}"><header><b class="num">${no(o.n)}</b><div><span>${w(`k_${o.mode}`)}${o.test ? ' · TEST' : ''}</span><span class="num">${late ? `${w('k_late')} · ` : ''}${w('k_min')(age)}</span></div></header>${o.due ? `<p class="unpaid">${w('k_due')}</p>` : ''}${(o.al || []).map((a) => `<p class="allergy"><b>${w('allergyIs')}${a.who ? ` · ${w('forFriend')(a.who)}` : ''}</b>${esc(lang === 'th' ? a.th : a.en)}</p>`).join('')}
-      <ul>${o.lines.map((l, i) => { const d = `${o.k} ${i}`; const note = lang === 'th' ? l.noteTh : l.noteEn; return `<li><button data-do="dish" data-v="${esc(d)}" aria-pressed="${done.has(d)}"><b class="num">${l.qty}</b><span><strong>${esc((lang === 'th' && l.th) || l.en)}</strong>${note ? `<small>${esc(note)}</small>` : ''}${l.set ? `<small>${esc(l.set)}</small>` : ''}${l.outEn ? `<em>${esc(lang === 'th' ? l.outTh : l.outEn)}</em>` : ''}${l.note ? `<em>“${esc(l.note)}”</em>` : ''}${l.who ? `<em class="hit">${w('allergyIs')} · ${w('forFriend')(l.who)}</em>` : ''}${l.hitEn ? `<em class="hit">${esc(w('hasThat')(lang === 'th' ? l.hitTh : l.hitEn))}</em>` : ''}</span></button></li>`; }).join('')}</ul>${o.note ? `<p class="said">“${esc(o.note)}”</p>` : ''}
-      <button class="done" data-do="ready" data-v="${esc(o.k)}">${w('k_ready')}</button></article>`;
+    return `<article class="card${late ? ' late' : ''}${o.due ? ' due' : ''}"><header><b class="num">${no(o.n)}</b><div><span>${w(`k_${o.mode}`)}${o.test ? ' · TEST' : ''}</span><span class="num">${late ? `${w('k_late')} · ` : ''}${w('k_min')(age)}</span></div>${mark(o.mode === 'takeout' ? 'bag' : 'eat')}</header>${o.due ? `<p class="unpaid">${mark('unpaid')}${w('k_due')}</p>` : ''}${(o.al || []).map((a) => allergyCells(a, lang, `${w('allergyIs')}${a.who ? ` · ${w('forFriend')(a.who)}` : ''}`)).join('')}
+      <ul>${o.lines.map((l, i) => { const d = `${o.k} ${i}`; const note = lang === 'th' ? l.noteTh : l.noteEn; const todo = `${l.hit ? hitCells(l.hit, w('hasThat')(holdNames(l.hit, lang))) : ''}${signCells(l, lang)}${l.note ? `<span class="sgns">${typedCell(`“${l.note}”`)}</span>` : ''}`; return `<li><button data-do="dish" data-v="${esc(d)}" aria-pressed="${done.has(d)}"><b class="qty num">${l.qty}</b>${shot(l, photo)}<span class="what"><strong>${esc((lang === 'th' && l.th) || l.en)}</strong>${note ? `<small>${esc(note)}</small>` : ''}${l.set ? `<small>${esc(l.set)}</small>` : ''}${l.who ? `<em class="hit">${w('allergyIs')} · ${w('forFriend')(l.who)}</em>` : ''}</span>${todo ? `<span class="todo">${todo}</span>` : ''}</button></li>`; }).join('')}</ul>${o.note ? `<p class="said">${typedCell(`“${o.note}”`)}</p>` : ''}
+      <button class="done" data-do="ready" data-v="${esc(o.k)}"><i aria-hidden="true">✓</i> ${w('k_ready')}</button></article>`;
   };
   $('main').innerHTML = cook.length ? cook.map(card).join('') : `<p class="nothing">${w('k_none')}</p>`;
   $('foot').innerHTML = ready.length ? `<h2>${w('k_out')}</h2><div>${ready.map((o) => `<span class="out"><b class="num">${no(o.n)}</b><button data-do="served" data-v="${esc(o.k)}">${w('k_got')}</button><button data-do="cook" data-v="${esc(o.k)}" aria-label="${w('k_back')} ${no(o.n)}">↩</button></span>`).join('')}</div>` : '';

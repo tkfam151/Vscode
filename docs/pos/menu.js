@@ -46,6 +46,8 @@ export const HOLDS = [
   { id: 'beef', en: 'Beef', th: 'เนื้อวัว', ja: '牛肉' },
 ];
 
+/** The drawings (signs.js) that staff can give a topping, something to leave out or a wish. */
+export const THINGS = ['scallion', 'garlic', 'egg', 'chashu', 'nori', 'bamboo', 'sprouts', 'sesame', 'corn', 'mushroom', 'onion', 'chili', 'leaf', 'butter', 'fishcake', 'noodles', 'shrimp', 'lemon', 'sauce', 'ice', 'soup', 'lesssalt', 'sauceside', 'cuthalf', 'cutlery', 'bowl'];
 /** What customers can ask to leave out. A SAMPLE list: staff add, rename and hide (Extras tab), and tick for each dish which ones it offers. */
 export const OUTS = [
   { id: 'scallion', en: 'Spring onion', th: 'ต้นหอม', ja: 'ねぎ' },
@@ -58,7 +60,19 @@ export const OUTS = [
   { id: 'sesame', en: 'Sesame', th: 'งา', ja: 'ごま' },
 ];
 
-const ramen = { cat: 'ramen', noodles: true, broth: true, spice: 'none', extras: true, outs: OUTS.map((x) => x.id) };
+/** What customers often ask for, as a tap instead of a typed comment, because a tap has a picture that staff can read. A SAMPLE list, like the one above. */
+export const SAYS = [
+  { id: 'lesssalt', icon: 'lesssalt', en: 'Less salty', th: 'เค็มน้อย', ja: '味うすめ' },
+  { id: 'sauceside', icon: 'sauceside', en: 'Sauce on the side', th: 'แยกน้ำจิ้ม', ja: 'タレは別に' },
+  { id: 'cuthalf', icon: 'cuthalf', en: 'Cut in half', th: 'หั่นครึ่ง', ja: '半分に切る' },
+  { id: 'noice', icon: 'ice', en: 'No ice', th: 'ไม่ใส่น้ำแข็ง', ja: '氷なし' },
+  { id: 'cutlery', icon: 'cutlery', en: 'Fork and spoon', th: 'ขอส้อมและช้อน', ja: 'フォークとスプーン' },
+  { id: 'bowl', icon: 'bowl', en: 'Extra bowl', th: 'ขอถ้วยเพิ่ม', ja: '取り皿' },
+];
+const NOODLE_SAYS = ['lesssalt', 'cutlery', 'bowl'];
+const SIDE_SAYS = ['sauceside', 'cuthalf', 'cutlery'];
+
+const ramen = { cat: 'ramen', noodles: true, broth: true, spice: 'none', extras: true, outs: OUTS.map((x) => x.id), says: NOODLE_SAYS };
 export const SAMPLE = {
   cats: [CATEGORIES[0], { id: 'sets', en: 'Sets', th: 'เซต', ja: 'セット' }, ...CATEGORIES.slice(1)],
   items: [
@@ -69,13 +83,13 @@ export const SAMPLE = {
     { id: 'S05', ...ramen, kids: 89, price: 169, en: 'Shio Ramen', th: 'ราเมนชิโอะ', ja: '塩ラーメン' },
     { id: 'S06', ...ramen, price: 209, en: 'Tsukemen', th: 'สึเคเมง', ja: 'つけ麺' },
     { id: 'S31', cat: 'sets', star: true, price: 259, en: 'Ramen Set', th: 'เซตราเมน', ja: 'ラーメンセット', set: [['S01', 'S02', 'S03', 'S05'], ['S11', 'S12', 'S14'], ['S21', 'S22', 'S23']] },
-    { id: 'S11', cat: 'sides', price: 89, en: 'Gyoza (5 pcs)', th: 'เกี๊ยวซ่า 5 ชิ้น', ja: '餃子 5個' },
-    { id: 'S12', cat: 'sides', price: 99, en: 'Chicken Karaage', th: 'ไก่คาราอาเกะ', ja: '鶏の唐揚げ' },
-    { id: 'S13', cat: 'sides', outs: ['scallion', 'egg', 'nori'], kids: 59, price: 99, en: 'Chashu Rice', th: 'ข้าวหน้าชาชู', ja: 'チャーシュー丼' },
+    { id: 'S11', cat: 'sides', says: SIDE_SAYS, price: 89, en: 'Gyoza (5 pcs)', th: 'เกี๊ยวซ่า 5 ชิ้น', ja: '餃子 5個' },
+    { id: 'S12', cat: 'sides', says: SIDE_SAYS, price: 99, en: 'Chicken Karaage', th: 'ไก่คาราอาเกะ', ja: '鶏の唐揚げ' },
+    { id: 'S13', cat: 'sides', says: NOODLE_SAYS, outs: ['scallion', 'egg', 'nori'], kids: 59, price: 99, en: 'Chashu Rice', th: 'ข้าวหน้าชาชู', ja: 'チャーシュー丼' },
     { id: 'S14', cat: 'sides', kids: 35, price: 59, en: 'Edamame', th: 'ถั่วแระญี่ปุ่น', ja: '枝豆' },
-    { id: 'S21', cat: 'drinks', kids: 25, price: 39, en: 'Iced Green Tea', th: 'ชาเขียวเย็น', ja: '冷たい緑茶' },
-    { id: 'S22', cat: 'drinks', price: 35, en: 'Cola', th: 'โคล่า', ja: 'コーラ' },
-    { id: 'S23', cat: 'drinks', price: 20, en: 'Water', th: 'น้ำเปล่า', ja: '水' },
+    { id: 'S21', cat: 'drinks', says: ['noice'], kids: 25, price: 39, en: 'Iced Green Tea', th: 'ชาเขียวเย็น', ja: '冷たい緑茶' },
+    { id: 'S22', cat: 'drinks', says: ['noice'], price: 35, en: 'Cola', th: 'โคล่า', ja: 'コーラ' },
+    { id: 'S23', cat: 'drinks', says: ['noice'], price: 20, en: 'Water', th: 'น้ำเปล่า', ja: '水' },
   ],
   extras: [
     { id: 'egg', price: 20, en: 'Egg', th: 'ไข่', ja: '味玉' },
@@ -84,6 +98,7 @@ export const SAMPLE = {
     { id: 'refill', price: 25, en: 'Extra noodles', th: 'เพิ่มเส้น', ja: '替え玉' },
   ],
   outs: OUTS,
+  says: SAYS,
 };
 
 export const MAX_TYPES = 8;
@@ -105,9 +120,13 @@ const itsSpice = (raw, en) => {
   if (raw.spice !== undefined) return SPICES.some((x) => x.id === raw.spice) ? raw.spice : '';
   return raw.noodles !== true ? '' : SAMPLE.items.find((x) => x.id === raw.id && x.en === en)?.spice || 'none';
 };
-/** What a dish lets customers leave out. A menu from before gets the sample list on its ramen. */
-const itsOuts = (raw, en) => (Array.isArray(raw.outs) ? [...new Set(raw.outs.filter((x) => typeof x === 'string' && /^[\w-]{1,24}$/.test(x)))].slice(0, MAX_OUTS)
-  : SAMPLE.items.find((x) => x.id === raw.id && x.en === en)?.outs || (raw.noodles === true ? OUTS.map((x) => x.id) : []));
+/** What a dish lets customers leave out (`outs`) or ask for (`says`). A menu from before gets the sample lists on its ramen. */
+const itsList = (raw, en, k, usual) => (Array.isArray(raw[k]) ? [...new Set(raw[k].filter((x) => typeof x === 'string' && /^[\w-]{1,24}$/.test(x)))].slice(0, MAX_OUTS)
+  : SAMPLE.items.find((x) => x.id === raw.id && x.en === en)?.[k] || (raw.noodles === true ? usual : []));
+/** Which drawing stands for a topping, something to leave out or a wish: the one staff picked, or its own. '' is none. */
+const itsIcon = (raw) => { const own = raw.id === 'refill' ? 'noodles' : raw.id; return raw.icon === undefined ? (THINGS.includes(own) ? own : '') : THINGS.includes(raw.icon) ? raw.icon : ''; };
+/** A dish's number, the same on the menu, the tickets and the screens: for who can't read its name. 0 until it gets one. */
+const itsNum = (v) => (Number.isInteger(Number(v)) && Number(v) > 0 && Number(v) < 1000 ? Number(v) : 0);
 export const MAX_OUTS = 24;
 export const MAX_PARTS = 5;
 /** A set menu's choices: for each one, the dishes a customer picks one of. null when it isn't a set. */
@@ -124,10 +143,10 @@ export function clean(raw, kind, cats = CATEGORIES) {
   if (!id || !en || !(price >= 0 && price <= MAX_PRICE) || raw.price === '' || raw.price === null) return null;
   const out = { id, price, en, th: text(raw.th), ja: text(raw.ja), off: raw.off === true, pic: itsPic(raw, en), has: HOLDS.map((x) => x.id).filter((x) => listed(raw.has).includes(x)),
     photo: typeof raw.photo === 'string' && raw.photo.length < 400000 && PHOTO.test(raw.photo) ? raw.photo : '' };
-  if (kind === 'extra') return out;
+  if (kind === 'extra') return { ...out, icon: itsIcon(raw) };
   if (!cats.some((c) => c.id === raw.cat)) return null;
   const set = itsSet(raw);
-  return { ...out, cat: raw.cat, noodles: !set && raw.noodles === true, broth: !set && (raw.broth === undefined ? raw.noodles : raw.broth) === true, spice: set ? '' : itsSpice(raw, en), extras: !set && raw.extras === true, outs: set ? [] : itsOuts(raw, en), star: raw.star === true, left: portions(raw.left), set, kids: set || raw.kids === undefined || raw.kids === null || String(raw.kids).trim() === '' || !(Number(raw.kids) >= 0 && Number(raw.kids) <= MAX_PRICE) ? null : Math.round(Number(raw.kids)) };
+  return { ...out, cat: raw.cat, noodles: !set && raw.noodles === true, broth: !set && (raw.broth === undefined ? raw.noodles : raw.broth) === true, spice: set ? '' : itsSpice(raw, en), extras: !set && raw.extras === true, num: itsNum(raw.num), outs: set ? [] : itsList(raw, en, 'outs', OUTS.map((x) => x.id)), says: set ? [] : itsList(raw, en, 'says', NOODLE_SAYS), star: raw.star === true, left: portions(raw.left), set, kids: set || raw.kids === undefined || raw.kids === null || String(raw.kids).trim() === '' || !(Number(raw.kids) >= 0 && Number(raw.kids) <= MAX_PRICE) ? null : Math.round(Number(raw.kids)) };
 }
 
 // ---- happy hour: prices that go down by themselves at set times ----
@@ -168,8 +187,8 @@ export function cleanType(raw) {
   const en = text(raw?.en) || text(raw?.th) || text(raw?.ja);
   return id && en ? { id, en, th: text(raw.th), ja: text(raw.ja), off: raw.off === true, quick: raw.quick === undefined ? id === 'drinks' : raw.quick === true } : null;
 }
-/** Something to leave out: only its names, and whether customers see it. */
-export const cleanOut = (raw) => { const x = cleanType(raw); return x && { id: x.id, en: x.en, th: x.th, ja: x.ja, off: x.off }; };
+/** Something to leave out, or to ask for: its names, its drawing, and whether customers see it. */
+export const cleanOut = (raw) => { const x = cleanType(raw); return x && { id: x.id, icon: itsIcon(raw), en: x.en, th: x.th, ja: x.ja, off: x.off }; };
 const once = (list) => list.filter((x, i, all) => x && all.findIndex((y) => y?.id === x.id) === i);
 
 /** A menu kept from before sets and kids' portions: its sample dishes get the sample ones, once. What staff changed stays. */
@@ -188,8 +207,16 @@ export function cleanMenu(kept) {
   const cats = own.length ? own : CATEGORIES.map(cleanType);
   const items = once(listed(raw?.items).slice(0, 200).map((x) => clean(x, 'dish', cats)));
   const outs = once((Array.isArray(raw?.outs) ? raw.outs : OUTS).slice(0, MAX_OUTS).map(cleanOut));
-  for (const i of items) i.outs = i.outs.filter((id) => outs.some((x) => x.id === id));
-  return items.length ? { v: 2, cats, items, outs, extras: once(listed(raw?.extras).slice(0, 200).map((x) => clean(x, 'extra'))), deals: once(listed(raw?.deals).slice(0, MAX_DEALS).map(cleanDeal)) } : null;
+  const says = once((Array.isArray(raw?.says) ? raw.says : SAYS).slice(0, MAX_OUTS).map(cleanOut));
+  const taken = new Set();
+  for (const i of items) {
+    i.outs = i.outs.filter((id) => outs.some((x) => x.id === id));
+    i.says = i.says.filter((id) => says.some((x) => x.id === id));
+    if (taken.has(i.num)) i.num = 0; // two dishes never share a number
+    if (i.num) taken.add(i.num);
+  }
+  for (const i of items) { if (i.num) continue; i.num = 1; while (taken.has(i.num)) i.num += 1; taken.add(i.num); }
+  return items.length ? { v: 2, cats, items, outs, says, extras: once(listed(raw?.extras).slice(0, 200).map((x) => clean(x, 'extra'))), deals: once(listed(raw?.deals).slice(0, MAX_DEALS).map(cleanDeal)) } : null;
 }
 /** Moves one type a place up or down. */
 export function moveType(cats, id, by) {
@@ -217,6 +244,11 @@ export const extrasOf = (menu, item, line) => (item.extras ? menu.extras.filter(
 /** What this dish lets a customer leave out, in menu order, and what this line leaves out. */
 export const outsFor = (menu, item) => menu.outs.filter((x) => !x.off && item.outs.includes(x.id));
 export const outsOf = (menu, line) => menu.outs.filter((x) => line.outs?.includes(x.id));
+/** What customers can ask for with a tap, for this dish and on this line. */
+export const saysFor = (menu, item) => menu.says.filter((x) => !x.off && item.says.includes(x.id));
+export const saysOf = (menu, line) => menu.says.filter((x) => line.says?.includes(x.id));
+/** "Less salty, Cut in half" in one language. For a set, with the dish each belongs to. */
+export const wishes = (menu, line, lang) => (line.picks ? line.picks.map((l) => { const x = wishes(menu, l, lang); return x && `${nameOf(itemById(menu, l.id), lang)}: ${x}`; }).filter(Boolean).join(' · ') : saysOf(menu, line).map((x) => nameOf(x, lang)).join(', '));
 const without = { en: (n) => `No ${n.charAt(0).toLowerCase()}${n.slice(1)}`, th: (n) => `ไม่ใส่${n}`, ja: (n) => `${n}抜き` };
 /** "No garlic, No egg" in one language. For a set, with the dish each belongs to. */
 export const leaves = (menu, line, lang) => (line.picks ? line.picks.map((l) => { const x = leaves(menu, l, lang); return x && `${nameOf(itemById(menu, l.id), lang)}: ${x}`; }).filter(Boolean).join(' · ') : outsOf(menu, line).map((x) => without[lang](nameOf(x, lang))).join(', '));
@@ -251,7 +283,7 @@ export const holdsOf = (menu, line) => {
 
 export const cartCount = (cart) => cart.reduce((n, l) => n + l.qty, 0);
 export const cartTotal = (menu, cart) => cart.reduce((n, l) => n + l.qty * unitPrice(menu, l), 0);
-export const lineKey = (l) => [l.id, l.who || '', l.kid ? 'kid' : '', l.noodles, l.broth || '', l.spice || '', [...l.extras].sort().join(','), ...(l.outs?.length || l.note ? [`-${[...(l.outs || [])].sort().join(',')}`, l.note || ''] : []), ...(l.picks || []).map(lineKey)].join('|');
+export const lineKey = (l) => [l.id, l.who || '', l.kid ? 'kid' : '', l.noodles, l.broth || '', l.spice || '', [...l.extras].sort().join(','), ...(l.outs?.length || l.says?.length || l.note ? [`-${[...(l.outs || [])].sort().join(',')}`, `+${[...(l.says || [])].sort().join(',')}`, l.note || ''] : []), ...(l.picks || []).map(lineKey)].join('|');
 /** Adds dishes to the order, up to what one ticket holds. The same dish with the same choices goes on the same line. */
 export const addLine = (cart, line) => {
   const qty = Math.min(line.qty, MAX_QTY - cartCount(cart));
@@ -281,7 +313,8 @@ export const usable = (menu, cart) => (Array.isArray(cart) ? cart : []).filter((
   const extrasThere = (x) => Array.isArray(x.extras) && x.extras.every((e) => menu.extras.some((y) => y.id === e && !y.off));
   const picks = item?.set ? Array.isArray(l.picks) && l.picks.length === item.set.length && l.picks.every((x, n) => item.set[n].includes(x?.id) && choicesIn(menu, [x.id]).length && extrasThere(x)) : !l?.picks;
   const outsThere = (x) => !x.outs || (Array.isArray(x.outs) && x.outs.every((id) => menu.outs.some((y) => y.id === id)));
-  return item && [l, ...(l.picks || [])].every(outsThere) && !gone(menu, item) && !menu.cats.find((c) => c.id === item.cat)?.off && l.qty > 0 && extrasThere(l) && picks && (!l.kid || item.kids !== null);
+  const saysThere = (x) => !x.says || (Array.isArray(x.says) && x.says.every((id) => menu.says.some((y) => y.id === id)));
+  return item && [l, ...(l.picks || [])].every((x) => outsThere(x) && saysThere(x)) && !gone(menu, item) && !menu.cats.find((c) => c.id === item.cat)?.off && l.qty > 0 && extrasThere(l) && picks && (!l.kid || item.kids !== null);
 }).reduce((out, l) => addLine(out, { ...l, qty: Math.min(l.qty, roomFor(menu, out, l)) }), []);
 
 /** Friends who order together: who has dishes, and one friend's dishes as an order of their own. */
@@ -291,13 +324,31 @@ export const MAX_FRIENDS = 6;
 
 /** The next ticket number on this device: starts again at 1 each day. */
 export const nextNumber = (orders, day) => (orders.reduce((n, o) => (o.day === day ? Math.max(n, o.n) : n), 0) % 999) + 1;
+/** What staff have to do for a line, as signs (signs.js): `k` is the kind and `i` of what. Names that staff typed go along, the rest is in signWords. */
+export function signsFor(menu, line) {
+  const item = itemById(menu, line.id);
+  const named = (k, list) => list.map((x) => ({ k, i: x.icon, en: x.en, ...(x.th && { th: x.th }) }));
+  return [...(line.kid ? [{ k: 'kid' }] : []), ...named('out', outsOf(menu, line)), ...named('plus', extrasOf(menu, item, line)), ...named('wish', saysOf(menu, line)), ...Object.keys(ASKS).filter((k) => item[k] && ASKS[k].some((x) => x.id === line[k])).map((k) => ({ k, i: line[k] }))];
+}
+/** The small words under a sign. */
+export function signWords(s) {
+  if (s.k === 'kid') return { en: KID.en, th: KID.th };
+  const level = ASKS[s.k]?.find((x) => x.id === s.i);
+  if (level) return { en: s.k === 'spice' ? level.en : `${level.en} ${s.k}`, th: level.th };
+  const th = s.th || s.en;
+  return s.k === 'out' ? { en: without.en(s.en), th: without.th(th) } : s.k === 'plus' ? { en: `+1 ${s.en}`, th: `+1 ${th}` } : { en: s.en, th };
+}
+/** How a bowl comes when nobody asks for anything else. */
+export const isUsual = (s) => (s.k === 'spice' ? s.i === 'none' : (s.k === 'noodles' || s.k === 'broth') && s.i === 'normal');
+/** Which picture a dish has on a ticket: a ready-made drawing, or `own` for the shop's photo. */
+const shownAs = (i) => ({ num: i.num, ...(i.photo ? { own: true } : { pic: i.pic || { ramen: 'bowl', drinks: 'glass' }[i.cat] || 'plate' }) });
 /** What goes on a ticket: names and prices as they are now, so a later menu change can't alter it. `allergy(line)` gives what the
  *  person it is for can't eat (asks.js): a dish that staff marked as having it says so in `hit`. */
 export const ticketLines = (menu, cart, allergy = () => []) => cart.map((l) => {
   const said = (x) => {
     const { id, en, th, ja } = itemById(menu, x.id);
     const hit = x.picks ? [] : holdsOf(menu, x).map((h) => h.id).filter((h) => allergy(l).includes(h));
-    return { id, en, th, ja, noteEn: choices(menu, x, 'en'), noteTh: choices(menu, x, 'th'), ...(!x.picks && x.outs?.length && { outEn: leaves(menu, x, 'en'), outTh: leaves(menu, x, 'th') }), ...(hit.length && { hit }) };
+    return { id, en, th, ja, ...shownAs(itemById(menu, x.id)), ...(!x.picks && { signs: signsFor(menu, x) }), noteEn: choices(menu, x, 'en'), noteTh: choices(menu, x, 'th'), ...(!x.picks && x.outs?.length && { outEn: leaves(menu, x, 'en'), outTh: leaves(menu, x, 'th') }), ...(!x.picks && x.says?.length && { sayEn: wishes(menu, x, 'en'), sayTh: wishes(menu, x, 'th') }), ...(hit.length && { hit }) };
   };
   const { was, price, deal } = itemById(menu, l.id);
   return { ...said(l), pick: pickCode(l), qty: l.qty, each: unitPrice(menu, l), ...(l.note && { note: l.note }), ...(l.picks && { parts: l.picks.map(said) }), ...(l.who && { who: l.who }), ...(was && !l.kid && { was: unitPrice(menu, l) - price + was, deal: { en: deal.en, th: deal.th } }) };

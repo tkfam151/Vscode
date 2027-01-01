@@ -6,6 +6,9 @@ import { canAskNetwork, epsonUrl, epsonXml, epsonAnswer, starLink } from './prin
 import { saveSent } from './store.js';
 import { qr, qrBits } from './qr.js';
 import { drawing, COLOUR_WORDS } from './colour.js';
+import { dishSvg, load, own, plain, ready, signSvg } from './signs.js';
+import { holdSvg } from './art.js';
+import { HOLDS, isUsual, signWords } from './menu.js';
 
 export const PAPERS = { 80: { page: '80mm', wide: 72, dots: 576 }, 58: { page: '58mm', wide: 48, dots: 384 }, a4: { page: 'A4', wide: 76, dots: 576 } };
 /** Something staff can fix. `word` is what words.js calls it. */
@@ -34,18 +37,50 @@ export const TICKET_CSS = `
 .tk .top .no{font-size:3.6em}
 .tk .top span{display:block;font-size:1.12em}
 .tk .dish{border:solid #000;border-width:.14em 0;margin-top:.35em;padding:.55em 0 .6em}
-.tk .dish strong{display:block;font-weight:800;font-size:2em;line-height:1.16}
-.tk .dish span{display:block;font-size:1.25em;font-weight:600}
+.tk .dish strong{display:block;font-weight:800;font-size:1.5em;line-height:1.16;padding-top:.15em}
+.tk .dish .also{display:block;font-size:1.05em;font-weight:600}
 .tk .dish em{display:block;font-style:normal;font-size:1.12em;padding-top:.25em}
-.tk .al{background:#000;color:#fff;padding:.4em .5em .45em;margin:.45em 0 .1em}
-.tk .al b{display:block;font-size:1.3em;line-height:1.2}
-.tk .al span{display:block;font-size:1.35em;font-weight:800;line-height:1.25;overflow-wrap:anywhere}
+.tk svg{display:block;width:100%;height:100%}
+.tk .al{--paper:#000;display:flex;gap:.5em;align-items:center;background:#000;color:#fff;padding:.5em;margin:.45em 0 .1em;text-align:left}
+.tk .al>i{flex:none;width:4.6em;height:4.6em}
+.tk .al>div{flex:1;min-width:0}
+.tk .al b{display:block;font-size:1.05em;line-height:1.2}
+.tk .foods{display:flex;flex-wrap:wrap;gap:.3em .5em}
+.tk .foods u{width:5.1em;text-align:center;text-decoration:none;line-height:1.1;font-weight:800}
+.tk .foods u.typ{display:flex;align-items:center;gap:.4em;width:100%;text-align:left}
+.tk .foods i{display:block;flex:none;width:4em;height:4em;margin:0 auto}
+.tk .foods u.typ i{margin:0}
+.tk .foods small{display:block;font-size:.86em;overflow-wrap:anywhere}
+.tk .foods u.typ small{font-size:1.25em;min-width:0}
+.tk .md{display:flex;align-items:center;gap:.5em}
+.tk .md i{width:4.1em;height:4.1em}
+.tk .md b{font-size:1.5em}
+.tk .pic{display:flex;align-items:center;justify-content:center;gap:.5em}
+.tk .pic i{flex:none;width:15em;height:11.25em}
+.tk .pic i img{width:100%}
+.tk .nb{flex:none;display:grid;place-items:center;min-width:2em;height:2em;padding:0 .3em;border-radius:1em;background:#000;color:#fff;font-size:2.9em;line-height:1;font-weight:800;font-variant-numeric:tabular-nums}
+.tk li .nb{display:inline-grid;font-size:1em;min-width:1.5em;height:1.5em;margin-right:.3em;vertical-align:middle}
+.tk .cs{display:flex;flex-wrap:wrap;justify-content:center;gap:.4em;padding-top:.5em}
+.tk .cs u{width:5.4em;padding:.3em .2em .25em;border:.12em solid #000;border-radius:.5em;text-decoration:none;line-height:1.12;font-weight:700}
+.tk .cs u.us{border-color:transparent;font-weight:400}
+.tk .cs i{display:block;width:4.5em;height:4.5em;margin:0 auto .15em}
+.tk .cs small{display:block;font-size:.77em;overflow-wrap:anywhere}
+.tk .askit{display:flex;align-items:center;gap:.5em;border:.12em solid #000;text-align:left;font-weight:800;font-size:1em;padding:.3em .4em;margin-top:.5em}
+.tk .askit i{flex:none;width:4em;height:4em}
+.tk .askit span{flex:1;min-width:0;font-size:1.3em;line-height:1.25;overflow-wrap:anywhere}
+.tk .hit{display:flex;align-items:center;justify-content:center;gap:.4em;border:.25em solid #000;font-weight:800;padding:.3em .4em;margin-top:.45em}
+.tk .hit i{flex:none;width:3.6em;height:3.6em}
+.tk .hit span{flex:1;min-width:0;font-size:.95em;line-height:1.2}
+.tk .whose{display:flex;align-items:center;justify-content:center;gap:.4em;padding-top:.4em}
+.tk .whose i{width:2.4em;height:2.4em}
+.tk .whose b{font-size:2em;line-height:1}
+.tk .money{display:flex;align-items:center;justify-content:center;gap:.6em}
+.tk .money i{flex:none;width:3.4em;height:3.4em}
 .tk .dish .wo{font-weight:800;font-size:1.4em;line-height:1.25}
-.tk .dish .hit,.tk .saidit{border:.12em solid #000;font-weight:700;padding:.2em .4em;margin-top:.35em}
-.tk em,.tk .saidit{overflow-wrap:anywhere}
+.tk em{overflow-wrap:anywhere}
 .tk .end{font-size:.95em;font-weight:700;padding-top:.7em}
 .cutline{border:0;border-top:.14em dashed #000;margin:1em 0}
-@media print{.tk .al{background:none;color:#000;border:.2em solid #000}.tk .mode{background:none;color:#000;border:.12em solid #000}}`;
+@media print{.tk .al{--paper:#fff;background:none;color:#000;border:.25em solid #000}.tk .nb{background:none;color:#000;border:.1em solid #000}.tk .mode{background:none;color:#000;border:.12em solid #000}}`;
 
 const when = (o) => new Date(o.at).toLocaleString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 const no = (o) => String(o.n).padStart(3, '0');
@@ -81,25 +116,41 @@ const ALLERGY = 'ALLERGY / แพ้อาหาร';
 const SAID = 'Comment / ข้อความ';
 /** An allergy in English and Thai, once where both read the same. */
 const cant = (a) => [...new Set([allergyWords(a, 'en'), allergyWords(a, 'th')])];
+/** Its foods, each with its two names, and what was typed. */
+const foods = (a) => a.ids.map((id) => { const x = HOLDS.find((y) => y.id === id); return { svg: holdSvg(id), en: x.en, th: x.th }; });
 /** What to leave out, in English and Thai. */
 const without = (l) => (l.outEn ? [...new Set([l.outEn, l.outTh])] : []);
 /** The dish has something this person can't eat, as far as staff filled in. */
 const warn = (l) => (l.hit ? `THIS DISH HAS: ${holdNames(l.hit, 'en')} / จานนี้มี: ${holdNames(l.hit, 'th')}` : '');
 const notes = (l) => [l.noteEn, l.noteTh !== l.noteEn && l.noteTh].filter(Boolean);
 /** What the receipt says under a dish: its Thai name, its choices or the set's dishes, and the usual price in a happy hour. */
-const under = (l) => [l.th !== l.en && l.th, ...(l.parts ? l.parts.map((x) => `· ${x.en}${x.noteEn || x.outEn ? ` (${[x.noteEn, x.outEn].filter(Boolean).join(', ')})` : ''}`) : [...notes(l), ...without(l)]), l.note && `“${l.note}”`, l.was && `${l.deal.en}: ${baht(l.was)} > ${baht(l.each)}`, l.who && `${FRIEND} ${l.who}`].filter(Boolean);
+const under = (l) => [l.th !== l.en && l.th, ...(l.parts ? l.parts.map((x) => `· ${x.en}${x.noteEn || x.outEn || x.sayEn ? ` (${[x.noteEn, x.outEn, x.sayEn].filter(Boolean).join(', ')})` : ''}`) : [...notes(l), ...without(l), ...(l.sayEn ? [...new Set([l.sayEn, l.sayTh])] : [])]), l.note && `“${l.note}”`, l.was && `${l.deal.en}: ${baht(l.was)} > ${baht(l.each)}`, l.who && `${FRIEND} ${l.who}`].filter(Boolean);
 
-/** The small ticket that goes to staff: the number, the dish and what's in it. Always English and Thai. */
-export const itemHtml = (o, { l, at }, again = false) => `<div class="tk" lang="en"><div class="top"><p class="no">${no(o)}</p><div><span>${LABEL[o.mode]}</span><span>${at}</span></div></div>${allergyOf(o, l) ? `<div class="al"><b>${ALLERGY}</b>${cant(allergyOf(o, l)).map((x) => `<span>${esc(x)}</span>`).join('')}</div>` : ''}
-    <div class="dish"><strong>${esc(l.en)}</strong>${names(l).map((x) => `<span>${esc(x)}</span>`).join('')}${warn(l) ? `<em class="hit">${esc(warn(l))}</em>` : ''}${without(l).map((x) => `<em class="wo">${esc(x)}</em>`).join('')}${l.note ? `<em class="wo">“${esc(l.note)}”</em>` : ''}${notes(l).map((x) => `<em>${esc(x)}</em>`).join('')}${l.set ? `<em>${SET}: ${esc(l.set)}</em>` : ''}${l.who ? `<em>${FRIEND} ${l.who}</em>` : ''}</div>${o.note ? `<p class="saidit">${SAID}: “${esc(o.note)}”</p>` : ''}
-    <p class="tst">${paidWords(o).join('<br/>')}</p>${again ? `<p class="again">${AGAIN}</p>` : ''}${o.first ? `<p class="again">${WITH} ${String(o.first).padStart(3, '0')}</p>` : ''}<p class="row"><span>${when(o)}</span><span>MENDOWA</span></p></div>`;
+const two = (x) => [...new Set([x.en, x.th])];
+const SHOW = { dine_in: 'eat', takeout: 'bag' };
+const MONEY = { paid: 'paid', wait: 'unpaid' };
+const ALLERGIC = { k: 'warn' };
+const ASKS = { k: 'ask' }; // words that were typed: someone who can read them has to
+const pic = (x) => `<i>${signSvg(x)}</i>`;
+const words = (x) => two(x).map((y) => `<small>${esc(y)}</small>`).join('');
+/** White on black with the warning triangle, and a picture of each food. */
+const allergyHtml = (a, item) => `<div class="al">${pic(ALLERGIC)}<div><b>${ALLERGY}${a.who && !item ? ` · ${FRIEND} ${a.who}` : ''}</b><div class="foods">${foods(a).map((x) => `<u><i>${x.svg}</i>${words(x)}</u>`).join('')}${a.other ? `<u class="typ">${pic(ASKS)}<small>${esc(a.other)}</small></u>` : ''}</div></div></div>`;
+const askHtml = (x) => `<p class="askit">${pic(ASKS)}<span>${esc(x)}</span></p>`;
+const dishHtml = (l) => { const d = l.own ? (own.get(l.id) ? `<img src="${own.get(l.id).url}" alt="">` : '') : dishSvg(l.pic); return l.num ? `<div class="pic"><b class="nb">${l.num}</b>${d ? `<i>${d}</i>` : ''}</div>` : ''; };
+/** What to do, as pictures with small words. An order from before the pictures has the words alone. */
+const todo = (l) => (l.signs ? (l.signs.length ? `<div class="cs">${l.signs.map((x) => `<u${isUsual(x) ? ' class="us"' : ''}>${pic(x)}${words(signWords(x))}</u>`).join('')}</div>` : '') : [...without(l), ...notes(l)].map((x) => `<em>${esc(x)}</em>`).join(''));
+
+/** The small ticket that goes to staff: the number, and the dish and what to do as pictures, for who can't read the words. The words are always English and Thai. */
+export const itemHtml = (o, { l, at }, again = false) => `<div class="tk" lang="en"><div class="top"><p class="no">${no(o)}</p><div class="md"><div><span>${LABEL[o.mode].replace(' / ', '<br>')}</span><b>${at}</b></div>${pic({ k: SHOW[o.mode] })}</div></div>${allergyOf(o, l) ? allergyHtml(allergyOf(o, l), true) : ''}
+    <div class="dish">${dishHtml(l)}<strong>${esc(l.en)}</strong>${names(l).length ? `<span class="also">${names(l).map(esc).join(' · ')}</span>` : ''}${l.hit ? `<div class="hit">${pic(ALLERGIC)}${l.hit.map((id) => `<i>${holdSvg(id)}</i>`).join('')}${pic({ k: 'has' })}<span>${esc(warn(l))}</span></div>` : ''}${todo(l)}${l.note ? askHtml(`“${l.note}”`) : ''}${l.set ? `<em>${SET}: ${esc(l.set)}</em>` : ''}${l.who ? `<div class="whose">${pic({ k: 'who' })}<b>${l.who}</b><small>${FRIEND} ${l.who}</small></div>` : ''}</div>${o.note ? askHtml(`${SAID}: “${o.note}”`) : ''}
+    <div class="tst money">${MONEY[o.state] ? pic({ k: MONEY[o.state] }) : ''}<p>${paidWords(o).join('<br/>')}</p></div>${again ? `<p class="again">${AGAIN}</p>` : ''}${o.first ? `<p class="again">${WITH} ${String(o.first).padStart(3, '0')}</p>` : ''}<p class="row"><span>${when(o)}</span><span>MENDOWA</span></p></div>`;
 
 /** The receipt, which the customer keeps: every dish, the prices and how it was paid. */
 export function receiptHtml(o, { again = false, logo = 'logo.png' } = {}) {
   return `<div class="tk" lang="en">${logo ? `<img src="${logo}" alt="Mendowa" width="414" height="420"/>` : '<p class="name">MENDOWA</p>'}
     <p class="title">${TITLE}</p><p class="tst">${paidWords(o).join('<br/>')}</p>${again ? `<p class="again">${AGAIN}</p>` : ''}
-    <p class="no">${no(o)}</p><p class="mode">${LABEL[o.mode]}</p>${(o.allergies || []).map((a) => `<div class="al"><b>${ALLERGY}${a.who ? ` · ${FRIEND} ${a.who}` : ''}</b>${cant(a).map((x) => `<span>${esc(x)}</span>`).join('')}</div>`).join('')}
-    <ul>${o.lines.map((l) => `<li><b>${l.qty}×</b><div><strong>${esc(l.en)}</strong>${under(l).map((x) => `<span>${esc(x)}</span>`).join('')}</div><div>${baht(l.qty * l.each)}</div></li>`).join('')}</ul>${o.note ? `<p class="saidit">${SAID}: “${esc(o.note)}”</p>` : ''}
+    <p class="no">${no(o)}</p><p class="mode">${LABEL[o.mode]}</p>${(o.allergies || []).map((a) => allergyHtml(a)).join('')}
+    <ul>${o.lines.map((l) => `<li><b>${l.qty}×</b><div><strong>${l.num ? `<b class="nb">${l.num}</b>` : ''}${esc(l.en)}</strong>${under(l).map((x) => `<span>${esc(x)}</span>`).join('')}</div><div>${baht(l.qty * l.each)}</div></li>`).join('')}</ul>${o.note ? askHtml(`${SAID}: “${o.note}”`) : ''}
     ${offs(o).map(([a, b]) => `<p class="row"><span>${esc(a)}</span><span>${b}</span></p>`).join('')}<p class="sum"><span>Total / รวม</span><b>${baht(o.total)}</b></p>
     <p class="row"><span>${LABEL[o.way]}</span>${o.cashIn ? `<span>${baht(o.cashIn)}</span>` : ''}</p>${o.change ? `<p class="row"${o.owed ? ' style="font-weight:800"' : ''}><span>${changeWords(o)}</span><span>${baht(o.change)}</span></p>` : ''}${o.member ? `<p class="row"><span>${MEMBER}</span></p>` : ''}
     <p class="row"><span>${when(o)}</span><span>${esc(o.key || '')}</span></p><p class="row"><span>${TAX}</span></p>
@@ -125,6 +176,17 @@ function printWindow(o, paper, again) {
   document.getElementById('page-size').textContent = paper === 'a4' ? '@page{size:A4;margin:12mm}'
     : apart ? [...box.children].map((el, i) => `@page p${i}{size:${p.page} ${Math.max(long(el), 45)}mm;margin:3mm 0 0}`).join('')
       : `@page{size:${p.page} ${Math.max(long(box), 90)}mm;margin:3mm 0 0}`;
+  print();
+}
+
+/** The picture guide for the wall, on A4 (guide.js). */
+export async function printGuide(menu) {
+  await ready();
+  const { guideHtml, GUIDE_CSS } = await import('./guide.js');
+  const box = document.getElementById('paper');
+  box.style.width = '186mm';
+  box.innerHTML = `<style>${GUIDE_CSS}</style>${guideHtml(menu)}`;
+  document.getElementById('page-size').textContent = '@page{size:A4;margin:9mm 12mm}';
   print();
 }
 
@@ -166,24 +228,43 @@ function wrap(g, text, wide) {
   }
   return lines.map((l) => l.trimEnd()).filter(Boolean);
 }
+const asUrl = (svg) => `data:image/svg+xml,${encodeURIComponent(svg)}`;
+/** Every picture that an order's tickets need, black on white, and white on black for the allergy box. */
+async function pictures(o) {
+  await ready();
+  const all = new Map();
+  const put = (svg, dark) => {
+    if (!svg || all.has(dark ? `!${svg}` : svg)) return;
+    const [, w, h] = /viewBox="0 0 (\d+) (\d+)"/.exec(svg);
+    const k = 512 / w; // some browsers draw it at its own size first, so that has to be large
+    const x = (dark ? svg.replaceAll('var(--paper,#fff)', '#000').replaceAll('currentColor', '#fff').replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" ') : plain(svg)).replace('<svg ', `<svg width="${w * k}" height="${h * k}" `);
+    all.set(dark ? `!${svg}` : svg, load(asUrl(x)).catch(() => null));
+  };
+  for (const k of ['warn', 'ask', 'who', 'eat', 'bag', 'paid', 'unpaid', 'has']) put(signSvg({ k }));
+  for (const k of ['warn', 'ask']) put(signSvg({ k }), true);
+  for (const a of o.allergies || []) for (const x of foods(a)) { put(x.svg, true); put(x.svg); }
+  for (const l of o.lines.flatMap((x) => x.parts || [x])) { if (!l.own) put(dishSvg(l.pic)); for (const x of l.signs || []) put(signSvg(x)); }
+  for (const [k, img] of all) all.set(k, await img);
+  return all;
+}
 export async function ticketDots(o, dots, again) {
   const logo = new Image();
   logo.src = 'logo.png';
   await logo.decode().catch(() => {});
-  const pieces = [...itemsOf(o).map((x) => draw(o, dots, again, logo, x)), draw(o, dots, again, logo)];
+  const art = await pictures(o);
+  const pieces = [...itemsOf(o).map((x) => draw(o, dots, again, logo, x, art)), draw(o, dots, again, logo, undefined, art)];
   if (!o.colour) return pieces;
-  const art = new Image();
-  art.src = `data:image/svg+xml,${encodeURIComponent(drawing(o))}`;
-  await art.decode().catch(() => {});
-  return [...pieces, draw(o, dots, again, logo, { art })];
+  const kids = await load(asUrl(drawing(o))).catch(() => new Image());
+  return [...pieces, draw(o, dots, again, logo, { art: kids }, art)];
 }
 /** About how many lines some text takes on a ticket: enough, never too few. */
 const lines = (list, per) => list.reduce((n, x) => n + Math.ceil([...String(x)].length / per), 0);
 /** Room for everything on a piece, in letter heights. Long allergies and comments need more. */
-const room = (o, item) => (item ? 60 + lines(item.l ? [...(allergyOf(o, item.l) ? cant(allergyOf(o, item.l)) : []), ...without(item.l), item.l.note || '', o.note || ''] : [], 11) * 2
-  : 72 + (o.allergies || []).reduce((n, a) => n + 3 + lines(cant(a), 11) * 2, 0) + lines([o.note || ''], 16) * 2 + o.lines.reduce((n, l) => n + 5 + lines([l.en, ...under(l)], 11) * 1.4, 0));
+const foodRoom = (a) => (a ? 9 + Math.ceil(a.ids.length / 3) * 8 + lines([a.other], 9) * 2 : 0);
+const room = (o, item) => (item ? 78 + (item.l ? foodRoom(allergyOf(o, item.l)) + Math.ceil((item.l.signs?.length || 0) / 4) * 11 + lines([...without(item.l), ...notes(item.l), item.l.note || '', o.note || '', item.l.en, ...names(item.l)], 9) * 2 : 0)
+  : 80 + (o.allergies || []).reduce((n, a) => n + foodRoom(a), 0) + lines([o.note || ''], 16) * 2 + o.lines.reduce((n, l) => n + 5 + lines([l.en, ...under(l)], 11) * 1.4, 0));
 /** One piece: the small ticket of `item`, the colouring ticket, or the receipt when there is none. */
-function draw(o, dots, again, logo, item) {
+function draw(o, dots, again, logo, item, art) {
   const em = dots / 24;
   const edge = em * 0.4;
   const c = Object.assign(document.createElement('canvas'), { width: dots, height: Math.ceil(em * room(o, item)) });
@@ -204,37 +285,58 @@ function draw(o, dots, again, logo, item) {
   const dash = () => { g.lineWidth = em * 0.12; g.setLineDash([em * 0.45, em * 0.3]); g.beginPath(); g.moveTo(edge, y); g.lineTo(dots - edge, y); g.stroke(); g.setLineDash([]); };
   const sides = (left, right, opt) => { const end = text(left, { ...opt, align: 'left', wide: dots * 0.6 }); text(right, { ...opt, align: 'right' }); y = end; };
 
+  /** A picture, `wide` by `high` letters large. */
+  const stamp = (key, x, top, wide, high = wide) => { const img = typeof key === 'string' ? art.get(key) : key; if (img) g.drawImage(img, Math.round(x), Math.round(top), Math.round(wide * em), Math.round(high * em)); };
+  const sign = (x, ...at) => stamp(signSvg(x), ...at);
+  const box = (x, top, wide, high, w = 0.12) => { g.lineWidth = em * w; g.strokeRect(x + (em * w) / 2, top + (em * w) / 2, wide - em * w, high - em * w); };
+  const disc = (n, x, mid, size) => { font(size, 800); const wide = Math.max(size * em * 2, g.measureText(n).width + size * em * 0.7); const r = size * em; g.beginPath(); g.arc(x + r, mid, r, Math.PI / 2, (Math.PI * 3) / 2); g.arc(x + wide - r, mid, r, (Math.PI * 3) / 2, Math.PI / 2); g.fill(); g.fillStyle = '#fff'; g.textAlign = 'center'; g.fillText(n, x + wide / 2, mid + size * em * 0.04); g.fillStyle = '#000'; return wide; };
+
   const status = () => {
     y += em * 0.5;
     const from = y;
-    y = text(paidWords(o)[0], { size: 0.9, weight: 700, top: y + em * 0.25 });
-    y = text(paidWords(o)[1], { size: 0.9, weight: 700 }) + em * 0.25;
-    g.lineWidth = em * 0.13;
-    g.strokeRect(edge, from, dots - 2 * edge, y - from);
+    const money = item && MONEY[o.state];
+    const x = money ? edge + em * 4 : edge;
+    y = text(paidWords(o)[0], { size: 0.9, weight: 700, top: y + em * 0.25, x, wide: dots - edge - x });
+    y = text(paidWords(o)[1], { size: 0.9, weight: 700, x, wide: dots - edge - x }) + em * 0.25;
+    if (money) { y = Math.max(y, from + em * 3.8); sign({ k: money }, edge + em * 0.4, from + em * 0.2, 3.4); }
+    box(edge, from, dots - 2 * edge, y - from);
     y += em * 0.5;
     if (again) y = text(AGAIN, { weight: 700 });
     if (item && o.first) y = text(`${WITH} ${String(o.first).padStart(3, '0')}`, { weight: 700 });
   };
-  /** White on black, so nobody misses it. */
+  /** White on black with the warning triangle and a picture of each food, so nobody misses it. */
   const allergy = (a) => {
-    const words = [[ALLERGY + (a.who && !item ? ` · ${FRIEND} ${a.who}` : ''), 1.2], ...cant(a).map((x) => [x, 1.35])];
     const from = y + em * 0.2;
-    let to = from + em * 0.3;
-    for (const [x, size] of words) { font(size, 800); to += wrap(g, x, dots - 4 * edge).length * size * em * 1.3; }
-    g.fillRect(0, from, dots, to + em * 0.3 - from);
+    const x0 = edge + em * 5.2;
+    const cell = em * 5.9;
+    const each = foods(a);
+    // measured first, drawn after the black is there
+    const paint = (really) => {
+      const say = (str, opt) => { if (really) return text(str, opt); font(opt.size, opt.weight); return opt.top + wrap(g, str, opt.wide).length * opt.size * em * (opt.step || 1.32); };
+      let end = say(ALLERGY + (a.who && !item ? ` · ${FRIEND} ${a.who}` : ''), { size: 1.05, weight: 800, align: 'left', x: x0, wide: dots - x0 - edge, top: from + em * 0.35 }) + em * 0.15;
+      for (let i = 0; i < each.length; i += 3) {
+        const top = end;
+        each.slice(i, i + 3).forEach((f, n) => { const x = x0 + n * cell; if (really) stamp(`!${f.svg}`, x + (cell - 4.2 * em) / 2, top, 4.2); let at = top + em * 4.3; for (const w of two(f)) at = say(w, { size: 0.9, weight: 800, step: 1.15, x, wide: cell, top: at }); end = Math.max(end, at + em * 0.3); });
+      }
+      if (a.other) { const top = end; if (really) stamp(`!${signSvg(ASKS)}`, x0, top, 4); end = Math.max(top + em * 4.2, say(a.other, { size: 1.3, weight: 800, align: 'left', x: x0 + em * 4.5, wide: dots - x0 - em * 5, top: top + em * 0.5, step: 1.25 }) + em * 0.3); }
+      return Math.max(end, from + em * 5.4);
+    };
+    const to = paint(false) + em * 0.2;
+    g.fillRect(0, from, dots, to - from);
     g.fillStyle = '#fff';
-    y = from + em * 0.3;
-    for (const [x, size] of words) y = text(x, { size, weight: 800, step: 1.3, x: 2 * edge, wide: dots - 4 * edge });
+    stamp(`!${signSvg(ALLERGIC)}`, edge, from + em * 0.5, 4.6);
+    paint(true);
     g.fillStyle = '#000';
-    y = to + em * 0.6;
+    y = to + em * 0.5;
   };
-  /** In a frame: something that has to be read. */
-  const framed = (x) => {
-    const from = y + em * 0.3;
-    y = text(x, { size: 1.1, weight: 700, top: from + em * 0.2, x: 2 * edge, wide: dots - 4 * edge }) + em * 0.25;
-    g.lineWidth = em * 0.12;
-    g.strokeRect(edge, from, dots - 2 * edge, y - from);
-    y += em * 0.3;
+  /** Words that were typed, with the sign to ask someone who can read them. */
+  const typed = (x) => {
+    const from = y + em * 0.35;
+    const left = edge + em * 4.8;
+    sign(ASKS, edge + em * 0.4, from + em * 0.3, 4);
+    y = Math.max(from + em * 4.6, text(x, { size: 1.3, weight: 800, align: 'left', step: 1.25, top: from + em * 0.35, x: left, wide: dots - edge - em * 0.4 - left }) + em * 0.3);
+    box(edge, from, dots - 2 * edge, y - from);
+    y += em * 0.35;
   };
   const rule = () => { g.fillRect(edge, y, dots - 2 * edge, em * 0.14); y += em * 0.6; };
   if (item?.art) {
@@ -247,19 +349,49 @@ function draw(o, dots, again, logo, item) {
   } else if (item) {
     const { l, at } = item;
     const top = y;
-    y = text(no(o), { size: 3.6, weight: 800, step: 1.08, align: 'left' });
-    text(at, { size: 1.12, weight: 700, align: 'right', top: text(LABEL[o.mode], { size: 1.12, weight: 700, align: 'right', top: top + em * 0.5, x: dots * 0.4, wide: dots * 0.6 - edge }) });
+    y = text(no(o), { size: 3.6, weight: 800, step: 1.15, align: 'left' });
+    sign({ k: SHOW[o.mode] }, dots - edge - em * 4.1, top, 4.1);
+    const [en, thai] = LABEL[o.mode].split(' / ');
+    const beside = { align: 'right', x: dots * 0.35, wide: dots * 0.65 - edge - em * 4.6 };
+    text(at, { ...beside, size: 1.5, weight: 800, step: 1.15, top: text(thai, { ...beside, size: 1.05, weight: 700, step: 1.2, top: text(en, { ...beside, size: 1.05, weight: 700, step: 1.2, top }) }) });
     y += em * 0.3;
     if (allergyOf(o, l)) allergy(allergyOf(o, l));
     rule();
-    y = text(l.en, { size: 2, weight: 800, step: 1.16 });
-    for (const x of names(l)) y = text(x, { size: 1.25, weight: 600 });
-    if (warn(l)) framed(warn(l));
-    for (const x of [...without(l), ...(l.note ? [`“${l.note}”`] : [])]) y = text(x, { size: 1.4, weight: 800, step: 1.25, top: y + em * 0.15 });
-    for (const x of [...notes(l), ...(l.set ? [`${SET}: ${l.set}`] : []), ...(l.who ? [`${FRIEND} ${l.who}`] : [])]) y = text(x, { size: 1.12, top: y + em * 0.15 });
+    const photo = l.own ? own.get(l.id)?.at(Math.round(15 * em), Math.round(11.25 * em)) : dishSvg(l.pic);
+    if (l.num) {
+      font(2.9, 800);
+      const badge = Math.max(5.8 * em, g.measureText(l.num).width + 2 * em);
+      const x = (dots - badge - (photo ? 15.5 * em : 0)) / 2;
+      disc(String(l.num), x, y + em * 5.6, 2.9);
+      if (photo) { stamp(photo, x + badge + em * 0.5, y, 15, 11.25); y += em * 11.4; } else y += em * 11.4;
+    }
+    y = text(l.en, { size: 1.5, weight: 800, step: 1.16, top: y + em * 0.1 });
+    if (names(l).length) y = text(names(l).join(' · '), { size: 1.05, weight: 600 });
+    if (l.hit) {
+      const from = y + em * 0.3;
+      let x = edge + em * 0.5;
+      for (const svg of [signSvg(ALLERGIC), ...l.hit.slice(0, 2).map(holdSvg), signSvg({ k: 'has' })]) { stamp(svg, x, from + em * 0.5, 3.6); x += em * 4; }
+      y = Math.max(from + em * 4.6, text(warn(l), { size: 0.95, weight: 800, align: 'left', step: 1.2, x, wide: dots - edge - em * 0.4 - x, top: from + em * 0.5 }) + em * 0.4);
+      box(edge, from, dots - 2 * edge, y - from, 0.25);
+      y += em * 0.3;
+    }
+    const cells = l.signs || [];
+    const wide = em * 5.7;
+    for (let i = 0; i < cells.length; i += 4) {
+      const some = cells.slice(i, i + 4);
+      const from = y + em * 0.4;
+      const left = (dots - some.length * wide) / 2;
+      const ends = some.map((x, n) => { let end = from + em * 4.9; sign(x, left + n * wide + em * 0.6, from + em * 0.25, 4.5); for (const word of two(signWords(x))) end = text(word, { size: 0.78, weight: isUsual(x) ? 400 : 700, step: 1.15, x: left + n * wide + em * 0.2, wide: wide - em * 0.4, top: end }); return end; });
+      y = Math.max(...ends) + em * 0.2;
+      some.forEach((x, n) => { if (!isUsual(x)) box(left + n * wide + em * 0.1, from, wide - em * 0.2, y - from, 0.13); });
+    }
+    if (!l.signs) for (const x of [...without(l), ...notes(l)]) y = text(x, { size: 1.12, top: y + em * 0.15 });
+    if (l.note) typed(`“${l.note}”`);
+    if (l.set) y = text(`${SET}: ${l.set}`, { size: 1.12, top: y + em * 0.15 });
+    if (l.who) { y += em * 0.4; sign({ k: 'who' }, dots / 2 - em * 6, y, 2.4); text(String(l.who), { size: 2, weight: 800, align: 'left', x: dots / 2 - em * 3, top: y, step: 1.2 }); text(`${FRIEND} ${l.who}`, { size: 1, align: 'left', x: dots / 2 - em * 1, top: y + em * 0.6 }); y += em * 2.5; }
     y += em * 0.5;
     rule();
-    if (o.note) framed(`${SAID}: “${o.note}”`);
+    if (o.note) { y -= em * 0.5; typed(`${SAID}: “${o.note}”`); y += em * 0.3; }
     y -= em * 0.5;
     status();
     sides(when(o), 'MENDOWA', { size: 0.9 });
@@ -285,13 +417,14 @@ function draw(o, dots, again, logo, item) {
       const wide = dots - x - edge - g.measureText(money).width - em * 0.5;
       text(`${l.qty}×`, { size: 1.35, weight: 700, align: 'left', top, step: 1.2 });
       text(money, { size: 1.1, align: 'right', top });
-      y = text(l.en, { size: 1.15, weight: 700, align: 'left', x, wide, step: 1.25 });
+      const mark = l.num ? disc(String(l.num), x, top + em * 0.72, 0.72) + em * 0.3 : 0;
+      y = text(l.en, { size: 1.15, weight: 700, align: 'left', x: x + mark, wide: wide - mark, step: 1.25 });
       for (const more of under(l)) y = text(more, { size: 0.92, align: 'left', x, wide });
       y = Math.max(y, top + em * 1.7) + em * 0.55;
     }
     dash();
     y += em * 0.5;
-    if (o.note) framed(`${SAID}: “${o.note}”`);
+    if (o.note) { y -= em * 0.5; typed(`${SAID}: “${o.note}”`); y += em * 0.3; }
     for (const [a, b] of offs(o)) sides(a, b, { size: 0.95 });
     const sumTop = y;
     text('Total / รวม', { size: 1.16, weight: 800, align: 'left', top: sumTop + em * 0.35 });

@@ -8,6 +8,7 @@ import { tile, names, holdSigns, ICONS } from './art.js';
 import { sheetHtml, legendHtml, plainDish } from './dish.js';
 import { MAX, allergyBar, allergyFront, allergyKey, allergySide, askedHtml, clashHtml, clashes, cleanAllergy, cleanAnswers, forOrder, hits, holdNames, tidy, writeHtml } from './asks.js';
 import { pictureShow } from './show.js';
+import { prepare } from './signs.js';
 import { walletSide, offLines } from './wallet.js';
 import { kidsHtml, forKids, groupBar, payHow } from './friends.js';
 import { piecesHtml, printTicket, findUsb, TICKET_CSS } from './print.js';
@@ -77,7 +78,7 @@ const S = {
 // S.menu is the menu staff keep; S.shop is what customers see, with the happy hour prices of the moment this customer
 // started. So a price never changes under someone who is ordering or paying.
 S.since = Number(visit.since) > Date.now() - 3600000 ? Number(visit.since) : Date.now();
-const reprice = () => { S.shop = priced(S.menu, new Date(S.since)); };
+const reprice = () => { S.shop = priced(S.menu, new Date(S.since)); prepare(S.menu); };
 reprice();
 S.cart = usable(S.shop, visit.cart);
 S.group = Math.min(MAX_FRIENDS, Math.max(Number(visit.group) || 0, S.cart.some((l) => l.who) ? Math.max(...S.cart.map((l) => l.who || 1)) : 0));
@@ -655,6 +656,8 @@ const DO = {
     drawSheet();
     sound('tap');
   },
+  /** What people often ask for: on or off. */
+  say: (v, el) => { const line = lineOf(el); line.says = line.says?.includes(v) ? line.says.filter((x) => x !== v) : [...(line.says || []), v]; drawSheet(); sound('tap'); },
   ...Object.fromEntries(['noodles', 'broth', 'spice'].map((k) => [k, (v, el) => { lineOf(el)[k] = v; drawSheet(); sound('tap'); }])),
   /** Another dish for one choice of a set. */
   part: (v, el) => {

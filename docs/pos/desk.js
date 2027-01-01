@@ -5,7 +5,7 @@
 import { cleanMenu } from './menu.js';
 import { isRoom } from './lock.js';
 
-const LISTS = ['items', 'extras', 'deals', 'outs'];
+const LISTS = ['items', 'extras', 'deals', 'outs', 'says'];
 const PHOTOS = ['items', 'extras'];
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const tag = (photo) => `${photo.length}${photo.slice(-24)}`;

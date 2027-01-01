@@ -16,7 +16,7 @@ export function names(x, lang) {
 }
 
 /** What a tile shows: the picture, then the name and the price. */
-export const tile = (x, lang, free) => `<span class="shot">${picture(x)}</span><span class="label"><span class="words">${names(x, lang)}</span>${free ? '' : `<span class="yen num">${x.was ? `<s>${baht(x.was)}</s>` : ''}${baht(Number(x.price) || 0)}</span>`}</span>`;
+export const tile = (x, lang, free) => `<span class="shot">${picture(x)}${x.num ? `<i class="nr num">${x.num}</i>` : ''}</span><span class="label"><span class="words">${names(x, lang)}</span>${free ? '' : `<span class="yen num">${x.was ? `<s>${baht(x.was)}</s>` : ''}${baht(Number(x.price) || 0)}</span>`}</span>`;
 
 const line = (d) => `<svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
 export const ICONS = {
@@ -59,5 +59,7 @@ const HOLD_ICONS = {
   pork: '<circle cx="16" cy="17" r="11"/><path d="M7 11 6 4l7 3M25 11l1-7-7 3M12 15h.1M20 15h.1"/><ellipse cx="16" cy="20.5" rx="4.5" ry="3.2"/><path d="M14.5 20.5h.1M17.5 20.5h.1"/>',
   beef: '<path d="M9 11C5 11 3 8 4 4c2 3 5 4 8 4h8c3 0 6-1 8-4 1 4-1 7-5 7M9 11c-1 9 2 17 7 17s8-8 7-17M12 15h.1M20 15h.1M12 23h8"/>',
 };
+/** One of those signs alone, as a picture. */
+export const holdSvg = (id) => small(HOLD_ICONS[id]);
 export const holdSigns = (list, lang) => list.map((id) => `<i class="holds" title="${esc(nameOf(HOLDS.find((x) => x.id === id), lang))}">${small(HOLD_ICONS[id])}</i>`).join('');
 export const holdWords = (list, lang) => list.map((id) => `<span class="held">${small(HOLD_ICONS[id])}${esc(nameOf(HOLDS.find((x) => x.id === id), lang))}</span>`).join('');

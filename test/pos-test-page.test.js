@@ -200,8 +200,8 @@ test('tickets: one small one for each dish with its own extras, then one receipt
   assert.deepEqual(itemsOf(o).map((x) => `${x.at} ${x.l.id}`), ['1/3 S01', '2/3 S01', '3/3 S11']);
   const all = piecesHtml(o);
   assert.equal(all.length, 4);
-  assert.match(all[0], /012[^]*Tonkotsu Ramen[^]*Firm noodles, \+Egg, \+Nori/);
-  assert.doesNotMatch(all[0], /Gyoza|฿|RECEIPT/);
+  assert.match(all[0], /012[^]*Tonkotsu Ramen[^]*\+1 Egg[^]*\+1 Nori[^]*Firm noodles/);
+  assert.doesNotMatch(all[0], /Gyoza|RECEIPT|฿\d/);
   assert.doesNotMatch(all[2], /Egg/);
   assert.match(all[3], /RECEIPT[^]*2×[^]*Tonkotsu[^]*Gyoza[^]*Total/);
   assert.match(all[3], /KAB2C-20261228-012[^]*Not a tax invoice/);
