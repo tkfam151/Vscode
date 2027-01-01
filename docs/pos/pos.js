@@ -522,7 +522,11 @@ for (const ev of ['pointerdown', 'keydown', 'input', 'scroll', 'touchmove']) add
 setInterval(() => {
   quiet += 1;
   if (PAGE === 'staff') { if (S.staff && quiet > 1800) go('start'); return; }
-  slideshow.tick(quiet, $('sheet').open || $('ask').open || !$('hold').hidden);
+  const covered = $('sheet').open || $('ask').open || !$('hold').hidden;
+  waving.again();
+  // once a minute the mascot flies on the first screen; the picture show makes room for it and goes on afterwards
+  if (!covered && !document.hidden && waving.due()) { slideshow.stop(); waving.play(); }
+  slideshow.tick(quiet, covered || waving.busy());
   if (S.screen === 'start' && !S.cart.length) newPrices();
   if (S.screen === 'staff') { if (quiet > 180) go('start'); return; }
   // a question that nobody answers goes away, and then the one below comes
