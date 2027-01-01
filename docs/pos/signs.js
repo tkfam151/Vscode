@@ -53,6 +53,12 @@ const LEVEL = {
   broth: (n) => `${p('M4 30h56c0 17-9 27-28 27S4 47 4 30z', 4.5, n === 3 ? K : W)}${n === 2 ? p('M9 40h46M13 48h38', 4) : ''}${[14, 32, 50].map((x, i) => drop(x, 14, 0.38, i < n)).join('')}`,
   spice: (n) => [[15, 20], [32, 38], [50, 20]].map(([x, y], i) => chili(x, y, 0.52, i < n)).join(''),
 };
+// small: a small one and an arrow down. Big: a big one and an arrow up. `c` for a glass
+const SIZE = { __proto__: null,
+  small: (c) => `${c ? p('M14 30h20l-3 30H17z', 4.5, W) + p('M16 42h16', 4) : `${p('M3 40h30c0 12-5 19-15 19S3 52 3 40z', 4.5, W)}${p('M12 30c0-4 4-4 4-9M22 30c0-4 4-4 4-9', 3.6)}`}${p('M52 8v36', 7)}<path d="M41 38h22L52 58z" fill="${K}"/>`,
+  regular: (c) => (c ? p('M14 12h36l-5 48H19z', 4.5, W) + p('M16 28h32', 4) : `${p('M8 28h48c0 19-8 30-24 30S8 47 8 28z', 4.5, W)}${p('M24 18c0-5 5-5 5-11M37 18c0-5 5-5 5-11', 4)}`),
+  big: (c) => `${c ? `${p('M3 4h34l-5 57H8z', 5, W)}<path d="M6 18h28l-3 41H9z" fill="${K}"/>` : `<path d="M2 24h38c0 24-6 37-19 37S2 48 2 24z" fill="${K}" ${S} stroke-width="4"/>${p('M12 15c0-5 4-5 4-11M27 15c0-5 4-5 4-11', 4)}`}${p('M54 22v34', 7)}<path d="M44 26h20L54 6z" fill="${K}"/>`,
+};
 const SIGN = { __proto__: null,
   warn: `<path d="M32 4 62 58H2z" ${S} stroke-width="4" fill="${K}"/><path d="M32 22v17" stroke="${W}" stroke-width="7" stroke-linecap="round"/><circle cx="32" cy="49" r="4" fill="${W}"/>`,
   ask: `${o(17, 30, 10, 10, 4.5, K)}<path d="M2 62c0-13 6-19 15-19s15 6 15 19z" fill="${K}"/>${p('M30 4h28a4 4 0 0 1 4 4v24a4 4 0 0 1-4 4H42l-9 9v-9h-3a4 4 0 0 1-4-4V8a4 4 0 0 1 4-4z', 4, W)}${t(44, 31, 30, '?')}`,
@@ -100,7 +106,8 @@ const halo = (x) => `<g stroke-width="14">${x.replace(/ stroke-width="[^"]*"/g, 
 const no = (i) => `<circle cx="32" cy="32" r="28.5" stroke="${K}" stroke-width="6" fill="${W}"/><path d="M12 12 52 52" stroke="${K}" stroke-width="8"/><g transform="translate(32 32) scale(.58) translate(-32 -32)">${halo(THING[i])}${THING[i]}</g>`;
 const PLUS = `<circle cx="13" cy="13" r="13" fill="${K}"/><path d="M13 6v14M6 13h14" stroke="${W}" stroke-width="5" stroke-linecap="round"/>`;
 /** One sign as a picture. `s` is { k, i }: what kind, and of what. */
-export function signSvg({ k, i }) {
+export function signSvg({ k, i, c }) {
+  if (k === 'size') return svg((SIZE[i] || SIZE.regular)(c));
   if (LEVEL[k]) { const n = LEVELS[k].indexOf(i); return svg(LEVEL[k](k === 'spice' ? n : n + 1)); }
   if (k === 'out' || k === 'plus') {
     if (!THING[i]) return svg(SIGN.ask);

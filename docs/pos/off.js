@@ -1,6 +1,6 @@
 // 🎟 classcode.net/pos: the sums for money off before paying: a CRM coupon, then a member's points on what is left.
 // And the short code that keeps a dish's choices, so a member's usual order can come back the same.
-import { cartTotal, itemById, usable } from './menu.js';
+import { asPicked, cartTotal, itemById, usable } from './menu.js';
 
 const words = (s) => String(s || '').toLowerCase().replace(/^(free|ฟรี)\s+/, '').split(/[^a-z0-9\u0e00-\u0e7f]+/).filter((x) => x.length > 1);
 /** For a "Free Gyoza" coupon: the price of the ordered dish that fits its name best, or 0 when none does. As the till works it out. */
@@ -11,7 +11,7 @@ export function freeDish(title, menu, cart) {
     const i = itemById(menu, l.id);
     const have = words(`${i.en} ${i.th}`);
     const score = want.filter((x) => have.some((h) => h === x || h.startsWith(x) || x.startsWith(h))).length;
-    const price = l.kid ? i.kids : i.price;
+    const price = l.kid ? i.kids : Math.min(i.price, asPicked(i, l).price); // of a big one, the regular one is free and the rest is paid
     if (score > best.score || (score && score === best.score && price > best.price)) best = { score, price };
   }
   return best.price;
@@ -44,6 +44,6 @@ export function fromPicks(menu, items) {
   return usable(menu, (Array.isArray(items) ? items : []).map((x) => {
     const [a, b, c, d, kid, set] = String(x?.pick || '').split('|');
     const picks = (set || '').split(';').filter(Boolean).map((p) => { const [id, ...rest] = p.split(':'); return { id, ...read(rest) }; });
-    return { id: x?.id, ...read([a, b, c, d]), qty: Math.max(1, Math.floor(Number(x?.qty)) || 1), ...(kid === 'k' && { kid: true }), ...(picks.length && { picks }) };
+    return { id: x?.id, ...read([a, b, c, d]), qty: Math.max(1, Math.floor(Number(x?.qty)) || 1), ...(kid === 'k' && { kid: true }), ...(kid === 's' && { size: 'small' }), ...(kid === 'b' && { size: 'big' }), ...(picks.length && { picks }) };
   }).filter((l) => itemById(menu, l.id)));
 }

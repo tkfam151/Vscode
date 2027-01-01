@@ -1,6 +1,6 @@
 // 🎛 classcode.net/pos: the parts that are drawn: a dish's tile, as on the touch-screen ticket machines in Japan's
 // ramen shops (a big picture, the name, the price), and the icons.
-import { HOLDS, esc, nameOf, baht } from './menu.js';
+import { HOLDS, esc, nameOf, baht, sizesOf } from './menu.js';
 
 /** A dish's picture: the shop's own photo, a ready-made one that staff picked (food/), or an empty bowl or plate. */
 const blank = { ramen: 'bowl', drinks: 'glass' };
@@ -15,8 +15,10 @@ export function names(x, lang) {
   return `<b style="--n:${wide(main)}"${x.ja ? ' lang="ja"' : ''}>${esc(main)}</b>${second !== main ? `<small>${esc(second)}</small>` : ''}`;
 }
 
+/** 小 並 大 beside the price, for a dish that comes in sizes. */
+const sizeMarks = (x) => { const all = sizesOf(x); return all.length ? `<small class="szs" lang="ja">${all.map((y) => `<i>${y.ja}</i>`).join('')}</small>` : ''; };
 /** What a tile shows: the picture, then the name and the price. */
-export const tile = (x, lang, free) => `<span class="shot">${picture(x)}${x.num ? `<i class="nr num">${x.num}</i>` : ''}</span><span class="label"><span class="words">${names(x, lang)}</span>${free ? '' : `<span class="yen num">${x.was ? `<s>${baht(x.was)}</s>` : ''}${baht(Number(x.price) || 0)}</span>`}</span>`;
+export const tile = (x, lang, free, plain) => `<span class="shot">${picture(x)}${x.num ? `<i class="nr num">${x.num}</i>` : ''}</span><span class="label"><span class="words">${names(x, lang)}</span>${free ? '' : `<span class="yen num">${x.was ? `<s>${baht(x.was)}</s>` : ''}${baht(Number(x.price) || 0)}${plain ? '' : sizeMarks(x)}</span>`}</span>`;
 
 const line = (d) => `<svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
 export const ICONS = {

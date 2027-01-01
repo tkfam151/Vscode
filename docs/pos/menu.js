@@ -30,6 +30,17 @@ export const SPICES = [
 ];
 /** What can be asked about a bowl, one choice each. */
 export const ASKS = { noodles: NOODLES, broth: BROTHS, spice: SPICES };
+/** How big a portion is. Regular is the dish's own price; customers see another size only where staff set its price. */
+export const SIZES = [
+  { id: 'small', en: 'Small', th: 'เล็ก', ja: '小' },
+  { id: 'regular', en: 'Regular', th: 'ธรรมดา', ja: '並' },
+  { id: 'big', en: 'Big', th: 'ใหญ่', ja: '大' },
+];
+const SIZED = { en: (x) => `${x.en} size`, th: (x) => `ขนาด${x.th}`, ja: (x) => `${x.ja}サイズ` };
+/** The sizes a dish comes in: nothing when there is only the regular one. */
+export const sizesOf = (item) => { const all = SIZES.filter((x) => x.id === 'regular' || Number.isInteger(item[x.id])); return all.length > 1 ? all : []; };
+/** A dish with the price of what was picked of it: the kids' portion or one of its sizes. */
+export const asPicked = (item, line) => (line.kid ? { ...item, price: item.kids, was: 0 } : line.size ? { ...item, price: item[line.size], was: item.wasSize?.[line.size] || 0 } : item);
 
 /** What a dish can hold that some guests can't or don't eat. Staff fill it in for each dish; nothing is filled in here. */
 export const HOLDS = [
@@ -135,6 +146,9 @@ const itsSet = (raw) => {
   return parts.length ? parts : null;
 };
 
+/** A price that may be left empty: null then. */
+const maybe = (v) => (v === undefined || v === null || String(v).trim() === '' || !(Number(v) >= 0 && Number(v) <= MAX_PRICE) ? null : Math.round(Number(v)));
+
 /** One dish or extra as staff typed it, or as it comes from a saved copy: only known parts, safe values. null = unusable. */
 export function clean(raw, kind, cats = CATEGORIES) {
   const id = typeof raw?.id === 'string' && /^[\w-]{1,24}$/.test(raw.id) ? raw.id : '';
@@ -146,7 +160,7 @@ export function clean(raw, kind, cats = CATEGORIES) {
   if (kind === 'extra') return { ...out, icon: itsIcon(raw) };
   if (!cats.some((c) => c.id === raw.cat)) return null;
   const set = itsSet(raw);
-  return { ...out, cat: raw.cat, noodles: !set && raw.noodles === true, broth: !set && (raw.broth === undefined ? raw.noodles : raw.broth) === true, spice: set ? '' : itsSpice(raw, en), extras: !set && raw.extras === true, num: itsNum(raw.num), outs: set ? [] : itsList(raw, en, 'outs', OUTS.map((x) => x.id)), says: set ? [] : itsList(raw, en, 'says', NOODLE_SAYS), star: raw.star === true, left: portions(raw.left), set, kids: set || raw.kids === undefined || raw.kids === null || String(raw.kids).trim() === '' || !(Number(raw.kids) >= 0 && Number(raw.kids) <= MAX_PRICE) ? null : Math.round(Number(raw.kids)) };
+  return { ...out, cat: raw.cat, noodles: !set && raw.noodles === true, broth: !set && (raw.broth === undefined ? raw.noodles : raw.broth) === true, spice: set ? '' : itsSpice(raw, en), extras: !set && raw.extras === true, num: itsNum(raw.num), outs: set ? [] : itsList(raw, en, 'outs', OUTS.map((x) => x.id)), says: set ? [] : itsList(raw, en, 'says', NOODLE_SAYS), star: raw.star === true, left: portions(raw.left), set, kids: set ? null : maybe(raw.kids), small: set ? null : maybe(raw.small), big: set ? null : maybe(raw.big) };
 }
 
 // ---- happy hour: prices that go down by themselves at set times ----
@@ -176,8 +190,8 @@ export function priced(menu, when) {
   if (!on.length) return menu;
   return { ...menu, items: menu.items.map((i) => {
     const deal = on.filter((d) => d.ids.includes(i.id)).sort((a, b) => b.percent - a.percent)[0];
-    const price = deal ? Math.round(i.price * (1 - deal.percent / 100)) : i.price;
-    return price < i.price ? { ...i, price, was: i.price, deal } : i;
+    const less = (n) => (n === null ? null : Math.round(n * (1 - deal.percent / 100)));
+    return deal && less(i.price) < i.price ? { ...i, price: less(i.price), was: i.price, deal, small: less(i.small), big: less(i.big), wasSize: { small: i.small, big: i.big } } : i;
   }) };
 }
 
@@ -233,7 +247,7 @@ export const sampleMenu = () => cleanMenu(SAMPLE);
 
 // ---- a dish's choices as a short code: noodles|broth|spice|extras|kid|the dishes of a set ----
 const asCode = (l) => [l.noodles || '', l.broth || '', l.spice || '', (l.extras || []).join(',')];
-export const pickCode = (l) => [...asCode(l), l.kid ? 'k' : '', (l.picks || []).map((p) => [p.id, ...asCode(p)].join(':')).join(';')].join('|');
+export const pickCode = (l) => [...asCode(l), l.kid ? 'k' : { small: 's', big: 'b' }[l.size] || '', (l.picks || []).map((p) => [p.id, ...asCode(p)].join(':')).join(';')].join('|');
 
 export const itemById = (menu, id) => menu.items.find((i) => i.id === id);
 /** A name in the customer's language, or in English when staff left it empty. */
@@ -263,7 +277,7 @@ export const choicesIn = (menu, ids) => ids.map((id) => itemById(menu, id)).filt
 /** An extra costs the same on a dish of its own and in a set; the dishes of a set are in the set's price. */
 export const unitPrice = (menu, line) => {
   const item = itemById(menu, line.id);
-  return (line.kid ? item.kids : item.price) + [line, ...(line.picks || [])].reduce((n, l) => n + extrasOf(menu, itemById(menu, l.id), l).reduce((m, e) => m + e.price, 0), 0);
+  return asPicked(item, line).price + [line, ...(line.picks || [])].reduce((n, l) => n + extrasOf(menu, itemById(menu, l.id), l).reduce((m, e) => m + e.price, 0), 0);
 };
 export const KID = { en: 'Kids’ portion', th: 'ขนาดเด็ก', ja: 'お子さまサイズ' };
 /** "Firm noodles, Rich broth, +Egg" in one language. The usual broth and no spice go without saying. */
@@ -272,7 +286,7 @@ export function choices(menu, line, lang) {
   if (line.picks) return line.picks.map((l) => { const more = choices(menu, l, lang); return `${nameOf(itemById(menu, l.id), lang)}${more ? ` (${more})` : ''}`; }).join(' + ');
   const picked = (k) => item[k] && ASKS[k].find((x) => x.id === line[k]);
   const [n, b, s] = [picked('noodles'), picked('broth'), picked('spice')];
-  return [line.kid && KID[lang], n && (lang === 'en' ? `${n.en} noodles` : n[lang]), b && b.id !== 'normal' && (lang === 'en' ? `${b.en} broth` : b[lang]), s && (s.id !== 'none' || item.spice !== 'none') && s[lang],
+  return [line.kid && KID[lang], line.size && SIZED[lang](SIZES.find((x) => x.id === line.size)), n && (lang === 'en' ? `${n.en} noodles` : n[lang]), b && b.id !== 'normal' && (lang === 'en' ? `${b.en} broth` : b[lang]), s && (s.id !== 'none' || item.spice !== 'none') && s[lang],
     ...extrasOf(menu, item, line).map((e) => `+${nameOf(e, lang)}`)].filter(Boolean).join(', ');
 }
 /** What a line holds that some guests can't eat, as far as staff filled it in. */
@@ -283,7 +297,7 @@ export const holdsOf = (menu, line) => {
 
 export const cartCount = (cart) => cart.reduce((n, l) => n + l.qty, 0);
 export const cartTotal = (menu, cart) => cart.reduce((n, l) => n + l.qty * unitPrice(menu, l), 0);
-export const lineKey = (l) => [l.id, l.who || '', l.kid ? 'kid' : '', l.noodles, l.broth || '', l.spice || '', [...l.extras].sort().join(','), ...(l.outs?.length || l.says?.length || l.note ? [`-${[...(l.outs || [])].sort().join(',')}`, `+${[...(l.says || [])].sort().join(',')}`, l.note || ''] : []), ...(l.picks || []).map(lineKey)].join('|');
+export const lineKey = (l) => [l.id, l.who || '', l.kid ? 'kid' : l.size || '', l.noodles, l.broth || '', l.spice || '', [...l.extras].sort().join(','), ...(l.outs?.length || l.says?.length || l.note ? [`-${[...(l.outs || [])].sort().join(',')}`, `+${[...(l.says || [])].sort().join(',')}`, l.note || ''] : []), ...(l.picks || []).map(lineKey)].join('|');
 /** Adds dishes to the order, up to what one ticket holds. The same dish with the same choices goes on the same line. */
 export const addLine = (cart, line) => {
   const qty = Math.min(line.qty, MAX_QTY - cartCount(cart));
@@ -314,7 +328,7 @@ export const usable = (menu, cart) => (Array.isArray(cart) ? cart : []).filter((
   const picks = item?.set ? Array.isArray(l.picks) && l.picks.length === item.set.length && l.picks.every((x, n) => item.set[n].includes(x?.id) && choicesIn(menu, [x.id]).length && extrasThere(x)) : !l?.picks;
   const outsThere = (x) => !x.outs || (Array.isArray(x.outs) && x.outs.every((id) => menu.outs.some((y) => y.id === id)));
   const saysThere = (x) => !x.says || (Array.isArray(x.says) && x.says.every((id) => menu.says.some((y) => y.id === id)));
-  return item && [l, ...(l.picks || [])].every((x) => outsThere(x) && saysThere(x)) && !gone(menu, item) && !menu.cats.find((c) => c.id === item.cat)?.off && l.qty > 0 && extrasThere(l) && picks && (!l.kid || item.kids !== null);
+  return item && [l, ...(l.picks || [])].every((x) => outsThere(x) && saysThere(x)) && !gone(menu, item) && !menu.cats.find((c) => c.id === item.cat)?.off && l.qty > 0 && extrasThere(l) && picks && (!l.kid || item.kids !== null) && (!l.size || (!l.kid && ['small', 'big'].includes(l.size) && item[l.size] !== null));
 }).reduce((out, l) => addLine(out, { ...l, qty: Math.min(l.qty, roomFor(menu, out, l)) }), []);
 
 /** Friends who order together: who has dishes, and one friend's dishes as an order of their own. */
@@ -324,22 +338,27 @@ export const MAX_FRIENDS = 6;
 
 /** The next ticket number on this device: starts again at 1 each day. */
 export const nextNumber = (orders, day) => (orders.reduce((n, o) => (o.day === day ? Math.max(n, o.n) : n), 0) % 999) + 1;
+/** Comes in a glass, so its size is drawn as one. */
+const drunk = (i) => i.cat === 'drinks' || ['glass', 'S21', 'S22', 'S23'].includes(i.pic);
+export const sizeSign = (item, i) => ({ k: 'size', i, ...(drunk(item) && { c: 1 }) });
 /** What staff have to do for a line, as signs (signs.js): `k` is the kind and `i` of what. Names that staff typed go along, the rest is in signWords. */
 export function signsFor(menu, line) {
   const item = itemById(menu, line.id);
   const named = (k, list) => list.map((x) => ({ k, i: x.icon, en: x.en, ...(x.th && { th: x.th }) }));
-  return [...(line.kid ? [{ k: 'kid' }] : []), ...named('out', outsOf(menu, line)), ...named('plus', extrasOf(menu, item, line)), ...named('wish', saysOf(menu, line)), ...Object.keys(ASKS).filter((k) => item[k] && ASKS[k].some((x) => x.id === line[k])).map((k) => ({ k, i: line[k] }))];
+  const size = line.kid || !sizesOf(item).length ? [] : [sizeSign(item, line.size || 'regular')];
+  return [...(line.kid ? [{ k: 'kid' }] : []), ...size, ...named('out', outsOf(menu, line)), ...named('plus', extrasOf(menu, item, line)), ...named('wish', saysOf(menu, line)), ...Object.keys(ASKS).filter((k) => item[k] && ASKS[k].some((x) => x.id === line[k])).map((k) => ({ k, i: line[k] }))];
 }
 /** The small words under a sign. */
 export function signWords(s) {
   if (s.k === 'kid') return { en: KID.en, th: KID.th };
+  if (s.k === 'size') { const x = SIZES.find((y) => y.id === s.i) || SIZES[1]; return { en: SIZED.en(x), th: SIZED.th(x) }; }
   const level = ASKS[s.k]?.find((x) => x.id === s.i);
   if (level) return { en: s.k === 'spice' ? level.en : `${level.en} ${s.k}`, th: level.th };
   const th = s.th || s.en;
   return s.k === 'out' ? { en: without.en(s.en), th: without.th(th) } : s.k === 'plus' ? { en: `+1 ${s.en}`, th: `+1 ${th}` } : { en: s.en, th };
 }
 /** How a bowl comes when nobody asks for anything else. */
-export const isUsual = (s) => (s.k === 'spice' ? s.i === 'none' : (s.k === 'noodles' || s.k === 'broth') && s.i === 'normal');
+export const isUsual = (s) => (s.k === 'spice' ? s.i === 'none' : ((s.k === 'noodles' || s.k === 'broth') && s.i === 'normal') || (s.k === 'size' && s.i === 'regular'));
 /** Which picture a dish has on a ticket: a ready-made drawing, or `own` for the shop's photo. */
 const shownAs = (i) => ({ num: i.num, ...(i.photo ? { own: true } : { pic: i.pic || { ramen: 'bowl', drinks: 'glass' }[i.cat] || 'plate' }) });
 /** What goes on a ticket: names and prices as they are now, so a later menu change can't alter it. `allergy(line)` gives what the
@@ -350,7 +369,7 @@ export const ticketLines = (menu, cart, allergy = () => []) => cart.map((l) => {
     const hit = x.picks ? [] : holdsOf(menu, x).map((h) => h.id).filter((h) => allergy(l).includes(h));
     return { id, en, th, ja, ...shownAs(itemById(menu, x.id)), ...(!x.picks && { signs: signsFor(menu, x) }), noteEn: choices(menu, x, 'en'), noteTh: choices(menu, x, 'th'), ...(!x.picks && x.outs?.length && { outEn: leaves(menu, x, 'en'), outTh: leaves(menu, x, 'th') }), ...(!x.picks && x.says?.length && { sayEn: wishes(menu, x, 'en'), sayTh: wishes(menu, x, 'th') }), ...(hit.length && { hit }) };
   };
-  const { was, price, deal } = itemById(menu, l.id);
+  const { was, price, deal } = asPicked(itemById(menu, l.id), l);
   return { ...said(l), pick: pickCode(l), qty: l.qty, each: unitPrice(menu, l), ...(l.note && { note: l.note }), ...(l.picks && { parts: l.picks.map(said) }), ...(l.who && { who: l.who }), ...(was && !l.kid && { was: unitPrice(menu, l) - price + was, deal: { en: deal.en, th: deal.th } }) };
 });
 
