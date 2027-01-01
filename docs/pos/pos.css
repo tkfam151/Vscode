@@ -930,6 +930,12 @@ em.has { display: block; width: max-content; max-width: 100%; padding: 2px 10px 
 .mascot { position: relative; flex: none; width: min(58vh, 78%, 560px); aspect-ratio: 900 / 697; margin: 0 0 6px auto; animation: float 5s ease-in-out infinite; }
 .mascot img { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; }
 .mascot[data-mood="proud"] .m-proud, .mascot[data-mood="sleepy"] .m-sleepy, .mascot[data-mood="excited"] .m-excited { opacity: 1; }
+.mascot img:not(.m-hello) { transition: opacity .35s; }
+.mascot .m-hello { inset: auto 0 -9%; height: auto; aspect-ratio: 1; opacity: 1; -webkit-mask-image: linear-gradient(90deg, #000 93%, transparent); mask-image: linear-gradient(90deg, #000 93%, transparent); animation: flyin .9s cubic-bezier(.2, .7, .3, 1), flyout .35s 4.8s forwards; }
+.mascot.waving { animation: none; }
+.mascot.waving img:not(.m-hello) { opacity: 0; transition: opacity .12s; }
+@keyframes flyin { from { transform: translateX(-75vw); } }
+@keyframes flyout { to { opacity: 0; } }
 .welcome .mascot { width: min(44vh, 420px); margin: 0 auto 8px; }
 @keyframes float { 50% { transform: translate(-6px, -12px) rotate(-1.2deg); } }
 @media (max-width: 639px) { .mascot { width: min(64vw, 300px); } }
