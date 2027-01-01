@@ -974,3 +974,10 @@ em.has { display: block; width: max-content; max-width: 100%; padding: 2px 10px 
 .ask.sold .which { padding: 4px 0 0; font-size: 19px; font-weight: 700; color: var(--ink); }
 .insteads .tile { text-align: left; }
 .insteads .shot { flex: none; aspect-ratio: 4 / 3; }
+
+/* more noodles (kaedama), from the first screen */
+.way-in.noodles { grid-column: 1 / -1; grid-template-columns: auto auto auto; justify-content: center; align-items: center; gap: 14px; min-height: 76px; }
+.way-in.noodles .sg { width: 46px; height: 46px; color: var(--brass); --paper: var(--mid); }
+.way-in.noodles b { font-size: 20px; }
+.way-in.noodles strong { font-size: 20px; }
+.way-in.noodles:active .sg { color: var(--on); }

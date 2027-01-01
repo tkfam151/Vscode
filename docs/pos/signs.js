@@ -99,7 +99,7 @@ const DISH = { __proto__: null,
   S31: '',
 };
 DISH.S31 = `<g transform="translate(-4 -6) scale(.62)">${DISH.S01}</g><g transform="translate(150 -2) scale(.5)">${glass()}${p('M79 50h82', 6)}</g><g transform="translate(112 86) scale(.54)">${plate}${[68, 104, 140, 172].map((x) => gyoza(x, 88, 0.95)).join('')}</g>`;
-Object.assign(DISH, { bowl: `${bowl()}${heap(120, 100, 1.2)}`, plate, glass: glass(120, 90, 1, p('M79 50h82', 5)), egg: `${plate}${th('egg', 84, 94, 76, -12)}${th('egg', 158, 100, 76, 12)}`, chashu: `${plate}${th('chashu', 84, 92, 80)}${th('chashu', 150, 100, 80)}`, nori: `${plate}${th('nori', 120, 94, 92)}`, refill: `${bowl()}${heap(120, 100, 1.2)}` });
+Object.assign(DISH, { bowl: `${bowl()}${heap(120, 100, 1.2)}`, plate, glass: glass(120, 90, 1, p('M79 50h82', 5)), egg: `${plate}${th('egg', 84, 94, 76, -12)}${th('egg', 158, 100, 76, 12)}`, chashu: `${plate}${th('chashu', 84, 92, 80)}${th('chashu', 150, 100, 80)}`, nori: `${plate}${th('nori', 120, 94, 92)}`, refill: `${heap(140, 104, 1.5)}<circle cx="44" cy="52" r="36" fill="${K}"/><path d="M44 30v44M22 52h44" stroke="${W}" stroke-width="12" stroke-linecap="round"/>` });
 export const DISHES = Object.keys(DISH);
 
 const svg = (inside, w = 64, h = 64) => `<svg viewBox="0 0 ${w} ${h}" aria-hidden="true">${inside}</svg>`;

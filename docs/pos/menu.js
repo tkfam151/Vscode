@@ -28,6 +28,12 @@ export const SPICES = [
   { id: 'medium', en: 'Spicy', th: 'เผ็ดกลาง', ja: '中辛' },
   { id: 'hot', en: 'Extra hot', th: 'เผ็ดมาก', ja: '激辛' },
 ];
+/** More noodles for someone who has finished theirs (kaedama): a dish of its own, asked for on the first screen and never on the
+ *  menu. It is not there until staff give it a price. */
+export const KAEDAMA = 'KAEDAMA';
+export const newKaedama = (cats) => ({ id: KAEDAMA, cat: (cats.find((c) => c.id === 'ramen') || cats[0]).id, price: '', en: 'Extra noodles (kaedama)', th: 'เพิ่มเส้น (คาเอดามะ)', ja: '替え玉', pic: 'refill', noodles: true, broth: false, spice: '', extras: false, outs: [], says: [], has: [], star: false, off: false, left: null, kids: null, set: null });
+/** The dishes of one type, as the menu shows them. */
+export const dishesAt = (menu, cat) => menu.items.filter((i) => i.cat === cat && i.id !== KAEDAMA);
 /** What can be asked about a bowl, one choice each. */
 export const ASKS = { noodles: NOODLES, broth: BROTHS, spice: SPICES };
 /** How big a portion is. Regular is the dish's own price; customers see another size only where staff set its price. */
