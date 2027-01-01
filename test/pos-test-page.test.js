@@ -508,11 +508,11 @@ test('food pictures: every sample dish and extra has its own, a menu from before
   assert.equal(clean({ id: 'N2', en: 'Kimchi', price: 10, photo }, 'extra').photo, photo);
 });
 
-test('nothing is orange any more, but for the banknotes and the pictures', () => {
-  const css = read('pos.css').replace(/^\.cash .*$/gm, '');
-  for (const [, hex] of css.matchAll(/#([0-9a-fA-F]{6})/g)) {
+test('the colours are the logo’s gold and black: no blue and no bright orange, but for the banknotes and the pictures', () => {
+  for (const f of ['pos.css', 'board.css']) for (const [, hex] of read(f).replace(/^\.cash .*$/gm, '').matchAll(/#([0-9a-fA-F]{6})/g)) {
     const [r, g, b] = [0, 2, 4].map((i) => parseInt(hex.slice(i, i + 2), 16));
-    assert.ok(!(r > g && g > b && r - b > 24), hex);
+    assert.ok(!(b > r + 8 && b > g), `blue ${f} ${hex}`);
+    assert.ok(!(r > g && g > b && r - b > 84), `orange ${f} ${hex}`);
   }
 });
 
@@ -522,8 +522,7 @@ test('the colours can be read', () => {
   const contrast = (a, b) => { const [x, y] = [light(a), light(b)].sort((m, n) => n - m); return (x + 0.05) / (y + 0.05); };
   const value = (name) => new RegExp(`--${name}: (#\\w+);`).exec(css)[1];
   const white = '#ffffff';
-  for (const [a, b] of [['go', white], ['blue', white], ['blue', value('mid')], ['deep', white], ['bad', value('wash')], ['night', white], ['soft', value('wash')], ['soft', value('mid')], ['ink', value('sun')]]) assert.ok(contrast(value(a), b) >= 4.5, `${a} ${b}`);
-  assert.ok(contrast(value('hot'), white) >= 4.5);
+  for (const [a, b] of [['go', white], ['brass', white], ['brass', value('mid')], ['brass', value('wash')], ['on', value('gold')], ['on', value('deep')], ['bad', value('wash')], ['night', white], ['soft', value('wash')], ['soft', value('mid')], ['ink', value('sun')]]) assert.ok(contrast(value(a), b) >= 4.5, `${a} ${b}`);
 });
 
 test('the number pads take a real keyboard: digits on top and at the side, Backspace and Enter, on a Thai layout too', async () => {
