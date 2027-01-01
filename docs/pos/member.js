@@ -5,6 +5,7 @@
 import { ICONS } from './art.js';
 import { esc } from './menu.js';
 import { T } from './words.js';
+import { mascotHtml } from './mascot.js';
 export const TEST_MEMBER = '0800000000'; // made up: a member in test mode while the CRM isn't linked
 
 /** A Thai mobile number: 10 digits that start with 06, 08 or 09. */
@@ -20,7 +21,7 @@ export const TEST_NAME = 'Nok'; // the made-up member's name
 export const WELCOME = 2800; // how long the welcome stays before the menu opens by itself
 
 export function memberFront({ S, t, both, tryOne }) {
-  if (S.look === 'hi') return `<div class="welcome"><span class="seal">${ICONS.star}</span><h1>${S.name ? t('welcomeName')(`<b>${esc(S.name)}</b>`) : t('welcome')}</h1>${ja('welcome') === t('welcome') ? '' : `<p class="ja" lang="ja">${ja('welcome')}</p>`}<p>${t('memberYes')}</p></div>`;
+  if (S.look === 'hi') return `<div class="welcome">${mascotHtml()}<h1>${S.name ? t('welcomeName')(`<b>${esc(S.name)}</b>`) : t('welcome')}</h1>${ja('welcome') === t('welcome') ? '' : `<p class="ja" lang="ja">${ja('welcome')}</p>`}<p>${t('memberYes')}</p></div>`;
   const d = S.typed;
   const typed = !d && S.member ? hidden(S.member) : `${group(d.padEnd(10, '_')).replace(/_+/g, (blank) => `<i>${blank}</i>`).replace(/(<i>_+<\/i>)-(<i>_+<\/i>)/g, '$1-$2')}`;
   const wrong = S.look === 'no' ? t(S.joinable ? 'memberNoJoin' : 'memberNo') : d.length === 10 && !isMobile(d) ? t('memberOdd') : '';

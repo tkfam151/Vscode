@@ -9,6 +9,7 @@ import { sheetHtml, legendHtml, plainDish } from './dish.js';
 import { MAX, allergyBar, allergyFront, allergyKey, allergySide, askedHtml, clashHtml, clashes, cleanAllergy, cleanAnswers, forOrder, hits, holdNames, tidy, writeHtml } from './asks.js';
 import { pictureShow } from './show.js';
 import { prepare } from './signs.js';
+import { mascotHtml, watchMood } from './mascot.js';
 import { walletSide, offLines } from './wallet.js';
 import { kidsHtml, forKids, groupBar, payHow } from './friends.js';
 import { piecesHtml, printTicket, findUsb, TICKET_CSS } from './print.js';
@@ -170,7 +171,7 @@ function drawFront(fresh) {
   const front = $('front');
   const was = front.querySelector('.tiles')?.scrollTop || 0;
   front.className = `front ${{ start: 'f-start', member: 'f-member', allergy: 'f-allergy', pay: 'f-pay', ticket: 'f-ticket' }[S.screen] || 'f-menu'}${fresh ? ' fresh' : ''}`;
-  if (S.screen === 'start') front.innerHTML = `<span class="kanji" lang="ja" aria-hidden="true">麺</span><h1>${both('hello')}</h1><p class="tap">${both('start')}</p>${happy()}`;
+  if (S.screen === 'start') front.innerHTML = `<span class="kanji" lang="ja" aria-hidden="true">麺</span>${mascotHtml()}<h1>${both('hello')}</h1><p class="tap">${both('start')}</p>${happy()}`;
   else if (S.screen === 'member') front.innerHTML = memberFront({ S, t, both, tryOne: tryNumber() });
   else if (S.screen === 'allergy') front.innerHTML = allergyFront({ S, t, both, who: whoNow() });
   else if (S.screen === 'pay') front.innerHTML = payHtml({ S, t, both, total: wallet.bill().due });
@@ -498,6 +499,8 @@ setInterval(() => {
   asking = setInterval(tick, 1000);
 }, 1000);
 $('ask').addEventListener('close', () => { awake(); $('ask').classList.remove('called', 'clashes'); });
+
+watchMood();
 
 // ---- member or not ----
 /** In test mode, while the CRM isn't linked, one made-up number is a member. */
