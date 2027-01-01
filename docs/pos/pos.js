@@ -9,7 +9,7 @@ import { sheetHtml, legendHtml, plainDish } from './dish.js';
 import { MAX, allergyBar, allergyFront, allergyKey, allergySide, askedHtml, clashHtml, clashes, cleanAllergy, cleanAnswers, forOrder, hits, holdNames, tidy, writeHtml } from './asks.js';
 import { pictureShow } from './show.js';
 import { prepare } from './signs.js';
-import { mascotHtml, watchMood } from './mascot.js';
+import { helloShow, mascotHtml, watchMood } from './mascot.js';
 import { walletSide, offLines } from './wallet.js';
 import { kidsHtml, forKids, groupBar, payHow } from './friends.js';
 import { piecesHtml, printTicket, findUsb, TICKET_CSS } from './print.js';
@@ -93,6 +93,7 @@ const both = (k) => `<b lang="ja">${T.ja[k]}</b>${t(k) === T.ja[k] ? '' : `<smal
 const sound = (name) => play(name, S.set.sound);
 const say = (text) => { $('say').textContent = text; };
 const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+const waving = helloShow({ box: () => $('front').querySelector('.f-start > .mascot'), still: () => calm() || S.screen !== 'start' });
 let toasting = 0;
 const toast = (text) => { $('toast').textContent = text; $('toast').classList.add('up'); clearTimeout(toasting); toasting = setTimeout(() => $('toast').classList.remove('up'), 2600); };
 
@@ -111,7 +112,7 @@ function show(screen, fresh) {
   if (screen !== 'ticket') { S.ticket = null; clearInterval(leaving); }
   draw(fresh);
   hold();
-  if (moved) scrollTo(0, 0);
+  if (moved) { scrollTo(0, 0); if (screen === 'start') waving.play(); else waving.stop(); }
 }
 function go(screen, fresh) {
   if (S.screen !== screen) history.pushState({ screen }, '');
@@ -171,6 +172,7 @@ function drawFront(fresh) {
   const front = $('front');
   const was = front.querySelector('.tiles')?.scrollTop || 0;
   front.className = `front ${{ start: 'f-start', member: 'f-member', allergy: 'f-allergy', pay: 'f-pay', ticket: 'f-ticket' }[S.screen] || 'f-menu'}${fresh ? ' fresh' : ''}`;
+  const master = S.screen === 'start' && front.querySelector(':scope > .mascot'); // still waving while the words change
   if (S.screen === 'start') front.innerHTML = `<span class="kanji" lang="ja" aria-hidden="true">麺</span>${mascotHtml()}<h1>${both('hello')}</h1><p class="tap">${both('start')}</p>${happy()}`;
   else if (S.screen === 'member') front.innerHTML = memberFront({ S, t, both, tryOne: tryNumber() });
   else if (S.screen === 'allergy') front.innerHTML = allergyFront({ S, t, both, who: whoNow() });
@@ -184,6 +186,7 @@ function drawFront(fresh) {
     front.querySelector('.tiles').scrollTop = was;
     lamps();
   }
+  if (master && S.screen === 'start') front.querySelector(':scope > .mascot')?.replaceWith(master);
 }
 
 /** How many of each dish are in the order, on its tile. */
@@ -501,6 +504,7 @@ setInterval(() => {
 $('ask').addEventListener('close', () => { awake(); $('ask').classList.remove('called', 'clashes'); });
 
 watchMood();
+if (PAGE !== 'staff' && !calm()) { const wave = () => setTimeout(() => { waving.play(); waving.ready(); }, 800); if (document.readyState === 'complete') wave(); else addEventListener('load', wave); }
 
 // ---- member or not ----
 /** In test mode, while the CRM isn't linked, one made-up number is a member. */
@@ -586,7 +590,7 @@ const lineOf = (el) => (el.dataset.at ? S.dish.line.picks[Number(el.dataset.at)]
 const DO = {
   ...wallet.DO,
   call: callStaff,
-  wake: () => { slideshow.stop(); sound('tap'); },
+  wake: () => { slideshow.stop(); waving.play(); sound('tap'); },
   here: () => $('ask').close(),
   restart: () => { if ($('ask').open) $('ask').close(); newCustomer(); },
   lang: (v) => { S.lang = v; keep(); draw(); hold(); if (['yes', 'unsure'].includes(S.printed) && S.screen === 'ticket') countDown(); },

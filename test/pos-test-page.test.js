@@ -470,7 +470,8 @@ test('the page says when it is a test, loads nothing from outside, and only prin
   assert.doesNotMatch(src.replace('supabase/functions/mendowa-link', ''), /\/exec\b|api[_-]?key/i); // no address or key of Lumen POS or the CRM
   assert.deepEqual(files.filter((f) => /backend\.mendowaLink\(/.test(read(f))), ['link.js']);
   assert.doesNotMatch([...names, '(supabase/functions/mendowa-link)'].reduce((x, n) => x.replaceAll(n, ''), src), /https?:\/\/[\w$]|XMLHttpRequest|WebSocket|sendBeacon|supabase|\.rpc\(/i);
-  assert.deepEqual(files.filter((f) => read(f).includes('fetch(')), ['print.js']);
+  assert.deepEqual(files.filter((f) => read(f).includes('fetch(')), ['mascot.js', 'print.js']);
+  assert.deepEqual([read('mascot.js').split('fetch(').length, read('mascot.js').split("fetch(src('hello'))").length], [2, 2]); // its own picture beside it, nothing sent
   assert.equal(read('print.js').split('fetch(').length, 2);
   assert.match(read('print.js'), /const \{ url, plain \} = epsonUrl\(host, canAskNetwork\(\)\);/);
 });
