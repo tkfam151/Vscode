@@ -1,6 +1,6 @@
 // 📌 classcode.net/pos: the picture guide for the kitchen's wall: what every sign on the tickets and screens stands for.
 // It is made from the shop's own menu, so it has the dishes, the numbers and the lists that staff set.
-import { ASKS, HOLDS, esc, nameOf, signWords } from './menu.js';
+import { ASKS, HOLDS, SIZES, esc, nameOf, signWords, sizesOf } from './menu.js';
 import { holdSvg } from './art.js';
 import { dishSvg, own, signSvg } from './signs.js';
 
@@ -21,6 +21,11 @@ export const GUIDE_CSS = `
 .guide .stop{border-width:1.4mm}
 .guide .row{display:flex;gap:1.9mm}
 .guide .row section{flex:1 1 0}
+.guide .close section{flex:0 1 auto;padding-left:1.4mm;padding-right:1mm}
+.guide .close h2{font-size:3.1mm}
+.guide .close .all{gap:1mm;flex-wrap:nowrap}
+.guide .close figure{width:15.6mm}
+.guide .close .row{gap:1.4mm}
 .guide .last section{flex:1 1 auto;padding-left:1.4mm;padding-right:1.2mm}
 #paper .guide section{padding-bottom:1.6mm}`;
 
@@ -39,6 +44,6 @@ export const guideHtml = (menu) => `<div class="guide" lang="en"><h1>MENDOWA: wh
   ${part('A ring: leave it out', 'วงกลม: ไม่ใส่', menu.outs.filter((x) => !x.off).map((x) => sign(named('out', x))).join(''))}
   ${part('Asked for', 'ลูกค้าขอ', menu.says.filter((x) => !x.off).map((x) => sign(named('wish', x))).join(''))}
   <div class="row">${part('A plus: one more', 'บวก: เพิ่ม', menu.extras.filter((x) => !x.off).map((x) => sign(named('plus', x))).join(''))}${part('Noodles', 'เส้น', ASKS.noodles.map((x) => sign({ k: 'noodles', i: x.id })).join(''))}</div>
-  <div class="row">${part('Broth', 'ซุป', ASKS.broth.map((x) => sign({ k: 'broth', i: x.id })).join(''))}${part('Spice: count the black chillies', 'ความเผ็ด: นับพริกสีดำ', ASKS.spice.map((x) => sign({ k: 'spice', i: x.id })).join(''))}</div>
+  <div class="row${menu.items.some((i) => sizesOf(i).length) ? ' close' : ''}">${menu.items.some((i) => sizesOf(i).length) ? part('Size', 'ขนาด', SIZES.map((x) => sign({ k: 'size', i: x.id })).join('')) : ''}${part('Broth', 'ซุป', ASKS.broth.map((x) => sign({ k: 'broth', i: x.id })).join(''))}${part(...(menu.items.some((i) => sizesOf(i).length) ? ['Spice: black chillies', 'พริกสีดำ'] : ['Spice: count the black chillies', 'ความเผ็ด: นับพริกสีดำ']), ASKS.spice.map((x) => sign({ k: 'spice', i: x.id })).join(''))}</div>
   <div class="row last">${part('Where', 'ที่ไหน', `${sign({ k: 'eat' }, { en: 'Eat here', th: 'ทานที่ร้าน' })}${sign({ k: 'bag' }, { en: 'Takeaway', th: 'กลับบ้าน' })}`)}${part('Money', 'เงิน', `${sign({ k: 'paid' }, { en: 'Paid', th: 'จ่ายแล้ว' })}${sign({ k: 'unpaid' }, { en: 'Not paid yet', th: 'ยังไม่ได้จ่าย' })}`)}${part('Who', 'ใคร', `${sign({ k: 'kid' })}${sign({ k: 'who' }, { en: 'Friend 1, 2, 3…', th: 'เพื่อน 1, 2, 3…' })}`)}${part('Words', 'ข้อความ', sign({ k: 'ask' }, { en: 'Ask someone who can read', th: 'ถามคนที่อ่านได้' }))}</div>
 </div>`;

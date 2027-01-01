@@ -468,7 +468,7 @@ async function paid(more) {
 /** Between customers: a happy hour that starts or ends changes the prices. */
 function newPrices() {
   S.since = Date.now();
-  const now = (menu) => menu.items.map((i) => i.price).join();
+  const now = (menu) => menu.items.map((i) => [i.price, i.small, i.big]).join();
   const was = now(S.shop);
   reprice();
   if (now(S.shop) !== was) drawFront();
@@ -684,6 +684,7 @@ const DO = {
     drawSheet();
     sound(on ? 'add' : 'tap');
   },
+  size: (v) => { const { line } = S.dish; if (v) line.size = v; else delete line.size; drawSheet(); sound('tap'); },
   howmany: (v, el) => { S.dish.line.qty = Math.min(roomFor(S.shop, others(), S.dish.line), Math.max(1, S.dish.line.qty + Number(el.dataset.by))); drawSheet(); sound('tap'); },
   add: () => {
     const { line, from } = S.dish;
