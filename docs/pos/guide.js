@@ -1,6 +1,6 @@
 // 📌 classcode.net/pos: the picture guide for the kitchen's wall: what every sign on the tickets and screens stands for.
 // It is made from the shop's own menu, so it has the dishes, the numbers and the lists that staff set.
-import { ASKS, HOLDS, SIZES, esc, nameOf, signWords, sizesOf } from './menu.js';
+import { isOver, ASKS, HOLDS, SIZES, esc, nameOf, signWords, sizesOf } from './menu.js';
 import { holdSvg } from './art.js';
 import { dishSvg, own, signSvg } from './signs.js';
 
@@ -39,7 +39,7 @@ const named = (k, x) => ({ k, i: x.icon, en: x.en, th: x.th });
 const pic = (i) => (i.photo ? (own.get(i.id) ? `<img src="${own.get(i.id).url}" alt="">` : '') : dishSvg(i.pic || { ramen: 'bowl', drinks: 'glass' }[i.cat] || 'plate'));
 
 export const guideHtml = (menu) => `<div class="guide" lang="en"><h1>MENDOWA: what the pictures mean / ความหมายของรูป</h1>
-  ${part('Dishes: the number is on the menu and the ticket', 'เมนู: หมายเลขตรงกันทั้งเมนูและตั๋ว', menu.items.map((i) => fig(pic(i), { en: i.en, th: nameOf(i, 'th') }, `<b>${i.num}</b>`)).join(''), ' class="food"')}
+  ${part('Dishes: the number is on the menu and the ticket', 'เมนู: หมายเลขตรงกันทั้งเมนูและตั๋ว', menu.items.filter((i) => !isOver(i)).map((i) => fig(pic(i), { en: i.en, th: nameOf(i, 'th') }, `<b>${i.num}</b>`)).join(''), ' class="food"')}
   ${part('ALLERGY: this person gets sick from it. Ask before you cook.', 'แพ้อาหาร: ลูกค้าทานไม่ได้ ถามก่อนทำ', `${fig(dark(signSvg({ k: 'warn' })), { en: 'Allergy', th: 'แพ้อาหาร' })}${HOLDS.map((x) => fig(dark(holdSvg(x.id)), x)).join('')}${sign({ k: 'has' }, { en: 'This dish has it: stop', th: 'จานนี้มี: หยุดก่อน' })}`, ' class="stop"')}
   ${part('A ring: leave it out', 'วงกลม: ไม่ใส่', menu.outs.filter((x) => !x.off).map((x) => sign(named('out', x))).join(''))}
   ${part('Asked for', 'ลูกค้าขอ', menu.says.filter((x) => !x.off).map((x) => sign(named('wish', x))).join(''))}

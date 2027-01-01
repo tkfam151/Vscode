@@ -3,7 +3,7 @@
 // member or not, tap the dishes, see the order at the side, pay, get the ticket. In test mode, how it starts, paying
 // is pretend (payment.js). The menu, the tickets and the settings stay on this device (store.js); a ticket goes to the
 // printer staff picked, and orders go to Lumen POS once that is linked (link.js).
-import { KAEDAMA, dishesAt, MAX_QTY, itemById, nameOf, unitPrice, choices, startLine, priced, friends, dishesOf, MAX_FRIENDS, cartCount, cartTotal, addLine, changeQty, lineKey, usable, gone, roomFor, sell, nextNumber, ticketLines, baht, esc } from './menu.js';
+import { KAEDAMA, TODAY, tabOf, dishesAt, MAX_QTY, itemById, nameOf, unitPrice, choices, startLine, priced, friends, dishesOf, MAX_FRIENDS, cartCount, cartTotal, addLine, changeQty, lineKey, usable, gone, roomFor, sell, nextNumber, ticketLines, baht, esc } from './menu.js';
 import { tile, names, holdSigns, ICONS } from './art.js';
 import { sheetHtml, legendHtml, plainDish } from './dish.js';
 import { MAX, allergyBar, allergyFront, allergyKey, allergySide, askedHtml, clashHtml, clashes, cleanAllergy, cleanAnswers, forOrder, hits, holdNames, tidy, writeHtml } from './asks.js';
@@ -183,9 +183,9 @@ function drawFront(fresh) {
   else if (S.screen === 'ticket') front.innerHTML = ticketScreen();
   else if (S.kids && forKids(S.shop).length) { front.innerHTML = allergyBar({ a: cantEat(), t, lang: S.lang }) + kidsHtml({ S, t, both, a: cantEat() }); front.classList.add('f-kids'); lamps(); } else {
     if (!shown().some((c) => c.id === S.cat)) S.cat = shown()[0]?.id;
-    const items = dishesAt(S.shop, S.cat).sort((a, b) => b.star - a.star);
+    const items = tabOf(S.shop, S.cat, S.cat === shown()[0]?.id);
     front.innerHTML = `<nav class="cats${shown().length + (forKids(S.shop).length ? 1 : 0) > 4 ? ' lots' : ''}">${shown().map((c) => `<button data-do="cat" data-v="${c.id}" aria-current="${c.id === S.cat}">${names(c, S.lang)}</button>`).join('')}${forKids(S.shop).length ? `<button class="kidstab" data-do="kids">${both('kidsTab')}</button>` : ''}</nav>${allergyBar({ a: cantEat(), t, lang: S.lang }) || legendHtml(items, S.lang, t)}
-      <div class="tiles n${Math.min(items.length, 7)}">${items.map((i) => `<button class="tile" data-do="${gone(S.shop, i) ? 'soldOut' : 'dish'}" data-v="${i.id}"${gone(S.shop, i) ? ' data-out' : ''}>${tile(i, S.lang)}${i.has.length ? `<span class="signs">${holdSigns(i.has, S.lang)}</span>` : ''}${gone(S.shop, i) ? `<em class="gone">${both('soldout')}</em>` : hits(S.shop, startLine(S.shop, i), cantEat()).length ? `<em class="gone cant-it">${esc(t('contains')(holdNames(hits(S.shop, startLine(S.shop, i), cantEat()), S.lang)))}</em>` : i.left !== null && i.left <= FEW ? `<em class="gone few">${t('fewLeft')(i.left)}</em>` : i.deal ? `<em class="gone few">−${i.deal.percent}% ${t('until')(i.deal.to)}</em>` : i.star ? `<em class="pick">${both('star')}</em>` : ''}<span class="lamp num" hidden></span></button>`).join('')}</div>`;
+      <div class="tiles n${Math.min(items.length, 7)}">${items.map((i) => `<button class="tile" data-do="${gone(S.shop, i) ? 'soldOut' : 'dish'}" data-v="${i.id}"${gone(S.shop, i) ? ' data-out' : ''}>${tile(i, S.lang)}${i.has.length ? `<span class="signs">${holdSigns(i.has, S.lang)}</span>` : ''}${gone(S.shop, i) ? `<em class="gone">${both('soldout')}</em>` : hits(S.shop, startLine(S.shop, i), cantEat()).length ? `<em class="gone cant-it">${esc(t('contains')(holdNames(hits(S.shop, startLine(S.shop, i), cantEat()), S.lang)))}</em>` : i.left !== null && i.left <= FEW ? `<em class="gone few">${t('fewLeft')(i.left)}</em>` : i.deal ? `<em class="gone few">−${i.deal.percent}% ${t('until')(i.deal.to)}</em>` : i.id === TODAY ? `<em class="gone few today">${both('todays')}</em>` : i.star ? `<em class="pick">${both('star')}</em>` : ''}<span class="lamp num" hidden></span></button>`).join('')}</div>`;
     front.querySelector('.tiles').scrollTop = was;
     lamps();
   }

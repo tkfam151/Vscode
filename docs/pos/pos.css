@@ -981,3 +981,6 @@ em.has { display: block; width: max-content; max-width: 100%; padding: 2px 10px 
 .way-in.noodles b { font-size: 20px; }
 .way-in.noodles strong { font-size: 20px; }
 .way-in.noodles:active .sg { color: var(--on); }
+
+/* the dish of the day, wide on a full tab */
+@media (min-width: 640px) { .tiles.n7 > .tile:has(> .today) { grid-column: 1 / -1; } }
