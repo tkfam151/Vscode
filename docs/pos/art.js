@@ -37,6 +37,8 @@ export const ICONS = {
   coupon: line('<path d="M8 18h48v9a5 5 0 0 0 0 10v9H8v-9a5 5 0 0 0 0-10zM40 18v28" /><path d="M18 28h12M18 36h8"/>'),
   people: line('<circle cx="23" cy="23" r="9"/><path d="M7 52c0-10 7-16 16-16s16 6 16 16M42 15a9 9 0 0 1 0 17M46 37c7 2 11 7 11 15"/>'),
   bell: line('<path d="M14 46h36c-4-4-5-8-5-16a13 13 0 0 0-26 0c0 8-1 12-5 16zM27 53a5 5 0 0 0 10 0M32 17v-5"/>'),
+  pen: line('<path d="M12 52l3-12 27-27 9 9-27 27zM37 18l9 9M30 53h22"/>'),
+  alert: line('<path d="M32 9 58 54H6zM32 26v13M32 46.5v.2"/>'),
   clock: line('<circle cx="32" cy="32" r="23"/><path d="M32 19v14l9 6"/>'),
   staff: line('<rect x="13" y="28" width="38" height="28" rx="5"/><path d="M21 28v-8a11 11 0 0 1 22 0v8M32 39v7"/>'),
 };

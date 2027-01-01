@@ -3,6 +3,7 @@
 // which checks that the person signed in is an owner and keeps the keys. Orders wait on this device until they
 // arrive, and each has a number of its own, so sending one twice counts once.
 import { backend } from '../js/backend.js';
+import { noteOf } from './asks.js';
 import { wasLinked, saveLinked } from './store.js';
 
 const EVERY = 30000;
@@ -48,7 +49,7 @@ export const forPos = (o) => ({
   id: o.key, number: o.n, test: o.state === 'test', orderType: o.mode, way: o.way, total: o.state === 'test' && !link.can.includes('coupon') ? o.sum ?? o.total : o.total, createdAt: o.at, phone: o.phone || '', // only a real order has one
  
   ...(o.off?.coupon && link.can.includes('coupon') && { coupon: { code: o.off.code, label: o.off.label, off: o.off.coupon } }), ...(o.off?.points && link.can.includes('coupon') && { points: { n: o.off.points, off: o.off.pointsBaht } }),
-  items: o.lines.map((l) => ({ id: l.id, name: l.en, qty: l.qty, price: l.each, note: [l.noteEn, l.was && `${l.deal.en}, usual price ${l.was}`].filter(Boolean).join(' · ').slice(0, 200), ...(l.pick && { pick: l.pick }) })),
+  items: o.lines.map((l, i) => ({ id: l.id, name: l.en, qty: l.qty, price: l.each, note: noteOf(o, l, i), ...(l.pick && { pick: l.pick }) })),
 });
 /** Orders that Lumen POS should have and hasn't yet: test ones at once, real ones when staff have confirmed the money. */
 export const waiting = (orders) => orders.filter((o) => o.key && !o.sent && !o.refused && ['test', 'paid'].includes(o.state));
