@@ -63,6 +63,9 @@ export function epsonAnswer(xml) {
   return 'eRefused';
 }
 
+/** Whether the printer says its roll is nearly out. null when it doesn't answer that. */
+export const epsonNear = (xml) => { const status = Number(/<response\b[^>]*\bstatus="(\d+)"/.exec(String(xml))?.[1]); return status > 0 ? !!(status & 0x20000) : null; };
+
 /** Star PassPRNT's link. The ticket's sizes follow the width of the app's own page (24 em wide). */
 export function starLink(ticket, css, dots, back) {
   const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="format-detection" content="telephone=no"><style>body{margin:0;background:#fff}${css}.tk{font-size:4.1vw;padding:0 .4em}</style></head><body>${ticket}</body></html>`;

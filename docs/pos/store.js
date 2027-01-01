@@ -6,6 +6,7 @@ import { cleanPay, open } from './payment.js';
 import { dayKey, tally } from './sales.js';
 import { isRoom } from './lock.js';
 import { cleanTables } from './place.js';
+import { cleanRoll } from './paper.js';
 
 const get = (store, key) => { try { return JSON.parse(store().getItem(`mendowa-pos-${key}`)); } catch { return null; } };
 const put = (store, key, v) => {
@@ -31,7 +32,7 @@ export const cleanSettings = (x) => {
   const host = way === 'lan' ? cleanHost(s.host) : '';
   if (way === 'lan' && !host) way = 'window';
   const paper = ['80', '58', 'a4'].includes(s.paper) ? s.paper : '80';
-  return { auto: s.auto !== false, sound: s.sound !== false, slides: s.slides !== false, room: isRoom(s.room) ? s.room : '', late: one(s.late, 12), prep: one(s.prep, 8), atOnce: one(s.atOnce, 4), wait: s.wait !== false, colour: s.colour !== false, tables: cleanTables(s.tables), cam: s.cam === 'environment' ? 'environment' : 'user', full: s.full === true, lang: ['en', 'th'].includes(s.lang) ? s.lang : '', brand: brand?.id || '', way, host, paper: paper === 'a4' && way !== 'window' ? '80' : paper, ok: Number(s.ok) || 0, wrong: /^e[A-Z][A-Za-z]{2,12}$/.test(s.wrong) ? s.wrong : '' };
+  return { auto: s.auto !== false, sound: s.sound !== false, slides: s.slides !== false, room: isRoom(s.room) ? s.room : '', late: one(s.late, 12), prep: one(s.prep, 8), atOnce: one(s.atOnce, 4), wait: s.wait !== false, colour: s.colour !== false, tables: cleanTables(s.tables), roll: cleanRoll(s.roll), cam: s.cam === 'environment' ? 'environment' : 'user', full: s.full === true, lang: ['en', 'th'].includes(s.lang) ? s.lang : '', brand: brand?.id || '', way, host, paper: paper === 'a4' && way !== 'window' ? '80' : paper, ok: Number(s.ok) || 0, wrong: /^e[A-Z][A-Za-z]{2,12}$/.test(s.wrong) ? s.wrong : '' };
 };
 export const loadSettings = () => cleanSettings(get(local, 'settings'));
 export const saveSettings = (s) => put(local, 'settings', s);
@@ -87,6 +88,10 @@ export const saveDesk = (code) => put(local, 'desk', code || null);
 export const saveSent = (x) => put(local, 'sent', x);
 export const takeSent = () => { const x = get(local, 'sent'); put(local, 'sent', null); return x && Date.now() - x.at < 600000 ? x : null; };
 export const saveAnswer = (wrong) => put(local, 'answer', { wrong, at: Date.now() });
+
+/** What staff ticked before opening, and on which day (opening.js). */
+export const loadOpening = () => get(local, 'opening');
+export const saveOpening = (x) => put(local, 'opening', x);
 
 export const loadVisit = () => get(session, 'visit') || {};
 export const saveVisit = (v) => put(session, 'visit', v);

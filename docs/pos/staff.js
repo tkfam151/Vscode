@@ -11,7 +11,7 @@ import { signSvg } from './signs.js';
 import { canFull, fromHome, goFull, leaveFull } from './full.js';
 import { printTicket, printGuide, connectUsb, findUsb } from './print.js';
 import { BRANDS, brandById, canWay, canAskNetwork, cleanHost, deviceKind } from './printers.js';
-import { saveMenu, saveSettings, saveOrders, loadDays, savePay, hasCode, setCode, checkCode, clearCode, codeWait, saveDesk } from './store.js';
+import { saveMenu, saveSettings, saveOrders, loadDays, savePay, hasCode, setCode, checkCode, clearCode, codeWait, saveDesk, loadOpening, saveOpening } from './store.js';
 import { pad } from './member.js';
 import { link, waiting } from './link.js';
 import { adminSide } from './admin.js';
@@ -19,13 +19,15 @@ import { offersSide } from './offers.js';
 import { salesHtml } from './sales.js';
 import { screensHtml } from './screens.js';
 import { isLate, minutesOld } from './wait.js';
+import { isLow, lowBar, newRoll, rollHtml } from './paper.js';
+import { checks, openingHtml, ticksOf } from './opening.js';
 import { MAX_TABLES, cleanTables, placeMark } from './place.js';
 import { menuDiff, menuPatch } from './desk.js';
 import { KIOSK, STAFF } from './page.js';
 import { play } from './sound.js';
 import { staffWords } from './words.js';
 
-export function staffSide({ S, $, sound, toast, paper, go, send, screens, onVoid, redraw, onMenu, page = 'all', away = false, remote = () => null }) {
+export function staffSide({ S, $, sound, toast, paper, go, send, screens, lowPaper, onVoid, redraw, onMenu, page = 'all', away = false, remote = () => null }) {
   const lang = () => S.set.lang || (S.lang === 'th' ? 'th' : 'en'); // staff choose their own language, apart from the customers'
   const w = (k) => staffWords(lang())[k];
   // the staff page of another device shows what the ticket machine has; its printer, payment and settings stay there
@@ -116,6 +118,10 @@ export function staffSide({ S, $, sound, toast, paper, go, send, screens, onVoid
   }, 1000);
   $('sheet').addEventListener('close', () => { code = null; edit = null; sure = ''; });
 
+  // ---- before the shop opens ----
+  let openUp = false;
+  const opening = () => checks({ menu: S.menu, set: S.set, pay: S.pay, pos: link.pos, kitchen: screens.here().some((x) => x.kind === 'kitchen') });
+
   // ---- the tabs ----
   function draw() {
     if (!S.staff) return;
@@ -125,7 +131,7 @@ export function staffSide({ S, $, sound, toast, paper, go, send, screens, onVoid
     const list = S.orders.filter((o) => o.state === 'wait').length;
     $('staff').lang = lang();
     $('staff').innerHTML = `<div class="stafftop"><nav class="tabs">${tabs.map((k) => `<button data-do="tab" data-v="${k}" aria-current="${k === tab}">${w(k)}${k === 'orders' && list ? `<i class="num">${list}</i>` : ''}</button>`).join('')}</nav><div class="slang" role="group" aria-label="Language">${[['en', 'EN'], ['th', 'ไทย']].map(([k, name]) => `<button data-do="staffLang" data-v="${k}" lang="${k}" aria-pressed="${k === lang()}">${name}</button>`).join('')}</div><button class="go small" data-do="lock">${w('lock')}</button></div>
-      ${call ? `<p class="callbar" role="alert">${ICONS.bell}<span>${w('k_call')}</span><button data-do="coming">${w('k_coming')}</button></p>` : lost ? `<p class="callbar lost" role="alert">${w('k_lost')}</p>` : ''}<div class="stafftab">${away && !remote()?.heard && tab !== 'kiosk' ? `<p class="empty">${w('k_wait')}</p>` : { kiosk: kioskTab, dishes, offers: offers.html, extras, orders, sales, screens: () => screensHtml({ S, w, here: screens.here, oneOf, onOff, sure: sure === 'room' }), printer, payment: admin.html, settings }[tab]()}</div>`;
+      ${call ? `<p class="callbar" role="alert">${ICONS.bell}<span>${w('k_call')}</span><button data-do="coming">${w('k_coming')}</button></p>` : lost ? `<p class="callbar lost" role="alert">${w('k_lost')}</p>` : ''}${!away && isLow(S.set.roll) ? lowBar(w, true) : ''}${away ? '' : openingHtml({ list: opening(), ticks: ticksOf(loadOpening()), open: openUp, w: (k, n) => { const x = w(k); return typeof x === 'function' ? x(n) : x; } })}<div class="stafftab">${away && !remote()?.heard && tab !== 'kiosk' ? `<p class="empty">${w('k_wait')}</p>` : { kiosk: kioskTab, dishes, offers: offers.html, extras, orders, sales, screens: () => screensHtml({ S, w, here: screens.here, oneOf, onOff, sure: sure === 'room' }), printer, payment: admin.html, settings }[tab]()}</div>`;
   }
   /** On another device: which machine this page looks after, and how it is. */
   function kioskTab() {
@@ -190,7 +196,7 @@ export function staffSide({ S, $, sound, toast, paper, go, send, screens, onVoid
     const state = !brand ? w('noPrinter2') : !direct ? w('throughWindow') : ok ? `<b class="good">${w('connected')}</b> · ${w('lastOk')(at(ok))}` : wrong ? `<b class="bad">${w('notAnswering')}</b> · ${w(wrong)}` : w('notYet');
     return `<div class="panel now ${lamp}"><i class="round">${ICONS[brand ? way : 'window']}</i><div><h3>${brand ? `${brandName(brand)} <small>${w(way)}${host ? ` · ${esc(host)}` : ''}</small>` : w('noPrinter')}</h3><p>${state}</p></div>
         <div class="inline"><button class="${brand ? 'plain' : 'go small'}" data-do="changePrinter">${w(brand ? 'changePrinter' : 'pickBrand')}</button>${brand ? `<button class="go small" data-do="testPrint">${w('test')}</button>` : ''}</div></div>
-      <div class="panel two">${onOff('auto', auto, w('auto'))}<div class="field"><span>${w('paper')}</span>${oneOf('paperSize', size, [['80', w('p80')], ['58', w('p58')], ...(way === 'window' ? [['a4', w('pa4')]] : [])])}</div></div><div class="panel"><h3>${w('guideHead')}</h3><p class="hint">${w('guideHint')}</p><div class="inline"><button class="plain" data-do="guide">${w('guidePrint')}</button></div></div>`;
+      <div class="panel two">${onOff('auto', auto, w('auto'))}<div class="field"><span>${w('paper')}</span>${oneOf('paperSize', size, [['80', w('p80')], ['58', w('p58')], ...(way === 'window' ? [['a4', w('pa4')]] : [])])}</div></div>${size === 'a4' ? '' : rollHtml({ roll: S.set.roll, w, oneOf })}<div class="panel"><h3>${w('guideHead')}</h3><p class="hint">${w('guideHint')}</p><div class="inline"><button class="plain" data-do="guide">${w('guidePrint')}</button></div></div>`;
   }
   function picker() {
     const kind = deviceKind();
@@ -433,6 +439,10 @@ export function staffSide({ S, $, sound, toast, paper, go, send, screens, onVoid
     dishOff: (v) => { const x = itemById(S.menu, v); if (x.left !== 0) return flip('dish', v); openEdit('dish', { ...x, off: false }); const box = $('sheet').querySelector('[name=left]'); box.value = ''; box.focus(); }, extraOff: (v) => flip('extra', v), outOff: (v) => flip('out', v), sayOff: (v) => flip('say', v), editSay: (v) => openEdit('say', S.menu.says.find((x) => x.id === v)), newSay: () => openEdit('say', { id: newId(), icon: '', en: '', th: '', ja: '', off: false }, true), editOut: (v) => openEdit('out', S.menu.outs.find((x) => x.id === v)), newOut: () => openEdit('out', { id: newId(), icon: '', en: '', th: '', ja: '', off: false }, true),
     typeUp: (v) => change({ ...S.menu, cats: moveType(S.menu.cats, v, -1) }), typeDown: (v) => change({ ...S.menu, cats: moveType(S.menu.cats, v, 1) }),
     editType: (v) => openEdit('type', { ...S.menu.cats.find((c) => c.id === v), to: S.menu.cats.find((c) => c.id !== v)?.id }), newType: () => openEdit('type', { id: newId(), en: '', th: '', ja: '', off: false, quick: false }, true),
+    opOpen: () => { openUp = !openUp; draw(); },
+    opTick: (v) => { const ticks = ticksOf(loadOpening()); saveOpening({ day: shopDay(), ticks: ticks.includes(v) ? ticks.filter((x) => x !== v) : [...ticks, v] }); sound('tap'); draw(); },
+    rollLen: (v) => { set({ roll: newRoll(Number(v)) }); lowPaper(); },
+    newRoll: () => { set({ roll: newRoll(S.set.roll?.len || 0) }); lowPaper(); toast(w('saved')); },
     newDay: () => { const old = itemById(S.menu, TODAY); openEdit('dish', { ...newToday(S.menu.cats), ...(old && { cat: old.cat, num: old.num }) }, !old); },
     dayAgain: () => change({ ...S.menu, items: S.menu.items.map((i) => (i.id === TODAY ? { ...i, day: shopDay(), off: false, left: i.left === 0 ? null : i.left } : i)) }) || toast(w('full')),
     newKaedama: () => openEdit('dish', newKaedama(S.menu.cats), true),

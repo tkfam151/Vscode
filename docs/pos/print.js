@@ -2,7 +2,7 @@
 // A direct way answers whether the ticket printed, so its message can say what's wrong. The print window can't.
 import { baht, esc } from './menu.js';
 import { allergyOf, allergyWords, holdNames } from './asks.js';
-import { canAskNetwork, epsonUrl, epsonXml, epsonAnswer, starLink } from './printers.js';
+import { canAskNetwork, epsonUrl, epsonXml, epsonAnswer, epsonNear, starLink } from './printers.js';
 import { saveSent } from './store.js';
 import { qr, qrBits } from './qr.js';
 import { drawing, COLOUR_WORDS } from './colour.js';
@@ -493,7 +493,8 @@ export function escpos({ row, high, bits }) {
 async function printUsb(o, paper, again) {
   const to = await findUsb();
   if (!to) throw new PrintError('eUsb');
-  const pieces = (await ticketDots(o, PAPERS[paper].dots, again)).map(escpos); // each is cut off
+  const drawn = await ticketDots(o, PAPERS[paper].dots, again);
+  const pieces = drawn.map(escpos); // each is cut off
   const data = new Uint8Array(pieces.reduce((n, x) => n + x.length, 0));
   pieces.reduce((n, x) => { data.set(x, n); return n + x.length; }, 0);
   let timer;
@@ -503,6 +504,7 @@ async function printUsb(o, paper, again) {
       const r = await Promise.race([to.device.transferOut(to.out, data.slice(i, i + 4096)), late]);
       if (r.status !== 'ok') throw new PrintError('eReach');
     }
+    took(drawn);
   } catch {
     to.device.close().catch(() => {});
     usb = null;
@@ -514,7 +516,8 @@ async function printUsb(o, paper, again) {
 // the ticket, to the address staff typed. ----
 async function printEpson(o, host, paper, again) {
   const { url, plain } = epsonUrl(host, canAskNetwork());
-  const body = epsonXml(await ticketDots(o, PAPERS[paper].dots, again));
+  const drawn = await ticketDots(o, PAPERS[paper].dots, again);
+  const body = epsonXml(drawn);
   let r;
   try {
     r = await fetch(url, {
@@ -525,8 +528,10 @@ async function printEpson(o, host, paper, again) {
     const allowed = plain && (await navigator.permissions?.query({ name: 'local-network-access' }).catch(() => null))?.state;
     throw new PrintError(allowed === 'denied' ? 'eDenied' : plain ? 'eReach' : 'eTrust');
   }
-  const wrong = r.ok ? epsonAnswer(await r.text().catch(() => '')) : 'eNotEpson';
+  const answer = r.ok ? await r.text().catch(() => '') : '';
+  const wrong = r.ok ? epsonAnswer(answer) : 'eNotEpson';
   if (wrong) throw new PrintError(wrong);
+  took(drawn, epsonNear(answer));
 }
 
 // ---- Star's PassPRNT app. It comes back by opening this page again, perhaps in a new tab: pos.js reads its
@@ -546,13 +551,21 @@ function printStar(o, paper, again, test) {
   });
 }
 
+/** What the last print took: millimetres of roll, and whether the printer said its paper is nearly out (paper.js). */
+export const used = { mm: 0, near: null };
+const DOTS = 8; // in a millimetre
+const took = (pieces, near = null) => Object.assign(used, { mm: Math.round(pieces.reduce((n, x) => n + x.high / DOTS + 12, 0)), near });
+
 /** Prints one ticket. Gives 'yes' when the printer said so and 'unsure' when nothing can tell us; throws a
  *  PrintError when it didn't. The window and the app have to be asked for straight after a tap. */
 export async function printTicket(o, { way, paper, host }, again = false, test = null) {
   const roll = paper === 'a4' ? '80' : paper;
+  Object.assign(used, { mm: 0, near: null });
   if (way === 'usb') { await printUsb(o, roll, again); return 'yes'; }
   if (way === 'lan') { await printEpson(o, host, roll, again); return 'yes'; }
-  if (way === 'app') return printStar(o, roll, again, test);
+  const about = () => took(itemsOf(o).map(() => ({ high: 90 * DOTS })).concat({ high: (110 + o.lines.length * 14) * DOTS })); // no printer to ask: about as long as they come out
+  if (way === 'app') { about(); return printStar(o, roll, again, test); }
+  if (paper !== 'a4') about();
   printWindow(o, paper, again);
   return 'unsure';
 }

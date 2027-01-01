@@ -8,13 +8,14 @@ import { tile, names, holdSigns, ICONS } from './art.js';
 import { sheetHtml, legendHtml, plainDish } from './dish.js';
 import { MAX, allergyBar, allergyFront, allergyKey, allergySide, askedHtml, clashHtml, clashes, cleanAllergy, cleanAnswers, forOrder, hits, holdNames, tidy, writeHtml } from './asks.js';
 import { asksPlace, cleanSpot, clock, placeHtml, placeKey, placeOf } from './place.js';
+import { isLow, printed } from './paper.js';
 import { ranOut, swapHtml } from './swap.js';
 import { pictureShow } from './show.js';
 import { prepare, signSvg } from './signs.js';
 import { helloShow, mascotHtml, watchMood } from './mascot.js';
 import { walletSide, offLines } from './wallet.js';
 import { kidsHtml, forKids, groupBar, payHow } from './friends.js';
-import { piecesHtml, printTicket, findUsb, TICKET_CSS } from './print.js';
+import { piecesHtml, printTicket, findUsb, used, TICKET_CSS } from './print.js';
 import { starAnswer } from './printers.js';
 import { loadMenu, saveMenu, loadSettings, saveSettings, loadPay, orderKey, loadOrders, saveOrders, loadVisit, saveVisit, takeSent, saveAnswer, hasCode, lastTaken, saveTaken, lastDrawing, saveDrawing, loadDesk, saveDesk, loadDays } from './store.js';
 import { pickDrawing } from './colour.js';
@@ -368,6 +369,8 @@ function newCustomer() {
   if ($('sheet').open) $('sheet').close();
   go('start');
 }
+/** A dot on the Staff button and a line on the kitchen screen when the roll is nearly out. */
+function lowPaper() { document.body.classList.toggle('lowpaper', isLow(S.set.roll)); screens.refresh(); }
 /** Prints and keeps what the printer said: { said: 'yes' | 'unsure' } or { wrong }. */
 async function paper(o, again) {
   try {
@@ -375,7 +378,9 @@ async function paper(o, again) {
     o.prints = (o.prints || 0) + 1;
     saveOrders(S.orders);
     const said = await going;
-    if (said === 'yes') { S.set = { ...S.set, ok: Date.now(), wrong: '' }; saveSettings(S.set); }
+    const roll = printed(S.set.roll, used);
+    if (said === 'yes' || roll) { S.set = { ...S.set, roll, ...(said === 'yes' && { ok: Date.now(), wrong: '' }) }; saveSettings(S.set); }
+    lowPaper();
     return { said };
   } catch (e) {
     const wrong = e.word || 'eReach';
@@ -606,7 +611,7 @@ if (!away) setInterval(() => wallet.sweep(S.slot?.key || ''), 30000);
 
 // ---- the kitchen's screen and the order-ready one (screens.js) ----
 const desk = deskMachine({ S, link, days: loadDays, run: (...a) => staff.run(...a) });
-const screens = away ? { here: () => [], refresh() {}, fresh() {}, ring: () => false } : machineRoom({ S, desk, quiet: PAGE === 'staff', saveOrders, saveSettings, changed: () => staff.sent(), coming: () => { sound('ready'); toast(t('coming')); if ($('ask').classList.contains('called')) $('ask').close(); } });
+const screens = away ? { here: () => [], refresh() {}, fresh() {}, ring: () => false } : machineRoom({ S, desk, quiet: PAGE === 'staff', saveOrders, saveSettings, low: () => isLow(S.set.roll), changed: () => staff.sent(), coming: () => { sound('ready'); toast(t('coming')); if ($('ask').classList.contains('called')) $('ask').close(); } });
 let called = 0;
 /** A customer asks for staff: the kitchen screen rings, and without one this device rings itself. */
 function callStaff() {
@@ -623,7 +628,7 @@ function callStaff() {
 
 // ---- the staff side ----
 let remote = null; // on a staff page of its own: the ticket machine it looks after (desk.js)
-const staff = staffSide({ S, page: PAGE, away: !!away, remote: () => remote, $, sound, toast, paper, go, send, screens, onVoid: () => wallet.sweep(S.slot?.key || ''), redraw: () => draw(), onMenu: () => menuChanged() });
+const staff = staffSide({ S, page: PAGE, away: !!away, remote: () => remote, $, sound, toast, paper, go, send, screens, lowPaper, onVoid: () => wallet.sweep(S.slot?.key || ''), redraw: () => draw(), onMenu: () => menuChanged() });
 if (away) remote = await deskStaff({ code: away, S, changed: () => { if (S.staff) draw(); }, failed: (word) => { sound('no'); toast(staffWords(staff.lang())[word]); }, called: (call) => staff.called(call) });
 function lock() { S.staff = false; staff.close(); }
 
@@ -860,7 +865,7 @@ const back = starAnswer(location.search); // Star's app just came back: null whe
 history.replaceState({ screen: first }, '', location.pathname);
 show(first);
 if (PAGE === 'staff') staff.open(); // the code first, always
-if (!away) checkLink();
+if (!away) { checkLink(); document.body.classList.toggle('lowpaper', isLow(S.set.roll)); }
 // asked again while the page stays open: a link that comes later switches the member question on by itself
 if (!away) setInterval(() => { if (!document.hidden && Date.now() - link.at > (link.crm === 'yes' ? 600000 : 60000)) checkLink(true).then(() => staff.sent()); }, 15000);
 if (hasCode() === 'none') document.body.classList.add('nocode'); // the Staff button glows until a staff code is set
