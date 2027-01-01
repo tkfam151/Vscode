@@ -158,7 +158,7 @@ if (typeof navigator !== 'undefined' && navigator.usb) navigator.usb.addEventLis
 const FONT = '"Helvetica Neue",Helvetica,Arial,"Noto Sans Thai",Thonburi,"Leelawadee UI","Hiragino Sans","Noto Sans JP","Noto Sans CJK JP",sans-serif';
 /** Lines that fit: Thai and Japanese have no spaces, so the words are found first. */
 function wrap(g, text, wide) {
-  const words = typeof Intl.Segmenter === 'function' ? [...new Intl.Segmenter('th', { granularity: 'word' }).segment(text)].map((x) => x.segment) : text.split(/(?<=\s)/);
+  const words = typeof Intl.Segmenter === 'function' ? [...new Intl.Segmenter('th', { granularity: 'word' }).segment(text)].reduce((all, { segment: x }) => { if (all.length && (/^[”’"',.!?…)」。、]+$/.test(x) || /^[“‘(「]+$/.test(all.at(-1)))) all.push(all.pop() + x); else all.push(x); return all; }, []) : text.split(/(?<=\s)/);
   const lines = [''];
   for (const word of words) for (const bit of g.measureText(word).width > wide ? [...word] : [word]) {
     if (lines.at(-1) && g.measureText((lines.at(-1) + bit).trimEnd()).width > wide) lines.push('');

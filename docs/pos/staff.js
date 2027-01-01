@@ -234,7 +234,7 @@ export function staffSide({ S, $, sound, toast, paper, go, send, screens, onVoid
   }
 
   const settings = () => `<div class="panel"><h3>${w('pagesHead')}</h3><div class="inline"><a class="plain" href="${KIOSK}">${w('pageKiosk')}</a><a class="plain" href="${STAFF}">${w('pageStaff')}</a></div><p class="hint">${w('holdSign')}</p></div>
-    <div class="panel">${onOff('sound', S.set.sound, w('sound'))}${onOff('slides', S.set.slides, w('slides'))}<p class="hint">${w('slidesHint')}</p>${onOff('colour', S.set.colour, w('colourTicket'))}<div class="inline"><button class="plain" data-do="newCode">${w('newCode')}</button></div></div>
+    <div class="panel">${onOff('sound', S.set.sound, w('sound'))}${onOff('slides', S.set.slides, w('slides'))}<p class="hint">${w('slidesHint')}</p>${onOff('colour', S.set.colour, w('colourTicket'))}<h3>${w('camHead')}</h3>${oneOf('camSide', S.set.cam, [['user', w('camFront')], ['environment', w('camBack')]])}<p class="hint">${w('camHint')}</p><div class="inline"><button class="plain" data-do="newCode">${w('newCode')}</button></div></div>
     <div class="panel">${fromHome() ? `<h3>${w('full2')}</h3><p class="hint">${w('fullHome')}</p>` : canFull() ? `${onOff('full', S.set.full, w('full2'))}<p class="hint">${w(S.set.full ? 'fullIs' : 'fullOff2')}</p><p class="hint">${w('fullLeave')}</p>` : `<h3>${w('full2')}</h3><p class="hint">${w('fullCant')}</p>`}
       <div class="two"><div><h3>${w('lockHead')}</h3><p class="hint">${w('lockWhy')}</p>${steps(w('lockSteps'))}</div>${fromHome() ? '' : `<div><h3>${w('homeHead')}</h3>${steps(w('homeSteps'))}</div>`}</div></div>
     <div class="panel"><h3>${w('copy')}</h3><p class="hint">${w('copy2')}</p><div class="inline"><button class="plain" data-do="saveCopy">${w('saveCopy')}</button><label class="plain file">${w('loadCopy')}<input type="file" accept=".json,application/json" id="copyfile"></label></div>
@@ -449,7 +449,7 @@ export function staffSide({ S, $, sound, toast, paper, go, send, screens, onVoid
     newRoom: () => { if (S.set.room && sure !== 'room') { sure = 'room'; return draw(); } sure = ''; screens.fresh(); draw(); },
     wait: () => set({ wait: !S.set.wait }), ...Object.fromEntries(['late', 'prep', 'atOnce'].map((k) => [k, (v) => { set({ [k]: Number(v) }); screens.refresh(); }])),
     served: (v) => act('served', v, !orderBy(v)?.served),
-    auto: () => set({ auto: !S.set.auto }), sound: () => set({ sound: !S.set.sound }), slides: () => set({ slides: !S.set.slides }), colour: () => set({ colour: !S.set.colour }), paperSize: (v) => set({ paper: v }),
+    auto: () => set({ auto: !S.set.auto }), sound: () => set({ sound: !S.set.sound }), slides: () => set({ slides: !S.set.slides }), colour: () => set({ colour: !S.set.colour }), camSide: (v) => set({ cam: v }), paperSize: (v) => set({ paper: v }),
     changePrinter: () => { pick = { brand: S.set.brand, way: S.set.brand ? S.set.way : '', host: S.set.host || '', busy: false, note: '' }; draw(); scrollTo(0, 0); },
     keepPrinter: () => { pick = null; draw(); },
     brand: (v) => { if (pick.busy) return; Object.assign(pick, { brand: v, way: v === S.set.brand ? S.set.way : bestWay(v), note: '' }); draw(); $('staff').querySelector('.routes').scrollIntoView({ block: 'nearest' }); },

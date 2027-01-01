@@ -8,6 +8,7 @@ import { ICONS } from './art.js';
 import { pad } from './member.js';
 import { link, more } from './link.js';
 import { loadHeld, saveHeld } from './store.js';
+import { camera, canScan, couponIn } from './scan.js';
 
 const KEYS = ['1234567890', 'QWERTYUIOP', 'ASDFGHJKL', 'ZXCVBNM'];
 const MADE_UP = { points: 120, pointBaht: 1, usual: [{ id: 'S01', qty: 1, pick: 'firm|normal|none|egg||' }, { id: 'S11', qty: 1, pick: '|||||' }], coupons: [{ code: 'VTEST1', kind: 'AMOUNT', value: 20, label: '฿20 OFF', title: 'Test coupon', expires: '' }] };
@@ -17,16 +18,20 @@ export function walletSide({ S, $, t, both, sound, toast, pretend, onUse, addAll
   const can = (x) => pretend() || (S.pay.live && link.can.includes(x));
   const blank = () => ({ phone: S.member, step: 'home', typed: '', pin: '', note: '', busy: false, token: '', points: 0, pointBaht: 0, coupons: [], usual: [], coupon: null, use: 0 });
   const now = () => bill(S.shop, S.cart, w);
+  let cam = null; // the camera, while a coupon's QR code is being read (scan.js)
+  const camOff = () => { cam?.stop(); cam = null; };
 
   function draw() {
     const b = now();
-    const head = `<button class="x" data-do="close" aria-label="${t('close')}">×</button><h2>${both(w.step === 'open' ? 'mine' : w.step === 'code' ? 'lineCode' : 'couponTitle')}</h2>`;
+    const head = `<button class="x" data-do="close" aria-label="${t('close')}">×</button><h2>${both({ open: 'mine', code: 'lineCode', scan: 'scan' }[w.step] || 'couponTitle')}</h2>`;
     const note = `<p class="bad" role="alert">${w.note ? t(w.note) : ''}</p>`;
     const couponCard = (c) => { const on = w.coupon?.code === c.code; return `<button class="ticketkey" data-do="useCoupon" data-v="${esc(c.code)}" aria-pressed="${on}"><b>${esc(c.label)}</b><span>${esc(c.title)}</span>${on ? `<i class="num">−${baht(b.coupon)}</i>` : ''}</button>`; };
-    const home = () => `<div class="boxes num" role="status" aria-label="${t('couponCode')}">${[0, 1, 2, 3, 4, 5].map((i) => `<i class="${w.typed[i] ? 'on' : ''}">${esc(w.typed[i] || '')}</i>`).join('')}</div>${note}<p class="hint">${pretend() ? t('couponTry') : t('couponHow')}</p>
+    const home = () => `${canScan() ? `<button class="scankey" data-do="scan" ${w.busy ? 'disabled' : ''}>${ICONS.camera}${both('scan')}</button>` : ''}<div class="boxes num" role="status" aria-label="${t('couponCode')}">${[0, 1, 2, 3, 4, 5].map((i) => `<i class="${w.typed[i] ? 'on' : ''}">${esc(w.typed[i] || '')}</i>`).join('')}</div>${note}<p class="hint">${pretend() ? t('couponTry') : t('couponHow')}</p>
       <div class="letters">${KEYS.map((row) => `<div>${[...row].map((k) => `<button data-do="letter" data-v="${k}">${k}</button>`).join('')}${row.length < 9 ? `<button class="wide2" data-do="unletter">${t('erase')}</button>` : ''}</div>`).join('')}</div>
       <button class="issue" data-do="tryCoupon" ${w.typed.length === 6 && !w.busy ? '' : 'disabled'}>${both(w.busy ? 'memberBusy' : 'couponUse')}</button>${can('wallet') && !S.join ? `<div class="or"><p>${t(S.member ? 'mineHow' : 'mineFirst')}</p><button class="grey" data-do="${S.member ? 'askLine' : 'toMember'}" ${w.busy ? 'disabled' : ''}>${both(S.member ? 'sendCode' : 'points')}</button></div>` : ''}`;
     const code = () => `<p>${t('lineSent')}</p><div class="dots">${[0, 1, 2, 3].map((n) => `<i class="${n < w.pin.length ? 'on' : ''}"></i>`).join('')}</div>${note}${pretend() ? `<p class="hint">${t('lineTry')}</p>` : ''}${pad(t('erase'))}<button class="quiet" data-do="askLine">${t('sendAgain')}</button>`;
+    const scan = () => `<div class="view${cam.mirror ? ' mirror' : ''}"><i class="frame"></i><p class="live${cam.on ? ' on' : ''}" role="status">${t(cam.on ? 'scanOn' : 'scanWait')}</p></div><p>${t('scanHow')}</p><p class="hint">${t('scanKeep')}</p>
+      <div class="scankeys">${cam.many ? `<button class="grey" data-do="scanTurn">${both('scanTurn')}</button>` : ''}<button class="grey" data-do="scanOff">${both('scanType')}</button></div>`;
     const open = () => {
       const usual = fromPicks(S.shop, w.usual);
       const most = Math.min(w.points, Math.ceil((b.sum - b.coupon) / (w.pointBaht || 1)));
@@ -36,7 +41,8 @@ export function walletSide({ S, $, t, both, sound, toast, pretend, onUse, addAll
     };
     $('sheet').className = `sheet wallet w-${w.step}`;
     $('sheet').setAttribute('aria-label', t('couponTitle'));
-    $('sheet').innerHTML = head + { home, code, open }[w.step]();
+    $('sheet').innerHTML = head + { home, code, scan, open }[w.step]();
+    if (w.step === 'scan') { $('sheet').querySelector('.view').prepend(cam.video); if (cam.on) cam.video.play().catch(() => {}); } // moving it stops it
   }
   const show = () => { if ($('sheet').open && $('sheet').classList.contains('wallet')) draw(); };
   const say = (note) => { Object.assign(w, { note, busy: false }); if (note) sound('no'); show(); };
@@ -50,7 +56,26 @@ export function walletSide({ S, $, t, both, sound, toast, pretend, onUse, addAll
     sound('ready');
     onUse();
   }
+  /** Looks for a coupon's QR code. What it says is used like a code that was typed. */
+  function look(side) {
+    const mine = w;
+    camOff();
+    Object.assign(w, { step: 'scan', note: '', side });
+    const back = (note) => { if (w !== mine || w.step !== 'scan') return; cam = null; w.step = 'home'; say(note); };
+    cam = camera({ side, changed: show, onEnd: (why) => back(why === 'no' ? 'scanNo' : 'scanNone'), onText: (text) => {
+      const c = couponIn(text);
+      if (!c.code) return back(c === 'card' ? 'scanCard' : 'scanOther');
+      back('');
+      w.typed = c.code;
+      DO.tryCoupon();
+    } });
+    draw();
+  }
+  $('sheet').addEventListener('close', () => { camOff(); if (w?.step === 'scan') w.step = 'home'; });
   const DO = {
+    scan: () => { if (w.busy) return; sound('tap'); look(S.set.cam); },
+    scanTurn: () => look(w.side === 'user' ? 'environment' : 'user'),
+    scanOff: () => { camOff(); w.step = 'home'; draw(); },
     wallet: () => { if (!w || w.phone !== S.member) w = { ...blank(), coupon: w?.coupon || null }; Object.assign(w, { note: '', busy: false }); if (w.step === 'code') w.step = 'home'; draw(); $('sheet').showModal(); sound('tap'); },
     letter: (v) => { if (w.busy || w.typed.length > 5) return; w.typed += v; w.note = ''; sound('tap'); draw(); },
     unletter: () => { if (w.busy) return; w.typed = w.typed.slice(0, -1); w.note = ''; draw(); },
@@ -143,7 +168,7 @@ export function walletSide({ S, $, t, both, sound, toast, pretend, onUse, addAll
     shown: () => can('coupon') || can('wallet'),
     get: () => w,
     /** For the next customer, or the next friend. */
-    clear: () => { w = null; },
+    clear: () => { camOff(); w = null; },
     note: (k) => { if (w) w.note = k; },
   };
 }
