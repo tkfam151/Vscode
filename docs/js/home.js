@@ -1,15 +1,11 @@
 // The look of the home page (the class cards students and teachers land on):
 // - a menu at the side with your classes and every tool; on a phone it opens from ☰
-// - each class gets a banner in its own colour, with a few "lines of code" drawn from its name
+// - each class gets a banner with a picture behind its name (backdrops.js); the teacher can change it
 // - what's due sits on the class it belongs to, with a row of icon buttons under it
 // The styles are in dashboard.css, which only index.html loads.
 
 import { h, kindIcon, dueFor } from './assignments.js';
 import { featureOn } from './features.js';
-
-// each class gets its own colour, in the order the classes are listed (all dark enough for white text)
-export const CLASS_COLOURS = ['#2563eb', '#0f766e', '#c2410c', '#7c3aed', '#be185d', '#15803d', '#b45309', '#0369a1'];
-export const classColour = (i) => CLASS_COLOURS[((i % CLASS_COLOURS.length) + CLASS_COLOURS.length) % CLASS_COLOURS.length];
 
 export const monogram = (name = '') => {
   const words = String(name).trim().split(/\s+/).filter(Boolean);
@@ -43,7 +39,7 @@ export function codeLines(name = '') {
 }
 
 const NS = 'http://www.w3.org/2000/svg';
-function codeArt(name) {
+export function codeArt(name) {
   const svg = document.createElementNS(NS, 'svg');
   svg.setAttribute('viewBox', '0 0 150 78');
   svg.setAttribute('class', 'cl-art');
@@ -104,6 +100,8 @@ export const ICONS = {
   work: 'M7 5.5h10V20H7zM10 4h4v3h-4zM10 11h4M10 14.5h4',
   stream: 'M5 6h14v10h-7l-4 3.5V16H5z',
   more: 'M12 6h.01M12 12h.01M12 18h.01',
+  picture: 'M4.5 5.5h15v13h-15zM4.5 15.5l4.5-4.5 4 4 2.5-2.5 4 4M15 9.3h.01',
+  eye: 'M3 12s3.3-5.5 9-5.5S21 12 21 12s-3.3 5.5-9 5.5S3 12 3 12zM12 14.3a2.3 2.3 0 1 0 0-4.6 2.3 2.3 0 0 0 0 4.6z',
   marks: 'M4.5 19.5h15M7 15.5l1-3.5 7.5-7.5 2.5 2.5-7.5 7.5z',
 };
 export function icon(name) {
@@ -116,11 +114,11 @@ export function icon(name) {
 }
 
 /** The coloured top of a class card. href makes the name (and the banner around it) open the class. */
-export const classBanner = ({ name, sub, href, title, initials }) =>
+export const classBanner = ({ name, sub, href, title, initials, look }) =>
   h(
     'div',
-    { class: 'cl-banner' },
-    codeArt(name),
+    { class: 'cl-banner' + (look?.picture ? ' has-bd' : '') },
+    !look?.picture && codeArt(name),
     h('div', { class: 'cl-name' }, h('h3', {}, href ? h('a', { href, title }, name) : name), h('p', { class: 'small' }, sub)),
     h('span', { class: 'cl-who', 'aria-hidden': 'true' }, monogram(initials || name)),
   );
