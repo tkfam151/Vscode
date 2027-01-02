@@ -1,10 +1,10 @@
 /* 🍳 classcode.net/pos: the kitchen screen and the order-ready screen (board.js). Colours come from pos.css. */
-.board { background: var(--mid); height: 100vh; height: 100dvh; overflow: hidden; }
-.board .top { display: flex; align-items: center; gap: 14px; min-height: 64px; padding: 8px 18px; background: var(--gold); color: var(--on); }
+.board { background: var(--wash); height: 100vh; height: 100dvh; overflow: hidden; }
+.board .top { display: flex; align-items: center; gap: 14px; min-height: 64px; padding: 8px 18px; background: #fff; box-shadow: 0 1px 0 var(--line); }
 .board .top img { width: 44px; height: 44px; }
 .board .top h1 { font-size: 23px; margin-right: auto; }
 #clock { font-size: 22px; font-weight: 600; }
-#lang { min-width: 58px; min-height: 44px; border: 0; border-radius: 22px; background: #fff; color: var(--brass); font-weight: 700; }
+#lang { min-width: 58px; min-height: 44px; border: 0; border-radius: 22px; background: var(--mid); color: var(--brass); font-weight: 700; }
 #call { display: flex; align-items: center; gap: 12px; padding: 7px 18px; border-radius: 26px; background: var(--sun); color: var(--ink); font-weight: 700; }
 #call.ring { background: var(--bad); color: #fff; font-size: 19px; animation: beat2 1s ease-in-out infinite; }
 #call svg { width: 28px; height: 28px; }
@@ -14,7 +14,7 @@
 .kitchen main { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 372px), 1fr)); align-items: start; align-content: start; gap: 14px; padding: 14px; overflow: auto; }
 .lost main { opacity: .55; }
 .nothing { grid-column: 1 / -1; padding: 20vh 0; text-align: center; font-size: 24px; color: var(--soft); }
-.card { overflow: hidden; border-radius: 18px; background: #fff; }
+.card { overflow: hidden; border-radius: 22px; background: #fff; box-shadow: var(--lift); }
 .card header { display: flex; align-items: center; justify-content: space-between; padding: 9px 16px; background: var(--night); color: #fff; }
 .card header b { font-size: 38px; line-height: 1; }
 .card header div { display: grid; text-align: right; font-weight: 700; font-size: 15px; }
@@ -47,7 +47,7 @@
 .wait h2 { color: var(--soft); }
 .wait h2 b { color: var(--ink); }
 .wait div { display: grid; grid-template-columns: repeat(auto-fill, minmax(clamp(80px, 9vw, 140px), 1fr)); gap: 10px 18px; padding-top: 24px; font-size: clamp(34px, 4.2vw, 62px); }
-.come { background: var(--gold); color: var(--on); }
+.come { background: url(flow.svg) center / cover, linear-gradient(160deg, #cfb083, #ab8a5d); color: var(--on); }
 .come div { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; padding-top: 24px; }
 .come div b { display: grid; place-items: center; padding: 14px 0; border-radius: 26px; background: #fff; color: var(--brass); font-size: clamp(64px, 11vw, 170px); line-height: 1.05; }
 .come .many { grid-template-columns: repeat(3, 1fr); }
@@ -56,6 +56,7 @@
 @keyframes blink { 50% { background: var(--sun); transform: scale(1.03); } }
 
 .starter { position: fixed; inset: 0; z-index: 20; display: grid; place-items: center; background: var(--gold); color: var(--on); font-size: 20px; text-align: center; padding: 30px; }
+.starter { background: url(flow.svg) center / cover, linear-gradient(160deg, #cfb083, #ab8a5d); }
 .starter button { display: grid; gap: 8px; padding: 40px 60px; border: 0; border-radius: 30px; background: #fff; color: var(--brass); }
 .starter button b { font-size: 34px; }
 @media (max-width: 639px) { .board { height: auto; overflow: visible; } .board .top { flex-wrap: wrap; } .ready main { grid-template-columns: 1fr; } .kitchen footer { position: sticky; bottom: 0; } }

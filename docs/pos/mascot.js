@@ -6,6 +6,8 @@ export const MOODS = ['proud', 'sleepy', 'excited'];
 export const mood = (now = new Date()) => MOODS[Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Bangkok', hour: '2-digit', hourCycle: 'h23' }).format(now)) % 3];
 const src = (name) => new URL(`mascot/${name}.webp`, import.meta.url).href;
 export const mascotHtml = (now) => `<div class="mascot" data-mood="${mood(now)}" aria-hidden="true">${MOODS.map((m) => `<img class="m-${m}" src="${src(m)}" alt="" width="900" height="697" decoding="sync">`).join('')}</div>`;
+/** The same master, standing still, where there is a little room. */
+export const masterHtml = (now) => `<img class="master" src="${src(mood(now))}" alt="" width="900" height="697">`;
 /** Keeps the face right while the page stays open. */
 export const watchMood = () => setInterval(() => { const now = mood(); for (const el of document.querySelectorAll('.mascot')) if (el.dataset.mood !== now) el.dataset.mood = now; }, 5000);
 
