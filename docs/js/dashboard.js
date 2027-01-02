@@ -6,7 +6,7 @@ import { landingView, OSS, GITHUB } from './landing.js';
 import { orgsView, setupView, schoolSlug, limitToSchool, leaveSchool, schoolLink } from './orgs.js';
 import { studentProgress, badgesCard, reportsView } from './progress.js';
 import { libraryView, skillsView, needsAttentionCard, coverCard } from './library.js';
-import { dueThisWeekCard, bell, readingMenu, applyReading, typingView } from './aids.js';
+import { dueThisWeekCard, bell, readingMenu, applyReading, typingView, classWork } from './aids.js';
 import { calendarView, commonErrorsCard } from './teach.js';
 import { focusLogCard, loansView, rolloverCard, surveysCard, answerSurveyDialog, installSearch } from './term.js';
 import { pictureSignIn, pictureSetupCard, rememberBeforeSignOut, keepFresh } from './pictures.js';
@@ -34,6 +34,7 @@ import { guideWidget, helpRequestsCard } from './help.js';
 import { aiCornerWidget } from './aihelper.js';
 import { documentsCard, documentEditor, documentStatus, studentDocuments, signView } from './sign.js';
 import { applyBrand } from './brand.js';
+import { classColour, classBanner, toolTile, greeting, callName, fillStudentDue, fillTeacherDue } from './home.js';
 import { makeZip } from './zip.js';
 import { pollCard, calendarCard, studentCalendar, nextSessionLine } from './live.js';
 import { lessonsCard, lessonEditor } from './lessons.js';
@@ -413,6 +414,8 @@ const schoolTag = (o) => o && h('span', { class: 'school-name' + (o.logo ? ' wit
 let homeOrg = null; // a teacher's or admin's own school/CCA, for the header
 
 function page(...content) {
+  // the link to the page you're on is marked, for the eye and for screen readers
+  const nav = (attrs, label) => h('a', { ...attrs, 'aria-current': (location.hash || '#') === attrs.href && 'page' }, label);
   return h(
     'div',
     {},
@@ -422,25 +425,29 @@ function page(...content) {
       h('a', { class: 'brand', href: '#' }, 'ClassCode'),
       schoolTag(school || homeOrg),
       me.guestUntil && h('span', { class: 'pill wait', title: 'This guest account and everything it makes are deleted when the trial ends' }, `🎟 Guest trial · ${hoursLeft(me.guestUntil)} h left`),
-      isAdminRole(me) && h('a', { class: 'navlink', href: '#' }, 'All classes'),
-      me.role === 'owner' && h('a', { class: 'navlink', href: '#/orgs' }, 'Schools & CCAs'),
-      me.role === 'owner' && h('a', { class: 'navlink', href: 'bingo', title: 'Number bingo: call numbers and make cards' }, 'Bingo'),
-      me.role === 'owner' && h('a', { class: 'navlink', href: 'party', title: 'Party games: draw and guess, and a quiz race' }, 'Party'),
-      isAdminRole(me) && h('a', { class: 'navlink', href: '#/admin' }, me.role === 'owner' ? 'Staff' : 'Manage teachers'),
-      me.role === 'admin' && me.orgId && h('a', { class: 'navlink', href: '#/school-settings' }, 'School settings'),
-      isAdminRole(me) && h('a', { class: 'navlink', href: '#/school' }, 'Dashboard'),
-      isAdminRole(me) && h('a', { class: 'navlink', href: '#/setup' }, 'Setup'),
-      isAdminRole(me) && h('a', { class: 'navlink', href: '#/safety' }, 'Safety'),
-      isAdminRole(me) && h('a', { class: 'navlink', href: '#/data-protection' }, 'Data protection'),
-      me.role !== 'student' && !me.guestUntil && h('a', { class: 'navlink', href: 'remote.html', title: 'Control a smartboard from this device' }, '📱 Remote'),
-      me.role === 'teacher' && !me.guestUntil && backend.learningClasses && h('a', { class: 'navlink', href: '#', title: 'Classes you joined as a student, e.g. a CCA', onclick: (ev) => (ev.preventDefault(), switchLearner(true)) }, '🎒 Learner view'),
+      h(
+        'nav',
+        { class: 'top-nav', 'aria-label': 'Main' },
+        isAdminRole(me) && nav({ class: 'navlink', href: '#' }, 'All classes'),
+        me.role === 'owner' && nav({ class: 'navlink', href: '#/orgs' }, 'Schools & CCAs'),
+        me.role === 'owner' && h('a', { class: 'navlink', href: 'bingo', title: 'Number bingo: call numbers and make cards' }, 'Bingo'),
+        me.role === 'owner' && h('a', { class: 'navlink', href: 'party', title: 'Party games: draw and guess, and a quiz race' }, 'Party'),
+        isAdminRole(me) && nav({ class: 'navlink', href: '#/admin' }, me.role === 'owner' ? 'Staff' : 'Manage teachers'),
+        me.role === 'admin' && me.orgId && nav({ class: 'navlink', href: '#/school-settings' }, 'School settings'),
+        isAdminRole(me) && nav({ class: 'navlink', href: '#/school' }, 'Dashboard'),
+        isAdminRole(me) && nav({ class: 'navlink', href: '#/setup' }, 'Setup'),
+        isAdminRole(me) && nav({ class: 'navlink', href: '#/safety' }, 'Safety'),
+        isAdminRole(me) && nav({ class: 'navlink', href: '#/data-protection' }, 'Data protection'),
+        me.role !== 'student' && !me.guestUntil && h('a', { class: 'navlink', href: 'remote.html', title: 'Control a smartboard from this device' }, '📱 Remote'),
+        me.role === 'teacher' && !me.guestUntil && backend.learningClasses && h('a', { class: 'navlink', href: '#', title: 'Classes you joined as a student, e.g. a CCA', onclick: (ev) => (ev.preventDefault(), switchLearner(true)) }, '🎒 Learner view'),
+      ),
       me.asTeacher && h('span', { class: 'pill learner-pill', title: 'You are seeing the classes you joined as a student' }, '🎒 Learner view'),
       me.asTeacher && h('button', { class: 'btn small', onclick: () => switchLearner(false) }, '↩ Back to teaching'),
       h('span', { class: 'spacer' }),
       h('button', { class: 'btn small', title: 'Search (Ctrl+K)', 'aria-label': 'Search', onclick: () => openSearch() }, '🔍'),
       readingMenu(),
       bell({ backend, me }),
-      h('a', { class: 'muted me-link', href: '#/settings', title: 'Settings: picture, name, password and details' }, headAvatar(me), `${me.displayName} · ${ROLE_NAME[(me.asTeacher || me).role] || me.role}`, h('span', { class: 'me-gear', 'aria-label': 'Settings' }, ' ⚙')),
+      h('a', { class: 'muted me-link', href: '#/settings', title: 'Settings: picture, name, password and details' }, headAvatar(me), h('span', { class: 'me-name' }, `${me.displayName} · ${ROLE_NAME[(me.asTeacher || me).role] || me.role}`), h('span', { class: 'me-gear', 'aria-label': 'Settings' }, ' ⚙')),
       h(
         'button',
         {
@@ -477,12 +484,12 @@ function page(...content) {
 
 // --------------------------------------------------------------- student --
 
-// each class gets its own colour on the student's home page, in the order the classes are listed
-const CLASS_COLOURS = ['#2563eb', '#0f766e', '#c2410c', '#7c3aed', '#be185d', '#15803d', '#b45309', '#0369a1'];
-const monogram = (name = '') => {
-  const words = String(name).trim().split(/\s+/).filter(Boolean);
-  return (words.length > 1 ? words[0][0] + words[1][0] : (words[0] || '?').slice(0, 2)).toUpperCase();
-};
+// the top of both home pages: a greeting and the date
+function homeHello() {
+  const first = callName(me.displayName);
+  return h('div', { class: 'home-hello' }, h('h2', {}, `${greeting(new Date().getHours())}${first ? `, ${first}` : ''}`), h('p', { class: 'muted small' }, new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })));
+}
+const homePage = (...content) => page(h('div', { class: 'home' }, content));
 
 function studentHome() {
   const list = h('div', { class: 'grid' });
@@ -490,20 +497,20 @@ function studentHome() {
   const err = errorBox();
   const input = h('input', { name: 'code', placeholder: 'Class code', required: true, autocomplete: 'off', autocapitalize: 'characters', class: 'code-input' });
 
-  const familyBtn = h('a', { class: 'btn small', href: '#/family', hidden: true, title: 'A private page for your parents or carers' }, '👪 Family view');
+  const familyBtn = toolTile('👪', 'Family view', { href: '#/family', hidden: true, title: 'A private page for your parents or carers' });
   const dailyWrap = h('div', {});
   const streakWrap = h('div', {});
   const gameWrap = h('div', {});
   const picWrap = h('div', {});
-  const typingBtn = h('a', { class: 'btn small', href: '#/typing', hidden: true, title: 'Practise typing real code' }, '⌨ Typing');
-  const calBtn = h('a', { class: 'btn small', href: '#/calendar', hidden: true, title: 'Everything due, month by month' }, '🗓 Calendar');
-  const todoBtn = h('a', { class: 'btn small', href: '#/todo', hidden: true, title: 'Work to do, missing and done, in every class' }, '📋 To-do');
-  const labsBtn = h('a', { class: 'btn small', href: '#/labs', hidden: true, title: 'Hands-on computer science labs' }, '🧪 CS labs');
-  const revisionBtn = h('a', { class: 'btn small', href: '#/revision', hidden: true, title: 'Plan revision before your exams, a little each day' }, '🗓 Revision plan');
-  const puzzlesBtn = h('a', { class: 'btn small', href: '#/puzzles', hidden: true, title: 'A new coding puzzle every day of the month' }, '🧩 Puzzle calendar');
-  const reviewBtn = h('a', { class: 'btn small', href: '#/review', hidden: true, title: 'Practise the quiz questions you got wrong, a little each day' }, '🔁 Review');
-  const errorsBtn = h('a', { class: 'btn small', href: '#/my-errors', hidden: true, title: 'The errors you met and how you fix them' }, '📓 My errors');
-  const portfolioBtn = h('a', { class: 'btn small', href: '#/portfolio', hidden: true, title: 'Everything you have made and earned, ready to print' }, '🗂 My portfolio');
+  const typingBtn = toolTile('⌨️', 'Typing', { href: '#/typing', hidden: true, title: 'Practise typing real code' });
+  const calBtn = toolTile('🗓', 'Calendar', { href: '#/calendar', hidden: true, title: 'Everything due, month by month' });
+  const todoBtn = toolTile('📋', 'To-do', { href: '#/todo', hidden: true, title: 'Work to do, missing and done, in every class' });
+  const labsBtn = toolTile('🧪', 'CS labs', { href: '#/labs', hidden: true, title: 'Hands-on computer science labs' });
+  const revisionBtn = toolTile('🗓', 'Revision plan', { href: '#/revision', hidden: true, title: 'Plan revision before your exams, a little each day' });
+  const puzzlesBtn = toolTile('🧩', 'Puzzle calendar', { href: '#/puzzles', hidden: true, title: 'A new coding puzzle every day of the month' });
+  const reviewBtn = toolTile('🔁', 'Review', { href: '#/review', hidden: true, title: 'Practise the quiz questions you got wrong, a little each day' });
+  const errorsBtn = toolTile('📓', 'My errors', { href: '#/my-errors', hidden: true, title: 'The errors you met and how you fix them' });
+  const portfolioBtn = toolTile('🗂', 'My portfolio', { href: '#/portfolio', hidden: true, title: 'Everything you have made and earned, ready to print' });
   const load = async () => {
     const everything = await backend.listClasses();
     const classes = everything.filter((c) => !c.archivedAt);
@@ -551,13 +558,17 @@ function studentHome() {
         ]);
       }),
     );
+    // what's due in each class goes on its card as soon as it is known
+    const dueBoxes = new Map(classes.map((c) => [c.id, h('div', { class: 'cl-due-box' })]));
+    classWork(backend, me.id).then((all) => all.forEach(({ c, work }) => dueBoxes.has(c.id) && fillStudentDue(dueBoxes.get(c.id), c, work)), () => {});
     list.replaceChildren(
       ...(classes.length
         ? classes.map((c, i) =>
             h(
               'div',
-              { class: 'card st-class', style: `--cls:${CLASS_COLOURS[i % CLASS_COLOURS.length]}` },
-              h('div', { class: 'st-class-head' }, h('span', { class: 'st-mono', 'aria-hidden': 'true' }, monogram(c.name)), h('div', {}, h('h3', {}, c.name), h('p', { class: 'muted small' }, c.teacherName))),
+              { class: 'card st-class cl-card', style: `--cls:${classColour(i)}` },
+              classBanner({ name: c.name, sub: c.teacherName, href: workspaceUrl(c.workspaceId), title: 'Open workspace' }),
+              dueBoxes.get(c.id),
               holidayToday(c.holidays) ? h('p', { class: 'holiday-line small' }, `🏖 Today is a holiday: ${holidayToday(c.holidays).name || 'school holiday'}`) : '',
               nextSessionLine(c.sessions),
               spotlightLine(c.spot),
@@ -649,17 +660,10 @@ function studentHome() {
   form.classList.add('st-join');
 
   load().catch((e) => showError(err, e));
-  const hour = new Date().getHours();
-  const first = (me.displayName || '').trim().split(/\s+/)[0];
-  return page(
-    h(
-      'div',
-      { class: 'st-head' },
-      h('div', {}, h('h2', {}, `${hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening'}${first ? `, ${first}` : ''}`), h('p', { class: 'muted small' }, new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' }))),
-      form,
-    ),
+  return homePage(
+    h('div', { class: 'st-head' }, homeHello(), form),
     err,
-    h('nav', { class: 'st-tools', 'aria-label': 'My tools' }, puzzlesBtn, todoBtn, calBtn, reviewBtn, revisionBtn, labsBtn, errorsBtn, typingBtn, portfolioBtn, familyBtn),
+    h('nav', { class: 'tool-row', 'aria-label': 'My tools' }, puzzlesBtn, todoBtn, calBtn, reviewBtn, revisionBtn, labsBtn, errorsBtn, typingBtn, portfolioBtn, familyBtn),
     gameWrap,
     h(
       'div',
@@ -709,14 +713,20 @@ function teacherHome() {
   const search = isAdmin && h('input', { type: 'search', placeholder: 'Search classes or teachers', class: 'class-search', autocomplete: 'off' });
   let classes = [];
 
-  const card = (c) =>
-    h(
-      'a',
-      { class: 'card link', href: `#/class/${c.id}` },
-      h('h3', {}, c.name),
-      h('p', { class: 'muted' }, `${c.studentCount} student${c.studentCount === 1 ? '' : 's'}`, c.coTeacher ? ` · co-teaching with ${c.teacherName}` : c.mine === false && !isAdmin ? ` · ${c.teacherName}` : ''),
-      c.archivedAt ? h('p', { class: 'small muted' }, '📦 Archived') : h('p', {}, 'Join code ', h('code', { class: 'code' }, c.joinCode)),
+  // each class keeps its colour while you search, and its due box while the list is redrawn
+  const colours = new Map();
+  const dueBoxes = new Map();
+  const card = (c) => {
+    if (!dueBoxes.has(c.id)) dueBoxes.set(c.id, h('div', { class: 'cl-due-box' }));
+    const people = `${c.studentCount} student${c.studentCount === 1 ? '' : 's'}${c.coTeacher ? ` · co-teaching with ${c.teacherName}` : c.mine === false && !isAdmin ? ` · ${c.teacherName}` : ''}`;
+    return h(
+      'div',
+      { class: 'card link cl-card' + (c.archivedAt ? ' past' : ''), style: `--cls:${colours.get(c.id)}` },
+      classBanner({ name: c.name, sub: people, href: `#/class/${c.id}` }),
+      !c.archivedAt && dueBoxes.get(c.id),
+      h('p', { class: 'cl-foot small muted' }, c.archivedAt ? '📦 Archived' : ['Join code ', h('code', { class: 'code' }, c.joinCode)]),
     );
+  };
 
   // archived classes (past terms) go in a fold at the bottom
   const pastFold = (past) =>
@@ -753,7 +763,9 @@ function teacherHome() {
   const guide = h('div', {});
   const load = async () => {
     classes = await backend.listClasses();
+    classes.forEach((c, i) => colours.set(c.id, classColour(i)));
     draw();
+    classWork(backend, me.id).then((all) => all.forEach(({ c, work }) => dueBoxes.has(c.id) && fillTeacherDue(dueBoxes.get(c.id), c, work)), () => {});
     if (!guide.firstChild && !tryDemo && classes.filter((c) => c.mine !== false).length < 3) guide.replaceChildren(teacherGuideCard({ backend, classes }));
   };
   if (search) search.oninput = draw;
@@ -778,7 +790,7 @@ function teacherHome() {
   const form = h(
     'form',
     {
-      class: 'row join',
+      class: isAdmin ? 'row join new-class' : 'row join st-join',
       onsubmit: async (ev) => {
         ev.preventDefault();
         err.hidden = true;
@@ -799,14 +811,23 @@ function teacherHome() {
   const aiCorner = featureOn(org?.features, 'aihelper') && typeof backend.aiHelper === 'function' ? aiCornerWidget({ backend }) : '';
 
   load().catch((e) => showError(err, e));
-  return page(
-    h('div', { class: 'row spread' }, h('h2', {}, isAdmin ? 'All classes' : 'My classes'), h('div', { class: 'row' }, h('a', { class: 'btn small', href: '#/labs', 'data-feature': 'cslabs', title: 'Hands-on computer science labs' }, '🧪 CS labs'), h('a', { class: 'btn small', href: '#/compare', 'data-feature': 'compareclasses', title: 'The same numbers side by side for your classes' }, '📊 Compare'), h('a', { class: 'btn small', href: '#/to-review', 'data-feature': 'toreview', title: 'Work waiting to be marked or returned, in all your classes' }, '📥 To review'), me.orgId && h('a', { class: 'btn small', href: '#/departments', 'data-feature': 'departments', title: "Your department's classes and shared links" }, '🧑‍🤝‍🧑 Department'), search)),
+  return homePage(
+    h('div', { class: 'st-head' }, homeHello(), !isAdmin && form),
+    h(
+      'nav',
+      { class: 'tool-row', 'aria-label': 'My tools' },
+      toolTile('🧪', 'CS labs', { href: '#/labs', 'data-feature': 'cslabs', title: 'Hands-on computer science labs' }),
+      toolTile('📊', 'Compare', { href: '#/compare', 'data-feature': 'compareclasses', title: 'The same numbers side by side for your classes' }),
+      toolTile('📥', 'To review', { href: '#/to-review', 'data-feature': 'toreview', title: 'Work waiting to be marked or returned, in all your classes' }),
+      me.orgId && toolTile('🧑‍🤝‍🧑', 'Department', { href: '#/departments', 'data-feature': 'departments', title: "Your department's classes and shared links" }),
+    ),
     termLine,
     (me.orgId || (isAdmin && school)) && kitSlotFrom('./schooltools.js', 'staffnotices', (m) => m.staffNoticesCard({ backend, orgId: me.orgId || school?.id || null, isAdmin })),
     guide,
     isAdmin && h('p', { class: 'muted' }, me.role === 'owner' ? (school ? `As the owner you can manage every class at ${school.name}.` : 'As the owner you can open and manage every class at every school and CCA.') : 'As an admin you can open and manage every class in your school or CCA.'),
-    form,
+    isAdmin && form,
     err,
+    h('div', { class: 'row spread home-sec' }, h('h3', { class: 'st-sec' }, isAdmin ? 'All classes' : 'My classes'), search),
     list,
     aiCorner,
   );

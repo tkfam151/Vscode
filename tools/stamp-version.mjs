@@ -10,7 +10,7 @@ import path from 'node:path';
 
 const docs = path.resolve(new URL('../docs', import.meta.url).pathname);
 const jsFiles = fs.readdirSync(path.join(docs, 'js')).filter((f) => f.endsWith('.js')).sort();
-const hashed = [...jsFiles.map((f) => `js/${f}`), 'config.js', 'style.css', 'logo.png', 'favicon.png'].filter((f) => fs.existsSync(path.join(docs, f)));
+const hashed = [...jsFiles.map((f) => `js/${f}`), 'config.js', 'style.css', 'dashboard.css', 'logo.png', 'favicon.png'].filter((f) => fs.existsSync(path.join(docs, f)));
 const hash = crypto.createHash('sha256');
 for (const f of hashed) hash.update(f).update(fs.readFileSync(path.join(docs, f)));
 const v = hash.digest('hex').slice(0, 10);
@@ -48,7 +48,7 @@ for (const page of fs.readdirSync(docs).filter((f) => f.endsWith('.html'))) {
   let html = fs.readFileSync(file, 'utf8');
   html = html.replace(/<script type="importmap" id="cc-version">.*?<\/script>\n?/s, '');
   html = html.replace(/<!-- cc-preload -->.*?<!-- \/cc-preload -->\n?/s, '');
-  html = html.replace(/href="style\.css(\?v=[^"]*)?"/g, `href="style.css?v=${v}"`);
+  html = html.replace(/href="(style|dashboard)\.css(\?v=[^"]*)?"/g, (m, name) => `href="${name}.css?v=${v}"`);
   html = html.replace(/src="js\/([\w-]+\.js)(\?v=[^"]*)?"/g, (m, name) => `src="js/${name}?v=${v}"`);
   // the import map must come before the first module script
   const at = html.indexOf('<script type="module"');

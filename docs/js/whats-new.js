@@ -4,6 +4,7 @@ import { h } from './assignments.js';
 
 /** [date, icon, name, what it does, link]. Newest first. */
 export const NEWS = [
+  ['2027-01-02', '🎨', 'A new look for your home page', 'Each class has its own coloured card that shows what is due next, with your tools in one row. Everything is still there.', '#/'],
   ['2026-12-27', '🔁', 'while loops', 'In the loops lab: loops that run until something changes, and break.', '#/labs/loops'],
   ['2026-12-27', '🧷', 'order and align-self', 'In the CSS layout lab: move one flex box along the row or line it up on its own.', '#/labs/layout'],
   ['2026-12-27', '🗃', 'GROUP BY and HAVING', 'In the SQL joins lab: rows gathered into groups with COUNT, SUM and AVG.', '#/labs/joins'],
