@@ -4,6 +4,7 @@
 // This keeps people out of the page; like every file on the site, its code can still be read by its address.
 import { backend, demoMode } from '../js/backend.js';
 import { PAGE } from './page.js';
+import { fromHome } from './full.js';
 
 const leave = () => location.replace('/');
 
@@ -13,6 +14,11 @@ addEventListener('storage', (e) => { if (e.key === null || (/^sb-.*-auth-token$/
 
 // "Try the demo" has a pretend owner anyone can be, so it doesn't count. No answer counts as no.
 const slow = new Promise((no) => setTimeout(no, 15000, null));
+/** Someone is signed in, though ClassCode couldn't say who: no internet just now, so no form. */
+const signedIn = async () => !!(await backend.deviceSession?.().catch(() => null));
 const me = demoMode ? null : await Promise.race([backend.init().catch(() => null), slow]);
-if (me?.role === 'owner') await import(PAGE === 'guide' ? './guidepage.js' : PAGE === 'all' && /^#(kitchen|ready)-/.test(location.hash) ? './board.js' : './pos.js');
+const open = () => import(PAGE === 'guide' ? './guidepage.js' : PAGE === 'all' && /^#(kitchen|ready)-/.test(location.hash) ? './board.js' : './pos.js');
+if (me?.role === 'owner') await open();
+// an app of its own, and nobody is signed in there yet (appdoor.js). Anyone but an owner still goes to classcode.net.
+else if (!me && !demoMode && fromHome() && !(await signedIn())) (await import('./appdoor.js')).appDoor((user) => (user?.role === 'owner' ? open() : leave()));
 else leave();

@@ -484,7 +484,10 @@ test('owners only: the check comes first, and the bare page shows nothing of the
   }
   const gate = read('gate.js');
   assert.match(gate, /demoMode \? null/);
-  assert.match(gate, /role === 'owner'\) await import\(PAGE === 'guide' \? '\.\/guidepage\.js' : PAGE === 'all' && \/\^#\(kitchen\|ready\)-\/\.test\(location\.hash\) \? '\.\/board\.js' : '\.\/pos\.js'\);\nelse leave\(\);/);
+  assert.match(gate, /const open = \(\) => import\(PAGE === 'guide' \? '\.\/guidepage\.js' : PAGE === 'all' && \/\^#\(kitchen\|ready\)-\/\.test\(location\.hash\) \? '\.\/board\.js' : '\.\/pos\.js'\);\nif \(me\?\.role === 'owner'\) await open\(\);/);
+  // opened as an app with nobody signed in: ClassCode's own sign-in, and still only an owner gets in
+  assert.match(gate, /else if \(!me && !demoMode && fromHome\(\) && !\(await signedIn\(\)\)\) .*\(user\) => \(user\?\.role === 'owner' \? open\(\) : leave\(\)\)\);\nelse leave\(\);\n$/);
+  assert.equal(gate.match(/open\(\)/g).length, 2);
 });
 
 test("the page's own styles leave the ticket alone: it prints the same, in black on white", () => {

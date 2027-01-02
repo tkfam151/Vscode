@@ -98,7 +98,7 @@ function draw() {
   const paper = kind === 'kitchen' && !call && !lost && state?.paper === 'low';
   $('call').hidden = !(call || lost || paper);
   $('call').className = call ? 'ring' : '';
-  const banner = call ? `${ICONS.bell}<span>${w('k_call')}</span><button data-do="coming" data-v="${esc(call.id)}">${w('k_coming')}</button>` : lost ? w(state ? 'k_lost' : 'k_wait') : paper ? `<i class="sg">${signSvg({ k: 'roll' })}</i>${w('rollLow')}` : '';
+  const banner = call ? `${ICONS[call.why === 'left' ? 'shut' : 'bell']}<span>${w(call.why === 'left' ? 'k_left' : 'k_call')}</span><button data-do="coming" data-v="${esc(call.id)}">${w('k_coming')}</button>` : lost ? w(state ? 'k_lost' : 'k_wait') : paper ? `<i class="sg">${signSvg({ k: 'roll' })}</i>${w('rollLow')}` : '';
   if ($('call').innerHTML !== banner) $('call').innerHTML = banner;
   if (!state) return;
   (kind === 'ready' ? readyBoard : kitchen)(state.orders);
