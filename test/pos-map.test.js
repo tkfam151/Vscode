@@ -45,3 +45,13 @@ test('with a map customers pick a table on it; without one the plain numbers sta
   assert.match(placeMark({ table: 'A2' }), />A2</);
   assert.doesNotMatch(placeMark({ table: '<img src=x>' }), /<img/);
 });
+
+test('the customer sees only the part of the room that is used', async () => {
+  const { viewOf } = await import('../docs/pos/map.js');
+  for (const map of [fromCount(1), fromCount(8), fromCount(40), { tables: [table('1', 0, 0), table('2', 29, 17)], marks: [] }]) {
+    const v = viewOf(map);
+    for (const o of map.tables) assert.ok(o.x >= v.x && o.y >= v.y && o.x + o.w <= v.x + v.w && o.y + o.h <= v.y + v.h);
+    assert.ok(v.w / v.h > 1.29 && v.w / v.h < 2.61, `${v.w / v.h}`);
+  }
+  assert.ok(viewOf(fromCount(1)).w < ROOM.w / 2);
+});

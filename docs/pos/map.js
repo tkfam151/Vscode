@@ -77,13 +77,32 @@ function chairs({ kind, x, y, w, h, turn }) {
   if (kind === 'bar') return [bottom(many(w)), left(many(h)), top(many(w)), right(many(h))][turn];
   return w >= h ? top(many(w)) + bottom(many(w)) : left(many(h)) + right(many(h));
 }
-const place = (o) => `left:${((o.x / ROOM.w) * 100).toFixed(2)}%;top:${((o.y / ROOM.h) * 100).toFixed(2)}%;width:${((o.w / ROOM.w) * 100).toFixed(2)}%;height:${((o.h / ROOM.h) * 100).toFixed(2)}%`;
+const WHOLE = { x: 0, y: 0, ...ROOM };
+/** The part of the room that has anything in it, with a little around it, so the tables are as large as they can be. */
+export function viewOf(map) {
+  const all = [...map.tables, ...map.marks];
+  if (!all.length) return WHOLE;
+  const side = (from, size, least) => {
+    const a = Math.min(...all.map((o) => o[from])) - 1;
+    const b = Math.max(...all.map((o) => o[from] + o[size] + (size === 'h' && o.kind === 'here' ? 1.2 : 0))) + 1;
+    const more = Math.max(0, least - (b - a)) / 2;
+    return [a - more, b - a + more * 2];
+  };
+  let [x, w] = side('x', 'w', 12);
+  let [y, h] = side('y', 'h', 6);
+  // never a thin strip or a tower: it has to fit a screen
+  if (w / h > 2.6) { const to = w / 2.6; y -= (to - h) / 2; h = to; }
+  if (w / h < 1.3) { const to = h * 1.3; x -= (to - w) / 2; w = to; }
+  return { x, y, w, h };
+}
+const room = (view) => `style="--w:${+view.w.toFixed(2)};--h:${+view.h.toFixed(2)}"`;
+const place = (o, v = WHOLE) => `left:${(((o.x - v.x) / v.w) * 100).toFixed(2)}%;top:${(((o.y - v.y) / v.h) * 100).toFixed(2)}%;width:${((o.w / v.w) * 100).toFixed(2)}%;height:${((o.h / v.h) * 100).toFixed(2)}%`;
 const MARK_ICON = { here: 'pin', door: 'door', kitchen: 'pot', counter: 'cash' };
-const markHtml = (m, t, more = '') => `<div class="spotmark k-${m.kind} ${m.w > m.h * 1.4 ? 'lying' : ''}" style="${place(m)}" ${more}>${ICONS[MARK_ICON[m.kind]]}<small>${esc(t(`mk_${m.kind}`))}</small></div>`;
-const floor = (map) => `<svg viewBox="0 0 ${ROOM.w} ${ROOM.h}" aria-hidden="true"><g class="chairs">${map.tables.map(chairs).join('')}</g></svg>`;
+const markHtml = (m, t, more = '', v = WHOLE) => `<div class="spotmark k-${m.kind} ${m.w > m.h * 1.4 ? 'lying' : ''}" style="${place(m, v)}" ${more}>${ICONS[MARK_ICON[m.kind]]}<small>${esc(t(`mk_${m.kind}`))}</small></div>`;
+const floor = (map, v = WHOLE) => `<svg viewBox="${v.x} ${v.y} ${v.w} ${v.h}" aria-hidden="true"><g class="chairs">${map.tables.map(chairs).join('')}</g></svg>`;
 
 /** The map to pick from. `on` is the table that is picked. */
-export const mapHtml = ({ map, on, t }) => `<div class="room">${floor(map)}${map.marks.map((m) => markHtml(m, t)).join('')}${map.tables.map((x) => `<button class="desk k-${x.kind}" data-do="place" data-v="${esc(x.name)}" style="${place(x)}" aria-pressed="${on === x.name}" aria-label="${esc(t('tableIs')(x.name))}"><b class="num">${esc(x.name)}</b></button>`).join('')}</div>`;
+export const mapHtml = ({ map, on, t, view = viewOf(map) }) => `<div class="room" ${room(view)}>${floor(map, view)}${map.marks.map((m) => markHtml(m, t, '', view)).join('')}${map.tables.map((x) => `<button class="desk k-${x.kind}" data-do="place" data-v="${esc(x.name)}" style="${place(x, view)}" aria-pressed="${on === x.name}" aria-label="${esc(t('tableIs')(x.name))}"><b class="num">${esc(x.name)}</b></button>`).join('')}</div>`;
 
 /** The Admin tab's drawing board. `save(map)` keeps it. */
 export function mapSide({ S, $, w, sound, toast, draw, save }) {
