@@ -5,7 +5,7 @@ import { esc } from './menu.js';
 import { qr } from './qr.js';
 import { joinRoom } from './room.js';
 import { newCode, isRoom } from './lock.js';
-import { STAFF } from './page.js';
+import { HOME, STAFF } from './page.js';
 
 export const KINDS = ['staff', 'kitchen', 'ready'];
 const BEAT = 15000;
@@ -78,7 +78,7 @@ export function machineRoom({ S, low, saveOrders, saveSettings, changed, coming,
   };
 }
 
-const address = (kind, code) => (kind === 'staff' ? `${location.origin}${STAFF}#desk-${code}` : `${location.origin}/pos/#${kind}-${code}`);
+const address = (kind, code) => (kind === 'staff' ? `${location.origin}${STAFF}#desk-${code}` : `${location.origin}${HOME}#${kind}-${code}`);
 /** Staff, Screens: the two codes to scan, and the kitchen's times. */
 export function screensHtml({ S, w, here, oneOf, onOff, sure }) {
   const { room, late, prep, atOnce, wait } = S.set;

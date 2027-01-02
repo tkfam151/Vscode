@@ -6,6 +6,7 @@ import { signSvg } from './signs.js';
 import { baht, esc, sell } from './menu.js';
 import { dayKey } from './sales.js';
 import { mapSide } from './map.js';
+import { branchSide } from './branches.js';
 import { dropDays, dropOrders, dropPerson, hasCode, loadCalls, loadDays, loadTeam, orderId, putPerson, saveMenu } from './store.js';
 
 export const MAX_TEAM = 40;
@@ -55,8 +56,9 @@ export function teamSide({ S, $, w, lang, sound, toast, draw, askCode, onMenu, o
       ${S.orders.length || past.length ? `<button class="danger wide" data-do="wipeAsk" ${count ? '' : 'disabled'}>${ICONS.bin}${w('wipeGo')(count)}</button>` : ''}</div>`;
   };
   const map = mapSide({ S, $, w, sound, toast, draw, save: (x) => saveSet({ map: x }) });
+  const branches = branchSide({ $, w, sound, toast, draw, askCode, sheet: (...a) => sheet(...a) });
   const html = () => (map.isOpen() ? map.html() : `${hasCode('boss') === 'none' ? `<div class="panel starter2">${ICONS.alert}<p><b>${w('startCode')}</b><small>${w('startCode2')}</small></p><button class="go small" data-do="newBoss">${w('startGo')}</button></div>` : ''}
-    <div class="setup"><div>${people()}${map.panel()}${calls()}</div><div>${wipe()}${hasCode('boss') === 'none' ? '' : `<button class="plain wide" data-do="newBoss">${w('newBoss')}</button>`}</div></div>`);
+    <div class="setup"><div>${people()}${map.panel()}${calls()}</div><div>${branches.panel()}${wipe()}${hasCode('boss') === 'none' ? '' : `<button class="plain wide" data-do="newBoss">${w('newBoss')}</button>`}</div></div>`);
 
   const sheet = (name, body) => { $('sheet').className = `sheet code ${name}`; $('sheet').innerHTML = `<button class="x" data-do="close" aria-label="${w('cancel')}">×</button>${body}`; if (!$('sheet').open) $('sheet').showModal(); };
   function drawPerson() {
@@ -94,6 +96,7 @@ export function teamSide({ S, $, w, lang, sound, toast, draw, askCode, onMenu, o
     personCode: () => askCode('new', 'person', { person }),
     personDrop: () => { if (sure !== person.id) { sure = person.id; return drawPerson(); } sure = ''; dropPerson(person.id); $('sheet').close(); draw(); toast(w('teamGone')); },
     ...map.DO,
+    ...branches.DO,
     newBoss: () => askCode('new', 'boss'),
     pickOrder: (v) => { picked = picked.includes(v) ? picked.filter((x) => x !== v) : [...picked, v]; draw(); },
     pickDay: (v) => { days = days.includes(v) ? days.filter((x) => x !== v) : [...days, v]; draw(); },
@@ -113,9 +116,12 @@ export function teamSide({ S, $, w, lang, sound, toast, draw, askCode, onMenu, o
     inside: () => inside,
     enter: () => { inside = true; },
     typed: (el) => map.typed(el),
-    leave: () => { inside = false; map.close(); picked = []; days = []; sure = ''; person = null; },
+    input: (el) => inside && branches.input(el),
+    closed: () => branches.closed(),
+    leave: () => { inside = false; map.close(); branches.close(); picked = []; days = []; sure = ''; person = null; },
     /** The name was typed. True when the form was this one. */
     submit: async (e) => {
+      if (inside && branches.submit(e)) return;
       if (e.target.id !== 'personform' || !inside || !person) return;
       const name = new FormData(e.target).get('name').trim().replace(/\s+/g, ' ');
       const other = loadTeam().some((x) => x.id !== person.id && x.name.toLowerCase() === name.toLowerCase());

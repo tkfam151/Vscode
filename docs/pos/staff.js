@@ -12,7 +12,7 @@ import { canFull, fromHome, goFull, isFull, leaveFull } from './full.js';
 import { byHand, canInstall, install } from './app.js';
 import { printTicket, connectUsb, findUsb } from './print.js';
 import { BRANDS, brandById, canWay, canAskNetwork, cleanHost, deviceKind } from './printers.js';
-import { saveMenu, saveSettings, saveOrders, loadDays, savePay, STARTER, hasCode, setCode, checkCode, checkStaff, clearCode, codeWait, loadTeam, taken, saveDesk, loadOpening, saveOpening } from './store.js';
+import { shopName, saveMenu, saveSettings, saveOrders, loadDays, savePay, STARTER, hasCode, setCode, checkCode, checkStaff, clearCode, codeWait, loadTeam, taken, saveDesk, loadOpening, saveOpening } from './store.js';
 import { pad } from './member.js';
 import { link, waiting } from './link.js';
 import { adminSide } from './admin.js';
@@ -152,7 +152,7 @@ export function staffSide({ S, $, sound, toast, paper, go, send, screens, lowPap
     if (wait || code.waited) $('sheet').querySelector('.bad').textContent = wait ? w('codeWait')(wait) : '';
     code.waited = wait > 0;
   }, 1000);
-  $('sheet').addEventListener('close', () => { code = null; edit = null; sure = ''; });
+  $('sheet').addEventListener('close', () => { team.closed(); code = null; edit = null; sure = ''; });
 
   // ---- before the shop opens ----
   let openUp = false;
@@ -161,12 +161,13 @@ export function staffSide({ S, $, sound, toast, paper, go, send, screens, lowPap
   // ---- the tabs ----
   function draw() {
     if (!S.staff) return;
+    const shop = shopName();
     const tabs = TABS;
     const call = remote()?.call;
     const lost = away && !!remote()?.heard && remote().lost();
     const list = S.orders.filter((o) => o.state === 'wait').length;
     $('staff').lang = lang();
-    $('staff').innerHTML = `<div class="stafftop"><p class="house"><img src="logo-mark.png" alt="" width="300" height="300"><b>MENDOWA</b></p><nav class="tabs">${tabs.map((k) => `<button data-do="tab" data-v="${k}" aria-current="${k === tab}">${ICONS[TAB_ICON[k]]}<span>${w(k)}</span>${k === 'orders' && list ? `<i class="num">${list}</i>` : ''}</button>`).join('')}</nav><div class="slang" role="group" aria-label="Language">${[['en', 'EN'], ['th', 'ไทย']].map(([k, name]) => `<button data-do="staffLang" data-v="${k}" lang="${k}" aria-pressed="${k === lang()}">${name}</button>`).join('')}</div><button class="go small" data-do="lock">${w('lock')}</button></div>
+    $('staff').innerHTML = `<div class="stafftop"><p class="house"><img src="logo-mark.png" alt="" width="300" height="300"><b>MENDOWA${shop ? `<small>${esc(shop)}</small>` : ''}</b></p><nav class="tabs">${tabs.map((k) => `<button data-do="tab" data-v="${k}" aria-current="${k === tab}">${ICONS[TAB_ICON[k]]}<span>${w(k)}</span>${k === 'orders' && list ? `<i class="num">${list}</i>` : ''}</button>`).join('')}</nav><div class="slang" role="group" aria-label="Language">${[['en', 'EN'], ['th', 'ไทย']].map(([k, name]) => `<button data-do="staffLang" data-v="${k}" lang="${k}" aria-pressed="${k === lang()}">${name}</button>`).join('')}</div><button class="go small" data-do="lock">${w('lock')}</button></div>
       ${call ? `<p class="callbar" role="alert">${ICONS[call.why === 'left' ? 'shut' : 'bell']}<span>${w(call.why === 'left' ? 'k_left' : 'k_call')}</span><button data-do="coming">${w('k_coming')}</button></p>` : lost ? `<p class="callbar lost" role="alert">${w('k_lost')}</p>` : ''}${!away && isLow(S.set.roll) ? lowBar(w, true) : ''}${away ? '' : openingHtml({ list: opening(), ticks: ticksOf(loadOpening()), open: openUp, w: (k, n) => { const x = w(k); return typeof x === 'function' ? x(n) : x; } })}<div class="stafftab">${away && !remote()?.heard && tab !== 'kiosk' ? `<p class="empty">${w('k_wait')}</p>` : { kiosk: kioskTab, dishes, offers: offers.html, extras, orders, sales, screens: () => screensHtml({ S, w, here: screens.here, oneOf, onOff, sure: sure === 'room' }), printer, payment: admin.html, admin: team.html, settings }[tab]()}</div>`;
     // on a phone the tabs are one long row: keep the open one in view
     const nav = $('staff').querySelector('.tabs');
@@ -354,7 +355,7 @@ export function staffSide({ S, $, sound, toast, paper, go, send, screens, lowPap
     e.preventDefault();
     if (e.target.id === 'codeform') return code && !code.busy && tryCode($('code').value);
     if (e.target.id === 'printerform') return connect();
-    if (e.target.id === 'personform') return team.submit(e);
+    if (['personform', 'branchform', 'branchname'].includes(e.target.id)) return team.submit(e);
     if (!edit) return;
     typed();
     const price = Number(edit.x.price);
@@ -388,6 +389,7 @@ export function staffSide({ S, $, sound, toast, paper, go, send, screens, lowPap
     return c.toDataURL('image/jpeg', 0.8);
   }
   document.addEventListener('input', (e) => {
+    if (S.staff) team.input(e.target);
     if (e.target.id === 'host' && pick) pick.host = e.target.value;
     if (edit && ['dish', 'extra'].includes(edit.kind) && e.target.closest('#editor') && e.target.type !== 'file') { typed(); $('sheet').querySelector('.mini').outerHTML = mini(edit.x); }
   });

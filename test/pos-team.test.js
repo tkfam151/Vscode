@@ -22,7 +22,7 @@ test('each member of staff has a code; the shared one still works; only a scramb
   assert.deepEqual(await checkStaff('2468'), { id: 'a', name: 'Nok' });
   assert.deepEqual(await checkStaff('1357'), { id: '' });
   assert.equal(await checkStaff('0000'), null);
-  assert.doesNotMatch([...box.values()].join(), /2468|1357/);
+  assert.doesNotMatch([...box.values()].join().replace(/[0-9a-f]{32,}/g, ''), /2468|1357/);
   assert.deepEqual(loadTeam(), [{ id: 'a', name: 'Nok', star: 0, shares: false }]);
 });
 

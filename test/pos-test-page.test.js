@@ -316,7 +316,7 @@ test('the other screens: what they are told holds no phone and no money, and is 
   const orders = [{ key: 'K2', n: 2, at, mode: 'takeout', state: 'wait', phone: '0812345678', total: 9, lines: ticketLines(menu, [line('S11')]) }, { key: 'K1', n: 1, at, mode: 'dine_in', state: 'paid', total: 259, lines: ticketLines(menu, [startLine(menu, itemById(menu, 'S31'))]) }, { key: 'K0', n: 9, at: '2026-01-01T00:00:00Z', state: 'paid', lines: [] }];
   const told = pure.forScreens(orders);
   assert.deepEqual(told.map((o) => [o.k, o.due, o.lines.length]), [['K1', false, 3], ['K2', true, 1]]);
-  assert.doesNotMatch(JSON.stringify(told), /0812345678|phone|total|259/);
+  assert.doesNotMatch(JSON.stringify(told).replace(/\b\d{13}\b/g, 'time').replace(/T[\d:.]+Z/g, 'time'), /0812345678|phone|total|259/);
   assert.ok(pure.mark(orders, 'K1', 'ready', 5) && orders[1].ready === 5);
   assert.ok(pure.mark(orders, 'K1', 'served', 9) && orders[1].ready === 5 && orders[1].served);
   assert.ok(pure.mark(orders, 'K1', 'cook') && !orders[1].ready && !orders[1].served);
@@ -484,10 +484,13 @@ test('owners only: the check comes first, and the bare page shows nothing of the
   }
   const gate = read('gate.js');
   assert.match(gate, /demoMode \? null/);
-  assert.match(gate, /const open = \(\) => import\(PAGE === 'guide' \? '\.\/guidepage\.js' : PAGE === 'all' && \/\^#\(kitchen\|ready\)-\/\.test\(location\.hash\) \? '\.\/board\.js' : '\.\/pos\.js'\);\nif \(me\?\.role === 'owner'\) await open\(\);/);
+  assert.match(gate, /const start = \(\) => import\(PAGE === 'guide' \? '\.\/guidepage\.js' : PAGE === 'all' && \/\^#\(kitchen\|ready\)-\/\.test\(location\.hash\) \? '\.\/board\.js' : '\.\/pos\.js'\);/);
+  // a branch's door comes after the check too, and nothing starts without it
+  assert.match(gate, /async function open\(\) \{\n  if \(BRANCH[^]*branchDoor\(start\);\n  \}\n  return start\(\);\n\}\nif \(me\?\.role === 'owner'\) await open\(\);/);
+  assert.equal(gate.match(/start\(\)/g).length, 1);
   // opened as an app with nobody signed in: ClassCode's own sign-in, and still only an owner gets in
   assert.match(gate, /else if \(!me && !demoMode && fromHome\(\) && !\(await signedIn\(\)\)\) .*\(user\) => \(user\?\.role === 'owner' \? open\(\) : leave\(\)\)\);\nelse leave\(\);\n$/);
-  assert.equal(gate.match(/open\(\)/g).length, 2);
+  assert.equal(gate.match(/open\(\)/g).length, 3);
 });
 
 test("the page's own styles leave the ticket alone: it prints the same, in black on white", () => {

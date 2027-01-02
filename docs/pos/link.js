@@ -4,12 +4,16 @@
 // arrive, and each has a number of its own, so sending one twice counts once.
 import { backend } from '../js/backend.js';
 import { noteOf } from './asks.js';
+import { BRANCH } from './page.js';
 import { wasLinked, saveLinked } from './store.js';
 
 const EVERY = 30000;
 export const link = { pos: 'checking', crm: 'checking', at: 0, can: [], join: '', name: '' }; // 'yes' · 'no' not set up · 'away' can't be reached · 'checking'
 
+// Lumen POS and the CRM can't tell shops apart yet: a branch's orders would count as the first shop's. So a branch sends
+// nothing, and its page says so.
 const call = async (body) => {
+  if (BRANCH) throw Object.assign(new Error('branch'), { missing: true });
   if (!backend.mendowaLink) throw Object.assign(new Error('missing'), { missing: true });
   const slow = new Promise((_, no) => setTimeout(no, 20000, new Error('slow')));
   return Promise.race([backend.mendowaLink(body), slow]);
@@ -17,6 +21,7 @@ const call = async (body) => {
 
 /** Is it linked? A yes is kept for a minute, anything else for less, so waiting orders go soon after it's back. */
 export async function checkLink(fresh) {
+  if (BRANCH) return Object.assign(link, { pos: 'no', crm: 'no', at: Date.now() });
   if (!fresh && Date.now() - link.at < (link.pos === 'yes' ? 60000 : 25000)) return link;
   try {
     const r = await call({ action: 'status' });
@@ -58,7 +63,7 @@ export const waiting = (orders) => orders.filter((o) => o.key && !o.sent && !o.r
 export function sender({ orders, keep, changed }) {
   let busy = false;
   async function send() {
-    if (busy || !waiting(orders()).length) return;
+    if (BRANCH || busy || !waiting(orders()).length) return;
     busy = true;
     try {
       if ((await checkLink()).pos !== 'yes') return;
