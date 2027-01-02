@@ -44,3 +44,15 @@ test('the homepage has a title, description, address, and the same words as the 
   assert.ok(items.length);
   for (const words of [h1, lead, ...items.flatMap((m) => [m[1], m[2]])]) assert.ok(landing.includes(`'${words}'`), `not on the homepage any more: ${words}`);
 });
+
+test('the demo mode note is added by the page only in demo mode, so it is never the search description', () => {
+  assert.match(read('index.html'), /<div id="demo" class="demo-banner" hidden><\/div>/);
+  assert.doesNotMatch(read('index.html'), /Demo mode/i);
+  const js = read('js/dashboard.js');
+  const line = /if \(demoMode && !tryDemo\) banner\.append\(.*\);/.exec(js)[0];
+  const parts = [];
+  const run = (demoMode, tryDemo) => (parts.length = 0, new Function('demoMode', 'tryDemo', 'banner', 'h', line)(demoMode, tryDemo, { append: (...a) => parts.push(...a) }, (tag, attrs, text) => text), parts.join(''));
+  assert.equal(run(true, false), 'Demo mode: accounts and files are stored in this browser only. Add your Supabase details to config.js to use it with a class.');
+  assert.equal(run(false, false), '');
+  assert.equal(run(true, true), '');
+});
