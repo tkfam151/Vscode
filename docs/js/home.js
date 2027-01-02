@@ -156,7 +156,7 @@ export function sideMenu(groups, mine) {
   let open = false;
   const group = (title, links) => h('div', { class: 'side-group', role: 'group', 'aria-label': title || 'Main' }, title && h('p', { class: 'side-title', 'aria-hidden': 'true' }, title), links);
   const fold = h('div', { class: 'side-fold', id: 'sideClasses' }, mine.links);
-  const foldBtn = h('button', { type: 'button', class: 'side-link side-head', 'aria-expanded': 'true', 'aria-controls': 'sideClasses', onclick: () => foldBtn.setAttribute('aria-expanded', String(foldBtn.getAttribute('aria-expanded') !== 'true')) }, icon(mine.pic), h('span', { class: 'side-t' }, mine.title), icon('down'));
+  const foldBtn = h('button', { type: 'button', class: 'side-link side-fold-h', 'aria-expanded': 'true', 'aria-controls': 'sideClasses', onclick: () => foldBtn.setAttribute('aria-expanded', String(foldBtn.getAttribute('aria-expanded') !== 'true')) }, icon(mine.pic), h('span', { class: 'side-t' }, mine.title), icon('down'));
   const classes = h('div', { class: 'side-group', role: 'group', 'aria-label': mine.title, hidden: true }, foldBtn, fold);
   const shut = h('button', { type: 'button', class: 'side-x', 'aria-label': 'Close the menu', title: 'Close', onclick: () => close() }, icon('close'));
   const nav = h('nav', { class: 'side', id: 'sideMenu', 'aria-label': 'Main' }, shut, group('', groups[0].links), classes, groups.slice(1).map((g) => group(g.title, g.links)));
