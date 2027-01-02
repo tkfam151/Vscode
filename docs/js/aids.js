@@ -6,6 +6,7 @@
 // - ⌨ typing practice (#/typing): type real lines of code, with speed and accuracy
 
 import { h, kindIcon } from './assignments.js';
+import { daysUntil } from './home.js';
 import { featureOn } from './features.js';
 
 const DONE = new Set(['turned_in', 'returned', 'late']);
@@ -26,7 +27,7 @@ const ago = (t) => {
   return m < 60 ? `${Math.max(1, m)} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} d ago`;
 };
 const dueText = (d) => {
-  const days = Math.ceil((new Date(d) - Date.now()) / 86400000);
+  const days = daysUntil(d);
   const day = new Date(d).toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'short' });
   return days < 0 ? `overdue since ${day}` : days === 0 ? 'due today' : days === 1 ? 'due tomorrow' : `due ${day}`;
 };
@@ -34,7 +35,7 @@ const dueText = (d) => {
 // Every class's work, loaded once and shared for a short while by the bell and Due this week.
 let workCache = null;
 export function classWork(backend, who, fresh = false) {
-  if (!fresh && workCache && workCache.who === who && Date.now() - workCache.at < 60000) return workCache.p;
+  if (!fresh && workCache && workCache.who === who && workCache.list === backend.listClasses && Date.now() - workCache.at < 60000) return workCache.p;
   const p = backend.listClasses().then((all) =>
     Promise.all(
       all
@@ -47,7 +48,7 @@ export function classWork(backend, who, fresh = false) {
         })),
     ),
   );
-  workCache = { at: Date.now(), p, who };
+  workCache = { at: Date.now(), p, who, list: backend.listClasses }; // 🎒 Learner view lists other classes
   p.catch(() => (workCache = null));
   return p;
 }
@@ -69,9 +70,15 @@ export function dueThisWeekCard({ backend, me }) {
         h(
           'ul',
           { class: 'due-list' },
-          items.slice(0, 12).map(({ a, c }) =>
-            h('li', { class: new Date(a.dueAt) < Date.now() ? 'late' : '' }, h('a', { href: `#/assignment/${a.id}` }, `${kindIcon(a)} ${a.title}`), h('span', { class: 'muted small' }, ` · ${c.name} · ${dueText(a.dueAt)}`)),
-          ),
+          items.slice(0, 12).map(({ a, c }) => {
+            const d = new Date(a.dueAt);
+            return h(
+              'li',
+              { class: d < Date.now() ? 'late' : '' },
+              h('span', { class: 'due-day', 'aria-hidden': 'true' }, h('b', {}, String(d.getDate())), h('i', {}, d.toLocaleDateString('en-GB', { month: 'short' }))),
+              h('span', { class: 'due-what' }, h('a', { href: `#/assignment/${a.id}` }, `${kindIcon(a)} ${a.title}`), h('span', { class: 'muted small' }, `${c.name} · ${dueText(a.dueAt)}`)),
+            );
+          }),
         ),
       );
     })

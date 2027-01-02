@@ -1,6 +1,5 @@
-// ⚙ Settings, laid out like a phone's settings app: a sidebar with your profile and
-// sections (coloured icons), and grouped, rounded lists on the right. On a phone the
-// list comes first; tapping a row opens it, with "‹ Settings" to go back.
+// ⚙ Settings: one page of plain outlined cards, one under the other (profile, password,
+// account, help), so everything is in sight and nothing is behind a tap.
 // Your picture (photo or emoji), your name (staff only: a student's name is set by
 // their teacher or school, so it's greyed out), your password and your details.
 
@@ -21,10 +20,10 @@ function h(tag, attrs = {}, ...kids) {
   return e;
 }
 
-const status = () => h('p', { class: 'set-foot', role: 'status' });
+const status = () => h('p', { class: 'cs-msg', role: 'status' });
 const say = (box, text, bad = false) => {
   box.textContent = text;
-  box.className = `set-foot ${bad ? 'error' : 'ok-line'}`;
+  box.className = `cs-msg ${bad ? 'error' : 'ok-line'}`;
 };
 
 /** A round picture for someone: their photo, their emoji, or their first letter. */
@@ -62,35 +61,25 @@ async function squarePicture(file, size = 160) {
   }
 }
 
-// a coloured rounded square with an emoji, like the icons in a settings list
-const icon = (emoji, color) => h('span', { class: 'set-icon', style: `background:${color}` }, emoji);
-// one grouped, rounded list with an optional heading above and note below
-const group = (title, rows, note) => h('div', { class: 'set-group-wrap' }, title && h('p', { class: 'set-head' }, title), h('div', { class: 'set-group' }, rows), note && h('p', { class: 'set-foot' }, note));
-// a row: label on the left, something on the right
-const row = (label, right, extra = {}) => h('div', { class: `set-row ${extra.class || ''}` }, extra.icon, h('span', { class: 'set-label' }, label), h('span', { class: 'set-value' }, right));
-
-const SECTIONS = [
-  ['profile', '👤', '#007aff', 'Name & picture'],
-  ['password', '🔑', '#8e8e93', 'Password'],
-  ['details', '🪪', '#34c759', 'Account details'],
-  ['tour', '🧭', '#ff9500', 'Tour'],
-];
-const PANE_KEY = 'classcode_settings_pane';
+const note = (text) => h('p', { class: 'cs-note' }, text);
+/** One outlined card with its name on top. */
+const card = (title, ...kids) => h('section', { class: 'cs-card' }, h('h3', {}, title), ...kids);
+/** A fact about the account: what it is on the left, the answer on the right. */
+const row = (label, value) => h('div', { class: 'cs-row' }, h('span', {}, label), h('b', {}, value));
+/** Something to do: its name and what it does, with the button at the end. */
+const action = (title, text, button) => h('div', { class: 'cs-row cs-act' }, h('div', {}, h('b', {}, title), note(text)), button);
 
 export function settingsView({ backend, page, me, schoolName = '', onNameChange, onTutorial }) {
   const staff = ['teacher', 'admin', 'owner'].includes(me.role);
-  const wide = () => matchMedia('(min-width: 760px)').matches;
 
   // ---------------------------------------------------------- name & picture
   const picMsg = status();
-  const bigPic = h('div', { class: 'set-bigpic' });
-  const sidePic = h('span', {});
+  const bigPic = h('div', { class: 'cs-pic' });
   const file = h('input', { type: 'file', accept: 'image/*', hidden: true });
-  const uploadBtn = h('button', { class: 'set-link', type: 'button', onclick: () => file.click() }, '📷 Upload');
-  const removeBtn = h('button', { class: 'set-link danger', type: 'button' }, 'Remove');
+  const uploadBtn = h('button', { class: 'btn', type: 'button', onclick: () => file.click() }, 'Upload a photo');
+  const removeBtn = h('button', { class: 'btn danger', type: 'button' }, 'Remove');
   const showPic = () => {
-    bigPic.replaceChildren(avatarEl(me, 84));
-    sidePic.replaceChildren(avatarEl(me, 52));
+    bigPic.replaceChildren(avatarEl(me, 72));
     removeBtn.hidden = !me.avatar;
   };
   const savePic = async (value, text) => {
@@ -116,7 +105,7 @@ export function settingsView({ backend, page, me, schoolName = '', onNameChange,
   };
   removeBtn.onclick = () => savePic(null, '✓ Picture removed');
   showPic();
-  const picNote = h('span', {}, staff ? 'Students and colleagues see it next to your name.' : 'Your teacher and classmates may see it. Use a picture you are happy for your class to see.');
+  const picNote = h('span', { class: 'cs-note' }, staff ? 'Students and colleagues see it next to your name.' : 'Your teacher and classmates may see it. Use a picture you are happy for your class to see.');
   // students: a school can switch photo uploads off (emoji only)
   if (!staff) {
     uploadBtn.hidden = true;
@@ -130,7 +119,7 @@ export function settingsView({ backend, page, me, schoolName = '', onNameChange,
       .catch(() => (uploadBtn.hidden = false));
   }
 
-  const name = h('input', { class: 'set-input', value: me.displayName, maxlength: 60, autocomplete: 'name', disabled: !staff, 'aria-label': 'Name shown to others' });
+  const name = h('input', { value: me.displayName, maxlength: 60, autocomplete: 'name', disabled: !staff });
   const nameMsg = status();
   const nameForm = h(
     'form',
@@ -141,7 +130,6 @@ export function settingsView({ backend, page, me, schoolName = '', onNameChange,
         try {
           const v = await backend.setMyName(name.value);
           me.displayName = v;
-          sideName.textContent = v;
           onNameChange?.(v);
           say(nameMsg, '✓ Name saved');
         } catch (x) {
@@ -149,30 +137,32 @@ export function settingsView({ backend, page, me, schoolName = '', onNameChange,
         }
       },
     },
-    group('Name', [row('Name', name, { class: staff ? '' : 'locked-field' })], staff ? 'Students and colleagues see this name.' : '🔒 Your teacher or school sets your name. Ask your teacher if it is wrong.'),
-    staff && h('button', { class: 'set-button' }, 'Save name'),
+    h('label', {}, 'Name', name),
+    note(staff ? 'Students and colleagues see this name.' : '🔒 Your teacher or school sets your name. Ask your teacher if it is wrong.'),
+    staff && h('div', { class: 'cs-end' }, h('button', { class: 'btn primary' }, 'Save name')),
     nameMsg,
   );
 
-  const profilePane = h(
-    'div',
-    {},
-    h('div', { class: 'set-hero' }, bigPic, h('div', { class: 'set-hero-actions' }, uploadBtn, removeBtn, file)),
-    group(
-      'Picture',
-      [h('details', { class: 'emoji-fold set-row' }, h('summary', {}, '😀 Or pick an emoji'), h('div', { class: 'emoji-picks', role: 'group', 'aria-label': 'Emoji pictures' }, EMOJIS.map((e) => h('button', { type: 'button', class: 'emoji-pick', 'aria-label': `Use ${e} as my picture`, onclick: () => savePic(`emoji:${e}`, `✓ ${e} is your picture`) }, e))))],
-      picNote,
+  const profile = card(
+    'Profile',
+    h(
+      'div',
+      { class: 'cs-who' },
+      bigPic,
+      h('div', { class: 'cs-who-t' }, h('b', {}, 'Profile picture'), picNote),
+      h('div', { class: 'cs-acts' }, uploadBtn, removeBtn, file),
     ),
+    h('details', { class: 'cs-emoji' }, h('summary', {}, 'Or pick an emoji'), h('div', { class: 'cs-picks', role: 'group', 'aria-label': 'Emoji pictures' }, EMOJIS.map((e) => h('button', { type: 'button', class: 'emoji-pick', 'aria-label': `Use ${e} as my picture`, onclick: () => savePic(`emoji:${e}`, `✓ ${e} is your picture`) }, e)))),
     picMsg,
     nameForm,
   );
 
   // ---------------------------------------------------------------- password
-  const cur = h('input', { class: 'set-input', type: 'password', autocomplete: 'current-password', required: true, placeholder: 'Required', 'aria-label': 'Current password' });
-  const pw1 = h('input', { class: 'set-input', type: 'password', autocomplete: 'new-password', minlength: 8, required: true, placeholder: '8 or more characters', 'aria-label': 'New password' });
-  const pw2 = h('input', { class: 'set-input', type: 'password', autocomplete: 'new-password', minlength: 8, required: true, placeholder: 'Type it again', 'aria-label': 'New password again' });
+  const cur = h('input', { type: 'password', autocomplete: 'current-password', required: true });
+  const pw1 = h('input', { type: 'password', autocomplete: 'new-password', minlength: 8, required: true, placeholder: '8 or more characters' });
+  const pw2 = h('input', { type: 'password', autocomplete: 'new-password', minlength: 8, required: true });
   const pwMsg = status();
-  const passwordPane = h(
+  const password = h(
     'form',
     {
       onsubmit: async (e) => {
@@ -188,71 +178,24 @@ export function settingsView({ backend, page, me, schoolName = '', onNameChange,
         }
       },
     },
-    group('Change password', [row('Current', cur), row('New', pw1), row('Verify', pw2)], 'If you sign in with Google, Google looks after your password.'),
-    h('button', { class: 'set-button' }, 'Change password'),
+    h('label', {}, 'Current password', cur),
+    h('div', { class: 'cs-two' }, h('label', {}, 'New password', pw1), h('label', {}, 'New password again', pw2)),
+    note('If you sign in with Google, Google looks after your password.'),
+    h('div', { class: 'cs-end' }, h('button', { class: 'btn primary' }, 'Change password')),
     pwMsg,
   );
 
-  // ----------------------------------------------------------------- details
-  const detailsPane = h(
-    'div',
-    {},
-    group(
-      'Account',
-      [
-        row('Email', me.email || '–'),
-        row('Account', ROLE[me.role] || me.role),
-        schoolName && row('School', schoolName),
-        me.guestUntil && row('Guest until', new Date(me.guestUntil).toLocaleString()),
-      ],
-      'To change your email, ask your school admin.',
-    ),
-    group('Privacy', [h('a', { class: 'set-row set-nav', href: '#/my-data' }, icon('🔒', '#5856d6'), h('span', { class: 'set-label' }, 'My data & privacy'), h('span', { class: 'set-chev' }, '›'))], 'Everything ClassCode keeps about you, and how to download it.'),
+  // ------------------------------------------------- account details and help
+  const account = card(
+    'Account',
+    row('Email', me.email || '–'),
+    row('Account type', ROLE[me.role] || me.role),
+    schoolName && row('School', schoolName),
+    me.guestUntil && row('Guest until', new Date(me.guestUntil).toLocaleString()),
+    note('To change your email, ask your school admin.'),
+    action('My data & privacy', 'Everything ClassCode keeps about you, and how to download it.', h('a', { class: 'btn', href: '#/my-data', 'aria-label': 'Open My data & privacy' }, 'Open')),
   );
+  const help = card('Help', action('Tour', 'A short tour of the main buttons.', h('button', { class: 'btn', type: 'button', onclick: () => onTutorial?.() }, 'Show the tour again')));
 
-  // -------------------------------------------------------------------- tour
-  const tourPane = group('Help', [h('button', { class: 'set-row set-nav', type: 'button', onclick: () => onTutorial?.() }, icon('▶', '#ff9500'), h('span', { class: 'set-label' }, 'Show the tour again'), h('span', { class: 'set-chev' }, '›'))], 'A short tour of the main buttons.');
-
-  const panes = { profile: profilePane, password: passwordPane, details: detailsPane, tour: tourPane };
-
-  // ----------------------------------------------------------------- layout
-  const sideName = h('strong', {}, me.displayName);
-  const pane = h('section', { class: 'set-pane', 'aria-live': 'polite' });
-  const shell = h('div', { class: 'set-shell' });
-  let current = null;
-  try {
-    current = sessionStorage.getItem(PANE_KEY);
-  } catch {}
-  if (!panes[current]) current = null;
-
-  const navRows = SECTIONS.map(([k, emoji, color, label]) => h('button', { type: 'button', class: 'set-row set-nav', 'data-pane': k, onclick: () => open(k) }, icon(emoji, color), h('span', { class: 'set-label' }, label), h('span', { class: 'set-chev' }, '›')));
-  const sidebar = h(
-    'nav',
-    { class: 'set-side', 'aria-label': 'Settings sections' },
-    h('h2', { class: 'set-title' }, 'Settings'),
-    h('button', { type: 'button', class: 'set-group set-me', onclick: () => open('profile') }, sidePic, h('span', { class: 'set-me-text' }, sideName, h('span', { class: 'muted small' }, `${ROLE[me.role] || me.role}${schoolName ? ` · ${schoolName}` : ''}`)), h('span', { class: 'set-chev' }, '›')),
-    h('div', { class: 'set-group' }, navRows),
-  );
-
-  function open(k) {
-    current = k;
-    try {
-      k ? sessionStorage.setItem(PANE_KEY, k) : sessionStorage.removeItem(PANE_KEY);
-    } catch {}
-    draw();
-  }
-  function draw() {
-    const k = current || (wide() ? 'profile' : null);
-    for (const b of navRows) b.classList.toggle('on', b.dataset.pane === k);
-    shell.dataset.open = current ? 'pane' : 'list';
-    if (!k) return pane.replaceChildren();
-    const label = SECTIONS.find(([x]) => x === k)[3];
-    pane.replaceChildren(h('button', { type: 'button', class: 'set-back', onclick: () => open(null) }, '‹ Settings'), h('h3', { class: 'set-pane-title' }, label), panes[k]);
-  }
-  shell.append(sidebar, pane);
-  draw();
-  const onResize = () => (shell.isConnected ? draw() : removeEventListener('resize', onResize));
-  addEventListener('resize', onResize, { passive: true });
-
-  return page(h('p', { class: 'set-home' }, h('a', { href: '#' }, '← Home')), shell);
+  return page(h('div', { class: 'cs' }, h('p', { class: 'cs-home' }, h('a', { href: '#' }, '← Home')), h('h2', { class: 'sr-only' }, 'Settings'), profile, card('Password', password), account, help));
 }
