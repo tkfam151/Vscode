@@ -56,3 +56,14 @@ test('the demo mode note is added by the page only in demo mode, so it is never 
   assert.equal(run(false, false), '');
   assert.equal(run(true, true), '');
 });
+
+test('the homepage names a square logo picture for search results, in the page itself and not blocked', () => {
+  const head = read('index.html').split('</head>')[0];
+  const href = /<link rel="icon"[^>]* href="\/([\w-]+\.png)">/.exec(head)[1];
+  const png = fs.readFileSync(new URL(`../docs/${href}`, import.meta.url));
+  const [w, h] = [png.readUInt32BE(16), png.readUInt32BE(20)];
+  assert.equal(w, h);
+  assert.ok(w >= 48);
+  assert.ok(fs.existsSync(new URL('../docs/favicon.ico', import.meta.url)));
+  assert.doesNotMatch(read('robots.txt'), /^Disallow: *\S/m);
+});
