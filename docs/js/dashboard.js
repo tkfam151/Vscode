@@ -250,7 +250,7 @@ function passwordBox(attrs) {
 }
 
 /** A box with its name inside it; the name moves up out of the way when you type. */
-const authField = (label, box, hint) => h('label', { class: 'field' }, box, h('span', { class: 'field-t' }, label), hint && h('span', { class: 'field-hint' }, hint));
+const authField = (label, box, hint) => (box.querySelector?.('input')?.setAttribute('aria-label', label), h('label', { class: 'field' }, box, h('span', { class: 'field-t' }, label), hint && h('span', { class: 'field-hint' }, hint)));
 
 function authView(startMode = 'login') {
   let mode = startMode;

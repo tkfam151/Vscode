@@ -377,7 +377,7 @@ export function materialsPanel({ backend, classId, canEdit = false, staff = canE
     const manyMsg = h('p', { class: 'small', role: 'status' });
     const addBtn = h('button', { class: 'btn primary', type: 'submit' }, 'Add');
     const tabs = ['note', 'link', 'file', 'many'].map((k) =>
-      h('button', { type: 'button', class: 'seg' + (k === kind ? ' active' : ''), 'data-kind': k, onclick: () => setKind(k) }, { note: '📝 Note', link: '🔗 Link', file: '📄 File', many: '📚 Many files' }[k]),
+      h('button', { type: 'button', class: 'seg' + (k === kind ? ' active' : ''), 'data-kind': k, onclick: () => setKind(k) }, { note: 'Note', link: 'Link', file: 'File', many: 'Many files' }[k]),
     );
     const noteBox = h('div', { class: 'mat-field' }, note, h('div', { class: 'row' }, previewBtn), preview);
     const linkBox = h('div', { class: 'mat-field', hidden: true }, url);
