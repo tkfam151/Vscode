@@ -99,7 +99,7 @@ const both = (k) => `<b lang="ja">${T.ja[k]}</b>${t(k) === T.ja[k] ? '' : `<smal
 const sound = (name) => play(name, S.set.sound);
 const say = (text) => { $('say').textContent = text; };
 const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
-const waving = helloShow({ box: () => $('front').querySelector('.f-start > .mascot'), still: () => calm() || S.screen !== 'start' });
+const waving = helloShow({ box: () => $('front').querySelector('.f-start > .mascot'), still: () => calm() || S.screen !== 'start' || S.set.shut });
 let toasting = 0;
 const toast = (text) => { $('toast').textContent = text; $('toast').classList.add('up'); clearTimeout(toasting); toasting = setTimeout(() => $('toast').classList.remove('up'), 2600); };
 
@@ -228,8 +228,10 @@ function drawFront(fresh) {
   const front = $('front');
   const was = front.querySelector('.tiles')?.scrollTop || 0;
   front.className = `front ${{ start: 'f-start', member: 'f-member', allergy: 'f-allergy', pay: 'f-pay', ticket: 'f-ticket' }[S.screen] || 'f-menu'}${fresh ? ' fresh' : ''}`;
+  front.classList.toggle('asleep', S.screen === 'start' && S.set.shut); // closed: the noodle master sleeps
   const master = S.screen === 'start' && front.querySelector(':scope > .mascot'); // still waving while the words change
-  if (S.screen === 'start') front.innerHTML = `${mascotHtml()}<h1>${both('hello')}</h1><p class="tap">${both('start')}</p>${happy()}`;
+  if (S.screen === 'start' && S.set.shut) front.innerHTML = `${mascotHtml()}<h1>${both('shut')}</h1><p class="tap">${both('shut2')}</p>`;
+  else if (S.screen === 'start') front.innerHTML = `${mascotHtml()}<h1>${both('hello')}</h1><p class="tap">${both('start')}</p>${happy()}`;
   else if (S.screen === 'member') front.innerHTML = memberFront({ S, t, both, tryOne: tryNumber() });
   else if (S.screen === 'allergy') front.innerHTML = allergyFront({ S, t, both, who: whoNow() });
   else if (S.screen === 'pay') front.innerHTML = payHtml({ S, t, both, total: wallet.bill().due });
@@ -273,7 +275,8 @@ function drawSide() {
   const count = cartCount(S.cart);
   const b = wallet.bill();
   const sum = baht(b.due);
-  if (S.screen === 'start') side.innerHTML = `${LOGO}<div class="ways-in">${modeKey('dine_in', 'eat')}${modeKey('takeout', 'bag')}${kaedamaKey()}</div>`;
+  if (S.screen === 'start' && S.set.shut) side.innerHTML = LOGO;
+  else if (S.screen === 'start') side.innerHTML = `${LOGO}<div class="ways-in">${modeKey('dine_in', 'eat')}${modeKey('takeout', 'bag')}${kaedamaKey()}</div>`;
   else if (S.screen === 'ticket') side.innerHTML = ticketSide();
   else if (S.screen === 'member') side.innerHTML = brand() + memberSide({ S, t, both });
   else if (S.screen === 'allergy') side.innerHTML = brand() + allergySide({ S, t, both });
@@ -713,6 +716,7 @@ const DO = {
   restart: () => { if ($('ask').open) $('ask').close(); newCustomer(); },
   lang: (v) => { S.lang = v; keep(); draw(); hold(); if (['yes', 'unsure'].includes(S.printed) && S.screen === 'ticket') countDown(); },
   mode: (v, el) => {
+    if (S.set.shut) return;
     S.mode = v;
     keep();
     sound('open');
@@ -741,7 +745,7 @@ const DO = {
     openDish({ item, line });
   },
   /** Someone who is eating wants more noodles: how firm, then paying. */
-  kaedama: () => { const item = itemById(S.shop, KAEDAMA); if (!item || gone(S.shop, item)) return; S.mode = 'dine_in'; keep(); go('menu'); openDish({ item, line: startLine(S.shop, item) }); },
+  kaedama: () => { const item = itemById(S.shop, KAEDAMA); if (S.set.shut || !item || gone(S.shop, item)) return; S.mode = 'dine_in'; keep(); go('menu'); openDish({ item, line: startLine(S.shop, item) }); },
   soldOut: (v, el) => offer(itemById(S.shop, v), { kid: !!el.dataset.kid }),
   instead: (v, el) => { $('ask').close(); if (S.screen !== 'menu') go('menu'); const item = itemById(S.shop, v); if (!item || gone(S.shop, item)) return; const line = startLine(S.shop, item, !!el.dataset.kid); if (!full(line)) openDish({ item, line }); },
   /** A dish that is in the order already: its choices, what to leave out and the comment. */
