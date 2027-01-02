@@ -12,10 +12,11 @@ import { canFull, fromHome, goFull, isFull, leaveFull } from './full.js';
 import { byHand, canInstall, install } from './app.js';
 import { printTicket, connectUsb, findUsb } from './print.js';
 import { BRANDS, brandById, canWay, canAskNetwork, cleanHost, deviceKind } from './printers.js';
-import { saveMenu, saveSettings, saveOrders, loadDays, savePay, hasCode, setCode, checkCode, clearCode, codeWait, saveDesk, loadOpening, saveOpening } from './store.js';
+import { saveMenu, saveSettings, saveOrders, loadDays, savePay, STARTER, hasCode, setCode, checkCode, checkStaff, clearCode, codeWait, loadTeam, taken, saveDesk, loadOpening, saveOpening } from './store.js';
 import { pad } from './member.js';
 import { link, waiting } from './link.js';
 import { adminSide } from './admin.js';
+import { teamSide } from './team.js';
 import { offersSide } from './offers.js';
 import { salesHtml } from './sales.js';
 import { screensHtml } from './screens.js';
@@ -28,15 +29,15 @@ import { GUIDE, KIOSK, STAFF } from './page.js';
 import { play } from './sound.js';
 import { staffWords } from './words.js';
 
-export function staffSide({ S, $, sound, toast, paper, go, send, screens, lowPaper, onVoid, redraw, onMenu, page = 'all', away = false, remote = () => null }) {
+export function staffSide({ S, $, sound, toast, paper, go, send, screens, lowPaper, onVoid, onFree, redraw, onMenu, page = 'all', away = false, remote = () => null }) {
   const lang = () => S.set.lang || (S.lang === 'th' ? 'th' : 'en'); // staff choose their own language, apart from the customers'
   const w = (k) => staffWords(lang())[k];
   // the staff page of another device shows what the ticket machine has; its printer, payment and settings stay there
-  const TABS = away ? ['orders', 'dishes', 'offers', 'extras', 'sales', 'kiosk'] : page === 'staff' ? ['orders', 'dishes', 'offers', 'extras', 'sales', 'screens', 'printer', 'payment', 'settings'] : ['dishes', 'offers', 'extras', 'orders', 'sales', 'screens', 'printer', 'payment', 'settings'];
-  const TAB_ICON = { orders: 'ticket', dishes: 'eat', offers: 'tag', extras: 'half', sales: 'bars', screens: 'tv', printer: 'window', payment: 'cash', settings: 'gear', kiosk: 'app' }; // for who can't read the words
+  const TABS = away ? ['orders', 'dishes', 'offers', 'extras', 'sales', 'kiosk'] : page === 'staff' ? ['orders', 'dishes', 'offers', 'extras', 'sales', 'screens', 'printer', 'payment', 'admin', 'settings'] : ['dishes', 'offers', 'extras', 'orders', 'sales', 'screens', 'printer', 'payment', 'admin', 'settings'];
+  const TAB_ICON = { orders: 'ticket', dishes: 'eat', offers: 'tag', extras: 'half', sales: 'bars', screens: 'tv', printer: 'window', payment: 'cash', admin: 'people', settings: 'gear', kiosk: 'app' }; // for who can't read the words
   const first = TABS[0];
   let tab = first;
-  let code = null; // { which: '' | 'admin', step: 'ask' | 'word' | 'new' | 'again' | 'forgot', typed, first, note }
+  let code = null; // { which: '' | 'admin' | 'boss' | 'person', step: 'ask' | 'word' | 'new' | 'again' | 'forgot', typed, first, note, star, num, many, then, person }
   let pick = null; // choosing a printer: { brand, way, host, busy, note, good }
   let edit = null; // { kind: 'dish' | 'extra' | 'type' | 'deal', x, isNew }
   let sure = ''; // a button that needs a second tap
@@ -46,70 +47,102 @@ export function staffSide({ S, $, sound, toast, paper, go, send, screens, lowPap
   let hour = -1;
   const today = () => S.orders.filter((o) => o.day === new Date().toDateString());
 
-  // ---- the codes: the staff side's, and the admin's for the Payment tab ----
+  // ---- the codes: the staff side's, the Payment tab's, the Admin tab's, and one for each member of staff ----
+  const WORDS = { '': 'code', admin: 'adm', boss: 'bos', person: 'per' };
   function drawCode() {
-    const { which, step, typed, note } = code;
+    const { which, step, typed, note, star, many, then, person } = code;
     const wait = Math.ceil(codeWait(which) / 1000);
-    const admin = which === 'admin';
-    const [head, more] = { ask: [w(admin ? 'admAsk' : 'codeAsk'), w(admin ? 'admAsk2' : 'codeAsk2')], word: [w('codeWord'), w('codeWord2')], new: [w(admin ? 'admNew' : 'codeNew'), w(admin ? 'admNew2' : 'codeNew2')], again: [w(admin ? 'admNew' : 'codeNew'), w('codeAgain')], forgot: [w('forgot'), w(admin ? 'admForgot2' : 'forgot2')] }[step];
-    const told = `<p class="bad" role="alert">${wait && ['ask', 'word'].includes(step) ? w('codeWait')(wait) : note || ''}</p>`;
+    const k = WORDS[which];
+    const [head, more] = {
+      ask: then && !which ? [w('unAsk'), w('unAsk2')] : [w(`${k}Ask`), w(`${k}Ask2`)],
+      word: [w('codeWord'), w('codeWord2')],
+      new: [which === 'person' ? w('perNew')(esc(person.name)) : w(`${k}New`), w(`${k}New2`)],
+      again: [which === 'person' ? w('perNew')(esc(person.name)) : w(`${k}New`), w('codeAgain')],
+      forgot: [w('forgot'), which ? w(`${k}Forgot2`) : `${w('forgot2')}${loadTeam().length ? ` ${w('perForgot')}` : ''}`],
+    }[step];
+    const told = `<p class="${many && !note ? 'who' : 'bad'}" role="alert">${wait && ['ask', 'word'].includes(step) ? w('codeWait')(wait) : note || (many ? w('codeWho') : '')}</p>`;
+    const stars = step === 'ask' && !which && loadTeam().length > 0;
     $('sheet').className = 'sheet code';
     $('sheet').setAttribute('aria-label', head);
     $('sheet').innerHTML = `<button class="x" data-do="close" aria-label="${w('cancel')}">×</button><h2>${head}</h2><p>${more}</p>${{
       forgot: () => `${told}<button class="go" data-do="codeReset">${w('forgotGo')}</button><button class="quiet" data-do="codeBack">${w('cancel')}</button>`,
       word: () => `<form id="codeform" novalidate><input id="code" aria-label="${head}" maxlength="40" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false">${told}<button class="go">${w('codeNext')}</button></form>`,
-    }[step]?.() || `<div class="dots" role="status" aria-label="${typed.length} / 4">${[0, 1, 2, 3].map((n) => `<i class="${n < typed.length ? 'on' : ''}"></i>`).join('')}</div>${told}${pad(w('codeErase'))}`}${['ask', 'word'].includes(step) ? `<button class="quiet" data-do="forgot">${w('forgot')}</button>` : ''}`;
+    }[step]?.() || `<div class="dots" role="status" aria-label="${typed.length} / 4">${[0, 1, 2, 3].map((n) => `<i class="${n < typed.length ? 'on' : ''}"></i>`).join('')}${star || many ? `<b class="${star ? 'on' : ''}">★</b>` : ''}</div>${told}${pad(w('codeErase'), '', stars)}`}${['ask', 'word'].includes(step) ? `<button class="quiet" data-do="forgot">${w('forgot')}</button>` : ''}`;
+    $('sheet').classList.toggle('askwho', !!many);
     $('code')?.focus();
   }
-  const askCode = (step, which = '') => { code = { which, step, typed: '', first: '', note: '' }; if (!$('sheet').open) $('sheet').showModal(); drawCode(); };
-  /** The code asked for before the staff side or the Payment tab opens: the first time, a new one is chosen. */
-  const door = (which) => askCode({ none: 'new', word: 'word', four: 'ask' }[hasCode(which)], which);
-  function enter() {
-    const { which } = code;
+  const askCode = (step, which = '', more = {}) => { code = { which, step, typed: '', first: '', note: '', ...more }; if (!$('sheet').open) $('sheet').showModal(); drawCode(); };
+  /** The code asked for before the staff side, the Payment tab or the Admin tab opens: the first time, a new one is chosen. The Admin tab has one to start with. */
+  const door = (which) => askCode(which === 'boss' ? 'ask' : { none: 'new', word: 'word', four: 'ask' }[hasCode(which)], which);
+  function enter(who) {
+    const { which, then } = code;
     $('sheet').close();
+    if (then) return then(who);
     if (which === 'admin') { admin.enter(); tab = 'payment'; return draw(); }
+    if (which === 'boss') { team.enter(); tab = 'admin'; return draw(); }
     S.staff = true;
     tab = first;
     go('staff');
   }
   async function digit(d) {
-    if (!code || code.busy || code.typed.length > 3) return;
+    if (!code) return;
+    // after the four digits: who it is, when two people have the same ones
+    if (code.typed.length === 4 && (code.star || code.many)) { if (d === '0') return; code.num = Number(d); sound('tap'); if (!code.busy) tryCode(code.typed); return; }
+    if (code.busy || code.typed.length > 3) return;
     code.typed += d;
     code.note = '';
     sound('tap');
     drawCode();
     if (code.typed.length === 4) tryCode(code.typed);
   }
+  /** The star: the number of the person comes next. */
+  function star() {
+    if (!code || code.typed.length < 4) return;
+    code.star = true;
+    sound('tap');
+    drawCode();
+  }
   function erase() {
     if (!code || code.busy) return;
+    if (code.star) { code.star = false; return drawCode(); }
+    code.many = false;
     code.typed = code.typed.slice(0, -1);
     drawCode();
   }
   async function tryCode(typed) {
     const now = code;
     const { which } = now;
-    const again = (step, note, more) => { if (code !== now) return; Object.assign(now, { step, note, typed: '', busy: false, ...more }); if (note) sound('no'); drawCode(); };
+    const again = (step, note, more) => { if (code !== now) return; Object.assign(now, { step, note, typed: '', busy: false, star: false, many: false, num: 0, ...more }); if (note) sound('no'); drawCode(); };
     now.busy = true;
     if (now.step === 'ask' || now.step === 'word') {
       if (codeWait(which)) return again(now.step, '');
-      const ok = await checkCode(typed, which);
+      if (!which && now.step === 'ask') {
+        let who = await checkStaff(typed, now.num);
+        if (code !== now) return;
+        if (who === 'who' && now.num) who = await checkStaff(typed, now.num); // the number came while the digits were looked at
+        if (code !== now) return;
+        if (who === 'who') { Object.assign(now, { busy: false, many: true, note: '' }); return drawCode(); }
+        return who ? enter(who) : again('ask', w('codeBad'));
+      }
+      const ok = which === 'boss' && hasCode('boss') === 'none' ? typed === STARTER : await checkCode(typed, which);
       if (code !== now) return;
       if (!ok) return again(now.step, w('codeBad'));
       return now.step === 'ask' ? enter() : again('new', '');
     }
     if (now.step === 'new') {
-      // the two codes have to differ. Asking counts as a try at the other one, so nobody can find it out this way
-      const other = which ? '' : 'admin';
-      if (codeWait(other)) return again('new', w('codeWait')(Math.ceil(codeWait(other) / 1000)));
-      return (await checkCode(typed, other)) ? again('new', w('codeSame')) : again('again', '', { first: typed });
+      const no = await taken(typed, which); // every code here opens one thing only
+      if (code !== now) return;
+      return no ? again('new', w(no === 'wait' ? 'codeLater' : 'codeSame')) : again('again', '', { first: typed });
     }
     if (typed !== now.first) return again('new', w('codeDiff'), { first: '' });
+    if (which === 'person') { code = null; return team.saved(now.person, typed); }
     await setCode(typed, which);
     if (code !== now) return;
     document.body.classList.remove('nocode');
-    if (which ? !admin.inside() : !S.staff) return enter();
+    if ({ '': !S.staff, admin: !admin.inside(), boss: !team.inside() }[which]) return enter();
     $('sheet').close();
     toast(w('saved'));
+    draw();
   }
   // the wait after too many tries counts down
   setInterval(() => {
@@ -133,7 +166,7 @@ export function staffSide({ S, $, sound, toast, paper, go, send, screens, lowPap
     const list = S.orders.filter((o) => o.state === 'wait').length;
     $('staff').lang = lang();
     $('staff').innerHTML = `<div class="stafftop"><p class="house"><img src="logo-mark.png" alt="" width="300" height="300"><b>MENDOWA</b></p><nav class="tabs">${tabs.map((k) => `<button data-do="tab" data-v="${k}" aria-current="${k === tab}">${ICONS[TAB_ICON[k]]}<span>${w(k)}</span>${k === 'orders' && list ? `<i class="num">${list}</i>` : ''}</button>`).join('')}</nav><div class="slang" role="group" aria-label="Language">${[['en', 'EN'], ['th', 'ไทย']].map(([k, name]) => `<button data-do="staffLang" data-v="${k}" lang="${k}" aria-pressed="${k === lang()}">${name}</button>`).join('')}</div><button class="go small" data-do="lock">${w('lock')}</button></div>
-      ${call ? `<p class="callbar" role="alert">${ICONS[call.why === 'left' ? 'shut' : 'bell']}<span>${w(call.why === 'left' ? 'k_left' : 'k_call')}</span><button data-do="coming">${w('k_coming')}</button></p>` : lost ? `<p class="callbar lost" role="alert">${w('k_lost')}</p>` : ''}${!away && isLow(S.set.roll) ? lowBar(w, true) : ''}${away ? '' : openingHtml({ list: opening(), ticks: ticksOf(loadOpening()), open: openUp, w: (k, n) => { const x = w(k); return typeof x === 'function' ? x(n) : x; } })}<div class="stafftab">${away && !remote()?.heard && tab !== 'kiosk' ? `<p class="empty">${w('k_wait')}</p>` : { kiosk: kioskTab, dishes, offers: offers.html, extras, orders, sales, screens: () => screensHtml({ S, w, here: screens.here, oneOf, onOff, sure: sure === 'room' }), printer, payment: admin.html, settings }[tab]()}</div>`;
+      ${call ? `<p class="callbar" role="alert">${ICONS[call.why === 'left' ? 'shut' : 'bell']}<span>${w(call.why === 'left' ? 'k_left' : 'k_call')}</span><button data-do="coming">${w('k_coming')}</button></p>` : lost ? `<p class="callbar lost" role="alert">${w('k_lost')}</p>` : ''}${!away && isLow(S.set.roll) ? lowBar(w, true) : ''}${away ? '' : openingHtml({ list: opening(), ticks: ticksOf(loadOpening()), open: openUp, w: (k, n) => { const x = w(k); return typeof x === 'function' ? x(n) : x; } })}<div class="stafftab">${away && !remote()?.heard && tab !== 'kiosk' ? `<p class="empty">${w('k_wait')}</p>` : { kiosk: kioskTab, dishes, offers: offers.html, extras, orders, sales, screens: () => screensHtml({ S, w, here: screens.here, oneOf, onOff, sure: sure === 'room' }), printer, payment: admin.html, admin: team.html, settings }[tab]()}</div>`;
     // on a phone the tabs are one long row: keep the open one in view
     const nav = $('staff').querySelector('.tabs');
     const on = nav.querySelector('[aria-current="true"]');
@@ -320,6 +353,7 @@ export function staffSide({ S, $, sound, toast, paper, go, send, screens, lowPap
     e.preventDefault();
     if (e.target.id === 'codeform') return code && !code.busy && tryCode($('code').value);
     if (e.target.id === 'printerform') return connect();
+    if (e.target.id === 'personform') return team.submit(e);
     if (!edit) return;
     typed();
     const price = Number(edit.x.price);
@@ -379,6 +413,7 @@ export function staffSide({ S, $, sound, toast, paper, go, send, screens, lowPap
   const set = (more) => { S.set = { ...S.set, ...more }; saveSettings(S.set); draw(); };
   const orderBy = (v) => S.orders.find((o) => String(o.key || o.n) === v);
   const admin = adminSide({ S, $, w, sound, toast, draw, redraw, onOff, askCode });
+  const team = teamSide({ S, $, w, lang, sound, toast, draw, askCode, onMenu, onVoid, linked: () => link.pos !== 'no' });
   // ---- what staff do to an order, here or for the staff page of another device (desk.js) ----
   const ACT = {
     gotMoney: (o) => { if (o.state === 'wait') o.state = 'paid'; },
@@ -420,19 +455,22 @@ export function staffSide({ S, $, sound, toast, paper, go, send, screens, lowPap
   const DO = {
     coming: () => { remote()?.coming(); draw(); },
     unlinkDesk: () => { if (sure !== 'desk') { sure = 'desk'; return draw(); } saveDesk(''); location.reload(); },
-    codeDigit: digit, codeErase: erase,
-    forgot: () => askCode('forgot', code.which), codeBack: () => door(code.which), newCode: () => askCode('new'),
+    codeDigit: digit, codeErase: erase, codeStar: star,
+    forgot: () => askCode('forgot', code.which, { then: code.then }), codeBack: () => (code.then ? askCode('ask', code.which, { then: code.then }) : door(code.which)), newCode: () => askCode('new'),
     codeReset: async () => {
       // only an owner can get back in after this, so a customer can't choose a new code
       await backend.signOut({ keepOnDevice: true }).catch(() => {});
       if (await backend.init().catch(() => 'unsure')) { code.note = w('forgotFail'); return drawCode(); }
       clearCode(code.which);
-      if (code.which) savePay({ ...S.pay, live: false });
+      onFree();
+      if (code.which === 'admin') savePay({ ...S.pay, live: false });
       location.replace('/');
     },
     tab: (v) => {
       if (v === 'payment' && !admin.inside()) return door('admin');
+      if (v === 'admin' && !team.inside()) return door('boss');
       if (v !== 'payment') admin.leave();
+      if (v !== 'admin') team.leave();
       tab = v;
       sure = '';
       pick = null;
@@ -510,9 +548,11 @@ export function staffSide({ S, $, sound, toast, paper, go, send, screens, lowPap
       setTimeout(() => URL.revokeObjectURL(a.href), 60000);
     },
     ...admin.DO,
+    ...team.DO,
     reset: () => { if (sure !== 'reset') { sure = 'reset'; return draw(); } sure = ''; change(sampleMenu()); },
   };
   // the staff buttons only work while the staff side is open; the code ones before that
-  for (const [k, run] of Object.entries(DO)) if (!['forgot', 'codeBack', 'codeReset', 'codeDigit', 'codeErase'].includes(k)) DO[k] = (...a) => (S.staff ? run(...a) : undefined);
-  return { DO, draw, lang, run, called: (call) => { if (call) play('call', true); if (S.staff) draw(); }, sent: () => (S.staff && (away || ['orders', 'screens'].includes(tab)) ? draw() : admin.links()), open: () => (S.staff ? go('staff') : door('')), close: () => { tab = first; admin.leave(); sure = ''; pick = null; if ($('sheet').open) $('sheet').close(); } };
+  for (const [k, run] of Object.entries(DO)) if (!['forgot', 'codeBack', 'codeReset', 'codeDigit', 'codeErase', 'codeStar'].includes(k)) DO[k] = (...a) => (S.staff ? run(...a) : undefined);
+  return { DO, draw, lang, run, called: (call) => { if (call) play('call', true); if (S.staff) draw(); }, sent: () => (S.staff && (away || ['orders', 'screens'].includes(tab)) ? draw() : admin.links()), open: () => (S.staff ? go('staff') : door('')), /** A member of staff opens a stopped screen with their own code, or the shared one. */
+    unlock: (then) => askCode('ask', '', { then }), close: () => { tab = first; admin.leave(); team.leave(); sure = ''; pick = null; if ($('sheet').open) $('sheet').close(); } };
 }

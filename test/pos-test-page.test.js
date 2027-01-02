@@ -277,7 +277,7 @@ test('the codes: four digits, chosen on the device; word codes from before still
   assert.equal(cleanCode('  Hot   SOUP 7 '), cleanCode('hot soup 7'));
   const src = read('store.js') + read('staff.js') + read('admin.js');
   assert.doesNotMatch(src, /(setCode|checkCode)\(['"`]/);
-  assert.match(read('staff.js'), /checkCode\(typed, other\)/); // the two codes can't be the same
+  assert.match(read('staff.js'), /const no = await taken\(typed, which\);/); // no two of them can be the same (pos-team.test.js)
 });
 
 test('payment: test mode unless the admin finished the set-up and turned it off', () => {

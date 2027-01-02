@@ -1,10 +1,11 @@
 // ⌨️ classcode.net/pos: the number pads and the coupon letters also take a real keyboard, like a Mac's or one on an iPad.
 // A key presses the button on the screen, so typing and tapping do exactly the same.
 
-/** What a key means here: a digit, a letter, 'back', 'go' or ''. With a Thai or Japanese layout the key's place counts. */
+/** What a key means here: a digit, a letter, 'back', 'go', 'star' or ''. With a Thai or Japanese layout the key's place counts. */
 export function meaning({ key = '', code = '' }) {
   if (key === 'Backspace' || key === 'Delete') return 'back';
   if (key === 'Enter') return 'go';
+  if (key === '*') return 'star';
   if (/^[0-9]$/.test(key)) return key;
   if (/^[a-z]$/i.test(key)) return key.toUpperCase();
   return /^(?:Digit([0-9])|Key([A-Z]))$/.exec(code)?.slice(1).find(Boolean) || '';
@@ -17,6 +18,7 @@ export function buttonFor(what, box) {
   const letters = at('.letters');
   if (!what || !(pad || letters)) return null;
   if (what === 'back') return at(pad ? '.pad [data-do=erase]:not([data-v])' : '.letters [data-do=unletter]');
+  if (what === 'star') return at('.pad [data-do=star]');
   if (what === 'go') return at(pad ? '[data-do=lookup]' : '[data-do=tryCoupon]');
   return at(pad ? `.pad [data-do=digit][data-v="${what}"]` : `.letters [data-do=letter][data-v="${what}"]`);
 }

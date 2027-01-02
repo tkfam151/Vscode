@@ -14,7 +14,7 @@ const group = (s) => `${s.slice(0, 3)}-${s.slice(3, 6)}-${s.slice(6)}`;
 export const hidden = (d) => `•••-•••-${d.slice(6)}`;
 
 /** A number pad with big keys, for the phone number and for the admin's code (admin.js). */
-export const pad = (erase, clear) => `<div class="pad">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => `<button type="button" data-do="digit" data-v="${n}">${n}</button>`).join('')}${clear ? `<button type="button" class="sm" data-do="erase" data-v="all">${clear}</button>` : '<span></span>'}<button type="button" data-do="digit" data-v="0">0</button><button type="button" class="sm" data-do="erase">${erase}</button></div>`;
+export const pad = (erase, clear, star) => `<div class="pad">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => `<button type="button" data-do="digit" data-v="${n}">${n}</button>`).join('')}${clear ? `<button type="button" class="sm" data-do="erase" data-v="all">${clear}</button>` : star ? '<button type="button" class="star" data-do="star" aria-label="*">★</button>' : '<span></span>'}<button type="button" data-do="digit" data-v="0">0</button><button type="button" class="sm" data-do="erase">${erase}</button></div>`;
 
 const ja = (k) => T.ja[k];
 export const TEST_NAME = 'Nok'; // the made-up member's name
