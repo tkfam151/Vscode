@@ -444,6 +444,12 @@ async function signOut() {
   render();
 }
 
+// 🔔 with the same simple line drawing as the other buttons in the header
+function bellButton() {
+  const box = bell({ backend, me });
+  box.querySelector('summary').firstChild.replaceWith(icon('bell'));
+  return box;
+}
 const page = (...content) => shell(content);
 /** The header, the page and the footer; side is the home page's menu. */
 function shell(content, side) {
@@ -464,9 +470,9 @@ function shell(content, side) {
       me.asTeacher && h('button', { class: 'btn small', onclick: () => switchLearner(false) }, '↩ Back to teaching'),
       h('span', { class: 'spacer' }),
       side?.plus,
-      h('button', { class: 'btn small', title: 'Search (Ctrl+K)', 'aria-label': 'Search', onclick: () => openSearch() }, '🔍'),
+      h('button', { class: 'btn small', title: 'Search (Ctrl+K)', 'aria-label': 'Search', onclick: () => openSearch() }, icon('search')),
       readingMenu(),
-      bell({ backend, me }),
+      bellButton(),
       h('a', { class: 'muted me-link', href: '#/settings', title: 'Settings: picture, name, password and details' }, headAvatar(me), h('span', { class: 'me-name' }, `${me.displayName} · ${ROLE_NAME[(me.asTeacher || me).role] || me.role}`), h('span', { class: 'me-gear', 'aria-label': 'Settings' }, ' ⚙')),
       h('button', { class: 'btn sign-out', onclick: signOut }, 'Sign out'),
     ),
@@ -536,10 +542,10 @@ function studentHome() {
   const errorsBtn = tool('errors', 'My errors', '#/my-errors', 'The errors you met and how you fix them');
   const portfolioBtn = tool('portfolio', 'My portfolio', '#/portfolio', 'Everything you have made and earned, ready to print');
   const side = sideMenu([
-    { links: [sideLink('home', 'Home', { href: '#', 'aria-current': 'page' }), todoBtn, calBtn] },
+    { links: [sideLink('home', 'Home', { href: '#', 'aria-current': 'page' }), calBtn] },
     { title: 'Tools', links: [labsBtn, puzzlesBtn, reviewBtn, revisionBtn, typingBtn, errorsBtn, portfolioBtn, familyBtn] },
     { title: 'Account', links: accountLinks() },
-  ]);
+  ], { pic: 'learner', title: 'My classes', links: [todoBtn] });
   const join = joinBox(() => load());
   side.plus = plusMenu('Join a class', [{ pic: 'people', label: 'Join class', hint: 'With the code from your teacher', onclick: join.open }]);
   // To-do and Calendar stay on the page where the side menu is folded away
@@ -762,11 +768,11 @@ function teacherHome() {
   const links = navLinks().filter(([pic]) => pic !== 'home');
   const extras = new Set(['bingo', 'party', 'remote', 'learner']);
   const side = sideMenu([
-    { links: [sideLink('home', isAdmin ? 'All classes' : 'Home', { href: '#', 'aria-current': 'page' }), ...sideLinks(tools)] },
+    { links: [sideLink('home', isAdmin ? 'All classes' : 'Home', { href: '#', 'aria-current': 'page' }), ...sideLinks(tools.filter((t) => t && t[0] !== 'inbox'))] },
     ...(isAdmin ? [{ title: 'Manage', links: sideLinks(links.filter(([pic]) => !extras.has(pic))) }] : []),
     { title: 'More', links: sideLinks(links.filter(([pic]) => extras.has(pic))) },
     { title: 'Account', links: accountLinks() },
-  ]);
+  ], { pic: 'people', title: 'Teaching', links: sideLinks(tools.filter((t) => t && t[0] === 'inbox')) });
 
   const create = askBox({
     title: 'Create class',

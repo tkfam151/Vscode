@@ -78,6 +78,9 @@ export const ICONS = {
   calendar: 'M5 6.5h14v13H5zM5 10.5h14M9 4v4M15 4v4',
   plan: 'M5 6.5h14v13H5zM5 10.5h14M9 4v4M15 4v4M9 15l2 2 4-4',
   plus: 'M12 5v14M5 12h14',
+  search: 'M10.5 17a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13zM15.3 15.3L20 20',
+  bell: 'M6.5 16.5V11a5.5 5.5 0 0 1 11 0v5.5L19 18H5zM10 20.5h4M12 3.5v2',
+  down: 'M7 10l5 5 5-5',
   inbox: 'M5 5h14v14H5zM5 14h4l1.5 2h3L15 14h4M12 7.5v4M10 9.8l2 2 2-2',
   compare: 'M6 19v-7M12 19V5M18 19v-10M4 19h16',
   labs: 'M9.5 4h5M10.5 4v5.5L5.5 18a1.5 1.5 0 0 0 1.3 2h10.4a1.5 1.5 0 0 0 1.3-2l-5-8.5V4M8 15h8',
@@ -141,9 +144,10 @@ const WIDE = '(min-width: 1001px)';
 /**
  * The menu beside the classes, and its ☰ button for the header.
  * On a laptop ☰ makes it narrow (pictures only); on a tablet or phone it slides over the page.
- * groups: [{ title, links }]; classes go in with setClasses once they are loaded.
+ * groups: [{ title, links }]; classes go in with setClasses once they are loaded, under their own
+ * heading that folds away. mine: { pic, title, links } is that heading and the links above the classes.
  */
-export function sideMenu(groups) {
+export function sideMenu(groups, mine) {
   const mq = matchMedia(WIDE);
   let small = false;
   try {
@@ -151,7 +155,9 @@ export function sideMenu(groups) {
   } catch {}
   let open = false;
   const group = (title, links) => h('div', { class: 'side-group', role: 'group', 'aria-label': title || 'Main' }, title && h('p', { class: 'side-title', 'aria-hidden': 'true' }, title), links);
-  const classes = h('div', { class: 'side-group', role: 'group', 'aria-label': 'My classes', hidden: true });
+  const fold = h('div', { class: 'side-fold', id: 'sideClasses' }, mine.links);
+  const foldBtn = h('button', { type: 'button', class: 'side-link side-head', 'aria-expanded': 'true', 'aria-controls': 'sideClasses', onclick: () => foldBtn.setAttribute('aria-expanded', String(foldBtn.getAttribute('aria-expanded') !== 'true')) }, icon(mine.pic), h('span', { class: 'side-t' }, mine.title), icon('down'));
+  const classes = h('div', { class: 'side-group', role: 'group', 'aria-label': mine.title, hidden: true }, foldBtn, fold);
   const shut = h('button', { type: 'button', class: 'side-x', 'aria-label': 'Close the menu', title: 'Close', onclick: () => close() }, icon('close'));
   const nav = h('nav', { class: 'side', id: 'sideMenu', 'aria-label': 'Main' }, shut, group('', groups[0].links), classes, groups.slice(1).map((g) => group(g.title, g.links)));
   const shade = h('div', { class: 'side-shade', onclick: () => close() });
@@ -191,8 +197,8 @@ export function sideMenu(groups) {
   mq.addEventListener('change', resized);
   draw();
   const setClasses = (list) => {
-    classes.hidden = !list.length;
-    classes.replaceChildren(h('p', { class: 'side-title', 'aria-hidden': 'true' }, 'My classes'), ...list.map(sideClass));
+    classes.hidden = !list.length && !mine.links.some((l) => !l.hidden);
+    fold.replaceChildren(...mine.links, ...list.map(sideClass));
   };
   return { nav, shade, button, setClasses };
 }
