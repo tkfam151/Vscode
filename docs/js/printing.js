@@ -26,7 +26,7 @@ const firstPassword = () => {
 
 export function printingView({ backend, page, classId, me }) {
   const err = errorBox();
-  const title = h('h2', {}, '🖨 Printing');
+  const title = h('h2', {}, 'Printing');
   const body = h('div', {}, h('p', { class: 'muted' }, 'Loading…'));
   Promise.all([backend.getRoster(classId), backend.gradebook(classId).catch(() => ({ students: [], assignments: [], submissions: [] })), backend.attendance(classId, 366).catch(() => [])])
     .then(([roster, gb, att]) => {
@@ -35,7 +35,7 @@ export function printingView({ backend, page, classId, me }) {
       const be = !!org.print.beDates;
       const teacher = cls.teacherName || me.displayName;
       const principal = org.print.principalTitle || 'Principal';
-      title.textContent = `🖨 ${cls.name} · Printing`;
+      title.textContent = `${cls.name} · Printing`;
       const students = roster.students;
       const published = gb.assignments.filter((a) => a.published !== false);
       const subOf = (a, st) => gb.submissions.find((s) => s.assignmentId === a.id && s.studentId === st.studentId);
@@ -505,7 +505,7 @@ export function printingView({ backend, page, classId, me }) {
           item('🧑‍🏫', 'Cover lesson pack', 'For a cover teacher: the work, what is open in ClassCode, sign-in help, a register to tick and your seating plan.', [coverWhen, coverWork, coverNotes], cover),
           item('🪑', 'Exam seating', 'Desks in rows with names, for a test.', h('div', { class: 'row' }, h('label', { class: 'inline small' }, 'Rows ', seatRows), h('label', { class: 'inline small' }, 'Desks per row ', seatCols), seatOrder), seating),
         ),
-        h('h3', {}, '📒 Issued documents'),
+        h('h3', {}, 'Issued documents'),
         h('p', { class: 'muted small' }, 'Everything printed with a reference number. Withdraw one if it was replaced or printed by mistake: its QR check will then say so.'),
         regBox,
       );
@@ -517,7 +517,7 @@ export function printingView({ backend, page, classId, me }) {
 /** The whole school's register of issued documents (School settings, for admins). */
 export function schoolRegisterCard({ backend, orgId }) {
   const box = h('div', {}, h('p', { class: 'muted small' }, 'Loading…'));
-  const card = h('details', { class: 'card' }, h('summary', {}, h('strong', {}, '📒 Register of issued documents')), h('p', { class: 'muted small' }, 'Every certificate, report, record and letter printed with a reference number in this school.'), box);
+  const card = h('details', { class: 'card' }, h('summary', {}, h('strong', {}, 'Register of issued documents')), h('p', { class: 'muted small' }, 'Every certificate, report, record and letter printed with a reference number in this school.'), box);
   card.addEventListener(
     'toggle',
     () =>
@@ -575,5 +575,5 @@ export function termReportCard({ backend, org }) {
       showError(err, e);
     }
   };
-  return h('details', { class: 'card', 'data-feature': 'printing' }, h('summary', {}, h('strong', {}, "🏫 Term report for the principal")), h('p', { class: 'muted small' }, 'One page with every class in the school: students, average marks, work handed in, attendance, and how the coding went (checks passed, battles, contests, websites).'), h('div', { class: 'row' }, h('label', { class: 'inline' }, 'Term started ', from), h('button', { class: 'btn small primary', onclick: go }, '🖨 Print')), err);
+  return h('details', { class: 'card', 'data-feature': 'printing' }, h('summary', {}, h('strong', {}, "Term report for the principal")), h('p', { class: 'muted small' }, 'One page with every class in the school: students, average marks, work handed in, attendance, and how the coding went (checks passed, battles, contests, websites).'), h('div', { class: 'row' }, h('label', { class: 'inline' }, 'Term started ', from), h('button', { class: 'btn small primary', onclick: go }, 'Print')), err);
 }

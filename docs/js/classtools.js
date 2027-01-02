@@ -57,18 +57,18 @@ export function classToolsCard({ backend, classId, channel = null }) {
     h(
       'div',
       { class: 'row' },
-      h('h3', {}, '🧰 Tools'),
-      h('a', { class: 'btn', href: `#/watch/${classId}`, 'data-feature': 'watch', title: "See every student's code at once, live" }, '👀 Watch'),
-      h('button', { class: 'btn', type: 'button', 'data-feature': 'picker', title: 'Pick a name or make groups', onclick: () => openPicker({ backend, classId }) }, '🎲 Pick'),
-      h('button', { class: 'btn', type: 'button', 'data-feature': 'pushfile', title: "Put a file into every student's workspace now", onclick: () => pushFileDialog({ backend, classId, channel }) }, '📤 Send a file'),
+      h('h3', {}, 'Tools'),
+      h('a', { class: 'btn', href: `#/watch/${classId}`, 'data-feature': 'watch', title: "See every student's code at once, live" }, 'Watch'),
+      h('button', { class: 'btn', type: 'button', 'data-feature': 'picker', title: 'Pick a name or make groups', onclick: () => openPicker({ backend, classId }) }, 'Pick'),
+      h('button', { class: 'btn', type: 'button', 'data-feature': 'pushfile', title: "Put a file into every student's workspace now", onclick: () => pushFileDialog({ backend, classId, channel }) }, 'Send a file'),
       moreMenu([
-        h('a', { href: `#/battle/${classId}`, 'data-feature': 'battle', title: 'See the code battles in this class, live' }, '⚔️ Battles'),
-        h('a', { href: `#/escape/${classId}`, 'data-feature': 'escape', title: 'A chain of puzzles: each answer unlocks the next' }, '🔐 Escape rooms'),
-        h('a', { href: `#/bugs/${classId}`, 'data-feature': 'bugbounty', title: 'Code with planted bugs: students find them and explain' }, '🐛 Bug bounty'),
-        h('a', { href: `#/seating/${classId}`, 'data-feature': 'seating', title: 'Where everyone sits, with who is online and who needs help' }, '🪑 Seating plan'),
-        h('a', { href: `#/codesearch/${classId}`, 'data-feature': 'codesearch', title: "Search every student's code for some text" }, '🔎 Search code'),
-        h('a', { href: `#/similar/${classId}`, 'data-feature': 'similarity', title: 'Find handed-in work that looks very alike' }, '🔍 Check for copied work'),
-        h('a', { href: '#', 'data-feature': 'classproblems', title: 'Write your own problems for contests and battles', onclick: (e) => (e.preventDefault(), import('./classproblems.js').then((m) => m.problemsDialog({ backend, classId }))) }, '📚 Class problems'),
+        h('a', { href: `#/battle/${classId}`, 'data-feature': 'battle', title: 'See the code battles in this class, live' }, 'Battles'),
+        h('a', { href: `#/escape/${classId}`, 'data-feature': 'escape', title: 'A chain of puzzles: each answer unlocks the next' }, 'Escape rooms'),
+        h('a', { href: `#/bugs/${classId}`, 'data-feature': 'bugbounty', title: 'Code with planted bugs: students find them and explain' }, 'Bug bounty'),
+        h('a', { href: `#/seating/${classId}`, 'data-feature': 'seating', title: 'Where everyone sits, with who is online and who needs help' }, 'Seating plan'),
+        h('a', { href: `#/codesearch/${classId}`, 'data-feature': 'codesearch', title: "Search every student's code for some text" }, 'Search code'),
+        h('a', { href: `#/similar/${classId}`, 'data-feature': 'similarity', title: 'Find handed-in work that looks very alike' }, 'Check for copied work'),
+        h('a', { href: '#', 'data-feature': 'classproblems', title: 'Write your own problems for contests and battles', onclick: (e) => (e.preventDefault(), import('./classproblems.js').then((m) => m.problemsDialog({ backend, classId }))) }, 'Class problems'),
       ]),
     ),
   );
@@ -100,7 +100,7 @@ function tileCode(content, mark) {
 
 export function watchView({ backend, page, classId, workspaceUrl }) {
   const err = errorBox();
-  const title = h('h2', {}, '👀 Watch the class');
+  const title = h('h2', {}, 'Watch the class');
   const grid = h('div', { class: 'watch-grid' }, h('p', { class: 'muted' }, 'Loading…'));
   const summary = h('div', { class: 'watch-summary', role: 'status' });
   const onlyOnline = h('input', { type: 'checkbox' });
@@ -166,7 +166,7 @@ export function watchView({ backend, page, classId, workspaceUrl }) {
   };
   backend
     .getRoster(classId)
-    .then((r) => (title.textContent = `👀 ${r.class.name} · Watch the class`))
+    .then((r) => (title.textContent = `${r.class.name} · Watch the class`))
     .catch(() => {});
   load().catch((e) => showError(err, e));
   onlyOnline.onchange = show.onchange = sort.onchange = size.onchange = draw;
@@ -303,7 +303,7 @@ export function similarityView({ backend, page, classId, assignmentId }) {
   limit.oninput = draw;
   return page(
     h('p', {}, h('a', { href: `#/class/${classId}` }, '← Back to the class')),
-    h('h2', {}, '🔍 Check for copied work'),
+    h('h2', {}, 'Check for copied work'),
     h(
       'div',
       { class: 'card' },
@@ -320,7 +320,7 @@ export function similarityView({ backend, page, classId, assignmentId }) {
 
 export function seatingView({ backend, page, classId, workspaceUrl }) {
   const err = errorBox();
-  const title = h('h2', {}, '🪑 Seating plan');
+  const title = h('h2', {}, 'Seating plan');
   const saved = h('span', { class: 'muted small' });
   const cols = h('input', { type: 'number', min: 1, max: 12, class: 'pts', 'aria-label': 'Columns' });
   const rowsIn = h('input', { type: 'number', min: 1, max: 12, class: 'pts', 'aria-label': 'Rows' });
@@ -437,7 +437,7 @@ export function seatingView({ backend, page, classId, workspaceUrl }) {
   };
   Promise.all([backend.getRoster(classId), backend.getSeating(classId)])
     .then(([r, seating]) => {
-      title.textContent = `🪑 ${r.class.name} · Seating plan`;
+      title.textContent = `${r.class.name} · Seating plan`;
       students = r.students.map((s) => ({ id: s.studentId, name: s.displayName, workspaceId: s.workspaceId }));
       plan = { cols: seating.cols, rows: seating.rows, layout: { ...seating.layout } };
       cols.value = plan.cols;
@@ -458,9 +458,9 @@ export function seatingView({ backend, page, classId, workspaceUrl }) {
         { class: 'row' },
         h('label', { class: 'inline small' }, 'Columns ', cols),
         h('label', { class: 'inline small' }, 'Rows ', rowsIn),
-        h('button', { class: 'btn small', type: 'button', onclick: shuffle }, '🎲 Seat everyone at random'),
+        h('button', { class: 'btn small', type: 'button', onclick: shuffle }, 'Seat everyone at random'),
         h('button', { class: 'btn small', type: 'button', onclick: () => ((plan.layout = {}), dirty(), draw()) }, 'Clear'),
-        h('button', { class: 'btn small', type: 'button', onclick: () => print() }, '🖨 Print'),
+        h('button', { class: 'btn small', type: 'button', onclick: () => print() }, 'Print'),
         h('button', { class: 'btn primary small', type: 'button', onclick: save }, 'Save plan'),
         saved,
       ),
@@ -507,7 +507,7 @@ export async function openPicker({ backend, classId }) {
   const noRepeat = h('input', { type: 'checkbox', checked: true });
   const left = h('span', { class: 'muted small' });
   const showLeft = () => (left.textContent = noRepeat.checked ? `${names.filter((n) => !used.includes(n)).length} of ${names.length} not picked yet` : '');
-  const pickBtn = h('button', { class: 'btn primary', type: 'button', disabled: !names.length }, '🎲 Pick a name');
+  const pickBtn = h('button', { class: 'btn primary', type: 'button', disabled: !names.length }, 'Pick a name');
   pickBtn.onclick = () => {
     let pool = noRepeat.checked ? names.filter((n) => !used.includes(n)) : names;
     if (!pool.length) {
@@ -586,11 +586,11 @@ export async function openPicker({ backend, classId }) {
     groupsOut.replaceChildren(...groups.map((g, i) => h('div', { class: 'picker-group' }, h('strong', {}, `Group ${i + 1}`), h('ul', {}, g.map((x) => h('li', {}, x))))));
   };
   card.replaceChildren(
-    h('div', { class: 'row spread' }, h('h3', {}, '🎲 Pick a name'), h('button', { class: 'btn small', type: 'button', onclick: close, 'aria-label': 'Close' }, '✕')),
+    h('div', { class: 'row spread' }, h('h3', {}, 'Pick a name'), h('button', { class: 'btn small', type: 'button', onclick: close, 'aria-label': 'Close' }, '✕')),
     big,
     h('div', { class: 'row' }, pickBtn, h('label', { class: 'inline small' }, noRepeat, " Don't pick the same student twice"), left),
     h('hr'),
-    h('h3', {}, '👥 Make groups'),
+    h('h3', {}, 'Make groups'),
     h(
       'div',
       { class: 'row' },
@@ -608,7 +608,7 @@ export async function openPicker({ backend, classId }) {
       ),
       copied,
     ),
-    h('details', { class: 'small' }, h('summary', {}, '🚫 Students to keep apart'), apart, h('p', { class: 'muted small' }, 'Kept on this computer only.')),
+    h('details', { class: 'small' }, h('summary', {}, 'Students to keep apart'), apart, h('p', { class: 'muted small' }, 'Kept on this computer only.')),
     groupsOut,
   );
 }
@@ -621,8 +621,8 @@ export function codeSearchView({ backend, page, classId, workspaceUrl }) {
   const q = h('input', { type: 'search', placeholder: 'e.g. input(  or  while True', 'aria-label': 'Text to find', maxlength: 100 });
   const caseBox = h('input', { type: 'checkbox' });
   const out = h('div', { class: 'search-out' });
-  const heading = h('h2', {}, '🔎 Search code');
-  backend.getRoster(classId).then((r) => (heading.textContent = `🔎 ${r.class.name} · Search code`)).catch(() => {});
+  const heading = h('h2', {}, 'Search code');
+  backend.getRoster(classId).then((r) => (heading.textContent = `${r.class.name} · Search code`)).catch(() => {});
   const mark = (text, needle) => {
     const i = caseBox.checked ? text.indexOf(needle) : text.toLowerCase().indexOf(needle.toLowerCase());
     return i < 0 ? text : [text.slice(0, i), h('mark', {}, text.slice(i, i + needle.length)), text.slice(i + needle.length)];
@@ -726,7 +726,7 @@ function pushFileDialog({ backend, classId, channel }) {
     '📤 Send to everyone',
   );
   dlg.append(
-    h('h3', {}, "📤 Send a file to everyone"),
+    h('h3', {}, "Send a file to everyone"),
     h('p', { class: 'muted small' }, "Puts the file into every student's workspace in this class, right now: a data file, a new task, or a fixed version of the starter code."),
     h('label', {}, 'File name', path),
     h('label', {}, 'Contents', text),

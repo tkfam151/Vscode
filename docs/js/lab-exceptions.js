@@ -109,7 +109,7 @@ function runner() {
     h('p', { class: 'small muted' }, 'Pick an example and an input (it stands in for what input() would give), then run it. Green lines ran. When an error happens inside try, Python jumps straight to the except that matches it; else runs only if there was no error, and finally always runs.'),
     h('div', { class: 'row git-chips' }, Object.keys(EXAMPLES).map((k) => h('button', { type: 'button', class: 'chip', onclick: () => pick(k) }, k))),
     code,
-    h('div', { class: 'row' }, h('label', { class: 'small' }, label, val), h('button', { class: 'btn small', type: 'button', onclick: run }, '▶ Run')), chips, out);
+    h('div', { class: 'row' }, h('label', { class: 'small' }, label, val), h('button', { class: 'btn small', type: 'button', onclick: run }, 'Run')), chips, out);
 }
 
 const TEST_FN = `def grade(mark):
@@ -142,7 +142,7 @@ function unitTests() {
   };
   run();
   return panel('🧪 Test your own function', h('p', { class: 'small muted' }, 'Write a function, then one assert per line to test it. Good tests check normal values and the boundaries (79 and 80 here). The last test fails on purpose: change it, or change the function, and run again.'),
-    code, h('label', { class: 'small' }, 'Tests, one per line'), tests, h('button', { class: 'btn small', type: 'button', onclick: run }, '▶ Run the tests'), out);
+    code, h('label', { class: 'small' }, 'Tests, one per line'), tests, h('button', { class: 'btn small', type: 'button', onclick: run }, 'Run the tests'), out);
 }
 
 export function lab() {

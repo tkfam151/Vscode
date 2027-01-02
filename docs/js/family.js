@@ -33,7 +33,7 @@ if (bookToken) {
   root.replaceChildren(
     h('h1', {}, `${r.name}'s coding`),
     h('p', { class: 'muted' }, 'What they are working on in ClassCode. This page is private to your family and cannot change their work.'),
-    r.classes.length > 0 && h('p', {}, h('button', { class: 'btn small', onclick: () => printReport(r) }, '🖨 Print or save as PDF')),
+    r.classes.length > 0 && h('p', {}, h('button', { class: 'btn small', onclick: () => printReport(r) }, 'Print or save as PDF')),
     ...(r.classes.length
       ? r.classes.map((c) => {
           const due = c.work.filter((w) => w.status !== 'turned_in' && w.status !== 'returned' && w.dueAt && new Date(w.dueAt) > Date.now());

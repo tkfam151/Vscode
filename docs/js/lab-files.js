@@ -34,10 +34,10 @@ export function lab() {
     const file = r.after === undefined || r.after === 'None' ? null : r.after;
     out.replaceChildren(
       h('div', { class: 'fl-steps mono' }, steps.map((s, i) => h('div', { class: `fl-step${i === at ? ' now' : i < at ? ' done' : ''}`, ...press(i), onclick: () => ((at = i), show()) }, s))),
-      h('div', { class: 'row' }, h('button', { class: 'btn small', type: 'button', disabled: at === 0, onclick: () => (at--, show()) }, '◀ Back'), h('span', { class: 'small' }, `Step ${at + 1} of ${steps.length}`), h('button', { class: 'btn small', type: 'button', disabled: at >= steps.length - 1, onclick: () => (at++, show()) }, 'Next ▶')),
+      h('div', { class: 'row' }, h('button', { class: 'btn small', type: 'button', disabled: at === 0, onclick: () => (at--, show()) }, 'Back'), h('span', { class: 'small' }, `Step ${at + 1} of ${steps.length}`), h('button', { class: 'btn small', type: 'button', disabled: at >= steps.length - 1, onclick: () => (at++, show()) }, 'Next ▶')),
       r.printed ? h('pre', { class: 'output small' }, `Printed:\n${r.printed}`) : '',
       r.error ? h('p', { class: 'error' }, r.error) : r.repr !== undefined && r.repr !== 'None' ? h('p', { class: 'small' }, 'Gives back ', h('b', { class: 'mono' }, r.repr)) : '',
-      h('h4', {}, '📄 notes.txt now holds'),
+      h('h4', {}, 'Notes.txt now holds'),
       file === null ? h('p', { class: 'muted small' }, 'There is no notes.txt yet.') : h('pre', { class: 'output fl-file' }, file ? file.replace(/\n/g, '↵\n') : '(empty)'),
     );
   };
@@ -57,7 +57,7 @@ export function lab() {
     panel('🗂 Files: open, write, append, read',
       h('p', { class: 'small muted' }, 'Run a program, then step through it to see what the file holds after each line. Mode w makes the file empty first, a adds to the end, and r reads. ↵ marks each new line (\\n).'),
       h('div', { class: 'row git-chips' }, Object.keys(EXAMPLES).map((k) => h('button', { type: 'button', class: 'chip', onclick: () => ((code.value = EXAMPLES[k]), run()) }, k))),
-      code, h('button', { class: 'btn small', type: 'button', onclick: run }, '▶ Run and step through'), out),
+      code, h('button', { class: 'btn small', type: 'button', onclick: run }, 'Run and step through'), out),
     panel('📖 Modes', h('table', { class: 'grid-table small' }, [['r', 'read (the file must already exist)'], ['w', 'write: makes a new empty file, wiping what was there'], ['a', 'append: adds to the end'], ['with open(…) as f:', 'closes the file for you at the end of the block']].map(([a, b]) => h('tr', {}, h('td', { class: 'mono' }, a), h('td', {}, b))))),
     jsonCsvTab());
 }

@@ -7,7 +7,7 @@ const KINDS = { help: '🙋 Help time', parents: '👪 Parents’ meeting' };
 const day = (t) => new Date(t).toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' });
 const time = (t) => new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 const span = (s) => `${time(s.startsAt)}–${time(new Date(s.startsAt).getTime() + s.minutes * 60000)}`;
-const link = (place) => (/^https:\/\/\S+$/.test(place) ? h('a', { href: place, target: '_blank', rel: 'noopener' }, '🔗 Join online') : place);
+const link = (place) => (/^https:\/\/\S+$/.test(place) ? h('a', { href: place, target: '_blank', rel: 'noopener' }, 'Join online') : place);
 
 /** Start times from `from` to `to` (HH:MM) on a date, every `every` minutes. */
 export function startTimes(date, from, to, every) {
@@ -78,7 +78,7 @@ export function bookingView({ backend, page, classId, me }) {
     return h(
       'div',
       {},
-      h('div', { class: 'row' }, h('span', { class: 'muted small' }, `${booked.length} of ${upcoming.length} upcoming times booked.`), booked.length > 0 && h('button', { class: 'btn small', type: 'button', onclick: () => ics(className, booked) }, '📆 Save booked times to my calendar')),
+      h('div', { class: 'row' }, h('span', { class: 'muted small' }, `${booked.length} of ${upcoming.length} upcoming times booked.`), booked.length > 0 && h('button', { class: 'btn small', type: 'button', onclick: () => ics(className, booked) }, 'Save booked times to my calendar')),
       upcoming.length
         ? byDay(upcoming).map((d) =>
             h(
@@ -107,13 +107,13 @@ export function bookingView({ backend, page, classId, me }) {
       'div',
       {},
       mine.length > 0 &&
-        h('div', { class: 'card' }, h('h3', {}, '✅ My bookings'), mine.map((s) =>
+        h('div', { class: 'card' }, h('h3', {}, 'My bookings'), mine.map((s) =>
           h('div', { class: 'row spread book-mine' },
             h('div', {}, h('b', {}, `${day(s.startsAt)}, ${span(s)}`), ` · ${KINDS[s.kind]}`, s.place ? [' · ', link(s.place)] : '', s.bookedNote ? h('div', { class: 'small muted' }, `“${s.bookedNote}”`) : ''),
-            h('div', { class: 'row' }, h('button', { class: 'btn small', type: 'button', onclick: () => ics(className, [s]) }, '📆 Calendar'), s.kind === 'help' && new Date(s.startsAt) > Date.now() && h('button', { class: 'btn small', type: 'button', onclick: () => backend.cancelBooking(s.id).then(() => (done('Cancelled.'), draw()), fail) }, 'Cancel')),
+            h('div', { class: 'row' }, h('button', { class: 'btn small', type: 'button', onclick: () => ics(className, [s]) }, 'Calendar'), s.kind === 'help' && new Date(s.startsAt) > Date.now() && h('button', { class: 'btn small', type: 'button', onclick: () => backend.cancelBooking(s.id).then(() => (done('Cancelled.'), draw()), fail) }, 'Cancel')),
           ),
         )),
-      h('h3', {}, '🙋 Free help times'),
+      h('h3', {}, 'Free help times'),
       free.length
         ? byDay(free).map((d) =>
             h('div', { class: 'card book-day' }, h('h3', {}, day(d[0].startsAt)), h('div', { class: 'book-slots' }, d.map((s) => {
@@ -143,7 +143,7 @@ export function bookingView({ backend, page, classId, me }) {
     }
   };
   draw();
-  return page(back, h('h2', {}, teacher ? '📅 Help times and meetings' : '📅 Book help'), msg, err, body);
+  return page(back, h('h2', {}, teacher ? 'Help times and meetings' : 'Book help'), msg, err, body);
 }
 
 /** The family page's card: book or cancel a parents' meeting. Nothing shows when there are no times. */
@@ -168,7 +168,7 @@ export function familyBookingCard({ backend, token }) {
       h(
         'div',
         { class: 'card family-book' },
-        h('h2', {}, '👪 Book a meeting with the teacher'),
+        h('h2', {}, 'Book a meeting with the teacher'),
         h('div', { class: 'book-form' }, h('label', { class: 'grow' }, 'Your name ', name), h('label', { class: 'grow' }, 'Note ', note)),
         err,
         list.map((c) => {
@@ -178,7 +178,7 @@ export function familyBookingCard({ backend, token }) {
             { class: 'book-class' },
             h('h3', {}, c.className, c.teacher ? h('span', { class: 'muted small' }, ` · ${c.teacher}`) : ''),
             mine
-              ? h('div', { class: 'row spread book-mine' }, h('div', {}, '✅ Booked: ', h('b', {}, `${day(mine.startsAt)}, ${span(mine)}`), mine.place ? [' · ', link(mine.place)] : '', mine.bookedName ? h('span', { class: 'muted' }, ` (${mine.bookedName})`) : ''), h('div', { class: 'row' }, h('button', { class: 'btn small', type: 'button', onclick: () => ics(c.className, [{ ...mine, kind: 'parents' }]) }, '📆 Calendar'), h('button', { class: 'btn small', type: 'button', onclick: () => backend.familyCancel(token, mine.id).then(() => draw(), fail) }, 'Cancel')))
+              ? h('div', { class: 'row spread book-mine' }, h('div', {}, '✅ Booked: ', h('b', {}, `${day(mine.startsAt)}, ${span(mine)}`), mine.place ? [' · ', link(mine.place)] : '', mine.bookedName ? h('span', { class: 'muted' }, ` (${mine.bookedName})`) : ''), h('div', { class: 'row' }, h('button', { class: 'btn small', type: 'button', onclick: () => ics(c.className, [{ ...mine, kind: 'parents' }]) }, 'Calendar'), h('button', { class: 'btn small', type: 'button', onclick: () => backend.familyCancel(token, mine.id).then(() => draw(), fail) }, 'Cancel')))
               : byDay(c.slots).map((d) =>
                   h('div', {}, h('div', { class: 'small' }, h('b', {}, day(d[0].startsAt)), d[0].place ? h('span', { class: 'muted' }, ` · ${d[0].place}`) : '', d[0].note ? h('span', { class: 'muted' }, ` · ${d[0].note}`) : ''), h('div', { class: 'book-slots' }, d.map((s) => h('button', { class: `btn small book-slot${clash(s) ? ' clash' : ''}`, type: 'button', disabled: clash(s), title: clash(s) ? 'You have another meeting at this time' : false, onclick: () => (name.value.trim() ? backend.familyBook(token, s.id, name.value, note.value).then(() => draw(), (e) => (fail(e), draw(true))) : (fail(new Error('Please write your name first.')), name.focus())) }, span(s))))),
                 ),
@@ -197,7 +197,7 @@ export function familyBookingCard({ backend, token }) {
  * here too, so each teacher sees their own bookings without leaving the class.
  */
 export function classPtmCard({ backend, classId, className = () => 'Class' }) {
-  const card = h('div', { class: 'card ptm-class-card' }, h('h3', {}, '👪 Parents’ meetings'), h('p', { class: 'muted small' }, 'Loading…'));
+  const card = h('div', { class: 'card ptm-class-card' }, h('h3', {}, 'Parents’ meetings'), h('p', { class: 'muted small' }, 'Loading…'));
   const linkBox = ptmLinkBox({ backend, classId });
   const err = h('p', { class: 'error small', role: 'alert', hidden: true });
   const fail = (e) => ((err.textContent = e.message), (err.hidden = false));
@@ -246,7 +246,7 @@ export function classPtmCard({ backend, classId, className = () => 'Class' }) {
     try {
       [list, roster] = await Promise.all([backend.bookingList(classId), backend.getRoster ? backend.getRoster(classId).then((r) => r.students || r || []).catch(() => []) : []]);
     } catch (e) {
-      return card.replaceChildren(h('h3', {}, '👪 Parents’ meetings'), h('p', { class: 'error small' }, e.message));
+      return card.replaceChildren(h('h3', {}, 'Parents’ meetings'), h('p', { class: 'error small' }, e.message));
     }
     const meetings = list.filter((s) => s.kind === 'parents' && new Date(s.startsAt).getTime() + s.minutes * 60000 > Date.now());
     const booked = meetings.filter((s) => s.taken);
@@ -255,10 +255,10 @@ export function classPtmCard({ backend, classId, className = () => 'Class' }) {
     err.hidden = true;
     form.open = open || !meetings.length;
     card.replaceChildren(
-      h('div', { class: 'row spread' }, h('h3', {}, '👪 Parents’ meetings'), meetings.length > 0 && h('div', { class: 'row' },
+      h('div', { class: 'row spread' }, h('h3', {}, 'Parents’ meetings'), meetings.length > 0 && h('div', { class: 'row' },
         h('span', { class: 'pill' + (booked.length === meetings.length ? ' ok' : '') }, `${booked.length} / ${meetings.length} booked`),
-        booked.length > 0 && h('button', { class: 'btn small', type: 'button', title: 'Save the booked meetings to your calendar', onclick: () => ics(`${className()} parents`, booked.map((s) => ({ ...s, kind: 'parents' }))) }, '📆 Calendar'),
-        h('button', { class: 'btn small', type: 'button', title: 'A sheet with every time, who booked it and space for notes', onclick: () => printList(meetings) }, '🖨 Print'))),
+        booked.length > 0 && h('button', { class: 'btn small', type: 'button', title: 'Save the booked meetings to your calendar', onclick: () => ics(`${className()} parents`, booked.map((s) => ({ ...s, kind: 'parents' }))) }, 'Calendar'),
+        h('button', { class: 'btn small', type: 'button', title: 'A sheet with every time, who booked it and space for notes', onclick: () => printList(meetings) }, 'Print'))),
       h('p', { class: 'muted small' }, 'Families book these times on the 👪 family page their child shares with them, or with this class’s booking link, so you can see whose parents are coming. Each class can have its own times. A school-wide evening set up by your school shows here too.'),
       linkBox,
       err,
@@ -321,18 +321,18 @@ export async function ptmBookPage({ backend, token, root }) {
     if (!r) return root.replaceChildren(h('div', { class: 'card' }, h('h2', {}, 'Link not found'), h('p', { class: 'muted' }, 'This booking link was turned off or is not complete. Please ask the teacher for the link again.')));
     document.title = `Parents’ meeting · ${r.className} · ClassCode`;
     const done = mine();
-    const head = [h('h1', {}, '👪 Book a parents’ meeting'), h('p', { class: 'muted' }, `${r.className}${r.teacher ? ` with ${r.teacher}` : ''}${r.school ? ` · ${r.school}` : ''}`)];
+    const head = [h('h1', {}, 'Book a parents’ meeting'), h('p', { class: 'muted' }, `${r.className}${r.teacher ? ` with ${r.teacher}` : ''}${r.school ? ` · ${r.school}` : ''}`)];
     if (done && new Date(done.startsAt) > Date.now()) {
       return root.replaceChildren(
         ...head,
         h('div', { class: 'card ptmb-done' },
-          h('h2', {}, '✅ You are booked'),
+          h('h2', {}, 'You are booked'),
           h('p', { class: 'ptmb-when' }, `${day(done.startsAt)}, ${span(done)}`),
           done.place ? h('p', {}, 'Where: ', link(done.place)) : '',
           h('p', { class: 'muted small' }, `For ${done.child}. The teacher can see your booking.`),
           err,
           h('div', { class: 'row' },
-            h('button', { class: 'btn', type: 'button', onclick: () => ics(`${r.className} parents`, [{ ...done, kind: 'parents' }]) }, '📆 Add to my calendar'),
+            h('button', { class: 'btn', type: 'button', onclick: () => ics(`${r.className} parents`, [{ ...done, kind: 'parents' }]) }, 'Add to my calendar'),
             h('button', { class: 'btn', type: 'button', onclick: () => confirm('Cancel this meeting?') && backend.ptmPublicCancel(token, done.id, done.key).then(() => (keep(null), draw()), fail) }, 'Cancel the meeting'))),
       );
     }
@@ -397,7 +397,7 @@ export function ptmLinkBox({ backend, classId }) {
             h('button', { class: 'btn small', type: 'button', onclick: () => confirm('Turn the link off? Bookings already made stay.') && backend.ptmLink(classId, false).then(draw) }, 'Turn off'),
             copied)
         : h('div', { class: 'row' },
-            h('button', { class: 'btn small', type: 'button', onclick: () => backend.ptmLink(classId, true).then(draw) }, '🔗 Make a booking link for parents'),
+            h('button', { class: 'btn small', type: 'button', onclick: () => backend.ptmLink(classId, true).then(draw) }, 'Make a booking link for parents'),
             h('span', { class: 'small muted' }, 'Share it in a letter or message: parents type their child’s name and pick a time, with no sign-in.')),
     );
   };

@@ -115,7 +115,7 @@ export function aiHelperPanel({ backend, getFile, forTeachers = false, staff = f
   let pdf = null;
   const pdfInput = h('input', { type: 'file', accept: 'application/pdf,.pdf', hidden: true });
   const pdfChip = h('span', { class: 'small muted' });
-  const pdfBtn = h('button', { class: 'btn small', type: 'button', onclick: () => pdfInput.click() }, '📄 Add a PDF');
+  const pdfBtn = h('button', { class: 'btn small', type: 'button', onclick: () => pdfInput.click() }, 'Add a PDF');
   const drawPdf = () => {
     pdfChip.replaceChildren(
       pdf
@@ -232,7 +232,7 @@ export function aiHelperPanel({ backend, getFile, forTeachers = false, staff = f
             else download(name.trim(), text);
             saved++;
             btn.textContent = '✓ Saved';
-            setTimeout(() => (btn.textContent = saveFile ? '💾 Save as file' : '💾 Download'), 2000);
+            setTimeout(() => (btn.textContent = saveFile ? 'Save as file' : 'Download'), 2000);
           } catch (e) {
             alert(e.message);
           }
@@ -261,7 +261,7 @@ export function aiHelperPanel({ backend, getFile, forTeachers = false, staff = f
 export function aiCornerWidget({ backend }) {
   let ai = null;
   const panel = h('div', { class: 'guide-panel ai-guide', hidden: true, role: 'dialog', 'aria-label': 'AI helper' });
-  const head = h('div', { class: 'guide-head' }, h('strong', {}, '✨ AI helper'), h('button', { class: 'icon', title: 'Close', onclick: () => (panel.hidden = true) }, '✕'));
+  const head = h('div', { class: 'guide-head' }, h('strong', {}, 'AI helper'), h('button', { class: 'icon', title: 'Close', onclick: () => (panel.hidden = true) }, '✕'));
   panel.append(head);
   const btn = h(
     'button',

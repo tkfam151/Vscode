@@ -87,14 +87,14 @@ export function rewardsView({ backend, page, classId, me }) {
 
   const view = page(
     h('p', { class: 'rw-back' }, h('a', { href: teacher ? `#/class/${classId}` : '#/' }, teacher ? '← Back to the class' : '← My classes')),
-    h('div', { class: 'row spread' }, h('h2', {}, '🏅 Class rewards'), h('button', { type: 'button', class: 'btn small', onclick: (e) => {
+    h('div', { class: 'row spread' }, h('h2', {}, 'Class rewards'), h('button', { type: 'button', class: 'btn small', onclick: (e) => {
       big = !big;
       view.classList?.toggle('rw-big', big);
       document.body.classList.toggle('rw-big', big);
       if (big) addEventListener('hashchange', () => document.body.classList.remove('rw-big'), { once: true });
       e.target.textContent = big ? '✕ Small view' : '📺 Big view';
       load();
-    } }, '📺 Big view')),
+    } }, 'Big view')),
     err,
     list,
   );

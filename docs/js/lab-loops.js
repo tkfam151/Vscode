@@ -60,7 +60,7 @@ function nestedTab() {
   rows.oninput = cols.oninput = () => (clearInterval(timer), draw());
   draw();
   return panel('▦ Loops inside loops', h('p', { class: 'small muted' }, 'The inner loop runs all the way through for every turn of the outer loop. Press Play to watch the order.'),
-    h('div', { class: 'row' }, h('label', { class: 'small' }, 'outer i ', rows), h('label', { class: 'small' }, 'inner j ', cols), h('button', { class: 'btn small', type: 'button', onclick: play }, '▶ Play')), grid, info, code);
+    h('div', { class: 'row' }, h('label', { class: 'small' }, 'outer i ', rows), h('label', { class: 'small' }, 'inner j ', cols), h('button', { class: 'btn small', type: 'button', onclick: play }, 'Play')), grid, info, code);
 }
 
 /** A random loop as [code, times it runs]. */

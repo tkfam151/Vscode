@@ -154,7 +154,7 @@ export function lab() {
       }),
       frames.length < 12 ? h('button', { type: 'button', class: 'btn small', onclick: () => (snapshot(), frames.splice(cur + 1, 0, [...frames[cur]]), cur++, draw()) }, '+ Copy frame') : '',
       frames.length < 12 ? h('button', { type: 'button', class: 'btn small', onclick: () => (snapshot(), frames.splice(cur + 1, 0, blank(n)), cur++, draw()) }, '+ Empty frame') : '',
-      frames.length > 1 ? h('button', { type: 'button', class: 'btn small', onclick: () => (snapshot(), frames.splice(cur, 1), (cur = Math.max(0, cur - 1)), draw()) }, '🗑 Frame') : '',
+      frames.length > 1 ? h('button', { type: 'button', class: 'btn small', onclick: () => (snapshot(), frames.splice(cur, 1), (cur = Math.max(0, cur - 1)), draw()) }, 'Frame') : '',
     );
     swatches.replaceChildren(
       ...PALETTE.map((c) => h('button', { type: 'button', class: `spr-swatch${c === colour && tool !== 'erase' ? ' on' : ''}`, role: 'radio', 'aria-checked': String(c === colour), 'aria-label': c, title: c, style: `background:${c}`, onclick: () => ((colour = c), tool === 'erase' && (tool = 'pen'), draw()) })),
@@ -286,7 +286,7 @@ export function lab() {
     { class: 'spr' },
     panel(
       '👾 Draw',
-      h('div', { class: 'row' }, h('label', { class: 'small' }, 'Name ', nameIn), h('label', { class: 'small' }, 'Size ', sizeSel), h('button', { class: 'btn primary small', type: 'button', onclick: saveSprite }, '💾 Save'), msg),
+      h('div', { class: 'row' }, h('label', { class: 'small' }, 'Name ', nameIn), h('label', { class: 'small' }, 'Size ', sizeSel), h('button', { class: 'btn primary small', type: 'button', onclick: saveSprite }, 'Save'), msg),
       tools,
       swatches,
       h('div', { class: 'spr-main' }, canvas, h('div', { class: 'spr-side' }, h('div', { class: 'small muted' }, 'Preview'), prev, h('label', { class: 'small' }, 'Speed ', fps))),
@@ -296,9 +296,9 @@ export function lab() {
     ),
     panel(
       '📤 Use it',
-      h('div', { class: 'row' }, scale, h('button', { class: 'btn small', type: 'button', onclick: () => download(toCanvas([frames[cur]], n, Number(scale.value), false), `${name}.png`) }, '⬇ PNG of this frame'), h('button', { class: 'btn small', type: 'button', onclick: () => download(toCanvas(frames, n, Number(scale.value), true), `${name}-sheet.png`) }, '⬇ Sprite sheet (all frames in a row)')),
+      h('div', { class: 'row' }, scale, h('button', { class: 'btn small', type: 'button', onclick: () => download(toCanvas([frames[cur]], n, Number(scale.value), false), `${name}.png`) }, 'PNG of this frame'), h('button', { class: 'btn small', type: 'button', onclick: () => download(toCanvas(frames, n, Number(scale.value), true), `${name}-sheet.png`) }, 'Sprite sheet (all frames in a row)')),
       h('p', { class: 'small muted' }, 'For a web project: add the PNG to your workspace (Files → Upload), then use it, for example <img src="player.png"> or img.src = "player.png" in a game.'),
-      h('button', { class: 'btn small', type: 'button', onclick: () => ((code.value = gameCode(frames[cur], n, name)), code.select()) }, '🐍 Code for the Python game kit'),
+      h('button', { class: 'btn small', type: 'button', onclick: () => ((code.value = gameCode(frames[cur], n, name)), code.select()) }, 'Code for the Python game kit'),
       code,
     ),
     panel('💾 Saved on this device', savedBox),

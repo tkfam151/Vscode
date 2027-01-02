@@ -52,10 +52,10 @@ function addRunButtons(doc, fit) {
     const btn = doc.createElement('button');
     btn.type = 'button';
     btn.className = 'run-btn';
-    btn.textContent = '▶ Run';
+    btn.textContent = 'Run';
     btn.addEventListener('click', async () => {
       btn.disabled = true;
-      btn.textContent = '⏳ Running…';
+      btn.textContent = 'Running…';
       out.hidden = false;
       out.textContent = '';
       fit();
@@ -68,7 +68,7 @@ function addRunButtons(doc, fit) {
         out.textContent = `Couldn't run it: ${e.message}`;
       }
       btn.disabled = false;
-      btn.textContent = '▶ Run again';
+      btn.textContent = 'Run again';
       fit();
     });
     pre.after(btn, out);
@@ -176,7 +176,7 @@ export function materialsPanel({ backend, classId, canEdit = false, staff = canE
         'div',
         { class: 'mat-body' },
         noteFrame(m.body, { runCode: featureOn(features, 'noterun') }),
-        mayPresent() && h('div', { class: 'row' }, h('button', { class: 'btn small', title: 'Full screen. A line with just --- starts a new slide.', onclick: () => present({ slides: noteSlides(m.body), title: m.title }) }, '📽 Present as slides')),
+        mayPresent() && h('div', { class: 'row' }, h('button', { class: 'btn small', title: 'Full screen. A line with just --- starts a new slide.', onclick: () => present({ slides: noteSlides(m.body), title: m.title }) }, 'Present as slides')),
       );
     if (m.kind === 'link') return null;
     const box = h('div', { class: 'mat-body' }, h('span', { class: 'muted small' }, 'Loading…'));
@@ -191,8 +191,8 @@ export function materialsPanel({ backend, classId, canEdit = false, staff = canE
           viewable
             ? h('button', { class: 'btn small primary', onclick: () => viewFile({ data, name, title: m.title, canDownload: mayDownload(), canPresent: mayPresent(), onDownload: dl }) }, 'Open')
             : mayDownload() && h('button', { class: 'btn small primary', onclick: () => openDataUrl(data, name) }, 'Open'),
-          mayPresent() && viewable && h('button', { class: 'btn small', onclick: () => present({ data, name, title: m.title }) }, '📽 Present'),
-          mayDownload() && h('button', { class: 'btn small', onclick: dl }, '⬇ Download'),
+          mayPresent() && viewable && h('button', { class: 'btn small', onclick: () => present({ data, name, title: m.title }) }, 'Present'),
+          mayDownload() && h('button', { class: 'btn small', onclick: dl }, 'Download'),
           !viewable && !mayDownload() && h('span', { class: 'muted small' }, "This file can't be shown in the browser. Ask your teacher for a PDF."),
           !viewable && staff && featureOn(feats, 'viewonly') && h('span', { class: 'muted small' }, 'Students can\'t open this kind of file in the browser: upload it as a PDF.'),
         );
@@ -283,7 +283,7 @@ export function materialsPanel({ backend, classId, canEdit = false, staff = canE
     nextBar.hidden = !next;
     if (next)
       nextBar.replaceChildren(
-        h('button', { class: 'btn small primary', type: 'button', title: 'Show the first hidden material to students and tell the class', onclick: () => setHidden(next, false) }, `👁 Show next: ${next.title}`),
+        h('button', { class: 'btn small primary', type: 'button', title: 'Show the first hidden material to students and tell the class', onclick: () => setHidden(next, false) }, `Show next: ${next.title}`),
         h('span', { class: 'muted small' }, `${left} hidden`),
       );
   }
@@ -377,7 +377,7 @@ export function materialsPanel({ backend, classId, canEdit = false, staff = canE
     const manyMsg = h('p', { class: 'small', role: 'status' });
     const addBtn = h('button', { class: 'btn primary', type: 'submit' }, 'Add');
     const tabs = ['note', 'link', 'file', 'many'].map((k) =>
-      h('button', { type: 'button', class: 'seg' + (k === kind ? ' active' : ''), 'data-kind': k, onclick: () => setKind(k) }, { note: '📝 Note', link: '🔗 Link', file: '📄 File', many: '📚 Many files' }[k]),
+      h('button', { type: 'button', class: 'seg' + (k === kind ? ' active' : ''), 'data-kind': k, onclick: () => setKind(k) }, { note: 'Note', link: 'Link', file: 'File', many: 'Many files' }[k]),
     );
     const noteBox = h('div', { class: 'mat-field' }, note, h('div', { class: 'row' }, previewBtn), preview);
     const linkBox = h('div', { class: 'mat-field', hidden: true }, url);

@@ -103,7 +103,7 @@ export function labsView({ backend, page, lab }) {
         }
         none.hidden = shown > 0;
       };
-      return body.replaceChildren(h('p', { class: 'muted' }, 'Hands-on pages for the theory side of computer science. Use them in lessons, on the board, or to revise. ', h('a', { href: '#/whats-new', class: 'lab-whatsnew' }, '🆕 What’s new')), find, none, ...groups);
+      return body.replaceChildren(h('p', { class: 'muted' }, 'Hands-on pages for the theory side of computer science. Use them in lessons, on the board, or to revise. ', h('a', { href: '#/whats-new', class: 'lab-whatsnew' }, 'What’s new')), find, none, ...groups);
     }
     const [k, icon, name, , , load] = one;
     try {
@@ -113,7 +113,7 @@ export function labsView({ backend, page, lab }) {
       body.replaceChildren(h('p', { class: 'error' }, `Couldn't open the lab: ${e.message}`));
     }
   });
-  return page(lab ? '' : h('h2', {}, '🧪 CS labs'), body);
+  return page(lab ? '' : h('h2', {}, 'CS labs'), body);
 }
 
 // ---- small helpers the labs share ----

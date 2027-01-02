@@ -106,7 +106,7 @@ export function starterView({ backend, page, classId }) {
     .catch((e) => slide.replaceChildren(h('p', { class: 'error' }, e.message || String(e))));
 
   return page(
-    h('div', { class: 'row spread ls-bar' }, h('a', { class: 'btn small', href: `#/class/${classId}` }, '← Back to the class'), h('span', { class: 'muted small' }, 'Type into the boxes; they are kept on this computer for next lesson.'), h('button', { type: 'button', class: 'btn small primary', onclick: full }, '⛶ Full screen')),
+    h('div', { class: 'row spread ls-bar' }, h('a', { class: 'btn small', href: `#/class/${classId}` }, '← Back to the class'), h('span', { class: 'muted small' }, 'Type into the boxes; they are kept on this computer for next lesson.'), h('button', { type: 'button', class: 'btn small primary', onclick: full }, 'Full screen')),
     h('div', { class: 'ls-wrap' }, slide),
   );
 }

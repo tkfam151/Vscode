@@ -159,14 +159,14 @@ export function lab() {
   const stop = () => {
     clearInterval(timer);
     timer = null;
-    playBtn.textContent = '▶ Play';
+    playBtn.textContent = 'Play';
   };
-  const playBtn = h('button', { class: 'btn', type: 'button', onclick: () => (timer ? stop() : ((at >= events.length - 1 && (at = -1)), (playBtn.textContent = '⏸ Pause'), (timer = setInterval(() => (stackBox.isConnected ? move(1) : stop()), 700)))) }, '▶ Play');
+  const playBtn = h('button', { class: 'btn', type: 'button', onclick: () => (timer ? stop() : ((at >= events.length - 1 && (at = -1)), (playBtn.textContent = 'Pause'), (timer = setInterval(() => (stackBox.isConnected ? move(1) : stop()), 700)))) }, 'Play');
   controls.append(h('button', { class: 'btn', type: 'button', onclick: () => move(-1) }, '‹ Back'), h('button', { class: 'btn primary', type: 'button', onclick: () => move(1) }, 'Step ›'), playBtn, h('button', { class: 'btn', type: 'button', onclick: () => ((at = events.length - 1), draw()) }, 'End'), stepInfo);
   return h(
     'div',
     {},
-    panel('🌀 Recursion', h('div', { class: 'row' }, ex, h('button', { class: 'btn primary', type: 'button', onclick: go }, '▶ Run and show the calls')), code, controls, note, h('div', { class: 'rec-grid' }, h('div', {}, h('p', { class: 'small' }, h('b', {}, 'Call stack')), stackBox, h('p', { class: 'small' }, h('b', {}, 'Printed')), printed), h('div', {}, h('p', { class: 'small' }, h('b', {}, 'Call tree')), treeBox))),
+    panel('🌀 Recursion', h('div', { class: 'row' }, ex, h('button', { class: 'btn primary', type: 'button', onclick: go }, 'Run and show the calls')), code, controls, note, h('div', { class: 'rec-grid' }, h('div', {}, h('p', { class: 'small' }, h('b', {}, 'Call stack')), stackBox, h('p', { class: 'small' }, h('b', {}, 'Printed')), printed), h('div', {}, h('p', { class: 'small' }, h('b', {}, 'Call tree')), treeBox))),
     h('p', { class: 'muted small' }, 'A recursive function calls itself with a smaller problem until it reaches the base case, which returns without calling again. Without a base case the stack grows until it overflows.'),
     recLoopTab(),
   );

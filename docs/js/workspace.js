@@ -3010,7 +3010,7 @@ async function main() {
     const dlg = document.createElement('dialog');
     dlg.className = 'datasets-dialog';
     const title = document.createElement('h3');
-    title.textContent = '📊 Practice data';
+    title.textContent = 'Practice data';
     const note = document.createElement('p');
     note.className = 'muted small';
     note.textContent = 'Add a data file to practise reading files, averages, charts and searching.';

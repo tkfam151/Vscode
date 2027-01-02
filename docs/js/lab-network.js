@@ -110,7 +110,7 @@ function simulator() {
     '📦 Packet switching',
     h('p', { class: 'muted small' }, 'Click a link to break it (click again to fix). Each packet finds its own route, so they can arrive in a different order.'),
     map,
-    h('div', { class: 'row' }, msg, size, h('button', { class: 'btn primary', type: 'button', onclick: send }, '📤 Send'), h('button', { class: 'btn small', type: 'button', onclick: () => (broken.clear(), draw()) }, 'Fix all links')),
+    h('div', { class: 'row' }, msg, size, h('button', { class: 'btn primary', type: 'button', onclick: send }, 'Send'), h('button', { class: 'btn small', type: 'button', onclick: () => (broken.clear(), draw()) }, 'Fix all links')),
     got,
     log,
   );

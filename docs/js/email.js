@@ -344,7 +344,7 @@ export async function openEmailDialog({ backend, classId, me, preset = null }) {
   const count = h('strong', {});
   const warn = h('p', { class: 'small warn', hidden: true });
   const progress = h('p', { class: 'small' });
-  const sendBtn = h('button', { class: 'btn primary', type: 'button' }, '✉ Send with Gmail');
+  const sendBtn = h('button', { class: 'btn primary', type: 'button' }, 'Send with Gmail');
   const a = () => gb.assignments.find((x) => x.id === asg.value) || null;
 
   function recipients() {
@@ -497,7 +497,7 @@ export async function openEmailDialog({ backend, classId, me, preset = null }) {
 
   card.replaceChildren(
     ...[
-    h('div', { class: 'row spread' }, h('h2', {}, `✉ Email students · ${className}`), h('button', { class: 'icon', title: 'Close', onclick: () => !sending && close() }, '✕')),
+    h('div', { class: 'row spread' }, h('h2', {}, `Email students · ${className}`), h('button', { class: 'icon', title: 'Close', onclick: () => !sending && close() }, '✕')),
     !GOOGLE_CLIENT_ID && h('p', { class: 'notice-box small' }, 'Sending from Gmail is not set up yet (GOOGLE_CLIENT_ID in config.js, see README.md). You can still write and preview the emails, copy the addresses, or download them for a mail-merge tool.'),
     h('div', { class: 'email-grid' }, h('label', {}, 'Who receives it', sendTo), h('label', {}, 'About', who), h('label', {}, 'Assignment (for {{score}} and similar)', asg)),
     parentsBox,

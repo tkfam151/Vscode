@@ -108,10 +108,10 @@ export function targetsView({ backend, page, classId, me }) {
       h('div', { class: 'row tg-scale' }, h('span', { class: 'small' }, 'Grade scale'), scaleText, preset),
       h('datalist', { id: 'tg-grades' }, scale.map((g) => h('option', { value: g.grade }))),
       h('div', { class: 'table-wrap' }, h('table', { class: 'grid-table small tg-table' }, h('thead', {}, h('tr', {}, h('th', {}, 'Student'), h('th', {}, 'Marks'), h('th', {}, 'Predicted'), h('th', {}, 'Target'), h('th', {}, ''), h('th', {}, 'Note'))), table)),
-      h('div', { class: 'row spread' }, summary, h('span', { class: 'row' }, h('button', { type: 'button', class: 'btn small', onclick: csv }, '⬇ CSV'), saveBtn)),
+      h('div', { class: 'row spread' }, summary, h('span', { class: 'row' }, h('button', { type: 'button', class: 'btn small', onclick: csv }, 'CSV'), saveBtn)),
       h('p', { class: 'muted small' }, 'Predicted = the grade for the % of marks in work marked and returned (the number in brackets). Students see their own target, prediction and note.'),
     );
   };
   load().catch(fail);
-  return page(h('p', {}, h('a', { href: teacher ? `#/class/${classId}` : '#/' }, teacher ? '← Back to the class' : '← My classes')), h('h2', {}, teacher ? '🎯 Targets and predicted grades' : '🎯 My target'), err, body);
+  return page(h('p', {}, h('a', { href: teacher ? `#/class/${classId}` : '#/' }, teacher ? '← Back to the class' : '← My classes')), h('h2', {}, teacher ? 'Targets and predicted grades' : 'My target'), err, body);
 }

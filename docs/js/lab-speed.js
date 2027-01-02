@@ -159,5 +159,5 @@ function yourCode() {
   return panel('🧪 Big-O of your own code',
     h('p', { class: 'small muted' }, 'Write a Python function f(n). It is run for bigger and bigger n, the lines it runs are counted, and the pattern gives a guess at its Big-O.'),
     h('div', { class: 'row git-chips' }, Object.keys(YOURS).map((k) => h('button', { type: 'button', class: 'chip', onclick: () => ((code.value = YOURS[k]), run()) }, k))),
-    code, h('button', { class: 'btn small', type: 'button', onclick: run }, '▶ Count the steps'), out);
+    code, h('button', { class: 'btn small', type: 'button', onclick: run }, 'Count the steps'), out);
 }

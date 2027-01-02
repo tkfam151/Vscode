@@ -20,7 +20,7 @@ const dur = (s) => (s < 60 ? `${s} s` : `${Math.floor(s / 60)} min ${s % 60 ? `$
 /** Teachers: when students left the page during test mode (last 12 hours). */
 export function focusLogCard({ backend, classId }) {
   const body = h('div', {}, h('p', { class: 'muted small' }, 'Loading…'));
-  const card = h('details', { class: 'card', 'data-feature': 'focuslog' }, h('summary', {}, h('strong', {}, '🚪 Left the page during a test')), body);
+  const card = h('details', { class: 'card', 'data-feature': 'focuslog' }, h('summary', {}, h('strong', {}, 'Left the page during a test')), body);
   let timer = null;
   const load = () =>
     backend
@@ -75,11 +75,11 @@ export function watchFocus({ backend, classId, isOn }) {
 
 export function loansView({ backend, page, classId }) {
   const err = errorBox();
-  const title = h('h2', {}, '🎒 Equipment loans');
+  const title = h('h2', {}, 'Equipment loans');
   const body = h('div', {}, h('p', { class: 'muted' }, 'Loading…'));
   Promise.all([backend.getRoster(classId), backend.listLoans(classId)])
     .then(([roster, loans]) => {
-      title.textContent = `🎒 ${roster.class.name} · Equipment loans`;
+      title.textContent = `${roster.class.name} · Equipment loans`;
       const nameOf = (id) => roster.students.find((s) => s.studentId === id)?.displayName || '–';
       const item = h('input', { maxlength: 120, placeholder: 'e.g. VEX IQ kit 3, micro:bit 12', 'aria-label': 'Item', required: true });
       const who = h('select', { 'aria-label': 'Student' }, h('option', { value: '' }, '(not a student)'), roster.students.map((s) => h('option', { value: s.studentId }, s.displayName)));
@@ -105,7 +105,7 @@ export function loansView({ backend, page, classId }) {
             ),
           );
         const table = (rows) => h('table', { class: 'issued loans' }, h('thead', {}, h('tr', {}, h('th', {}, 'Item'), h('th', {}, 'Who'), h('th', {}, 'Lent'), h('th', {}, 'Back'), h('th', {}, ''))), h('tbody', {}, rows.map(row)));
-        list.replaceChildren(h('h3', {}, `Out now (${out.length})`), out.length ? table(out) : h('p', { class: 'muted small' }, 'Nothing is out.'), back.length > 0 && h('details', {}, h('summary', {}, `Returned (${back.length})`), table(back)));
+        list.replaceChildren(h('h3', {}, `Out now (${out.length})`), out.length ? table(out) : h('p', { class: 'muted small' }, 'Nothing is out.'), back.length > 0 ? h('details', {}, h('summary', {}, `Returned (${back.length})`), table(back)) : '');
       };
       const reload = () => backend.listLoans(classId).then((x) => ((loans = x), draw()));
       draw();
@@ -145,7 +145,7 @@ export function loansView({ backend, page, classId }) {
 export function rolloverCard({ backend, org }) {
   const err = errorBox();
   const box = h('div', {}, h('p', { class: 'muted small' }, 'Open to choose classes.'));
-  const card = h('details', { class: 'card' }, h('summary', {}, h('strong', {}, '🗓 New school year')), h('p', { class: 'muted small' }, "Archive this year's classes (students keep read-only access to their work) and, if you like, make a fresh copy of each for next year with the same teacher, starter files, assignments, lessons, notes and links, but no students. Copied work arrives as drafts."), box, err);
+  const card = h('details', { class: 'card' }, h('summary', {}, h('strong', {}, 'New school year')), h('p', { class: 'muted small' }, "Archive this year's classes (students keep read-only access to their work) and, if you like, make a fresh copy of each for next year with the same teacher, starter files, assignments, lessons, notes and links, but no students. Copied work arrives as drafts."), box, err);
   card.addEventListener(
     'toggle',
     async () => {
@@ -233,7 +233,7 @@ export const SURVEY_TEMPLATE = [
 export function surveysCard({ backend, classId }) {
   const err = errorBox();
   const body = h('div', {});
-  const card = h('details', { class: 'card', 'data-feature': 'survey' }, h('summary', {}, h('strong', {}, '📝 End-of-term survey')), h('p', { class: 'muted small' }, "Ask students what they thought of the class. Each student answers once; you see the totals and comments without names."), err, body);
+  const card = h('details', { class: 'card', 'data-feature': 'survey' }, h('summary', {}, h('strong', {}, 'End-of-term survey')), h('p', { class: 'muted small' }, "Ask students what they thought of the class. Each student answers once; you see the totals and comments without names."), err, body);
   const load = () =>
     backend
       .classSurveys(classId)
@@ -277,7 +277,7 @@ export function answerSurveyDialog({ backend, survey, onDone }) {
   const card = h(
     'div',
     { class: 'card survey-dialog' },
-    h('h3', {}, `📝 ${survey.title}`),
+    h('h3', {}, `${survey.title}`),
     h('p', { class: 'muted small' }, 'Your teacher sees the answers without your name.'),
     ...qs,
     err,

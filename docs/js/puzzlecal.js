@@ -189,7 +189,7 @@ export function puzzleCalendarView({ backend, page, me, classId = null }) {
     const shown = teacher ? rows : rows.slice(0, 10);
     const meRow = rows.findIndex((r) => r.me);
     board.replaceChildren(
-      h('div', { class: 'row spread' }, h('h3', {}, '🏆 Class board'), pick),
+      h('div', { class: 'row spread' }, h('h3', {}, 'Class board'), pick),
       rows.some((r) => r.points > 0)
         ? h('ol', { class: 'pz-rank' }, shown.map((r, i) => h('li', { class: r.me ? 'me' : '' }, h('span', { class: 'pz-pos' }, ['🥇', '🥈', '🥉'][i] || String(i + 1)), h('span', { class: 'pz-name' }, r.name), h('span', { class: 'muted small' }, `${r.solved} day${r.solved === 1 ? '' : 's'}`), h('b', {}, String(r.points)))))
         : h('p', { class: 'muted small' }, 'No one has opened a door this month yet. Be the first!'),
@@ -218,5 +218,5 @@ export function puzzleCalendarView({ backend, page, me, classId = null }) {
     .catch(() => [])
     .then(load);
   const back = classId ? h('p', {}, h('a', { href: `#/class/${classId}` }, '← Back to the class')) : '';
-  return page(back, h('h2', {}, '🗓 Puzzle calendar'), h('p', { class: 'muted small' }, 'A new coding puzzle behind every door, one a day. Today’s door is worth 10 points (7 after a wrong try); a missed day this month is worth 5. Puzzles get harder through the month.'), err, h('div', { class: 'pz-layout' }, h('div', {}, banner, stats, grid, panel), board));
+  return page(back, h('h2', {}, 'Puzzle calendar'), h('p', { class: 'muted small' }, 'A new coding puzzle behind every door, one a day. Today’s door is worth 10 points (7 after a wrong try); a missed day this month is worth 5. Puzzles get harder through the month.'), err, h('div', { class: 'pz-layout' }, h('div', {}, banner, stats, grid, panel), board));
 }

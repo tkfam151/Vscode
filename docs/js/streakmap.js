@@ -32,7 +32,7 @@ export function streaks(days, today = new Date()) {
 
 export function streakCard({ backend }) {
   const body = h('div', { class: 'sk-body' }, h('p', { class: 'muted small' }, 'Loading…'));
-  const card = h('section', { class: 'card sk-card', 'aria-label': 'My coding streak' }, h('h3', { class: 'st-sec' }, '🔥 My coding days'), body);
+  const card = h('section', { class: 'card sk-card', 'aria-label': 'My coding streak' }, h('h3', { class: 'st-sec' }, 'My coding days'), body);
   const today = new Date();
   // start on the Monday WEEKS-1 weeks ago
   const monday = addDays(today, -((today.getDay() + 6) % 7) - (WEEKS - 1) * 7);

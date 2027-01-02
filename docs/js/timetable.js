@@ -100,7 +100,7 @@ export function timetableCard({ backend, classId, channel }) {
   const el = h(
     'div',
     { class: 'card timetable-card' },
-    h('h3', {}, '⏰ Timetable'),
+    h('h3', {}, 'Timetable'),
     h('p', { class: 'muted small' }, "Students' workspaces open by themselves at lesson times and lock again afterwards (Thailand time). Your own 🔒 Lock screens still works during lessons."),
     h('label', { class: 'inline' }, onBox, ' Open and lock this class by itself'),
     rows,

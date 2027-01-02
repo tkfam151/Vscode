@@ -33,7 +33,7 @@ export function pairsCard({ backend, classId }) {
             pairs.map((p, i) => h('span', { class: 'chip' }, `${name(p[0])} + ${name(p[1])}`, h('button', { type: 'button', title: 'Split this pair', onclick: () => (pairs.splice(i, 1), draw()) }, '×'))),
           )
         : h('p', { class: 'muted small' }, 'No pairs yet.'),
-      free.length > 1 &&
+      free.length < 2 ? '' :
         h(
           'div',
           { class: 'row wrap' },
@@ -51,10 +51,10 @@ export function pairsCard({ backend, classId }) {
                 draw();
               },
             },
-            '🎲 Pair everyone else at random',
+            'Pair everyone else at random',
           ),
         ),
-      free.length === 1 && h('p', { class: 'muted small' }, `${free[0].name} has no partner (odd number of students).`),
+      free.length === 1 ? h('p', { class: 'muted small' }, `${free[0].name} has no partner (odd number of students).`) : '',
       h(
         'div',
         { class: 'row' },
@@ -90,7 +90,7 @@ export function pairsCard({ backend, classId }) {
   return h(
     'div',
     { class: 'card', 'data-feature': 'pairs' },
-    h('h3', {}, '👥 Pair programming'),
+    h('h3', {}, 'Pair programming'),
     h('p', { class: 'muted' }, "Paired students can open each other's workspace from their dashboard and code together live: both see the same files and terminal. Splitting a pair ends it at once."),
     err,
     body,
@@ -148,7 +148,7 @@ export function familyLinksView({ backend, page }) {
   load().catch((e) => showError(err, e));
   return page(
     h('p', {}, h('a', { href: '#' }, '← My classes')),
-    h('h2', {}, '👪 Family view'),
+    h('h2', {}, 'Family view'),
     h(
       'div',
       { class: 'card' },

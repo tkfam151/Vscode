@@ -174,7 +174,7 @@ function responsive() {
     h('p', { class: 'small muted' }, 'A media query is CSS that only works at some page widths. Drag the width, then add rules inside @media so the page fits a phone and a laptop.'),
     h('div', { class: 'row' }, h('span', { class: 'small' }, 'Page width'), width, wLabel),
     holder, media,
-    h('div', { class: 'lay-cols' }, h('div', {}, css), h('div', {}, h('h4', {}, '🎯 Make it fit'), list)),
+    h('div', { class: 'lay-cols' }, h('div', {}, css), h('div', {}, h('h4', {}, 'Make it fit'), list)),
     h('details', { class: 'small' }, h('summary', {}, 'Hint'), h('pre', { class: 'mono' }, '@media (max-width: 600px) {\n  .cards { grid-template-columns: 1fr; }\n  .side { display: none; }\n}\n@media (min-width: 900px) {\n  h1 { font-size: 36px; }\n}')),
   );
 }
@@ -346,7 +346,7 @@ export function lab() {
       list.replaceChildren(...CHALLENGES.map((c, j) => h('button', { type: 'button', class: `chip${j === i ? ' on' : ''}`, 'aria-pressed': String(j === i), onclick: () => ((i = j), show()) }, `${solved.has(j) ? '✓' : c.mode === 'grid' ? '▦' : '↔'} ${j + 1}`)));
       const c = CHALLENGES[i];
       out.replaceChildren(
-        h('div', { class: 'lg-challenge' }, h('b', {}, `🎯 ${i + 1}. `), c.title, h('div', { class: 'small muted' }, `Use ${c.mode === 'grid' ? 'grid' : 'flexbox'}. ${solved.size} of ${CHALLENGES.length} solved.`)),
+        h('div', { class: 'lg-challenge' }, h('b', {}, `${i + 1}. `), c.title, h('div', { class: 'small muted' }, `Use ${c.mode === 'grid' ? 'grid' : 'flexbox'}. ${solved.size} of ${CHALLENGES.length} solved.`)),
         editor(c.mode, c, () => {
           solved.add(i);
           best('layout', solved.size);
@@ -376,7 +376,7 @@ export function lab() {
       ['🧷 Order', () => panel('🧷 order and align-self: move one box', orderTab())],
       ['📏 Units', () => panel('📏 CSS units: px, %, em, rem, vw, ch', unitsTab())],
     ]),
-    h('details', { class: 'card' }, h('summary', {}, '📖 What the properties do'), h('table', { class: 'grid-table small' }, [
+    h('details', { class: 'card' }, h('summary', {}, 'What the properties do'), h('table', { class: 'grid-table small' }, [
       ['flex-direction', 'Which way the boxes go: in a row or a column (or reversed).'],
       ['justify-content', 'Where the boxes sit along that direction, and how spare space is shared.'],
       ['align-items', 'Where the boxes sit the other way (across).'],

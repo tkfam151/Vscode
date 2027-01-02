@@ -8,12 +8,12 @@ const bar = (n, of, cls = '') => h('span', { class: `ins-bar ${cls}` }, h('span'
 const STATUS = { 'not started': '⬜ Not started', working: '✏️ Working', turned_in: '📥 Handed in', returned: '✅ Returned' };
 
 export function insightsView({ backend, page, classId, assignmentId }) {
-  const title = h('h2', {}, '🧭 Where they got stuck');
+  const title = h('h2', {}, 'Where they got stuck');
   const body = h('div', {}, h('p', { class: 'muted' }, 'Loading…'));
   const load = async () => {
     const [list, d] = await Promise.all([backend.listAssignments(classId).catch(() => []), backend.assignmentInsights(assignmentId)]);
     const a = list.find((x) => x.id === assignmentId);
-    if (a) title.textContent = `🧭 ${a.title} · where they got stuck`;
+    if (a) title.textContent = `${a.title} · where they got stuck`;
     const total = d.students.length;
     const notStarted = d.students.filter((s) => s.status === 'not started' && !s.saves);
     const maxErr = Math.max(1, ...d.errors.map((e) => e.times));
@@ -49,7 +49,7 @@ export function insightsView({ backend, page, classId, assignmentId }) {
       h('div', { class: 'two ins-two' }, h(
         'div',
         { class: 'card' },
-        h('h3', {}, '✅ Checks that fail most'),
+        h('h3', {}, 'Checks that fail most'),
         d.checks.length
           ? h('table', { class: 'ins-table' }, ...[...d.checks].sort((x, y) => y.failed / y.total - x.failed / x.total).map((c) => h('tr', {}, h('td', {}, c.name || 'Check'), h('td', {}, bar(c.failed, c.total, 'bad')), h('td', { class: 'small' }, `${c.failed} of ${c.total} failed`))))
           : h('p', { class: 'muted small' }, 'No hand-ins with checks yet.'),
@@ -57,19 +57,19 @@ export function insightsView({ backend, page, classId, assignmentId }) {
       h(
         'div',
         { class: 'card' },
-        h('h3', {}, '🔥 Errors while it was set'),
+        h('h3', {}, 'Errors while it was set'),
         d.errors.length
           ? h('table', { class: 'ins-table' }, ...d.errors.map((e) => h('tr', {}, h('td', {}, h('code', {}, e.kind)), h('td', {}, bar(e.times, maxErr)), h('td', { class: 'small' }, `${e.times} time${e.times === 1 ? '' : 's'} · ${e.students} student${e.students === 1 ? '' : 's'}`))))
           : h('p', { class: 'muted small' }, 'No errors logged in this class while it was set.'),
         h('p', { class: 'muted small' }, 'Any program in the class, from setting the work to a day after it was due.'),
       )),
       d.starter.length
-        ? h('div', { class: 'card' }, h('h3', {}, '✎ Lines changed most'), h('p', { class: 'muted small' }, 'The starter code. The darker a line, the more students changed it again and again: often where they got stuck.'), ...starter)
+        ? h('div', { class: 'card' }, h('h3', {}, 'Lines changed most'), h('p', { class: 'muted small' }, 'The starter code. The darker a line, the more students changed it again and again: often where they got stuck.'), ...starter)
         : '',
       h(
         'div',
         { class: 'card' },
-        h('h3', {}, '👥 Students'),
+        h('h3', {}, 'Students'),
         h('table', { class: 'ins-table' }, h('tr', {}, h('th', {}, 'Name'), h('th', {}, 'Status'), h('th', {}, 'Saves'), h('th', {}, 'Last saved')), ...d.students.map((s) => h('tr', { class: s.status === 'not started' && !s.saves ? 'ins-idle' : '' }, h('td', {}, s.name), h('td', { class: 'small' }, STATUS[s.status] || s.status), h('td', {}, String(s.saves)), h('td', { class: 'small muted' }, s.lastSave ? when(s.lastSave) : '–')))),
       ),
     );

@@ -57,7 +57,7 @@ export function newYearView({ backend, page, orgId = null, pickOrg = false }) {
   const copyWork = h('input', { type: 'checkbox' });
   const archiveOld = h('input', { type: 'checkbox', checked: true });
   const log = h('ul', { class: 'small new-year-log' });
-  const go = h('button', { class: 'btn primary', type: 'button' }, '🔄 Make the new classes');
+  const go = h('button', { class: 'btn primary', type: 'button' }, 'Make the new classes');
   let rows = [];
   const draw = () => {
     if (!rows.length) return list.replaceChildren(h('p', { class: 'muted' }, 'No current classes in this school.'));
@@ -127,7 +127,7 @@ export function newYearView({ backend, page, orgId = null, pickOrg = false }) {
   const picker = schoolPicker({ backend, orgId, pickOrg, onChange: load });
   return page(
     back(),
-    h('div', { class: 'row spread' }, h('h2', {}, '🔄 New school year'), picker),
+    h('div', { class: 'row spread' }, h('h2', {}, 'New school year'), picker),
     h('p', { class: 'muted' }, "Make next year's classes in one go. Each new class has the same teacher; the year number in its name goes up by one (change any name you like). Untick classes that finish this year."),
     err,
     list,
@@ -219,7 +219,7 @@ export function departmentsView({ backend, page, orgId = null, pickOrg = false, 
         h(
           'div',
           { class: 'card dept-page' },
-          h('h3', {}, `🧑‍🤝‍🧑 ${p.name}`),
+          h('h3', {}, `${p.name}`),
           h('p', { class: 'small' }, p.members.length ? p.members.map((m) => `${m.name}${m.head ? ' (head)' : ''}`).join(', ') : 'No teachers yet.'),
           h('h4', {}, 'Classes'),
           p.classes.length
@@ -241,7 +241,7 @@ export function departmentsView({ backend, page, orgId = null, pickOrg = false, 
   const draw = () =>
     list.replaceChildren(
       deps.length
-        ? h('div', { class: 'grid' }, deps.map((d) => h('div', { class: 'card' }, h('h3', {}, d.name), h('p', { class: 'muted small' }, d.members.length ? d.members.map((m) => `${m.name}${m.head ? ' (head)' : ''}`).join(', ') : 'No teachers yet'), h('div', { class: 'row' }, h('button', { class: 'btn small', type: 'button', onclick: () => openPage(d.id) }, 'Open'), isAdmin && h('button', { class: 'btn small', type: 'button', onclick: () => openEditor(d) }, '✏ Edit')))))
+        ? h('div', { class: 'grid' }, deps.map((d) => h('div', { class: 'card' }, h('h3', {}, d.name), h('p', { class: 'muted small' }, d.members.length ? d.members.map((m) => `${m.name}${m.head ? ' (head)' : ''}`).join(', ') : 'No teachers yet'), h('div', { class: 'row' }, h('button', { class: 'btn small', type: 'button', onclick: () => openPage(d.id) }, 'Open'), isAdmin && h('button', { class: 'btn small', type: 'button', onclick: () => openEditor(d) }, 'Edit')))))
         : h('p', { class: 'muted' }, isAdmin ? 'No departments yet. Make one to group teachers who teach the same subject.' : "You aren't in a department yet. Your school's admins add teachers to departments."),
     );
   const load = async (id) => {
@@ -259,7 +259,7 @@ export function departmentsView({ backend, page, orgId = null, pickOrg = false, 
   const picker = schoolPicker({ backend, orgId, pickOrg, onChange: load });
   return page(
     isAdmin ? back() : h('p', {}, h('a', { href: '#' }, '← My classes')),
-    h('div', { class: 'row spread' }, h('h2', {}, '🧑‍🤝‍🧑 Departments'), h('div', { class: 'row' }, picker, isAdmin && h('button', { class: 'btn primary', type: 'button', onclick: () => openEditor() }, '＋ New department'))),
+    h('div', { class: 'row spread' }, h('h2', {}, 'Departments'), h('div', { class: 'row' }, picker, isAdmin && h('button', { class: 'btn primary', type: 'button', onclick: () => openEditor() }, '＋ New department'))),
     h('p', { class: 'muted' }, "A department groups teachers of the same subject. Its page shows their classes and the links they share."),
     err,
     editor,
@@ -282,7 +282,7 @@ export function staffNoticesCard({ backend, orgId = null, isAdmin = false }) {
     const unread = list.filter((n) => !n.read).length;
     if (!list.length && !isAdmin) return box.replaceChildren();
     box.replaceChildren(
-      h('h3', {}, `📣 Staff notices${unread ? ` (${unread} new)` : ''}`),
+      h('h3', {}, `Staff notices${unread ? ` (${unread} new)` : ''}`),
       list.length
         ? h(
             'ul',
@@ -305,7 +305,7 @@ export function staffNoticesCard({ backend, orgId = null, isAdmin = false }) {
                         const r = await backend.noticeReaders(n.id).catch((e) => showError(err, e));
                         if (r) readers.replaceChildren(h('p', {}, `Not read yet: ${r.filter((x) => !x.readAt).map((x) => x.name).join(', ') || 'nobody'}`));
                       },
-                    }, `👀 Read by ${n.readCount} of ${n.staffCount}`),
+                    }, `Read by ${n.readCount} of ${n.staffCount}`),
                   n.readCount != null && h('button', { class: 'btn small', type: 'button', onclick: async () => { if (!confirm('Delete this notice?')) return; await backend.deleteStaffNotice(n.id).catch((e) => showError(err, e)); load(); } }, '🗑'),
                 ),
                 readers,
@@ -391,7 +391,7 @@ export function signInActivityView({ backend, page, orgId = null, pickOrg = fals
                                 showError(err, e);
                               }
                             },
-                          }, '🔑 Make them change password'),
+                          }, 'Make them change password'),
                   ),
                 ),
               ),
@@ -416,7 +416,7 @@ export function signInActivityView({ backend, page, orgId = null, pickOrg = fals
   });
   return page(
     back(),
-    h('div', { class: 'row spread' }, h('h2', {}, '🔐 Sign-in activity'), picker),
+    h('div', { class: 'row spread' }, h('h2', {}, 'Sign-in activity'), picker),
     h('p', { class: 'muted' }, "When each teacher and student last signed in, and wrong passwords this week. Lots of wrong passwords can mean someone is guessing: ask the person, then make them choose a new password."),
     h('div', { class: 'row' }, search, h('label', { class: 'inline small' }, flagged, 'Only people to look at')),
     err,
@@ -469,7 +469,7 @@ export function storageView({ backend, page, orgId = null, pickOrg = false }) {
                         showError(err, e);
                       }
                     },
-                  }, '🗑 Delete'))),
+                  }, 'Delete'))),
                 ),
               ),
             )
@@ -482,7 +482,7 @@ export function storageView({ backend, page, orgId = null, pickOrg = false }) {
   const picker = schoolPicker({ backend, orgId, pickOrg, onChange: load });
   return page(
     back(),
-    h('div', { class: 'row spread' }, h('h2', {}, '📦 Storage use'), picker),
+    h('div', { class: 'row spread' }, h('h2', {}, 'Storage use'), picker),
     h('p', { class: 'muted' }, "How much space each class's work takes, and the biggest files. Big files are often videos or images a student uploaded by mistake."),
     err,
     out,

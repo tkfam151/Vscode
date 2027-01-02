@@ -66,7 +66,7 @@ export function ptmCard({ backend, org }) {
       const evs = await backend.ptmList(org.id);
       list.replaceChildren(
         ...evs.map((e) =>
-          h('div', { class: 'ptm-ev' }, h('div', { class: 'grow' }, h('b', {}, e.title), h('span', { class: 'small muted' }, ` ${new Date(e.startsAt).toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' })} ${hm(e.startsAt)}–${hm(e.endsAt)} · ${e.classes} classes · ${e.booked}/${e.slots} booked`)), h('button', { type: 'button', class: 'btn small', onclick: () => schedule(e) }, '🖨 Timetables'), h('button', { type: 'button', class: 'icon', title: 'Delete these meetings and their bookings', onclick: async () => {
+          h('div', { class: 'ptm-ev' }, h('div', { class: 'grow' }, h('b', {}, e.title), h('span', { class: 'small muted' }, ` ${new Date(e.startsAt).toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' })} ${hm(e.startsAt)}–${hm(e.endsAt)} · ${e.classes} classes · ${e.booked}/${e.slots} booked`)), h('button', { type: 'button', class: 'btn small', onclick: () => schedule(e) }, 'Timetables'), h('button', { type: 'button', class: 'icon', title: 'Delete these meetings and their bookings', onclick: async () => {
             if (!confirm(`Delete "${e.title}"? ${e.booked} booking${e.booked === 1 ? '' : 's'} will be cancelled.`)) return;
             await backend.ptmDelete(e.id).catch(fail);
             load();
@@ -108,7 +108,7 @@ export function ptmCard({ backend, org }) {
   const card = h(
     'details',
     { class: 'card', 'data-feature': 'ptm', ontoggle: () => card.open && !started && ((started = true), load(), loadClasses()) },
-    h('summary', {}, h('strong', {}, '👪 Parent-teacher meetings')),
+    h('summary', {}, h('strong', {}, 'Parent-teacher meetings')),
     h('p', { class: 'muted small' }, 'One evening for many classes: each class gets parents’ meeting times, and families book on their family page (Family view and Bookings must be on). A family can’t book two meetings at once, and a teacher with several classes is never double-booked.'),
     h('div', { class: 'ptm-form' }, title, day, h('span', { class: 'row' }, from, '–', to), mins, gap, place),
     h('details', { class: 'small' }, h('summary', {}, 'Classes ', count), h('div', { class: 'row' }, h('button', { type: 'button', class: 'btn small', onclick: () => (picks.forEach((b) => (b.checked = true)), upd()) }, 'All'), h('button', { type: 'button', class: 'btn small', onclick: () => (picks.forEach((b) => (b.checked = false)), upd()) }, 'None')), classBox),

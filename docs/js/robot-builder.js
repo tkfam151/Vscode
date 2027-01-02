@@ -289,7 +289,7 @@ export function openBuilder({ kit = 'V5', build, onSave }) {
     h(
       'div',
       { class: 'builder card' },
-      h('div', { class: 'row spread' }, h('h3', {}, `🔧 Build your ${kit === 'IQ' ? 'VEX IQ' : 'VEX V5'} robot`), h('button', { class: 'icon', type: 'button', 'aria-label': 'Close', onclick: close }, '✕')),
+      h('div', { class: 'row spread' }, h('h3', {}, `Build your ${kit === 'IQ' ? 'VEX IQ' : 'VEX V5'} robot`), h('button', { class: 'icon', type: 'button', 'aria-label': 'Close', onclick: close }, '✕')),
       h(
         'div',
         { class: 'builder-cols' },

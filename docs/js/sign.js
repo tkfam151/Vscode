@@ -154,7 +154,7 @@ export function documentsCard({ backend, classId }) {
               h(
                 'li',
                 {},
-                h('a', { class: 'assign-title', href: `#/doc/${classId}/${d.id}` }, `✍️ ${d.title}`),
+                h('a', { class: 'assign-title', href: `#/doc/${classId}/${d.id}` }, `${d.title}`),
                 !d.published && h('span', { class: 'pill' }, 'Draft'),
                 h('span', { class: `pill ${d.signedCount >= d.studentCount && d.studentCount ? 'on' : 'wait'}` }, `${d.signedCount} / ${d.studentCount} signed`),
                 d.dueAt && h('span', { class: 'muted small' }, `by ${when(d.dueAt)}`),
@@ -167,7 +167,7 @@ export function documentsCard({ backend, classId }) {
   return h(
     'div',
     { class: 'card assign-card' },
-    h('div', { class: 'row spread' }, h('h3', {}, '✍️ Documents to sign'), h('a', { class: 'btn primary', href: `#/doc-edit/${classId}/new` }, '＋ New document')),
+    h('div', { class: 'row spread' }, h('h3', {}, 'Documents to sign'), h('a', { class: 'btn primary', href: `#/doc-edit/${classId}/new` }, '＋ New document')),
     h('p', { class: 'muted' }, 'Agreements and forms students sign with a finger on their phone or iPad (or a mouse), optionally with a parent or guardian.'),
     err,
     list,
@@ -276,13 +276,13 @@ export function documentStatus({ backend, page, classId, docId }) {
   const view = page(h('p', {}, h('a', { href: `#/class/${classId}` }, '← Back to the class')), h('div', { class: 'row spread' }, title, tools), err, table);
   const load = async () => {
     const [doc, roster, sigs] = await Promise.all([backend.getDocument(docId), backend.getRoster(classId), backend.documentSignatures(docId)]);
-    title.textContent = `✍️ ${doc.title}`;
+    title.textContent = `${doc.title}`;
     const byStudent = new Map(sigs.map((s) => [s.studentId, s]));
     const nameOf = (id) => roster.students.find((x) => x.studentId === id)?.displayName || '';
     const signed = roster.students.filter((s) => byStudent.has(s.studentId));
     tools.replaceChildren(
-      h('a', { class: 'btn', href: `#/doc-edit/${classId}/${docId}` }, '✎ Edit'),
-      h('button', { class: 'btn', disabled: !signed.length, onclick: () => printSigned(doc, signed.map((s) => byStudent.get(s.studentId)), nameOf, roster.class) }, '🖨 Print / PDF signed copies'),
+      h('a', { class: 'btn', href: `#/doc-edit/${classId}/${docId}` }, 'Edit'),
+      h('button', { class: 'btn', disabled: !signed.length, onclick: () => printSigned(doc, signed.map((s) => byStudent.get(s.studentId)), nameOf, roster.class) }, 'Print / PDF signed copies'),
       h(
         'button',
         {
@@ -386,7 +386,7 @@ export function studentDocuments({ backend, page, classId }) {
               h(
                 'a',
                 { class: 'card link assign-tile', href: `#/sign/${d.id}` },
-                h('strong', {}, `✍️ ${d.title}`),
+                h('strong', {}, `${d.title}`),
                 h('span', { class: `pill ${d.signedAt ? 'on' : 'wait'}` }, d.signedAt ? `Signed ${when(d.signedAt)}` : 'Please sign'),
                 d.dueAt && !d.signedAt && h('span', { class: 'muted small' }, `Sign by ${when(d.dueAt)}`),
               ),
@@ -421,7 +421,7 @@ export function signView({ backend, page, id, me }) {
     const pad = signaturePad('Sign here with your finger or mouse');
     const gName = h('input', { maxlength: 100, placeholder: "Parent or guardian's full name" });
     const gPad = d.requireGuardian && signaturePad('Parent or guardian signs here');
-    const signBtn = h('button', { class: 'btn primary wide', type: 'submit' }, '✍️ Sign');
+    const signBtn = h('button', { class: 'btn primary wide', type: 'submit' }, 'Sign');
     body.replaceChildren(
       ...[
       h('h2', {}, d.title),

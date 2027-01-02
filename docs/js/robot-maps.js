@@ -88,7 +88,7 @@ export function openMapMaker({ map, onSave, onDelete }) {
   const name = h('input', { value: m.name, maxlength: 40, 'aria-label': 'Map name' });
   const msg = h('p', { class: 'small', role: 'status' });
   const rule = (key, label, unit, max) => h('label', { class: 'inline small' }, label + ' ', h('input', { type: 'number', min: 0, max, value: m.rules[key] || '', placeholder: 'no limit', style: 'width:84px', oninput: (e) => (m.rules[key] = +e.target.value || 0) }), ' ' + unit);
-  const rules = h('details', { class: 'small map-rules', open: m.rules.time || m.rules.hits ? true : null }, h('summary', {}, '🏁 Challenge rules (with a goal square)'), h('div', { class: 'row' }, rule('time', 'Within', 'seconds', 600), rule('hits', 'At most', 'wall hits', 99)));
+  const rules = h('details', { class: 'small map-rules', open: m.rules.time || m.rules.hits ? true : null }, h('summary', {}, 'Challenge rules (with a goal square)'), h('div', { class: 'row' }, rule('time', 'Within', 'seconds', 600), rule('hits', 'At most', 'wall hits', 99)));
 
   const paint = () => {
     const dpr = window.devicePixelRatio || 1;
@@ -196,7 +196,7 @@ export function openMapMaker({ map, onSave, onDelete }) {
     h(
       'div',
       { class: 'builder card map-maker' },
-      h('div', { class: 'row spread' }, h('h3', {}, '🗺 Make a map'), h('button', { class: 'icon', type: 'button', 'aria-label': 'Close', onclick: close }, '✕')),
+      h('div', { class: 'row spread' }, h('h3', {}, 'Make a map'), h('button', { class: 'icon', type: 'button', 'aria-label': 'Close', onclick: close }, '✕')),
       h('p', { class: 'muted small' }, 'Pick something to paint with, then click or drag on the grid. Walls stop the robot and the distance sensor sees them; the optical sensor sees colour squares; line trackers see 〰 lines. Reach a 🏁 goal square to finish a challenge. Click 🤖 Start on a square to put the robot there, and click it again to turn it. One square is about 20 cm.'),
       h('label', { class: 'builder-group' }, h('span', { class: 'builder-label' }, 'Name'), name),
       tools,
@@ -221,7 +221,7 @@ export function openMapMaker({ map, onSave, onDelete }) {
           'Save map',
         ),
         h('button', { class: 'btn', type: 'button', onclick: () => (grid.forEach((r) => r.fill('.')), paint()) }, 'Clear'),
-        onDelete ? h('button', { class: 'btn ghost', type: 'button', onclick: () => confirm(`Delete the map "${m.name}"?`) && (onDelete(), close()) }, '🗑 Delete') : '',
+        onDelete ? h('button', { class: 'btn ghost', type: 'button', onclick: () => confirm(`Delete the map "${m.name}"?`) && (onDelete(), close()) }, 'Delete') : '',
         h('button', { class: 'btn ghost', type: 'button', onclick: close }, 'Cancel'),
       ),
     ),

@@ -375,7 +375,7 @@ function traceEditor(q, key) {
           }
           e.target.disabled = false;
         },
-      }, '▶ Run it to fill in'),
+      }, 'Run it to fill in'),
       note,
     ),
   );
@@ -556,7 +556,7 @@ export function editQuestion(q, key) {
         h('label', { class: 'inline' }, 'Numbers ', h('input', { value: q.varText, placeholder: 'a=1..9, b=2..20', style: 'width:180px', 'aria-label': 'The numbers each letter can be', oninput: (e) => (q.varText = e.target.value) })),
         h('label', { class: 'inline' }, 'Answer = ', h('input', { value: k.formula || '', placeholder: '{a} * {b}', style: 'width:160px', 'aria-label': 'Answer formula', oninput: (e) => (k.formula = e.target.value) })),
         h('label', { class: 'inline' }, ' ± ', h('input', { type: 'number', step: 'any', min: 0, value: k.tol || '', class: 'pts', placeholder: '0', 'aria-label': 'Allowed difference', oninput: (e) => (k.tol = e.target.value) })),
-        h('button', { type: 'button', class: 'btn small', onclick: tryIt }, '🎲 Try an example'),
+        h('button', { type: 'button', class: 'btn small', onclick: tryIt }, 'Try an example'),
       ),
       example,
       h('p', { class: 'muted small' }, 'Every student gets their own numbers (always the same for them), so answers can\'t be copied. Answers within 0.005 count, so 2 decimal places is enough.'),

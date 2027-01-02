@@ -34,7 +34,7 @@ export function questionBankView({ backend, page, classId, me }) {
     ? h(
         'div',
         { class: 'card' },
-        h('h3', {}, '✍ Write a question for the class'),
+        h('h3', {}, 'Write a question for the class'),
         h('div', { class: 'row' }, kind),
         text,
         optBox,
@@ -134,7 +134,7 @@ export function questionBankView({ backend, page, classId, me }) {
   load();
   return page(
     h('p', {}, h('a', { href: teacher ? `#/class/${classId}` : '#' }, '← Back')),
-    h('h2', {}, '🙋 Class question bank'),
+    h('h2', {}, 'Class question bank'),
     h('p', { class: 'muted' }, teacher ? 'Students write questions for each other. Check each one: approved questions go into the bank for the class to answer.' : 'Write questions for your classmates and answer theirs. Your teacher checks each question first.'),
     err,
     writeCard,

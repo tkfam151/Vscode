@@ -105,7 +105,7 @@ export function libraryView({ backend, page, classId }) {
   draw();
   return page(
     h('p', {}, h('a', { href: `#/class/${classId}` }, '← Back to the class')),
-    h('h2', {}, '🏫 School library'),
+    h('h2', {}, 'School library'),
     h('p', { class: 'muted' }, 'Assignments, lessons, quiz questions and comments shared by teachers in your school. Added items arrive as drafts, so you can check them before students see them.'),
     err,
     h('div', { class: 'row' }, tabs, search),
@@ -148,7 +148,7 @@ export async function openQuestionBank({ backend, onPick }) {
   search.oninput = draw;
   draw();
   card.replaceChildren(
-    h('div', { class: 'row spread' }, h('h3', {}, '📚 Question bank'), h('button', { class: 'icon', title: 'Close', onclick: close }, '✕')),
+    h('div', { class: 'row spread' }, h('h3', {}, 'Question bank'), h('button', { class: 'icon', title: 'Close', onclick: close }, '✕')),
     h('div', { class: 'row' }, search, subjects.length ? subject : ''),
     box,
     h('div', { class: 'row' }, h('button', { class: 'btn primary', onclick: () => (onPick(list.filter((x) => picked.has(x.id)).map((x) => x.data)), close()) }, 'Add the ticked questions'), h('button', { class: 'btn', onclick: close }, 'Cancel')),
@@ -234,7 +234,7 @@ export function commentBank({ backend, textarea }) {
 /** Students who may need help: missing work, not coding lately, low marks. On the class page. */
 export function needsAttentionCard({ backend, classId }) {
   const body = h('div', {}, h('p', { class: 'muted small' }, 'Checking…'));
-  const head = h('summary', {}, h('strong', {}, '🔔 Needs attention'));
+  const head = h('summary', {}, h('strong', {}, 'Needs attention'));
   const card = h('details', { class: 'card attention', 'data-feature': 'attention' }, head, body);
   Promise.all([backend.gradebook(classId), backend.attendance(classId, 30).catch(() => [])])
     .then(([gb, att]) => {
@@ -266,7 +266,7 @@ export function needsAttentionCard({ backend, classId }) {
         })
         .filter((x) => x.why.length)
         .sort((a, b) => b.score - a.score);
-      head.replaceChildren(h('strong', {}, '🔔 Needs attention'), h('span', { class: `pill${rows.length ? ' wait' : ' on'}` }, rows.length ? `${rows.length} student${rows.length === 1 ? '' : 's'}` : 'everyone on track'));
+      head.replaceChildren(h('strong', {}, 'Needs attention'), h('span', { class: `pill${rows.length ? ' wait' : ' on'}` }, rows.length ? `${rows.length} student${rows.length === 1 ? '' : 's'}` : 'everyone on track'));
       if (rows.length > 0 && rows.length <= 5) card.open = true;
       body.replaceChildren(
         rows.length
@@ -285,7 +285,7 @@ export function needsAttentionCard({ backend, classId }) {
 export function skillsView({ backend, page, classId }) {
   const err = errorBox();
   const body = h('div', {}, h('p', { class: 'muted' }, 'Loading…'));
-  const title = h('h2', {}, '🧭 Skills map');
+  const title = h('h2', {}, 'Skills map');
   backend
     .gradebook(classId)
     .then((gb) => {
@@ -324,7 +324,7 @@ export function skillsView({ backend, page, classId }) {
       asLevels.onchange = latest.onchange = draw;
       draw();
       body.replaceChildren(
-        h('div', { class: 'row', 'data-feature': 'skillsmarking' }, h('label', { class: 'inline small' }, asLevels, 'Show levels'), latest, h('button', { class: 'btn small', type: 'button', onclick: csv }, '⬇ CSV')),
+        h('div', { class: 'row', 'data-feature': 'skillsmarking' }, h('label', { class: 'inline small' }, asLevels, 'Show levels'), latest, h('button', { class: 'btn small', type: 'button', onclick: csv }, 'CSV')),
         h('p', { class: 'muted small' }, 'From returned work tagged with each skill. Levels: Mastered 85%+, Secure 70–84%, Developing 50–69%, Beginning under 50%. "Latest" counts the most recent work, to show where a student is now.'),
         table,
       );
@@ -364,7 +364,7 @@ export function coverCard({ backend, classId }) {
   return h(
     'details',
     { class: 'card', 'data-feature': 'cover' },
-    h('summary', {}, h('strong', {}, '🧑‍🏫 Cover teacher link')),
+    h('summary', {}, h('strong', {}, 'Cover teacher link')),
     h('p', { class: 'muted small' }, "Away? Make a link for the teacher covering your class. It shows your plan, the students' names and the current work, without an account, and stops working after the time you pick."),
     note,
     h('div', { class: 'row' }, hours, h('button', { class: 'btn small primary', onclick: () => backend.coverCreate(classId, note.value, Number(hours.value)).then(load).catch((e) => showError(err, e)) }, 'Make a link')),

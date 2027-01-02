@@ -159,7 +159,7 @@ export function turtlePanel({ onClose }) {
   const el = h(
     'div',
     { class: 'turtle-view' },
-    h('div', { class: 'robot-bar' }, h('strong', {}, '🐢 Turtle'), h('span', { class: 'spacer' }), h('button', { class: 'btn small', type: 'button', onclick: savePng }, '⬇ Save picture'), onClose ? h('button', { class: 'icon', type: 'button', title: 'Close', onclick: onClose }, '✕') : ''),
+    h('div', { class: 'robot-bar' }, h('strong', {}, 'Turtle'), h('span', { class: 'spacer' }), h('button', { class: 'btn small', type: 'button', onclick: savePng }, 'Save picture'), onClose ? h('button', { class: 'icon', type: 'button', title: 'Close', onclick: onClose }, '✕') : ''),
     stage,
     h('p', { class: 'muted small' }, 'import turtle draws here. Tip: turtle.speed(0) or turtle.tracer(0) draws instantly.'),
   );

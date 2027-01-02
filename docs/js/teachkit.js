@@ -99,7 +99,7 @@ export function rubricBankView({ backend, page }) {
     );
   };
   load().catch((e) => showError(err, e));
-  return page(h('p', {}, h('a', { href: '#' }, '← Home')), h('h2', {}, '🗂 My rubrics'), h('p', { class: 'muted' }, 'Rubrics you saved, and ones other teachers in your school shared. Use them from the rubric part of any assignment.'), err, body);
+  return page(h('p', {}, h('a', { href: '#' }, '← Home')), h('h2', {}, 'My rubrics'), h('p', { class: 'muted' }, 'Rubrics you saved, and ones other teachers in your school shared. Use them from the rubric part of any assignment.'), err, body);
 }
 
 // --------------------------------------------------------- ask for more time --
@@ -160,11 +160,11 @@ export function extensionBox({ backend, a, onChange }) {
 export function extensionsCard({ backend, classId }) {
   const err = errorBox();
   const list = h('div', {});
-  const head = h('h3', {}, '⏳ Requests for more time');
+  const head = h('h3', {}, 'Requests for more time');
   const load = async () => {
     const rows = await backend.classExtensions(classId);
     const waiting = rows.filter((r) => r.status === 'pending').length;
-    head.textContent = `⏳ Requests for more time${waiting ? ` (${waiting} waiting)` : ''}`;
+    head.textContent = `Requests for more time${waiting ? ` (${waiting} waiting)` : ''}`;
     if (!rows.length) return list.replaceChildren(h('p', { class: 'muted small' }, 'None yet. Students can ask from the page of any work with a due date.'));
     list.replaceChildren(
       ...rows.map((r) => {
@@ -232,7 +232,7 @@ export function questionAnalysis({ backend, a }) {
       });
       const hardest = [...rows].sort((x, y) => x.pct - y.pct)[0];
       box.replaceChildren(
-        h('h4', {}, `📊 Question analysis · ${subs.length} handed in`),
+        h('h4', {}, `Question analysis · ${subs.length} handed in`),
         hardest && hardest.pct < 60 ? h('p', { class: 'small' }, `Hardest: question ${hardest.i + 1} (${hardest.pct}% right). Worth going over again.`) : h('p', { class: 'muted small' }, 'No question was got wrong by most of the class.'),
         h(
           'table',
@@ -265,12 +265,12 @@ export function questionAnalysis({ backend, a }) {
 /** #/second-mark/<classId>/<assignmentId>: pick a sample, mark it blind, then compare. */
 export function secondMarkView({ backend, page, classId, assignmentId, me }) {
   const err = errorBox();
-  const title = h('h2', {}, '🧾 Second marking');
+  const title = h('h2', {}, 'Second marking');
   const body = h('div', {}, h('p', { class: 'muted' }, 'Loading…'));
   let reveal = false;
   const load = async () => {
     const [a, gb, marks] = await Promise.all([backend.getAssignment(assignmentId), backend.gradebook(classId), backend.secondMarks(assignmentId)]);
-    title.textContent = `🧾 Second marking · ${a.title}`;
+    title.textContent = `Second marking · ${a.title}`;
     const sample = a.settings?.secondMark?.sample || [];
     const subOf = (sid) => gb.submissions.find((s) => s.assignmentId === assignmentId && s.studentId === sid);
     const nameOf = (sid) => gb.students.find((s) => s.studentId === sid)?.displayName || '';
@@ -290,7 +290,7 @@ export function secondMarkView({ backend, page, classId, assignmentId, me }) {
       h(
         'div',
         { class: 'row' },
-        h('button', { class: 'btn small', type: 'button', onclick: (e) => { const all = handed.map((s) => s.studentId).sort(() => Math.random() - 0.5).slice(0, 5); picks.clear(); all.forEach((x) => picks.add(x)); e.target.closest('details').querySelectorAll('input[type=checkbox]').forEach((b, i) => (b.checked = picks.has(handed[i].studentId))); } }, '🎲 Pick 5 at random'),
+        h('button', { class: 'btn small', type: 'button', onclick: (e) => { const all = handed.map((s) => s.studentId).sort(() => Math.random() - 0.5).slice(0, 5); picks.clear(); all.forEach((x) => picks.add(x)); e.target.closest('details').querySelectorAll('input[type=checkbox]').forEach((b, i) => (b.checked = picks.has(handed[i].studentId))); } }, 'Pick 5 at random'),
         h('button', { class: 'btn small primary', type: 'button', onclick: async () => { try { await backend.setSecondMarkSample(assignmentId, [...picks]); load(); } catch (e) { showError(err, e); } } }, 'Save the sample'),
       ),
       !handed.length && h('p', { class: 'muted' }, 'Nothing has been handed in yet.'),
@@ -306,7 +306,7 @@ export function secondMarkView({ backend, page, classId, assignmentId, me }) {
         'div',
         { class: 'sm-row' },
         h('strong', {}, nameOf(sid)),
-        h('a', { href: `#/grade/${classId}/${assignmentId}/${sid}`, target: '_blank', rel: 'noopener', class: 'small', title: 'Opens the marking page in a new tab (it shows the first mark, so look only at the work)' }, '📄 Look at the work'),
+        h('a', { href: `#/grade/${classId}/${assignmentId}/${sid}`, target: '_blank', rel: 'noopener', class: 'small', title: 'Opens the marking page in a new tab (it shows the first mark, so look only at the work)' }, 'Look at the work'),
         h('label', { class: 'small' }, score, ` / ${fmt(a.points)}`),
         note,
         h('button', { class: 'btn small', type: 'button', onclick: async () => { try { await backend.saveSecondMark(assignmentId, sid, score.value === '' ? null : Number(score.value), {}, note.value); saved.textContent = '✓ saved'; } catch (e) { showError(err, e); } } }, 'Save'),
@@ -422,12 +422,12 @@ function logBody(l) {
     'div',
     { class: 'log-body' },
     l.note ? h('p', { class: 'log-note' }, l.note) : '',
-    d.objective && h('p', {}, h('strong', {}, '🎯 Objective: '), d.objective),
-    d.steps?.length ? h('p', {}, h('strong', {}, '🪜 Steps: '), d.steps.join(' → ')) : '',
-    h('p', {}, h('strong', {}, `👥 There (${d.present?.length || 0}): `), (d.present || []).map((p) => `${p.name}${p.minutes ? ` (${p.minutes} min)` : ''}`).join(', ') || '–'),
+    d.objective && h('p', {}, h('strong', {}, 'Objective: '), d.objective),
+    d.steps?.length ? h('p', {}, h('strong', {}, 'Steps: '), d.steps.join(' → ')) : '',
+    h('p', {}, h('strong', {}, `There (${d.present?.length || 0}): `), (d.present || []).map((p) => `${p.name}${p.minutes ? ` (${p.minutes} min)` : ''}`).join(', ') || '–'),
     d.absent?.length ? h('p', { class: 'muted small' }, `Not seen: ${d.absent.join(', ')}`) : '',
     d.poll && h('div', {}, h('strong', {}, exit ? '🎟 Exit ticket' : `📊 Poll: ${d.poll.question}`), h('p', { class: 'small' }, Object.entries(d.poll.counts || {}).map(([k, n]) => `${exit ? FEEL[k] || k : k}: ${n}`).join(' · ') || 'No answers'), exit && h('ul', { class: 'small' }, d.poll.answers.map((x) => { const j = parse(x.answer); return h('li', {}, `${x.name}: ${FEEL[j.c] || ''}`, j.learned ? ` · learned: ${j.learned}` : '', j.question ? ` · asked: ${j.question}` : ''); }))),
-    d.help?.length ? h('div', {}, h('strong', {}, `🙋 Help asked for (${d.help.length})`), h('ul', { class: 'small' }, d.help.map((x) => h('li', {}, `${x.name}: ${x.message}`, x.status === 'solved' ? ' ✓' : '')))) : '',
+    d.help?.length ? h('div', {}, h('strong', {}, `Help asked for (${d.help.length})`), h('ul', { class: 'small' }, d.help.map((x) => h('li', {}, `${x.name}: ${x.message}`, x.status === 'solved' ? ' ✓' : '')))) : '',
   );
 }
 
@@ -437,7 +437,7 @@ export function lessonLogsView({ backend, page, classId }) {
   const body = h('div', {}, h('p', { class: 'muted' }, 'Loading…'));
   const load = async () => {
     const logs = await backend.lessonLogs(classId);
-    if (!logs.length) return body.replaceChildren(h('p', { class: 'muted' }, 'No lesson logs yet. At the end of a lesson press 📝 Save lesson log on the 🎛 Live lesson tab.'));
+    if (!logs.length) return body.replaceChildren(h('p', { class: 'muted' }, 'No lesson logs yet. At the end of a lesson press 📝 Save lesson log on the Live lesson tab.'));
     body.replaceChildren(
       ...logs.map((l) =>
         h(
@@ -463,10 +463,10 @@ export function lessonLogsView({ backend, page, classId }) {
             w.document.close();
             w.print();
           },
-        }, '🖨 Print all'),
+        }, 'Print all'),
       ),
     );
   };
   load().catch((e) => showError(err, e));
-  return page(h('p', {}, h('a', { href: `#/class/${classId}` }, '← Back to the class')), h('h2', {}, '📝 Lesson logs'), err, body);
+  return page(h('p', {}, h('a', { href: `#/class/${classId}` }, '← Back to the class')), h('h2', {}, 'Lesson logs'), err, body);
 }

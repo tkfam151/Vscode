@@ -107,8 +107,8 @@ export function revisionView({ backend, page, me }) {
     const lab = labFor(topic);
     return [
       lab && h('a', { href: `#/labs/${lab[1]}`, class: 'small' }, lab[2]),
-      ...flashClasses.map((c) => h('a', { href: `#/flashcards/${c.id}`, class: 'small' }, `🃏 ${flashClasses.length > 1 ? c.name : 'Flashcards'}`)),
-      reviewOn && h('a', { href: '#/review', class: 'small' }, '🔁 Review'),
+      ...flashClasses.map((c) => h('a', { href: `#/flashcards/${c.id}`, class: 'small' }, `${flashClasses.length > 1 ? c.name : 'Flashcards'}`)),
+      reviewOn && h('a', { href: '#/review', class: 'small' }, 'Review'),
     ].filter(Boolean);
   };
 
@@ -129,7 +129,7 @@ export function revisionView({ backend, page, me }) {
     const examOn = new Map(st.exams.map((e) => [e.date, e]));
     const allDays = [...new Set([...byDay.keys(), ...examOn.keys()])].sort();
     planBox.replaceChildren(
-      h('div', { class: 'row spread no-print' }, h('span', { class: 'small' }, `${plan.length} sessions of ${st.minutes} minutes · ${done} done`), h('span', { class: 'row' }, h('button', { type: 'button', class: 'btn small', onclick: ics }, '⬇ Calendar (.ics)'), h('button', { type: 'button', class: 'btn small', onclick: () => print() }, '🖨 Print'))),
+      h('div', { class: 'row spread no-print' }, h('span', { class: 'small' }, `${plan.length} sessions of ${st.minutes} minutes · ${done} done`), h('span', { class: 'row' }, h('button', { type: 'button', class: 'btn small', onclick: ics }, 'Calendar (.ics)'), h('button', { type: 'button', class: 'btn small', onclick: () => print() }, 'Print'))),
       h('progress', { max: plan.length || 1, value: done, class: 'rv-bar' }),
       h(
         'div',
@@ -142,7 +142,7 @@ export function revisionView({ backend, page, me }) {
             'div',
             { class: `rv-day${day === today ? ' today' : ''}${exam ? ' exam' : ''}` },
             h('div', { class: 'rv-date' }, day === today ? 'Today' : label),
-            exam ? h('div', { class: 'rv-s' }, h('b', {}, `📝 ${exam.name}`), h('span', { class: 'small muted' }, ' Good luck!')) : '',
+            exam ? h('div', { class: 'rv-s' }, h('b', {}, `${exam.name}`), h('span', { class: 'small muted' }, ' Good luck!')) : '',
             (byDay.get(day) || []).map((s) =>
               h(
                 'div',
@@ -187,7 +187,7 @@ export function revisionView({ backend, page, me }) {
 
   return page(
     h('p', { class: 'no-print' }, h('a', { href: '#/' }, '← My classes')),
-    h('h2', {}, '🗓 Revision plan'),
+    h('h2', {}, 'Revision plan'),
     h('p', { class: 'muted small no-print' }, 'Short sessions spread out beat one long cram: each topic comes back every few days, more often as its exam gets close. Your plan is kept on this device only.'),
     h(
       'details',

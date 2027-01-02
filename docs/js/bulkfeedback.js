@@ -104,7 +104,7 @@ export function commonMistakes({ backend, a, students, subOf, onDone }) {
   return h(
     'details',
     { class: 'mistakes', 'data-feature': 'mistakes' },
-    h('summary', {}, `🧩 Common mistakes (${list.length})`),
+    h('summary', {}, `Common mistakes (${list.length})`),
     h(
       'ul',
       { class: 'mistake-list' },

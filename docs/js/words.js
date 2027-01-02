@@ -54,7 +54,7 @@ export function wordsView({ backend, page, classId, me }) {
   const search = h('input', { type: 'search', placeholder: 'Find a word', 'aria-label': 'Find a word' });
   const list = h('div', { class: 'words-list' });
   const quizBox = h('div', {});
-  const title = h('h2', {}, '📖 Coding words');
+  const title = h('h2', {}, 'Coding words');
   let words = [];
   const fail = (e) => {
     err.textContent = e.message;
@@ -152,7 +152,7 @@ export function wordsView({ backend, page, classId, me }) {
     Promise.all([backend.classWords(classId), backend.listClasses().then((l) => l.find((x) => x.id === classId), () => null)])
       .then(([w, c]) => {
         words = w;
-        if (c?.name) title.textContent = `📖 Coding words · ${c.name}`;
+        if (c?.name) title.textContent = `Coding words · ${c.name}`;
         draw();
       })
       .catch(fail);
@@ -167,9 +167,9 @@ export function wordsView({ backend, page, classId, me }) {
       'div',
       { class: 'row' },
       search,
-      h('button', { class: 'btn', type: 'button', onclick: quiz }, '🎯 Practise'),
+      h('button', { class: 'btn', type: 'button', onclick: quiz }, 'Practise'),
       teacher && h('button', { class: 'btn', type: 'button', onclick: () => editor() }, '＋ Add a word'),
-      teacher && h('button', { class: 'btn', type: 'button', onclick: addStarter }, '📦 Add starter words'),
+      teacher && h('button', { class: 'btn', type: 'button', onclick: addStarter }, 'Add starter words'),
     ),
     err,
     quizBox,

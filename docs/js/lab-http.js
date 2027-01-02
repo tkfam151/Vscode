@@ -92,7 +92,7 @@ function requestTab() {
       h('details', { class: 'small' }, h('summary', {}, 'Headers'), headers),
       bodyBox,
       out,
-      h('div', { class: 'row' }, h('button', { type: 'button', class: 'btn small', onclick: () => ((api = newApi()), out.replaceChildren(h('p', { class: 'muted small' }, 'The pretend data is back to how it started.'))) }, '🔄 Reset the data')),
+      h('div', { class: 'row' }, h('button', { type: 'button', class: 'btn small', onclick: () => ((api = newApi()), out.replaceChildren(h('p', { class: 'muted small' }, 'The pretend data is back to how it started.'))) }, 'Reset the data')),
     ),
     panel('🎯 Challenges', clist),
     panel('📖 Status codes',
@@ -144,7 +144,7 @@ function testsTab() {
   return panel('🧪 API tests',
     h('p', { class: 'small muted' }, 'Programmers write tests that call an API and check the answer. Each test is a request, then expect lines. The tests run in order on a fresh copy of the pretend API, so a POST changes what later tests see.'),
     ta,
-    h('div', { class: 'row' }, h('button', { class: 'btn primary', type: 'button', onclick: run, title: 'Ctrl+Enter' }, '▶ Run the tests'), h('button', { class: 'btn', type: 'button', onclick: () => ((ta.value = SAMPLE_TESTS), run()) }, 'Start again')),
+    h('div', { class: 'row' }, h('button', { class: 'btn primary', type: 'button', onclick: run, title: 'Ctrl+Enter' }, 'Run the tests'), h('button', { class: 'btn', type: 'button', onclick: () => ((ta.value = SAMPLE_TESTS), run()) }, 'Start again')),
     out,
     h('details', { class: 'small' }, h('summary', {}, 'What you can write'), h('table', { class: 'grid-table small mono' }, [
       ['GET /api/students/1', 'a request (GET, POST, PUT or DELETE)'],

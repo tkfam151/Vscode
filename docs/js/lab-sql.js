@@ -140,7 +140,7 @@ function injection() {
   show();
   const tryIt = (label, u, p) => h('button', { type: 'button', class: 'chip', onclick: () => ((user.value = u), (pass.value = p), show(), go()) }, label);
   return h('details', { class: 'card' },
-    h('summary', {}, '💉 SQL injection: break a pretend login, then fix it'),
+    h('summary', {}, 'SQL injection: break a pretend login, then fix it'),
     h('p', { class: 'small muted' }, 'This login puts what you type straight into the SQL. Try the tricks, then tick "Use parameters" and try them again.'),
     h('div', { class: 'row' }, h('label', { class: 'small' }, 'Username ', user), h('label', { class: 'small' }, 'Password ', pass), h('button', { class: 'btn primary', type: 'button', onclick: go }, 'Log in')),
     h('div', { class: 'row git-chips' }, tryIt('Real login', 'ploy', 'cat123'), tryIt("admin' --", "admin' --", 'anything'), tryIt("' OR '1'='1", 'anyone', "' OR '1'='1"), tryIt('Broken quote', "o'brien", 'x')),
@@ -187,7 +187,7 @@ function xss() {
   show();
   const tryIt = (label, t) => h('button', { type: 'button', class: 'chip', onclick: () => ((text.value = t), post()) }, label);
   return h('details', { class: 'card' },
-    h('summary', {}, '🧨 Cross-site scripting (XSS): post a comment that runs code'),
+    h('summary', {}, 'Cross-site scripting (XSS): post a comment that runs code'),
     h('p', { class: 'small muted' }, 'This wall puts each comment straight into the page as HTML. Post the tricks, then tick "Escape the text" to see the fix. Scripts never really run here.'),
     h('div', { class: 'row' }, h('label', { class: 'small' }, 'Name ', who), h('label', { class: 'small' }, 'Comment ', text), h('button', { class: 'btn primary', type: 'button', onclick: post }, 'Post')),
     h('div', { class: 'row git-chips' }, tryIt('Bold', 'I <b>love</b> this'), tryIt('Script tag', "<script>alert('hacked')</script>"), tryIt('Broken picture', '<img src="x" onerror="alert(document.cookie)">'), tryIt('Fake prize link', '<a href="javascript:alert(1)">🎁 Click for a prize</a>'), tryIt('Fake login', '<form><input placeholder="Password"></form>')),
@@ -210,7 +210,7 @@ export function lab() {
   const setChallenge = (i) => {
     challenge = i;
     chSel.replaceChildren(h('option', { value: '' }, 'Free play'), ...DATASETS[ds].challenges.map(([t], j) => h('option', { value: j, selected: j === i }, `🎯 ${j + 1}. ${t}`)));
-    chBox.replaceChildren(i == null ? '' : h('div', { class: 'lg-challenge' }, h('b', {}, '🎯 '), DATASETS[ds].challenges[i][0], h('div', { class: 'small muted' }, 'Write a query, then press Run: your last result is checked.')));
+    chBox.replaceChildren(i == null ? '' : h('div', { class: 'lg-challenge' }, h('b', {}, ''), DATASETS[ds].challenges[i][0], h('div', { class: 'small muted' }, 'Write a query, then press Run: your last result is checked.')));
   };
   const table = (r) => h('div', { class: 'table-wrap' }, h('table', { class: 'grid-table small' }, h('tr', {}, r.cols.map((c) => h('th', {}, c))), r.rows.map((row) => h('tr', {}, row.map((v) => h('td', {}, v == null ? 'NULL' : String(v)))))), r.rows.length >= 200 ? h('p', { class: 'muted small' }, 'Showing the first 200 rows.') : '');
   const drawSchema = () => {
@@ -240,13 +240,13 @@ export function lab() {
   return h(
     'div',
     {},
-    panel('🗃 SQL playground', h('div', { class: 'row' }, dsSel, chSel), chBox, schema, sql, h('div', { class: 'row' }, h('button', { class: 'btn primary', type: 'button', onclick: go, title: 'Ctrl+Enter' }, '▶ Run'), h('span', { class: 'muted small' }, 'End each statement with ;')), out),
+    panel('🗃 SQL playground', h('div', { class: 'row' }, dsSel, chSel), chBox, schema, sql, h('div', { class: 'row' }, h('button', { class: 'btn primary', type: 'button', onclick: go, title: 'Ctrl+Enter' }, 'Run'), h('span', { class: 'muted small' }, 'End each statement with ;')), out),
     injection(),
     xss(),
     h(
       'details',
       { class: 'card' },
-      h('summary', {}, '📖 SQL you need'),
+      h('summary', {}, 'SQL you need'),
       h(
         'table',
         { class: 'grid-table small mono' },

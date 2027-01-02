@@ -68,7 +68,7 @@ export function consentView({ backend, page, me, onDone }) {
           }
         },
       },
-      h('h2', {}, '🔐 Your privacy'),
+      h('h2', {}, 'Your privacy'),
       h('p', {}, `Hi ${me.displayName.split(' ')[0]}! Before you start, please read how ClassCode looks after your personal data.`),
       h(
         'ul',
@@ -134,19 +134,19 @@ export function myDataView({ backend, page, me }) {
   load().catch((e) => showError(err, e));
   return page(
     h('p', {}, h('a', { href: '#' }, '← Back')),
-    h('h2', {}, '🔐 My data & privacy'),
+    h('h2', {}, 'My data & privacy'),
     err,
     h(
       'div',
       { class: 'card' },
-      h('h3', {}, '⬇ Download my data'),
+      h('h3', {}, 'Download my data'),
       h('p', { class: 'muted' }, 'A file with everything ClassCode keeps about you: your account, classes, code, handed-in work, marks you have been given back, help requests and more.'),
-      h('button', { class: 'btn primary', type: 'button', onclick: () => downloadMyData(backend, me).catch((e) => showError(err, e)) }, '⬇ Download my data (.json)'),
+      h('button', { class: 'btn primary', type: 'button', onclick: () => downloadMyData(backend, me).catch((e) => showError(err, e)) }, 'Download my data (.json)'),
     ),
     h(
       'div',
       { class: 'card' },
-      h('h3', {}, '✅ My consent'),
+      h('h3', {}, 'My consent'),
       consentBox,
       h(
         'button',
@@ -184,7 +184,7 @@ export function myDataView({ backend, page, me }) {
           }
         },
       },
-      h('h3', {}, '📮 Ask your school about your data'),
+      h('h3', {}, 'Ask your school about your data'),
       h('p', { class: 'muted small' }, "Your school decides what happens to your data (it is the 'data controller'); ClassCode keeps it for them. Requests go to your school's ClassCode admins."),
       h('label', {}, 'What do you want?', kind),
       hint,
@@ -403,7 +403,7 @@ export function dataProtectionView({ backend, page, me, orgId, orgName, docOrgId
     const missing = consentRows.filter((r) => !r.acceptedAt || r.version < CONSENT_VERSION);
     consentBody.replaceChildren(
       h('p', {}, `${consentRows.length - missing.length} of ${consentRows.length} students have agreed to the current privacy notice.`, missing.length ? ` ${missing.length} have not yet: they are asked the next time they sign in.` : ' ✅'),
-      h('button', { class: 'btn small', type: 'button', onclick: csv }, '⬇ Download consent records (CSV)'),
+      h('button', { class: 'btn small', type: 'button', onclick: csv }, 'Download consent records (CSV)'),
       h(
         'table',
         { class: 'consent-table' },
@@ -473,9 +473,9 @@ export function dataProtectionView({ backend, page, me, orgId, orgName, docOrgId
   panels.docs = h(
     'div',
     { class: 'doc-cards' },
-    h('div', { class: 'card' }, h('h3', {}, '📋 Record of processing (ROPA)'), h('p', { class: 'muted' }, 'The PDPA (section 39) asks the school to keep a record of what personal data it processes and why. Filled in from School settings (principal, DPO and database region): sign, stamp and keep it with your records.'), h('button', { class: 'btn', type: 'button', onclick: () => printDoc('Record of processing', ropaHtml) }, '🖨 Open and print')),
-    h('div', { class: 'card' }, h('h3', {}, '🤝 Data processing agreement'), h('p', { class: 'muted' }, 'The agreement between the school (data controller) and whoever runs ClassCode for it (data processor), as PDPA section 40 expects. A template to fill in and sign.'), h('button', { class: 'btn', type: 'button', onclick: () => printDoc('Data processing agreement', dpaHtml) }, '🖨 Open and print')),
-    h('div', { class: 'card' }, h('h3', {}, '🔐 Privacy notice'), h('p', { class: 'muted' }, "ClassCode's privacy notice, which everyone agrees to on sign-in. Link to it from your school's own privacy notice."), h('a', { class: 'btn', href: 'privacy.html', target: '_blank', rel: 'noopener' }, 'Open the privacy notice')),
+    h('div', { class: 'card' }, h('h3', {}, 'Record of processing (ROPA)'), h('p', { class: 'muted' }, 'The PDPA (section 39) asks the school to keep a record of what personal data it processes and why. Filled in from School settings (principal, DPO and database region): sign, stamp and keep it with your records.'), h('button', { class: 'btn', type: 'button', onclick: () => printDoc('Record of processing', ropaHtml) }, 'Open and print')),
+    h('div', { class: 'card' }, h('h3', {}, 'Data processing agreement'), h('p', { class: 'muted' }, 'The agreement between the school (data controller) and whoever runs ClassCode for it (data processor), as PDPA section 40 expects. A template to fill in and sign.'), h('button', { class: 'btn', type: 'button', onclick: () => printDoc('Data processing agreement', dpaHtml) }, 'Open and print')),
+    h('div', { class: 'card' }, h('h3', {}, 'Privacy notice'), h('p', { class: 'muted' }, "ClassCode's privacy notice, which everyone agrees to on sign-in. Link to it from your school's own privacy notice."), h('a', { class: 'btn', href: 'privacy.html', target: '_blank', rel: 'noopener' }, 'Open the privacy notice')),
     h('p', { class: 'muted small' }, 'These documents help you meet the PDPA; they are not legal advice. Have them checked by your data protection officer (DPO) or a lawyer.'),
   );
 
@@ -496,7 +496,7 @@ export function dataProtectionView({ backend, page, me, orgId, orgName, docOrgId
     .catch((e) => showError(err, e));
   return page(
     h('p', {}, h('a', { href: '#' }, '← All classes')),
-    h('h2', {}, '🔐 Data protection (PDPA)'),
+    h('h2', {}, 'Data protection (PDPA)'),
     h('p', { class: 'muted' }, `${orgName ? `${orgName} is` : 'Your school is'} the data controller for its students' and staff's personal data. This page helps you look after it: answer requests, keep consent records, remove old accounts, and keep the documents the PDPA asks for.`),
     err,
     bar,

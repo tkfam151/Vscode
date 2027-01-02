@@ -3,6 +3,7 @@
 
 import { h, when, kindIcon } from './assignments.js';
 import { moreMenu } from './classtools.js';
+import { icon as drawing } from './home.js';
 import { qrReady, qrSvg } from './print.js';
 
 const errorBox = () => h('p', { class: 'error', role: 'alert', hidden: true });
@@ -57,17 +58,17 @@ export function classworkCard({ backend, classId }) {
       'li',
       { 'data-id': a.id, draggable: 'true' },
       h('span', { class: 'cw-grip', title: 'Drag to move', 'aria-hidden': 'true' }, '⠿'),
-      h('a', { href: `#/assignment-edit/${classId}/${a.id}`, class: 'assign-title' }, `${icon(a)} ${a.title}`),
+      h('span', { class: 'cw-pic', title: a.kind === 'quiz' ? 'Quiz' : 'Code' }, drawing(a.kind === 'quiz' ? 'ask' : 'code')),
+      h('a', { href: `#/assignment-edit/${classId}/${a.id}`, class: 'assign-title' }, a.title),
       !a.published && h('span', { class: 'pill' }, 'Draft'),
-      a.published && a.settings?.publishAt > new Date().toISOString() && h('span', { class: 'pill', title: 'Students see it from then' }, `⏰ Shows ${when(a.settings.publishAt)}`),
-      a.assignees?.length && h('span', { class: 'pill', title: 'Only some students see it' }, `👥 ${a.assignees.length} student${a.assignees.length === 1 ? '' : 's'}`),
-      h('span', { class: 'muted small' }, a.dueAt ? `Due ${when(a.dueAt)}` : 'No due date'),
-      h('span', { class: 'muted small' }, `${a.turnedIn ?? 0} handed in`),
+      a.published && a.settings?.publishAt > new Date().toISOString() && h('span', { class: 'pill', title: 'Students see it from then' }, `Shows ${when(a.settings.publishAt)}`),
+      a.assignees?.length && h('span', { class: 'pill', title: 'Only some students see it' }, `${a.assignees.length} student${a.assignees.length === 1 ? '' : 's'}`),
+      h('span', { class: 'cw-when muted small' }, h('span', {}, a.dueAt ? `Due ${when(a.dueAt)}` : 'No due date'), h('span', {}, `${a.turnedIn ?? 0} handed in`)),
       h('span', { class: 'cw-move' },
         h('button', { type: 'button', class: 'icon', title: 'Move up', 'aria-label': `Move ${a.title} up`, onclick: () => move(li, -1) }, '↑'),
         h('button', { type: 'button', class: 'icon', title: 'Move down', 'aria-label': `Move ${a.title} down`, onclick: () => move(li, 1) }, '↓')),
-      h('a', { class: 'icon', href: `#/preview/${a.id}`, 'data-feature': 'preview', title: 'Preview as a student', 'aria-label': `Preview ${a.title} as a student` }, '👁'),
-      a.kind === 'code' && h('a', { class: 'icon', href: `#/stuck/${classId}/${a.id}`, 'data-feature': 'stuck', title: 'Where they got stuck', 'aria-label': `Where they got stuck on ${a.title}` }, '🧭'),
+      h('a', { class: 'icon-btn', href: `#/preview/${a.id}`, 'data-feature': 'preview', title: 'Preview as a student', 'aria-label': `Preview ${a.title} as a student` }, drawing('eye')),
+      a.kind === 'code' && h('a', { class: 'icon-btn', href: `#/stuck/${classId}/${a.id}`, 'data-feature': 'stuck', title: 'Where they got stuck', 'aria-label': `Where they got stuck on ${a.title}` }, drawing('map')),
       h('a', { class: 'btn small', href: `#/grades/${classId}?a=${a.id}` }, 'Mark'),
     );
     li.addEventListener('dragstart', (ev) => {
@@ -116,7 +117,7 @@ export function classworkCard({ backend, classId }) {
       ? h(
           'div',
           { class: 'cw-head row spread' },
-          h('h4', {}, h('span', { class: 'cw-grip', 'aria-hidden': 'true' }, '⠿ '), `📂 ${g.topic}`),
+          h('h4', {}, h('span', { class: 'cw-grip', 'aria-hidden': 'true' }, '⠿ '), g.topic),
           h(
             'span',
             { class: 'row' },
@@ -200,17 +201,17 @@ export function classworkCard({ backend, classId }) {
     h(
       'div',
       { class: 'row spread' },
-      h('h3', {}, '📝 Classwork'),
+      h('h3', { class: 'big-h' }, 'Classwork'),
       h(
         'div',
         { class: 'row' },
         h('a', { class: 'btn primary', href: `#/assignment-edit/${classId}/new` }, '＋ New assignment'),
-        h('a', { class: 'btn', href: `#/grades/${classId}` }, '📊 Gradebook'),
+        h('a', { class: 'btn', href: `#/grades/${classId}` }, 'Gradebook'),
         moreMenu([
-          h('button', { type: 'button', 'data-feature': 'topics', onclick: addTopic }, '📂 New topic'),
-          h('button', { type: 'button', 'data-feature': 'reuse', onclick: () => reuseDialog({ backend, classId, onDone: reload }) }, '♻ Reuse work'),
-          h('a', { href: `#/exercises/${classId}` }, '📚 Exercise library'),
-          h('a', { href: `#/plan/${classId}`, 'data-feature': 'termplan', title: 'Put each assignment in a week of the term' }, '🗓 Plan the term'),
+          h('button', { type: 'button', 'data-feature': 'topics', onclick: addTopic }, 'New topic'),
+          h('button', { type: 'button', 'data-feature': 'reuse', onclick: () => reuseDialog({ backend, classId, onDone: reload }) }, 'Reuse work'),
+          h('a', { href: `#/exercises/${classId}` }, 'Exercise library'),
+          h('a', { href: `#/plan/${classId}`, 'data-feature': 'termplan', title: 'Put each assignment in a week of the term' }, 'Plan the term'),
         ]),
       ),
     ),
@@ -232,7 +233,7 @@ export function reuseDialog({ backend, classId, onDone }) {
   const dlg = h(
     'dialog',
     { class: 'card reuse-dialog', 'aria-label': 'Reuse work' },
-    h('h3', {}, '♻ Reuse work from another class'),
+    h('h3', {}, 'Reuse work from another class'),
     h('p', { class: 'muted small' }, 'Pick a class (past classes too), then the work to copy. Copies arrive here as drafts with no due date; check them, then untick "draft".'),
     h('label', {}, 'From class', pick),
     err,
@@ -397,7 +398,7 @@ export function editorExtras({ backend, classId, a, isCode, addStarter }) {
   const el = h(
     'fieldset',
     { class: 'card' },
-    h('legend', {}, '📂 Topic, who it is for, and attachments'),
+    h('legend', {}, 'Topic, who it is for, and attachments'),
     h('div', { class: 'two' }, h('label', { 'data-feature': 'topics' }, 'Topic', topic, topicList), catLabel),
     h(
       'div',
@@ -411,7 +412,7 @@ export function editorExtras({ backend, classId, a, isCode, addStarter }) {
       { 'data-feature': 'attachments' },
       h('p', { class: 'small' }, 'Attachments'),
       list,
-      h('div', { class: 'row' }, h('button', { type: 'button', class: 'btn small', onclick: addLink }, '🔗 Link or YouTube'), h('button', { type: 'button', class: 'btn small', onclick: () => upload.click() }, '📎 File'), upload),
+      h('div', { class: 'row' }, h('button', { type: 'button', class: 'btn small', onclick: addLink }, 'Link or YouTube'), h('button', { type: 'button', class: 'btn small', onclick: () => upload.click() }, 'File'), upload),
       copyLabel,
       h('p', { class: 'muted small' }, 'Students can open links and download files. Files can be 2 MB in all.'),
     ),
@@ -432,7 +433,7 @@ export function attachmentsView(list = []) {
   return h(
     'div',
     { class: 'card cw-attach' },
-    h('h3', {}, '📎 Attached'),
+    h('h3', {}, 'Attached'),
     ...list.map((f) => {
       if (f.kind === 'youtube') {
         const id = youTubeId(f.url);
@@ -463,7 +464,7 @@ export function joinPanel({ backend, classId, cls, onChange }) {
     const link = joinLink(c.joinCode);
     const qr = h('div', { class: 'cw-qr' });
     qrReady().then(() => (qr.innerHTML = qrSvg(link, 45)));
-    const copy = h('button', { type: 'button', class: 'btn small' }, '📋 Copy link');
+    const copy = h('button', { type: 'button', class: 'btn small' }, 'Copy link');
     copy.onclick = async () => {
       try {
         await navigator.clipboard.writeText(link);
@@ -485,7 +486,7 @@ export function joinPanel({ backend, classId, cls, onChange }) {
         showError(err, e);
       }
     };
-    const reset = h('button', { type: 'button', class: 'btn small' }, '🔄 New code');
+    const reset = h('button', { type: 'button', class: 'btn small' }, 'New code');
     reset.onclick = async () => {
       if (!confirm('Make a new join code? The old code and link stop working. Students already in the class stay in it.')) return;
       try {
@@ -503,7 +504,7 @@ export function joinPanel({ backend, classId, cls, onChange }) {
         h(
           'div',
           {},
-          c.joinOpen === false ? h('p', {}, h('span', { class: 'pill' }, '🚫 Joining is off: the code and link do not work')) : '',
+          c.joinOpen === false ? h('p', {}, h('span', { class: 'pill' }, 'Joining is off: the code and link do not work')) : '',
           h('p', { class: 'small' }, 'Link: ', h('code', { class: 'cw-link' }, link)),
           h('div', { class: 'row' }, copy, reset),
           h('label', { class: 'inline' }, open, ' Students can join with the code or link'),
@@ -513,7 +514,7 @@ export function joinPanel({ backend, classId, cls, onChange }) {
     );
   };
   draw();
-  return h('details', { class: 'card join-panel', 'data-feature': 'joinlink' }, h('summary', {}, '🔗 Join link and QR code, a new code, or turn joining off'), err, body);
+  return h('details', { class: 'card join-panel', 'data-feature': 'joinlink' }, h('summary', {}, 'Join link and QR code, a new code, or turn joining off'), err, body);
 }
 
 const PENDING = 'classcode_join';
@@ -541,8 +542,7 @@ export function meetControl({ backend, classId, link }) {
   const box = h('p', { class: 'meet-line muted' });
   const draw = () =>
     box.replaceChildren(
-      '🎥 Video call: ',
-      link ? h('a', { class: 'btn small primary', href: link, target: '_blank', rel: 'noopener noreferrer' }, 'Start the call') : h('span', {}, 'no link yet '),
+            link ? h('a', { class: 'btn small primary', href: link, target: '_blank', rel: 'noopener noreferrer' }, 'Start the call') : h('span', {}, 'No link yet.'),
       h(
         'button',
         {

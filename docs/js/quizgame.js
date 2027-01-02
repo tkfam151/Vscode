@@ -120,7 +120,7 @@ function teacherView({ backend, page, classId }) {
         ? h('div', { class: 'qg-list' }, games.map((g) => h('div', { class: 'card qg-item' },
             h('div', {}, h('b', {}, g.title), h('div', { class: 'muted small' }, `${g.questions.length} question${g.questions.length === 1 ? '' : 's'}`)),
             h('div', { class: 'row' },
-              h('button', { class: 'btn primary small', type: 'button', onclick: () => backend.quizGameStep(g.id, 'open').then(() => host(g.id), fail) }, '▶ Play'),
+              h('button', { class: 'btn primary small', type: 'button', onclick: () => backend.quizGameStep(g.id, 'open').then(() => host(g.id), fail) }, 'Play'),
               h('button', { class: 'btn small', type: 'button', onclick: () => edit(g) }, 'Edit'),
               h('button', { class: 'icon', type: 'button', title: 'Delete', 'aria-label': `Delete ${g.title}`, onclick: () => confirm(`Delete "${g.title}"?`) && backend.quizGameDelete(g.id).then(list, fail) }, '🗑')))))
         : h('p', { class: 'muted' }, 'No games yet. Make one: it takes a minute.'),
@@ -173,7 +173,7 @@ function teacherView({ backend, page, classId }) {
     const step = (a) => backend.quizGameStep(id, a).then(tick, fail);
     const full = () => (document.fullscreenElement ? document.exitFullscreen() : screen.requestFullscreen?.())?.catch?.(() => {});
     body.replaceChildren(
-      h('div', { class: 'row spread' }, h('button', { class: 'btn small', type: 'button', onclick: () => backend.quizGameStep(id, 'close').then(list, fail) }, '← Stop and go back'), h('button', { class: 'btn small', type: 'button', onclick: full }, '⛶ Full screen')),
+      h('div', { class: 'row spread' }, h('button', { class: 'btn small', type: 'button', onclick: () => backend.quizGameStep(id, 'close').then(list, fail) }, '← Stop and go back'), h('button', { class: 'btn small', type: 'button', onclick: full }, 'Full screen')),
       screen,
     );
     const draw = (s) => {
@@ -196,7 +196,7 @@ function teacherView({ backend, page, classId }) {
       last = key;
       const head = h('div', { class: 'qg-top' }, h('span', {}, s.title), s.state === 'question' || s.state === 'reveal' ? h('span', {}, `Question ${s.qIndex + 1} of ${s.total}`) : '');
       if (s.state === 'lobby')
-        return screen.replaceChildren(head, h('div', { class: 'qg-lobby' }, h('div', { class: 'qg-big' }, '🎮'), h('h2', {}, s.title), h('p', {}, 'Students: open ClassCode, go to this class and press ', h('b', {}, '🎮 Live quiz'), '.'), h('p', { class: 'muted' }, `${s.total} questions · ${s.classSize} students in the class`), h('button', { class: 'btn primary qg-go', type: 'button', onclick: () => step('next') }, 'Start the first question')));
+        return screen.replaceChildren(head, h('div', { class: 'qg-lobby' }, h('div', { class: 'qg-big' }, '🎮'), h('h2', {}, s.title), h('p', {}, 'Students: open ClassCode, go to this class and press ', h('b', {}, 'Live quiz'), '.'), h('p', { class: 'muted' }, `${s.total} questions · ${s.classSize} students in the class`), h('button', { class: 'btn primary qg-go', type: 'button', onclick: () => step('next') }, 'Start the first question')));
       if (s.state === 'question')
         return screen.replaceChildren(head, h('h2', { class: 'qg-q' }, s.question.q), s.question.code ? h('pre', { class: 'qg-code' }, s.question.code) : '', h('div', { class: 'qg-opts' }, s.question.options.map((o, i) => optionBtn(i, o, { disabled: true }))), h('div', { class: 'qg-foot' }, clock, h('span', { class: 'qg-answered' }, `${s.answered} / ${s.classSize} answered`), h('button', { class: 'btn', type: 'button', onclick: () => step('reveal') }, 'Show the answer')));
       if (s.state === 'reveal') {
@@ -212,7 +212,7 @@ function teacherView({ backend, page, classId }) {
         const top = s.board || [];
         return screen.replaceChildren(
           head,
-          h('h2', { class: 'qg-center' }, '🏆 Final results'),
+          h('h2', { class: 'qg-center' }, 'Final results'),
           h('div', { class: 'qg-podium' }, [1, 0, 2].map((i) => (top[i] ? h('div', { class: `qg-step p${i + 1}` }, h('div', { class: 'qg-pname' }, top[i].name), h('div', { class: 'qg-ppts' }, `${top[i].points}`), h('div', { class: 'qg-block' }, ['🥇', '🥈', '🥉'][i])) : h('div', {})))),
           top.length > 3 ? h('details', {}, h('summary', {}, 'Everyone'), board(top, 50)) : '',
           h('div', { class: 'row' }, h('button', { class: 'btn', type: 'button', onclick: () => backend.quizGameStep(id, 'open').then(tick, fail) }, '↻ Play again'), h('button', { class: 'btn', type: 'button', onclick: () => backend.quizGameStep(id, 'close').then(list, fail) }, 'Done')),
@@ -233,7 +233,7 @@ function teacherView({ backend, page, classId }) {
   };
 
   list();
-  return page(h('p', {}, h('a', { href: `#/class/${classId}` }, '← Back to the class')), h('h2', {}, '🎮 Live quiz'), err, body);
+  return page(h('p', {}, h('a', { href: `#/class/${classId}` }, '← Back to the class')), h('h2', {}, 'Live quiz'), err, body);
 }
 
 // -------------------------------------------------------------- student --
@@ -305,7 +305,7 @@ function playerView({ backend, page, classId }) {
   timer = setInterval(() => (tick(), tickClock()), POLL);
   const t2 = setInterval(tickClock, 250);
   tick();
-  return page(h('p', {}, h('a', { href: '#' }, '← Home')), h('h2', {}, '🎮 Live quiz'), screen);
+  return page(h('p', {}, h('a', { href: '#' }, '← Home')), h('h2', {}, 'Live quiz'), screen);
 }
 
 /** For the student home page: a class with a game on now, if any. */

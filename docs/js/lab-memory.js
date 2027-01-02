@@ -75,7 +75,7 @@ export function lab() {
       view.replaceChildren(h('p', { class: 'error' }, e.message));
     }
     runBtn.disabled = false;
-  } }, '▶ Run and draw');
+  } }, 'Run and draw');
   return h('div', {},
     panel('🧠 Memory diagrams',
       h('p', { class: 'small muted' }, 'Each name points at an object. Two names can point at the same list, so changing one changes both.'),

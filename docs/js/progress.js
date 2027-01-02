@@ -30,12 +30,12 @@ const showError = (box, e) => {
 
 export function studentProgress({ backend, page, classId }) {
   const err = errorBox();
-  const title = h('h2', {}, '🏅 Badges & points');
+  const title = h('h2', {}, 'Badges & points');
   const body = h('div', {}, h('p', { class: 'muted' }, 'Loading…'));
   Promise.all([backend.listClasses(), backend.classProgress(classId)])
     .then(([classes, p]) => {
       const c = classes.find((x) => x.id === classId);
-      if (c) title.textContent = `🏅 ${c.name} · Badges & points`;
+      if (c) title.textContent = `${c.name} · Badges & points`;
       const mine = p.students.find((s) => s.me) || { points: 0, handIns: 0, onTime: 0, perfect: 0, quizzes: 0, days: 0 };
       body.replaceChildren(
         h(
@@ -53,11 +53,11 @@ export function studentProgress({ backend, page, classId }) {
             return h('div', { class: `award ${got ? 'got' : 'locked'}`, title: got ? `You earned ${b.name}!` : b.how }, h('div', { class: 'b-icon' }, got ? b.icon : '🔒'), h('strong', {}, b.name), h('span', { class: 'small muted' }, got ? 'Earned!' : b.how));
           }),
         ),
-        p.showLeaderboard &&
+        !p.showLeaderboard ? '' :
           h(
             'div',
             { class: 'card leaderboard' },
-            h('h3', {}, '🏆 Class leaderboard'),
+            h('h3', {}, 'Class leaderboard'),
             h(
               'ol',
               {},
@@ -108,7 +108,7 @@ export function badgesCard({ backend, classId }) {
   return h(
     'details',
     { class: 'card badges-card', 'data-feature': 'badges' },
-    h('summary', {}, h('strong', {}, '🏅 Badges & points'), h('span', { class: 'muted small' }, ' (from hand-ins, marks and attendance)')),
+    h('summary', {}, h('strong', {}, 'Badges & points'), h('span', { class: 'muted small' }, ' (from hand-ins, marks and attendance)')),
     h('label', { class: 'inline' }, toggle, ' Show the class leaderboard (names and points) to students'),
     err,
     table,
@@ -119,11 +119,11 @@ export function badgesCard({ backend, classId }) {
 
 export function reportsView({ backend, page, classId, me }) {
   const err = errorBox();
-  const title = h('h2', {}, '📄 Progress reports');
+  const title = h('h2', {}, 'Progress reports');
   const body = h('div', {}, h('p', { class: 'muted' }, 'Loading…'));
   Promise.all([backend.getRoster(classId), backend.gradebook(classId), backend.attendance(classId, 366).catch(() => []), backend.classProgress(classId).catch(() => ({ students: [] }))])
     .then(([roster, gb, att, prog]) => {
-      title.textContent = `📄 ${roster.class.name} · Progress reports`;
+      title.textContent = `${roster.class.name} · Progress reports`;
       const general = h('textarea', { rows: 3, placeholder: 'A note for every report (optional), e.g. "This term we learned loops, functions and web pages."' });
       const rows = gb.students.map((st) => {
         const pick = h('input', { type: 'checkbox', checked: true });
@@ -195,7 +195,7 @@ export function reportsView({ backend, page, classId, me }) {
         h('label', {}, 'Note for every report', general),
         h('div', { class: 'row' }, h('button', { class: 'btn small', onclick: () => rows.forEach((r) => (r.pick.checked = true)) }, 'Select all'), h('button', { class: 'btn small', onclick: () => rows.forEach((r) => (r.pick.checked = false)) }, 'Select none')),
         h('div', { class: 'report-list' }, rows.length ? rows.map((r) => r.el) : h('p', { class: 'muted' }, 'No students yet.')),
-        h('div', { class: 'row' }, h('button', { class: 'btn primary', onclick: print, disabled: !rows.length }, '🖨 Print / save as PDF')),
+        h('div', { class: 'row' }, h('button', { class: 'btn primary', onclick: print, disabled: !rows.length }, 'Print / save as PDF')),
       );
     })
     .catch((e) => showError(err, e));

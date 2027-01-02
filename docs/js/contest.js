@@ -179,9 +179,9 @@ export function contestCard({ backend, classId }) {
   const el = h(
     'div',
     { class: 'card', 'data-feature': 'contest' },
-    h('h3', {}, '🏆 Coding contest'),
+    h('h3', {}, 'Coding contest'),
     h('p', { class: 'muted small' }, 'A timed race: students solve short Python problems on their class page and a live board ranks them by problems solved, then time (+5 minutes per wrong try). In ⛳ code golf the shortest passing code wins instead (spaces, new lines and comment lines don\'t count), and students can keep making it shorter. Code is checked in each student\'s browser, so keep it a friendly game, not a test.'),
-    h('form', { class: 'contest-form', onsubmit: start }, h('div', { class: 'row' }, h('label', {}, 'Title', title), h('label', {}, 'Minutes', minutes), h('label', {}, 'Kind', mode)), h('p', { class: 'small' }, 'Problems (⭐ easy, ⭐⭐ medium, ⭐⭐⭐ harder):'), list, h('button', { class: 'btn primary' }, '▶ Start the contest')),
+    h('form', { class: 'contest-form', onsubmit: start }, h('div', { class: 'row' }, h('label', {}, 'Title', title), h('label', {}, 'Minutes', minutes), h('label', {}, 'Kind', mode)), h('p', { class: 'small' }, 'Problems (⭐ easy, ⭐⭐ medium, ⭐⭐⭐ harder):'), list, h('button', { class: 'btn primary' }, 'Start the contest')),
     err,
     live,
   );
@@ -193,7 +193,7 @@ export function contestCard({ backend, classId }) {
 /** The contest page for students: problems, a code box each, checks and the board. */
 export function contestView({ backend, page, classId }) {
   const err = errorBox();
-  const heading = h('h2', {}, '🏆 Coding contest');
+  const heading = h('h2', {}, 'Coding contest');
   const clock = h('span', { class: 'contest-clock' });
   const boardBox = h('div', { class: 'card' });
   const probs = h('div', {});
@@ -258,7 +258,7 @@ export function contestView({ backend, page, classId }) {
                 showError(err, e);
               }
               btn.disabled = false;
-              btn.textContent = '▶ Check my answer';
+              btn.textContent = 'Check my answer';
             },
           },
           '▶ Check my answer',
@@ -279,7 +279,7 @@ export function contestView({ backend, page, classId }) {
   const load = async (full) => {
     const [classes, cur] = await Promise.all([full ? backend.listClasses() : null, backend.currentContest(classId)]);
     const cls = classes?.find((x) => x.id === classId);
-    if (cls) heading.textContent = `🏆 ${cls.name} · Coding contest`;
+    if (cls) heading.textContent = `${cls.name} · Coding contest`;
     if (!cur) {
       probs.replaceChildren(h('p', { class: 'muted' }, 'No contest right now. Your teacher starts one from the class page.'));
       boardBox.hidden = true;

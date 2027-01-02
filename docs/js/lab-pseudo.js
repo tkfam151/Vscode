@@ -223,14 +223,14 @@ export function lab() {
     {},
     panel(
       '📝 Pseudocode',
-      h('div', { class: 'row' }, ex, h('button', { class: 'btn primary', type: 'button', onclick: runAll, title: 'Ctrl+Enter' }, '▶ Run'), h('button', { class: 'btn', type: 'button', onclick: step }, '⏭ Step'), h('button', { class: 'btn', type: 'button', onclick: () => (stop(), out.replaceChildren()) }, '■ Stop')),
+      h('div', { class: 'row' }, ex, h('button', { class: 'btn primary', type: 'button', onclick: runAll, title: 'Ctrl+Enter' }, 'Run'), h('button', { class: 'btn', type: 'button', onclick: step }, 'Step'), h('button', { class: 'btn', type: 'button', onclick: () => (stop(), out.replaceChildren()) }, 'Stop')),
       h('div', { class: 'chip-row pseudo-keys' }, KEYS.map((k) => h('button', { class: 'btn small', type: 'button', onclick: () => insert(k) }, k.split('\n')[0].trim() || k))),
       h('div', { class: 'pseudo-grid' }, h('div', {}, code, view), h('div', {}, h('label', {}, 'Inputs', inputs), h('p', { class: 'small' }, h('b', {}, 'Output')), out, h('div', {}, varsBox), traceBox)),
     ),
     h(
       'details',
       { class: 'card' },
-      h('summary', {}, '📖 Pseudocode and Python side by side'),
+      h('summary', {}, 'Pseudocode and Python side by side'),
       h(
         'table',
         { class: 'grid-table small mono' },

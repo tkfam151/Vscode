@@ -133,7 +133,7 @@ export function battleView({ backend, page, classId }) {
       { class: 'card battle-invite' },
       h('div', { class: 'battle-vs' }, h('span', {}, first(b.a.name)), h('b', {}, '⚔️'), h('span', {}, first(b.b.name))),
       h('p', { class: 'battle-mid' }, mine ? `Waiting for ${first(b.b.name)} to say yes…` : `${first(b.a.name)} challenged you!`, h('br'), h('strong', {}, `${'⭐'.repeat(b.problem.level || 1)} ${b.problem.title}`)),
-      h('div', { class: 'row center-row' }, mine ? h('button', { class: 'btn', type: 'button', onclick: act('cancel') }, 'Cancel') : [h('button', { class: 'btn primary big-go', type: 'button', onclick: act('accept') }, '⚔️ Let’s go!'), h('button', { class: 'btn', type: 'button', onclick: act('decline') }, 'Not now')]),
+      h('div', { class: 'row center-row' }, mine ? h('button', { class: 'btn', type: 'button', onclick: act('cancel') }, 'Cancel') : [h('button', { class: 'btn primary big-go', type: 'button', onclick: act('accept') }, 'Let’s go!'), h('button', { class: 'btn', type: 'button', onclick: act('decline') }, 'Not now')]),
     );
   };
 
@@ -229,7 +229,7 @@ export function battleView({ backend, page, classId }) {
     };
     arena.tick();
     arena.bars();
-    return h('div', { class: 'card battle-race' }, h('div', { class: 'row spread' }, h('h3', {}, `⚔️ ${b.problem.title}`), timer), bars, countdown, work);
+    return h('div', { class: 'card battle-race' }, h('div', { class: 'row spread' }, h('h3', {}, `${b.problem.title}`), timer), bars, countdown, work);
   };
 
   // ---- after a battle ----
@@ -283,7 +283,7 @@ export function battleView({ backend, page, classId }) {
       else if (d) main.replaceChildren(endCard(d));
       else main.replaceChildren(challengeForm(), h('div', { class: 'card' }, h('h3', {}, 'My battles'), battleTable(data.battles, data.battles[0]?.me)));
     } else if (arena) arena.bars();
-    side.replaceChildren(h('h3', {}, '🏅 Top battlers'), h('p', { class: 'muted small' }, 'Most wins in the last 30 days'), winsTable(data.wins || []));
+    side.replaceChildren(h('h3', {}, 'Top battlers'), h('p', { class: 'muted small' }, 'Most wins in the last 30 days'), winsTable(data.wins || []));
   };
 
   const load = async () => {
@@ -298,7 +298,7 @@ export function battleView({ backend, page, classId }) {
   const tick = setInterval(() => (!main.isConnected ? clearInterval(tick) : arena?.tick()), 250);
   return page(
     h('p', {}, h('a', { href: '#' }, '← My classes')),
-    h('h2', {}, '⚔️ Code battles'),
+    h('h2', {}, 'Code battles'),
     err,
     h('div', { class: 'contest-layout' }, main, side),
   );

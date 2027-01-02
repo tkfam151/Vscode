@@ -47,9 +47,9 @@ export function puzzlesView({ backend, page, classId, kind, me }) {
       h(
         'div',
         { class: 'row' },
-        h('button', { class: 'btn small', type: 'button', onclick: () => body.replaceChildren(editor(x)) }, '✏️ Edit'),
-        h('button', { class: 'btn small', type: 'button', onclick: () => showBoard(x, board) }, '📊 Who got how far'),
-        h('button', { class: 'btn small ghost', type: 'button', onclick: async () => confirm(`Delete "${x.title}" and everyone's progress?`) && (await backend.deletePuzzle(x.id), load()) }, '🗑 Delete'),
+        h('button', { class: 'btn small', type: 'button', onclick: () => body.replaceChildren(editor(x)) }, 'Edit'),
+        h('button', { class: 'btn small', type: 'button', onclick: () => showBoard(x, board) }, 'Who got how far'),
+        h('button', { class: 'btn small ghost', type: 'button', onclick: async () => confirm(`Delete "${x.title}" and everyone's progress?`) && (await backend.deletePuzzle(x.id), load()) }, 'Delete'),
       ),
       board,
     );
@@ -90,7 +90,7 @@ export function puzzlesView({ backend, page, classId, kind, me }) {
         list.replaceChildren(
           ...clues.map((c, i) =>
             h('fieldset', { class: 'card puzzle-step' },
-              h('legend', {}, `🔒 Lock ${i + 1}`),
+              h('legend', {}, `Lock ${i + 1}`),
               h('label', {}, 'Clue or question', h('textarea', { rows: 3, value: c.text, oninput: (e) => (c.text = e.target.value) })),
               h('div', { class: 'row' },
                 h('label', { class: 'inline' }, 'Answer ', h('input', { value: c.answer, placeholder: 'e.g. 42 | forty-two', oninput: (e) => (c.answer = e.target.value) })),
@@ -118,7 +118,7 @@ export function puzzlesView({ backend, page, classId, kind, me }) {
         list.replaceChildren(
           ...bugs.map((b, i) =>
             h('div', { class: 'row' },
-              h('label', { class: 'inline' }, '🐛 Line ', h('input', { type: 'number', min: 1, value: b.line, class: 'pts', oninput: (e) => ((b.line = Number(e.target.value)), drawCode()) })),
+              h('label', { class: 'inline' }, 'Line ', h('input', { type: 'number', min: 1, value: b.line, class: 'pts', oninput: (e) => ((b.line = Number(e.target.value)), drawCode()) })),
               h('input', { value: b.note || '', placeholder: 'What is wrong (only you see this)', style: 'flex:1', oninput: (e) => (b.note = e.target.value) }),
               h('button', { class: 'icon', type: 'button', title: 'Remove', onclick: () => (bugs.splice(i, 1), draw()) }, '✕'),
             ),
@@ -174,11 +174,11 @@ export function puzzlesView({ backend, page, classId, kind, me }) {
     const answer = h('input', { placeholder: 'Your answer', 'aria-label': 'Answer' });
     const msg = h('p', { class: 'small', role: 'status' });
     const clue = x.body.clues[mine.solved];
-    const hint = clue?.hint ? h('details', { class: 'small' }, h('summary', {}, '💡 Hint'), clue.hint) : '';
+    const hint = clue?.hint ? h('details', { class: 'small' }, h('summary', {}, 'Hint'), clue.hint) : '';
     return h(
       'div',
       { class: 'card puzzle-card escape' },
-      h('div', { class: 'row spread' }, h('h3', {}, `🔐 ${x.title}`), h('span', { class: 'locks', 'aria-label': `${mine.solved} of ${x.total} locks open` }, Array.from({ length: x.total }, (_, i) => (i < mine.solved ? '🔓' : '🔒')).join(''))),
+      h('div', { class: 'row spread' }, h('h3', {}, `${x.title}`), h('span', { class: 'locks', 'aria-label': `${mine.solved} of ${x.total} locks open` }, Array.from({ length: x.total }, (_, i) => (i < mine.solved ? '🔓' : '🔒')).join(''))),
       ...x.body.clues.slice(0, mine.solved).map((c, i) => h('p', { class: 'muted small solved' }, `✓ ${i + 1}. ${c.text}`)),
       done
         ? h('p', { class: 'escaped' }, '🎉 You escaped!')
@@ -200,7 +200,7 @@ export function puzzlesView({ backend, page, classId, kind, me }) {
                 }
               },
             },
-            h('p', { class: 'clue' }, h('strong', {}, `🔒 Lock ${mine.solved + 1} of ${x.total}: `), clue?.text || ''),
+            h('p', { class: 'clue' }, h('strong', {}, `Lock ${mine.solved + 1} of ${x.total}: `), clue?.text || ''),
             hint,
             h('div', { class: 'row' }, answer, h('button', { class: 'btn primary', type: 'submit' }, 'Unlock')),
             msg,
@@ -245,7 +245,7 @@ export function puzzlesView({ backend, page, classId, kind, me }) {
     return h(
       'div',
       { class: 'card puzzle-card bugs' },
-      h('div', { class: 'row spread' }, h('h3', {}, `🐛 ${x.title}`), h('span', { class: 'pill' }, `${mine.solved} / ${x.total} bugs found`)),
+      h('div', { class: 'row spread' }, h('h3', {}, `${x.title}`), h('span', { class: 'pill' }, `${mine.solved} / ${x.total} bugs found`)),
       h('p', { class: 'muted small' }, done ? '🎉 You found every bug!' : `Click a line you think has a bug, then say what is wrong. ${10 - wrong} wrong guess${10 - wrong === 1 ? '' : 'es'} left.`),
       h('p', { class: 'small', 'data-bugmsg': x.id }),
       h(

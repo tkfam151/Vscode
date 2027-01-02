@@ -116,7 +116,7 @@ export function robotPanel({ onKeys, getCode, onClose, maps, onBoard, onRun, rac
     boardBtn.hidden = !(raceBoard && field.value.startsWith('map:') && mapToField(readMap(field.value) || {}).goals.length);
     replay = null;
   };
-  const editMap = h('button', { class: 'btn small', type: 'button', hidden: true, title: 'Change this map', onclick: () => makeMap(field.value.slice(4)) }, '✏️ Edit map');
+  const editMap = h('button', { class: 'btn small', type: 'button', hidden: true, title: 'Change this map', onclick: () => makeMap(field.value.slice(4)) }, 'Edit map');
   const kit = h('select', { 'aria-label': 'Robot', title: 'Which VEX robot to practise with' }, KITS.map(([v, l]) => h('option', { value: v }, l)));
   kit.value = pref('kit', 'V5');
   // each kit has its own robot build, made in the builder
@@ -137,7 +137,7 @@ export function robotPanel({ onKeys, getCode, onClose, maps, onBoard, onRun, rac
   const keysHelp = h(
     'details',
     { class: 'robot-keys small' },
-    h('summary', {}, '🎮 Controller keys'),
+    h('summary', {}, 'Controller keys'),
     h('p', {}, 'Click the field first. Arrow keys = joysticks. A B X Y = buttons A B X Y (IQ: E▲ E▼ F▲ F▼). Q E = L1 L2 (IQ: L▲ L▼), O P = R1 R2 (IQ: R▲ R▼).'),
   );
   let state = null; // { fieldSize, walls, zones, size, x, y, h, bump, trail: [] }
@@ -328,7 +328,7 @@ export function robotPanel({ onKeys, getCode, onClose, maps, onBoard, onRun, rac
 
   // 📈 sensor graph: speed, heading and distance over the run
   const graph = h('canvas', { class: 'robot-graph', 'aria-label': 'Graph of speed, heading and distance during the run' });
-  const graphBox = h('details', { class: 'robot-graph-box small', hidden: !showGraph }, h('summary', {}, '📈 Sensor graph'), graph, h('div', { class: 'graph-key' }, h('span', { style: 'color:#2563eb' }, '━ speed (mm/s)'), h('span', { style: 'color:#16a34a' }, '━ heading (°)'), h('span', { style: 'color:#ea580c' }, '━ distance (mm)')));
+  const graphBox = h('details', { class: 'robot-graph-box small', hidden: !showGraph }, h('summary', {}, 'Sensor graph'), graph, h('div', { class: 'graph-key' }, h('span', { style: 'color:#2563eb' }, '━ speed (mm/s)'), h('span', { style: 'color:#16a34a' }, '━ heading (°)'), h('span', { style: 'color:#ea580c' }, '━ distance (mm)')));
   graphBox.addEventListener('toggle', () => graphBox.open && drawGraph());
   const drawGraph = () => {
     const w = Math.max(200, graph.clientWidth || 320);
@@ -370,10 +370,10 @@ export function robotPanel({ onKeys, getCode, onClose, maps, onBoard, onRun, rac
     ctx.fillText(`${(t1 - t0).toFixed(1)} s`, w - 40, hh - 4);
   };
   const exportGraph = () => saveFile('sensor-graph.csv', 'seconds,speed_mm_s,heading_deg,distance_mm\n' + samples.map((s) => s.map((v) => (v == null ? '' : Math.round(v * 100) / 100)).join(',')).join('\n'), 'text/csv');
-  graphBox.append(h('button', { class: 'btn small', type: 'button', onclick: exportGraph }, '⬇ CSV'));
+  graphBox.append(h('button', { class: 'btn small', type: 'button', onclick: exportGraph }, 'CSV'));
 
   // 🏆 race board: the class's best runs on this map
-  const boardBtn = h('button', { class: 'btn small', type: 'button', hidden: true, title: "The class's best runs on this map", onclick: () => openBoard() }, '🏆 Race board');
+  const boardBtn = h('button', { class: 'btn small', type: 'button', hidden: true, title: "The class's best runs on this map", onclick: () => openBoard() }, 'Race board');
   const openBoard = async () => {
     const m = readMap(field.value);
     if (!m || !raceBoard) return;
@@ -381,7 +381,7 @@ export function robotPanel({ onKeys, getCode, onClose, maps, onBoard, onRun, rac
     const box = h('div', { class: 'builder-back', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Race board' });
     const close = () => box.remove();
     const body = h('div', {}, h('p', { class: 'muted' }, 'Loading…'));
-    box.append(h('div', { class: 'builder card race-board' }, h('div', { class: 'row spread' }, h('h3', {}, `🏆 Race board · ${m.name}`), h('button', { class: 'icon', type: 'button', 'aria-label': 'Close', onclick: close }, '✕')), body));
+    box.append(h('div', { class: 'builder card race-board' }, h('div', { class: 'row spread' }, h('h3', {}, `Race board · ${m.name}`), h('button', { class: 'icon', type: 'button', 'aria-label': 'Close', onclick: close }, '✕')), body));
     box.addEventListener('click', (e) => e.target === box && close());
     document.body.append(box);
     try {
@@ -399,13 +399,13 @@ export function robotPanel({ onKeys, getCode, onClose, maps, onBoard, onRun, rac
               h('td', {}, String(r.hits)),
               h('td', {}, r.passed ? '✓' : '✗'),
               h('td', {},
-                h('button', { class: 'btn small', type: 'button', title: 'Watch the path this run took', onclick: () => (close(), playReplay(r)) }, '▶ Replay'),
-                r.code ? h('button', { class: 'btn small ghost', type: 'button', title: 'The program that made this run', onclick: () => alert(r.code) }, '📄 Code') : '',
+                h('button', { class: 'btn small', type: 'button', title: 'Watch the path this run took', onclick: () => (close(), playReplay(r)) }, 'Replay'),
+                r.code ? h('button', { class: 'btn small ghost', type: 'button', title: 'The program that made this run', onclick: () => alert(r.code) }, 'Code') : '',
               ),
             ),
           ),
         ),
-        h('div', { class: 'row' }, h('button', { class: 'btn small', type: 'button', onclick: csv }, '⬇ CSV for marks')),
+        h('div', { class: 'row' }, h('button', { class: 'btn small', type: 'button', onclick: csv }, 'CSV for marks')),
       );
     } catch (e) {
       body.replaceChildren(h('p', { class: 'error' }, e.message));
@@ -471,7 +471,7 @@ export function robotPanel({ onKeys, getCode, onClose, maps, onBoard, onRun, rac
       state = null;
       status.textContent = `${b.name} is ready. Run your program to drive it.`;
       draw();
-    } }) }, '🔧 Build');
+    } }) }, 'Build');
   showName();
   new ResizeObserver(() => draw()).observe(canvas);
 
@@ -480,7 +480,7 @@ export function robotPanel({ onKeys, getCode, onClose, maps, onBoard, onRun, rac
   const board = h('select', { 'aria-label': 'Real robot' }, BOARDS.map(([v, l]) => h('option', { value: v }, l)));
   board.value = pref('board', 'vex');
   const send = h('div', { class: 'robot-send' });
-  const copyBtn = () => h('button', { class: 'btn small', type: 'button', onclick: () => navigator.clipboard?.writeText(getCode().code).then(() => (copied.textContent = 'Copied ✓')) }, '📋 Copy code');
+  const copyBtn = () => h('button', { class: 'btn small', type: 'button', onclick: () => navigator.clipboard?.writeText(getCode().code).then(() => (copied.textContent = 'Copied ✓')) }, 'Copy code');
   const carSettings = () => {
     const car = loadCar();
     const save = () => setPref('car', JSON.stringify(cleanCar(car)));
@@ -490,7 +490,7 @@ export function robotPanel({ onKeys, getCode, onClose, maps, onBoard, onRun, rac
     return h(
       'details',
       { class: 'small car-settings' },
-      h('summary', {}, '⚙ Car settings'),
+      h('summary', {}, 'Car settings'),
       board.value === 'maqueen'
         ? h('p', { class: 'muted' }, 'The Maqueen drives its motors itself (I2C), so there are no pins to set.')
         : h('label', { class: 'inline' }, `Motor pins (${kind === 'pico' ? 'GP' : 'P'}): left forward, left back, right forward, right back `, h('input', { value: car.pins[kind], style: 'width:110px', oninput: (e) => ((car.pins[kind] = e.target.value), save()) })),
@@ -510,10 +510,10 @@ export function robotPanel({ onKeys, getCode, onClose, maps, onBoard, onRun, rac
         'div',
         { class: 'row' },
         vex
-          ? h('button', { class: 'btn small primary', type: 'button', onclick: () => download(getCode(), kit.value) }, `⬇ Download for VEXcode`)
+          ? h('button', { class: 'btn small primary', type: 'button', onclick: () => download(getCode(), kit.value) }, `Download for VEXcode`)
           : [
-              onBoard ? h('button', { class: 'btn small primary', type: 'button', title: 'Open the USB panel: connect, then ▶ Run or 💾 Save as main.py', onclick: () => onBoard() }, '🔌 Connect and send') : '',
-              h('button', { class: 'btn small', type: 'button', title: 'main.py and vex.py: copy both onto the board (for example with Thonny)', onclick: () => boardFiles(board.value, loadCar(), getCode().code).forEach((f, i) => setTimeout(() => saveFile(f.name === 'main.py' ? 'main.py' : 'vex.py', f.content, 'text/x-python'), i * 400)) }, '⬇ Download main.py + vex.py'),
+              onBoard ? h('button', { class: 'btn small primary', type: 'button', title: 'Open the USB panel: connect, then ▶ Run or 💾 Save as main.py', onclick: () => onBoard() }, 'Connect and send') : '',
+              h('button', { class: 'btn small', type: 'button', title: 'main.py and vex.py: copy both onto the board (for example with Thonny)', onclick: () => boardFiles(board.value, loadCar(), getCode().code).forEach((f, i) => setTimeout(() => saveFile(f.name === 'main.py' ? 'main.py' : 'vex.py', f.content, 'text/x-python'), i * 400)) }, 'Download main.py + vex.py'),
             ],
         copyBtn(),
         copied,
@@ -529,7 +529,7 @@ export function robotPanel({ onKeys, getCode, onClose, maps, onBoard, onRun, rac
     h(
       'div',
       { class: 'robot-bar' },
-      h('strong', {}, '🤖 Practice field'),
+      h('strong', {}, 'Practice field'),
       field,
       kit,
       editMap,
@@ -859,17 +859,17 @@ export function robotCard({ backend, classId }) {
   return h(
     'div',
     { class: 'card robot-card' },
-    h('h3', {}, '🤖 Robotics & hardware'),
+    h('h3', {}, 'Robotics & hardware'),
     h('p', { class: 'muted' }, "Students program VEX robots with blocks or Python and test on a practice field right next to their code, then send it to the real robot with VEXcode. With a Raspberry Pi Pico or micro:bit plugged in by USB, they run MicroPython on the board straight from the browser (Chrome or Edge)."),
     h(
       'div',
       { class: 'row', 'data-feature': 'vex' },
       h('label', { class: 'inline small' }, 'Kit ', kit),
-      h('button', { class: 'btn small', type: 'button', onclick: () => add([{ path: 'robot.blocks', content: robotBlocksStarter(kit.value) }], 'Robot blocks') }, '🧩 Add robot blocks starter'),
-      h('button', { class: 'btn small', type: 'button', onclick: () => add([{ path: 'drive.py', content: robotPyStarter(kit.value) }], 'Robot Python') }, '🐍 Add robot Python starter'),
-      h('a', { class: 'btn small', href: `#/exercises/${classId}?kind=robot` }, '🏁 Robot challenges'),
+      h('button', { class: 'btn small', type: 'button', onclick: () => add([{ path: 'robot.blocks', content: robotBlocksStarter(kit.value) }], 'Robot blocks') }, 'Add robot blocks starter'),
+      h('button', { class: 'btn small', type: 'button', onclick: () => add([{ path: 'drive.py', content: robotPyStarter(kit.value) }], 'Robot Python') }, 'Add robot Python starter'),
+      h('a', { class: 'btn small', href: `#/exercises/${classId}?kind=robot` }, 'Robot challenges'),
     ),
-    h('div', { class: 'row', 'data-feature': 'pico' }, h('button', { class: 'btn small', type: 'button', onclick: () => add([{ path: 'pico/main.py', content: PICO_STARTER }], 'Pico starter') }, '🍓 Add Raspberry Pi Pico starter')),
+    h('div', { class: 'row', 'data-feature': 'pico' }, h('button', { class: 'btn small', type: 'button', onclick: () => add([{ path: 'pico/main.py', content: PICO_STARTER }], 'Pico starter') }, 'Add Raspberry Pi Pico starter')),
     msg,
   );
 }

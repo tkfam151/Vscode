@@ -91,7 +91,7 @@ export function whatsNewView({ page }) {
   const days = [...new Set(NEWS.map((n) => n[0]))];
   const nice = (d) => new Date(`${d}T12:00:00`).toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' });
   return page(
-    h('h2', {}, '🆕 What’s new'),
+    h('h2', {}, 'What’s new'),
     h('p', {}, h('a', { href: '#/labs' }, '← CS labs')),
     h('p', { class: 'muted' }, 'The newest coding and website features in ClassCode, newest first.'),
     ...days.map((d) =>

@@ -92,7 +92,7 @@ export async function problemsDialog({ backend, classId }) {
       h('div', { class: 'row' }, h('label', { class: 'grow' }, 'Title', title), h('label', {}, 'Level', level)),
       h('label', {}, 'Problem', text),
       h('label', {}, 'Starter code', starter),
-      h('details', {}, h('summary', { class: 'small' }, '✨ Fill outputs from your answer'), model, h('button', { class: 'btn small', type: 'button', onclick: fill }, '▶ Run my answer on each input')),
+      h('details', {}, h('summary', { class: 'small' }, 'Fill outputs from your answer'), model, h('button', { class: 'btn small', type: 'button', onclick: fill }, 'Run my answer on each input')),
       h('div', { class: 'row spread' }, h('strong', { class: 'small' }, 'Checks (input → should print)'), h('button', { class: 'btn small', type: 'button', onclick: () => addCheck() }, '＋ Check')),
       checks,
       h('div', { class: 'row' }, h('button', { class: 'btn primary', type: 'button', onclick: done }, p ? 'Save' : 'Add problem'), h('button', { class: 'btn', type: 'button', onclick: () => form.replaceChildren() }, 'Cancel')),
@@ -102,7 +102,7 @@ export async function problemsDialog({ backend, classId }) {
 
   drawList();
   dlg.append(
-    h('div', { class: 'row spread' }, h('h3', {}, '📚 Class problems'), h('button', { class: 'btn small', type: 'button', onclick: close, 'aria-label': 'Close' }, '✕')),
+    h('div', { class: 'row spread' }, h('h3', {}, 'Class problems'), h('button', { class: 'btn small', type: 'button', onclick: close, 'aria-label': 'Close' }, '✕')),
     h('p', { class: 'muted small' }, 'Your own short problems for contests and battles. Students read with input() and print the answer; each check gives an input and what it should print.'),
     rows,
     h('button', { class: 'btn small', type: 'button', onclick: () => edit() }, '＋ New problem'),

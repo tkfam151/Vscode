@@ -72,7 +72,7 @@ export function reviewView({ backend, page }) {
     if (!queue.length) {
       const next = items.filter((x) => x.box < 5).map((x) => x.due).sort()[0];
       return body.replaceChildren(
-        h('div', { class: 'card' }, h('h3', {}, items.length ? '🎉 All done for today' : 'Nothing to review yet'), h('p', { class: 'muted' }, items.length ? (next ? `Next review: ${new Date(next + 'T12:00').toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'short' })}.` : 'You have learnt every question. Well done!') : 'When a quiz comes back and you got a question wrong, it shows up here to practise.')),
+        h('div', { class: 'card' }, h('h3', {}, items.length ? 'All done for today' : 'Nothing to review yet'), h('p', { class: 'muted' }, items.length ? (next ? `Next review: ${new Date(next + 'T12:00').toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'short' })}.` : 'You have learnt every question. Well done!') : 'When a quiz comes back and you got a question wrong, it shows up here to practise.')),
         boxes(),
       );
     }
@@ -131,5 +131,5 @@ export function reviewView({ backend, page }) {
     })
     .catch((e) => body.replaceChildren(h('p', { class: 'error' }, e.message)));
 
-  return page(h('h2', {}, '🔁 Review'), h('p', { class: 'muted' }, 'Questions you got wrong on quizzes come back after 1, 3, 7, 14 and 30 days until you know them. Your marks do not change.'), head, body);
+  return page(h('h2', {}, 'Review'), h('p', { class: 'muted' }, 'Questions you got wrong on quizzes come back after 1, 3, 7, 14 and 30 days until you know them. Your marks do not change.'), head, body);
 }

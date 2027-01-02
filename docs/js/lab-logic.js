@@ -223,7 +223,7 @@ function builder() {
     save();
     draw();
   };
-  const drawPalette = () => palette.replaceChildren(...Object.keys(GATES).filter((t) => !challenge?.only || challenge.only.includes(t)).map((t) => h('button', { class: 'btn small', type: 'button', onclick: () => add(t) }, `＋ ${t}`)), h('button', { class: 'btn small', type: 'button', onclick: () => ((c = { gates: [], wires: [] }), save(), draw()) }, '🗑 Clear'));
+  const drawPalette = () => palette.replaceChildren(...Object.keys(GATES).filter((t) => !challenge?.only || challenge.only.includes(t)).map((t) => h('button', { class: 'btn small', type: 'button', onclick: () => add(t) }, `＋ ${t}`)), h('button', { class: 'btn small', type: 'button', onclick: () => ((c = { gates: [], wires: [] }), save(), draw()) }, 'Clear'));
   const setInputs = (n) => {
     nIn = n;
     if (n < 3) c.wires = c.wires.filter((w) => w.from !== 'C');
@@ -241,7 +241,7 @@ function builder() {
           setInputs(challenge.ins);
         }
         drawPalette();
-        challengeBox.replaceChildren(challenge ? h('div', { class: 'lg-challenge' }, h('b', {}, `🎯 ${challenge.name}: `), challenge.text, challenge.only ? h('div', { class: 'small muted' }, `Only these gates: ${challenge.only.join(', ')}`) : '', h('div', { class: 'row' }, h('button', { class: 'btn small primary', type: 'button', onclick: check }, '✓ Check my circuit'), h('span', { class: 'lg-result', role: 'status' }))) : '');
+        challengeBox.replaceChildren(challenge ? h('div', { class: 'lg-challenge' }, h('b', {}, `${challenge.name}: `), challenge.text, challenge.only ? h('div', { class: 'small muted' }, `Only these gates: ${challenge.only.join(', ')}`) : '', h('div', { class: 'row' }, h('button', { class: 'btn small primary', type: 'button', onclick: check }, '✓ Check my circuit'), h('span', { class: 'lg-result', role: 'status' }))) : '');
         draw();
       },
     },

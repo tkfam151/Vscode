@@ -7,7 +7,7 @@ import { h } from './assignments.js';
 
 /** The app window. onEvent({ id, value } | { kind: 'close' }) goes back to Python. */
 export function uiPanel({ onEvent, onClose }) {
-  const titleEl = h('strong', {}, '🪟 My app');
+  const titleEl = h('strong', {}, 'My app');
   const body = h('div', { class: 'ui-app' });
   const status = h('span', { class: 'muted small' });
   const parts = new Map();

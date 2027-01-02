@@ -58,7 +58,7 @@ export function yearbookView({ backend, page, classId }) {
       ),
       me
         ? h('div', { class: 'card yb-mine no-print' },
-            h('h3', {}, '✍ Your message for the yearbook'),
+            h('h3', {}, 'Your message for the yearbook'),
             h('p', { class: 'muted small' }, 'Something you are proud of, your favourite moment, or advice for next year’s class. Everyone in the class can read it.'),
             h('div', { class: 'row' }, quote, h('button', { class: 'btn primary', type: 'button', onclick: () => backend.yearbookQuote(classId, quote.value).then(() => ((saved.textContent = 'Saved ✓'), draw()), (e) => (saved.textContent = e.message)) }, 'Save'), saved))
         : '',
@@ -83,7 +83,7 @@ export function yearbookView({ backend, page, classId }) {
 
   draw();
   return page(
-    h('div', { class: 'row spread no-print' }, h('a', { href: '#' }, '← Back'), h('button', { class: 'btn small', type: 'button', onclick: print }, '🖨 Print or save as PDF')),
+    h('div', { class: 'row spread no-print' }, h('a', { href: '#' }, '← Back'), h('button', { class: 'btn small', type: 'button', onclick: print }, 'Print or save as PDF')),
     body,
   );
 }

@@ -67,7 +67,7 @@ export function picoPanel({ getFile, onClose }) {
   const setConnected = (on) => {
     for (const b of [runBtn, saveBtn, stopBtn, resetBtn]) b.disabled = !on;
     input.disabled = !on;
-    connectBtn.textContent = on ? 'Disconnect' : '🔌 Connect';
+    connectBtn.textContent = on ? 'Disconnect' : 'Connect';
     status.textContent = on ? 'Connected ✓' : 'Not connected';
   };
   const disconnected = () => {
@@ -124,11 +124,11 @@ export function picoPanel({ getFile, onClose }) {
     }
   };
 
-  const runBtn = h('button', { class: 'btn small primary', type: 'button', disabled: true }, '▶ Run on board');
-  const saveBtn = h('button', { class: 'btn small', type: 'button', disabled: true, title: 'Save the open file to the board as main.py, so it runs whenever the board gets power' }, '💾 Save as main.py');
-  const stopBtn = h('button', { class: 'btn small', type: 'button', disabled: true }, '■ Stop');
+  const runBtn = h('button', { class: 'btn small primary', type: 'button', disabled: true }, 'Run on board');
+  const saveBtn = h('button', { class: 'btn small', type: 'button', disabled: true, title: 'Save the open file to the board as main.py, so it runs whenever the board gets power' }, 'Save as main.py');
+  const stopBtn = h('button', { class: 'btn small', type: 'button', disabled: true }, 'Stop');
   const resetBtn = h('button', { class: 'btn small', type: 'button', disabled: true, title: 'Restart the board (runs main.py)' }, '↻ Restart');
-  const connectBtn = h('button', { class: 'btn small primary', type: 'button', onclick: connect }, '🔌 Connect');
+  const connectBtn = h('button', { class: 'btn small primary', type: 'button', onclick: connect }, 'Connect');
   // MicroPython that writes a file on the board, in small pieces
   const writeCode = (name, content) => {
     const parts = [];
@@ -172,7 +172,7 @@ export function picoPanel({ getFile, onClose }) {
   const el = h(
     'div',
     { class: 'pico-view' },
-    h('div', { class: 'robot-bar' }, h('strong', {}, '🍓 Pico / micro:bit'), status, h('span', { class: 'spacer' }), onClose ? h('button', { class: 'icon', type: 'button', title: 'Close', onclick: onClose }, '✕') : ''),
+    h('div', { class: 'robot-bar' }, h('strong', {}, 'Pico / micro:bit'), status, h('span', { class: 'spacer' }), onClose ? h('button', { class: 'icon', type: 'button', title: 'Close', onclick: onClose }, '✕') : ''),
     h('p', { class: 'muted small' }, serialSupported() ? 'Plug the board in with a USB cable. It needs MicroPython on it (see thonny.org or micropython.org to install it once). Then connect and run the open .py file.' : 'Connecting to a board needs Chrome or Edge on a Windows, Mac, Chromebook or Linux computer. iPads and phones can\'t connect to USB boards.'),
     h('div', { class: 'row' }, connectBtn, runBtn, saveBtn, stopBtn, resetBtn),
     log,

@@ -270,11 +270,11 @@ export function debugPanel({ getCode, editor, monaco, onClose }) {
   const stop = () => {
     clearInterval(playing);
     playing = null;
-    playBtn.textContent = '▶ Play';
+    playBtn.textContent = 'Play';
   };
   const play = () => {
     if (at >= steps.length - 1) go(0);
-    playBtn.textContent = '⏸ Pause';
+    playBtn.textContent = 'Pause';
     playing = setInterval(() => (at >= steps.length - 1 ? stop() : go(at + 1)), SPEEDS[speed.value] || 600);
   };
   slider.oninput = () => (stop(), go(Number(slider.value)));

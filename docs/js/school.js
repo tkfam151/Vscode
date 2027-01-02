@@ -67,7 +67,7 @@ export function schoolDashboardView({ backend, page, orgId = null, pickOrg = fal
   const backlog = h('div', { 'data-feature': 'backlog' });
   const table = h('div', { class: 'table-wrap' }, h('p', { class: 'muted' }, 'Loading…'));
   const picked = new Set();
-  const archiveBtn = h('button', { class: 'btn', type: 'button', disabled: true }, '📦 Archive selected (end of term)');
+  const archiveBtn = h('button', { class: 'btn', type: 'button', disabled: true }, 'Archive selected (end of term)');
   const restoreBtn = h('button', { class: 'btn', type: 'button', disabled: true }, '↩ Restore selected');
   const exportWrap = h('span', {});
   const showArchived = h('input', { type: 'checkbox' });
@@ -190,29 +190,29 @@ export function schoolDashboardView({ backend, page, orgId = null, pickOrg = fal
 
   return page(
     h('p', {}, h('a', { href: '#' }, '← All classes')),
-    h('div', { class: 'row spread' }, h('h2', {}, `🏫 ${orgName ? `${orgName} · ` : ''}School dashboard`), picker),
+    h('div', { class: 'row spread' }, h('h2', {}, `${orgName ? `${orgName} · ` : ''}School dashboard`), picker),
     h('p', { class: 'muted' }, 'Every class at a glance, this week. Numbers are real activity from the classes.'),
     err,
     tiles,
     h(
       'div',
       { class: 'row' },
-      h('a', { class: 'btn', href: '#/bulk' }, '📥 Set up classes from a CSV'),
-      h('a', { class: 'btn', href: '#/activity' }, '📜 Activity log'),
-      h('a', { class: 'btn', href: '#/stats' }, '📈 Usage'),
-      h('a', { class: 'btn', href: '#/safety' }, '🚩 Safety'),
-      h('a', { class: 'btn', href: '#/new-year', 'data-feature': 'newyear', title: "Make next year's classes, bring the students across and archive this year's" }, '🔄 New school year'),
-      h('a', { class: 'btn', href: '#/departments', 'data-feature': 'departments' }, '🧑‍🤝‍🧑 Departments'),
-      h('a', { class: 'btn', href: '#/sign-in-activity', 'data-feature': 'signinactivity' }, '🔐 Sign-in activity'),
-      h('a', { class: 'btn', href: '#/storage', 'data-feature': 'storage' }, '📦 Storage use'),
-      h('a', { class: 'btn', href: 'check.html', target: '_blank', rel: 'noopener', 'data-feature': 'computercheck', title: 'Open this on a lab computer to see if ClassCode will work well on it' }, '💻 Computer check'),
+      h('a', { class: 'btn', href: '#/bulk' }, 'Set up classes from a CSV'),
+      h('a', { class: 'btn', href: '#/activity' }, 'Activity log'),
+      h('a', { class: 'btn', href: '#/stats' }, 'Usage'),
+      h('a', { class: 'btn', href: '#/safety' }, 'Safety'),
+      h('a', { class: 'btn', href: '#/new-year', 'data-feature': 'newyear', title: "Make next year's classes, bring the students across and archive this year's" }, 'New school year'),
+      h('a', { class: 'btn', href: '#/departments', 'data-feature': 'departments' }, 'Departments'),
+      h('a', { class: 'btn', href: '#/sign-in-activity', 'data-feature': 'signinactivity' }, 'Sign-in activity'),
+      h('a', { class: 'btn', href: '#/storage', 'data-feature': 'storage' }, 'Storage use'),
+      h('a', { class: 'btn', href: 'check.html', target: '_blank', rel: 'noopener', 'data-feature': 'computercheck', title: 'Open this on a lab computer to see if ClassCode will work well on it' }, 'Computer check'),
     ),
-    h('div', { class: 'card' }, h('h3', {}, '📢 Message the whole school'), h('p', { class: 'muted small' }, 'It shows on every current class page, like a teacher\'s class message.'), msg, h('div', { class: 'row' }, h('button', { class: 'btn primary', type: 'button', onclick: sendMsg }, 'Send to every class'), msgStatus)),
+    h('div', { class: 'card' }, h('h3', {}, 'Message the whole school'), h('p', { class: 'muted small' }, 'It shows on every current class page, like a teacher\'s class message.'), msg, h('div', { class: 'row' }, h('button', { class: 'btn primary', type: 'button', onclick: sendMsg }, 'Send to every class'), msgStatus)),
     notices,
     backlog,
     h('div', { class: 'row spread' }, h('h3', {}, 'Classes'), h('label', { class: 'inline small' }, showArchived, 'Show archived classes')),
     table,
-    h('div', { class: 'card' }, h('h3', {}, '📦 End of term'), h('p', { class: 'muted small' }, "Tick the classes that have finished, then archive them. Archived classes are read-only for students and can't be joined; nothing is deleted. Download a copy of everything first if you like."), h('div', { class: 'row' }, archiveBtn, restoreBtn, exportWrap)),
+    h('div', { class: 'card' }, h('h3', {}, 'End of term'), h('p', { class: 'muted small' }, "Tick the classes that have finished, then archive them. Archived classes are read-only for students and can't be joined; nothing is deleted. Download a copy of everything first if you like."), h('div', { class: 'row' }, archiveBtn, restoreBtn, exportWrap)),
   );
 }
 
@@ -239,7 +239,7 @@ function backlogCard(live) {
     h(
       'details',
       { class: 'card backlog-card' },
-      h('summary', {}, h('strong', {}, '✍ Marking backlog'), h('span', { class: 'muted small' }, list.length ? ` · ${list.reduce((n, t) => n + t.toMark, 0)} waiting across ${list.length} teacher${list.length === 1 ? '' : 's'}` : ' · nothing waiting')),
+      h('summary', {}, h('strong', {}, 'Marking backlog'), h('span', { class: 'muted small' }, list.length ? ` · ${list.reduce((n, t) => n + t.toMark, 0)} waiting across ${list.length} teacher${list.length === 1 ? '' : 's'}` : ' · nothing waiting')),
       h('p', { class: 'muted small' }, "Work handed in and not marked yet, by teacher, with how long the oldest piece has waited. It's in name order and only for offering help: it isn't a ranking."),
       list.length
         ? h(
@@ -374,7 +374,7 @@ export function bulkSetupView({ backend, page }) {
   };
   return page(
     h('p', {}, h('a', { href: '#/school' }, '← School dashboard')),
-    h('h2', {}, '📥 Set up classes from a CSV'),
+    h('h2', {}, 'Set up classes from a CSV'),
     h('p', { class: 'muted' }, 'Export a list from your school system (or a spreadsheet) with one row per student: class, teacher_email, student_email, student_name. Each class is made for its teacher, and the students are invited by email. Run it again with new names any time: classes that already exist are reused.'),
     h('div', { class: 'row' }, file, h('button', { class: 'btn small', type: 'button', onclick: () => ((text.value = SAMPLE), check()) }, 'Show an example')),
     text,
@@ -420,9 +420,9 @@ export function activityView({ backend, page, orgId = null, pickOrg = false }) {
   });
   return page(
     h('p', {}, h('a', { href: '#/school' }, '← School dashboard')),
-    h('div', { class: 'row spread' }, h('h2', {}, '📜 Activity log'), picker),
+    h('div', { class: 'row spread' }, h('h2', {}, 'Activity log'), picker),
     h('p', { class: 'muted' }, 'Who changed what: classes made, archived or deleted, staff and roles, settings, safety reports and data requests. Kept so the school can see what happened, and when.'),
-    h('div', { class: 'row' }, search, h('button', { class: 'btn small', type: 'button', onclick: download }, '⬇ CSV')),
+    h('div', { class: 'row' }, search, h('button', { class: 'btn small', type: 'button', onclick: download }, 'CSV')),
     list,
   );
 }
@@ -486,12 +486,12 @@ export function lookCard({ backend, org }) {
   return h(
     'div',
     { class: 'card look-card' },
-    h('h3', {}, '🎨 School colour and calendar'),
+    h('h3', {}, 'School colour and calendar'),
     h('label', { class: 'inline' }, useColor, "Use the school's colour for buttons and links: ", color),
-    h('h4', {}, '🗓 Terms'),
+    h('h4', {}, 'Terms'),
     h('p', { class: 'muted small' }, 'Teachers see which term it is and how many days are left. Archive classes at the end of each term from the School dashboard.'),
     terms,
-    h('h4', {}, '🏖 Holidays'),
+    h('h4', {}, 'Holidays'),
     h('p', { class: 'muted small' }, 'Students and teachers see a note on holidays.'),
     holidays,
     h('div', { class: 'row' }, h('button', { class: 'btn primary', type: 'button', onclick: save }, 'Save colour and calendar'), status),
@@ -520,7 +520,7 @@ export function teacherGuideCard({ backend, classes }) {
   const card = h(
     'div',
     { class: 'card guide-card' },
-    h('div', { class: 'row spread' }, h('h3', {}, '🎓 Getting started'), h('button', { class: 'icon', type: 'button', title: 'Hide the guide', onclick: () => (card.remove(), (() => { try { localStorage.setItem(GUIDE_KEY, '1'); } catch {} })()) }, '✕')),
+    h('div', { class: 'row spread' }, h('h3', {}, 'Getting started'), h('button', { class: 'icon', type: 'button', title: 'Hide the guide', onclick: () => (card.remove(), (() => { try { localStorage.setItem(GUIDE_KEY, '1'); } catch {} })()) }, '✕')),
     list,
     h('p', { class: 'small' }, 'Want to practise first? ', h('a', { href: './?demo=1#/demo-teacher', target: '_blank', rel: 'noopener' }, 'Open a practice class ↗'), h('span', { class: 'muted' }, ' (a separate demo with made-up students; nothing there is real or saved for others).')),
   );

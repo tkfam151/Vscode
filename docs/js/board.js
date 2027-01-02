@@ -34,7 +34,7 @@ export function boardsView({ backend, page, classId, teamId, me }) {
   const err = h('p', { class: 'error', role: 'alert', hidden: true });
   const fail = (e) => ((err.textContent = e.message), (err.hidden = false));
   const body = h('div', {}, h('p', { class: 'muted' }, 'Loading…'));
-  const title = h('h2', {}, '🗂 Team boards');
+  const title = h('h2', {}, 'Team boards');
   const back = h('p', {}, teamId && teacher ? h('a', { href: `#/boards/${classId}` }, '← All boards') : h('a', { href: teacher ? `#/class/${classId}` : `#/work/${classId}` }, '← Back to the class'));
 
   // ---------- the list of boards ----------
@@ -113,7 +113,7 @@ export function boardsView({ backend, page, classId, teamId, me }) {
     const b = boards.find((x) => x.teams.some((t) => t.id === teamId));
     const team = b?.teams.find((t) => t.id === teamId);
     if (!team) return body.replaceChildren(h('p', { class: 'muted' }, 'This team board is not available.'));
-    title.textContent = `🗂 ${b.title} · ${team.name}`;
+    title.textContent = `${b.title} · ${team.name}`;
     let cards = await backend.boardCards(teamId);
     const cols = h('div', { class: 'kanban' });
     const people = h('div', { class: 'small muted' });
@@ -176,7 +176,7 @@ export function boardsView({ backend, page, classId, teamId, me }) {
       );
       const by = (id) => cards.filter((c) => c.assignee === id);
       people.replaceChildren(
-        h('b', {}, '👥 '),
+        h('b', {}, ''),
         ...team.members.flatMap((m, i) => [i ? ' · ' : '', `${m.name}: ${by(m.id).filter((c) => c.status === 'done').length} done, ${by(m.id).filter((c) => c.status === 'doing').length} doing`]),
         team.members.length ? '' : 'Nobody is in this team yet.',
       );

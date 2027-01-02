@@ -40,7 +40,7 @@ export function stepsCard({ backend, classId, channel }) {
   const msg = el('p', { class: 'small', role: 'status' });
   const grid = el('div', { class: 'steps-grid' });
   const editBox = el('div', { class: 'steps-edit' });
-  const edit = el('details', { class: 'steps-details' }, el('summary', {}, '✏️ Write the steps'), editBox);
+  const edit = el('details', { class: 'steps-details' }, el('summary', {}, 'Write the steps'), editBox);
   const drawEdit = () =>
     editBox.replaceChildren(
       el('p', { class: 'muted small' }, 'Each step has a check: what the program prints (with any typed input). Students’ workspaces tick a step when their code passes it.'),
@@ -105,7 +105,7 @@ export function stepsCard({ backend, classId, channel }) {
       drawGrid();
     })
     .catch(() => {});
-  const box = el('div', { class: 'card steps-card', 'data-feature': 'steps' }, el('h3', {}, '🪜 Step checkpoints'), edit, msg, grid);
+  const box = el('div', { class: 'card steps-card', 'data-feature': 'steps' }, el('h3', {}, 'Step checkpoints'), edit, msg, grid);
   let seen = false;
   const t = setInterval(() => {
     if (box.isConnected) seen = true;

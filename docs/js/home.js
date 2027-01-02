@@ -4,7 +4,7 @@
 // - what's due sits on the class it belongs to, with a row of icon buttons under it
 // The styles are in dashboard.css, which only index.html loads.
 
-import { h, kindIcon, dueFor } from './assignments.js';
+import { h, dueFor } from './assignments.js';
 import { featureOn } from './features.js';
 
 export const monogram = (name = '') => {
@@ -99,6 +99,16 @@ export const ICONS = {
   code: 'M9 8l-4 4 4 4M15 8l4 4-4 4',
   work: 'M7 5.5h10V20H7zM10 4h4v3h-4zM10 11h4M10 14.5h4',
   stream: 'M5 6h14v10h-7l-4 3.5V16H5z',
+  ask: 'M12 20a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM9.8 9.8a2.3 2.3 0 1 1 3.2 2.1c-.6.3-1 .8-1 1.6M12 16.3h.01',
+  book: 'M5 5.5c2.5-.7 5-.4 7 1 2-1.4 4.5-1.7 7-1V18c-2.5-.7-5-.4-7 1-2-1.4-4.5-1.7-7-1zM12 6.5V19',
+  target: 'M12 20a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM12 12h.01',
+  play: 'M12 20a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM10.3 9l4.7 3-4.7 3z',
+  board: 'M4 5.5h16v10H4zM12 15.5v2M8.5 20l3.5-2.5 3.5 2.5M8 9h5M8 12h3',
+  star: 'M12 4.5l2.3 4.8 5.2.7-3.8 3.6.9 5.2L12 16.3l-4.6 2.5.9-5.2L4.5 10l5.2-.7z',
+  cards: 'M8 4.5h11.5v9H8zM16 13.5V19H4.5v-9H8',
+  columns: 'M4.5 5h15v14h-15zM9.5 5v14M14.5 5v14',
+  trophy: 'M8 4.5h8V11a4 4 0 0 1-8 0zM8 6H5v1.5a3 3 0 0 0 3 3M16 6h3v1.5a3 3 0 0 1-3 3M12 15v2.5M8.5 19.5h7',
+  map: 'M6 7.5a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM18 20.5a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM8 5.5h7a3.2 3.2 0 0 1 0 6.5H9a3.2 3.2 0 0 0 0 6.5h7',
   more: 'M12 6h.01M12 12h.01M12 18h.01',
   picture: 'M4.5 5.5h15v13h-15zM4.5 15.5l4.5-4.5 4 4 2.5-2.5 4 4M15 9.3h.01',
   eye: 'M3 12s3.3-5.5 9-5.5S21 12 21 12s-3.3 5.5-9 5.5S3 12 3 12zM12 14.3a2.3 2.3 0 1 0 0-4.6 2.3 2.3 0 0 0 0 4.6z',
@@ -129,10 +139,10 @@ export const iconButton = (name, label, attrs = {}) => h('a', { class: 'icon-btn
 // ---- the menu at the side ----
 export const sideLink = (name, label, { tag = 'a', ...attrs } = {}) => h(tag, { class: 'side-link', ...(tag === 'button' && { type: 'button' }), ...attrs }, icon(name), h('span', { class: 'side-t' }, label));
 
-const sideClass = ({ name, sub, href, colour }) =>
+const sideClass = ({ name, sub, href, colour, here }) =>
   h(
     'a',
-    { class: 'side-link side-class', href, title: name, style: `--cls:${colour}` },
+    { class: 'side-link side-class', href, title: name, 'aria-current': here && 'page', style: `--cls:${colour}` },
     h('span', { class: 'side-mono', 'aria-hidden': 'true' }, monogram(name)),
     h('span', { class: 'side-t' }, h('b', {}, name), sub && h('small', {}, sub)),
   );
@@ -309,7 +319,7 @@ export const teacherDue = (work, now = Date.now()) => ({
 const dueRow = ({ a, due }, href) => {
   const chip = dueChip(due);
   const full = new Date(due).toLocaleString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
-  return h('li', {}, h('a', { href, title: `Due ${full}` }, h('span', { class: 'cl-due-i', 'aria-hidden': 'true' }, kindIcon(a)), h('span', { class: 'cl-due-t' }, a.title), h('span', { class: `due-chip ${chip.tone}` }, chip.text)));
+  return h('li', {}, h('a', { href, title: `Due ${full}` }, h('span', { class: 'cl-due-i', 'aria-hidden': 'true' }, icon(a.kind === 'quiz' ? 'ask' : 'code')), h('span', { class: 'cl-due-t' }, a.title), h('span', { class: `due-chip ${chip.tone}` }, chip.text)));
 };
 
 const SHOW = 2;

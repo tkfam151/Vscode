@@ -87,7 +87,7 @@ function drawingEditor(a) {
     el: h(
       'fieldset',
       { class: 'card' },
-      h('legend', {}, '🎨 Drawing'),
+      h('legend', {}, 'Drawing'),
       h('p', { class: 'muted small' }, 'Students draw with a pen, highlighter, shapes and text, on a finger, stylus or mouse. Their drawing saves as they go; you see it when marking.'),
       h('label', {}, 'Background ', bg),
       picRow,
@@ -147,7 +147,7 @@ function drawingStudent({ a, s, backend, reload, unsubmit, err }) {
   return h(
     'div',
     { class: 'card draw-work' },
-    h('h3', {}, '🎨 Your drawing'),
+    h('h3', {}, 'Your drawing'),
     done && h('p', { class: 'muted small' }, `You handed this in ${when(s.turnedInAt)}.`),
     pad.el,
     h('div', { class: 'row spread' }, h('span'), note),
@@ -192,7 +192,7 @@ function worksheetEditor(a) {
     el: h(
       'fieldset',
       { class: 'card' },
-      h('legend', {}, '📄 PDF worksheet'),
+      h('legend', {}, 'PDF worksheet'),
       h('p', { class: 'muted small' }, `Upload a worksheet (PDF, up to 2.5 MB and ${MAX_PAGES} pages). Students write, draw and type on top of it, then hand in. You see their writing on the worksheet when marking.`),
       pick,
       name,
@@ -270,7 +270,7 @@ function worksheetStudent({ a, s, backend, reload, unsubmit, err }) {
   return h(
     'div',
     { class: 'card sheet-work' },
-    h('h3', {}, '📄 Your worksheet'),
+    h('h3', {}, 'Your worksheet'),
     done ? h('p', { class: 'muted small' }, `You handed this in ${when(s.turnedInAt)}.`) : h('p', { class: 'muted small' }, 'Use the tools above each page to write, draw, highlight or type on it. It saves as you go.'),
     sheet.el,
     h('div', { class: 'row spread' }, h('span'), note),
@@ -308,7 +308,7 @@ function mediaEditor(a) {
     el: h(
       'fieldset',
       { class: 'card' },
-      h('legend', {}, '🎙 Voice or video answer'),
+      h('legend', {}, 'Voice or video answer'),
       h('p', { class: 'muted small' }, 'Students record an answer on their device (reading aloud, speaking practice, explaining their thinking, a performance), listen back, then hand it in. Recordings are kept small; video is low resolution.'),
       h('div', { class: 'row' }, h('label', { class: 'inline' }, 'Record ', mode), h('label', { class: 'inline' }, ' up to ', len)),
     ),
@@ -360,7 +360,7 @@ function mediaStudent({ a, s, backend, reload, unsubmit, err }) {
       live.muted = true;
       live.srcObject = stream;
     }
-    const stopBtn = h('button', { type: 'button', class: 'btn primary' }, '⏹ Stop');
+    const stopBtn = h('button', { type: 'button', class: 'btn primary' }, 'Stop');
     const clock = h('strong', { class: 'media-clock' }, `0:00 / ${fmtSecs(maxSecs)}`);
     const tick = setInterval(() => {
       secs++;
@@ -400,7 +400,7 @@ function mediaStudent({ a, s, backend, reload, unsubmit, err }) {
     const recBtns = [
       (mode === 'audio' || mode === 'either') && h('button', { type: 'button', class: `btn${take ? '' : ' primary'}`, onclick: () => start('audio') }, take ? '🎙 Record again' : '🎙 Record my voice'),
       (mode === 'video' || mode === 'either') && h('button', { type: 'button', class: `btn${take ? '' : ' primary'}`, onclick: () => start('video') }, take ? '🎥 Record again' : '🎥 Record a video'),
-      h('button', { type: 'button', class: 'btn small', onclick: () => pickFile.click() }, '⬆ Upload a recording'),
+      h('button', { type: 'button', class: 'btn small', onclick: () => pickFile.click() }, 'Upload a recording'),
     ];
     const handBtn = h('button', { type: 'button', class: 'btn primary' }, 'Hand in');
     handBtn.onclick = () => handIn({ a, backend, files: [take], reload, err });
@@ -408,7 +408,7 @@ function mediaStudent({ a, s, backend, reload, unsubmit, err }) {
     box.replaceChildren(status, h('div', { class: 'row' }, ...recBtns), pickFile, take ? h('div', {}, h('p', { class: 'muted small' }, `Your recording (${mb(dataBytes(take.content))})`), mediaPlayer(take), h('div', { class: 'row' }, handBtn)) : '');
   };
   draw();
-  const card = h('div', { class: 'card media-work' }, h('h3', {}, mode === 'video' ? '🎥 Your video' : '🎙 Your recording'), box);
+  const card = h('div', { class: 'card media-work' }, h('h3', {}, mode === 'video' ? 'Your video' : 'Your recording'), box);
   // stop the microphone or camera if the student leaves the page while recording
   const leave = () => setTimeout(() => {
     if (card.isConnected) return;

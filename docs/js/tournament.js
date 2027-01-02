@@ -103,7 +103,7 @@ export function tournamentView({ backend, page, classId, tid, me }) {
   const err = h('p', { class: 'error', role: 'alert', hidden: true });
   const fail = (e) => ((err.textContent = e.message), (err.hidden = false));
   const body = h('div', {}, h('p', { class: 'muted' }, 'Loading…'));
-  const title = h('h2', {}, '🏆 Robot tournaments');
+  const title = h('h2', {}, 'Robot tournaments');
   const back = h('p', {}, h('a', { href: tid ? `#/tournament/${classId}` : teacher ? `#/class/${classId}` : `#/work/${classId}` }, tid ? '← All tournaments' : '← Back to the class'));
 
   const form = async () => {
@@ -148,7 +148,7 @@ export function tournamentView({ backend, page, classId, tid, me }) {
       all.length
         ? h('div', { class: 'tour-list' }, all.map((t) =>
             h('a', { class: 'card link tour-item', href: `#/tournament/${classId}/${t.id}` },
-              h('h3', {}, t.closedAt ? '🏆 ' : '🏁 ', t.title),
+              h('h3', {}, t.title),
               h('div', { class: 'small muted' }, `🗺 ${t.mapName || t.mapKey} · ${t.entries} entr${t.entries === 1 ? 'y' : 'ies'} · ${t.closedAt ? 'bracket ready' : t.closesAt ? `entries close ${new Date(t.closesAt).toLocaleString([], { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}` : 'entries open'}`),
               !teacher && !t.closedAt ? h('div', { class: 'small' }, t.mine ? `Your best run: ${fmt(t.mine)}` : 'No run yet: race this map in the robot field to enter.') : '',
             ),
@@ -159,13 +159,13 @@ export function tournamentView({ backend, page, classId, tid, me }) {
 
   const detail = async () => {
     const t = await backend.tournament(tid);
-    title.textContent = `🏆 ${t.title}`;
+    title.textContent = `${t.title}`;
     const info = h('p', { class: 'muted small' }, `🗺 Map: ${t.mapName || t.mapKey}${t.closesAt && !t.closedAt ? ` · entries close ${new Date(t.closesAt).toLocaleString()}` : ''}`);
     const tools = teacher
       ? h('div', { class: 'row' },
           t.closedAt
             ? h('button', { class: 'btn small', type: 'button', onclick: () => confirm('Open entries again? The bracket is cleared and made again when you close entries.') && backend.closeTournament(tid, false).then(draw, fail) }, '↺ Open entries again')
-            : h('button', { class: 'btn primary', type: 'button', onclick: () => confirm('Close entries now? Everyone’s best run so far becomes their entry.') && backend.closeTournament(tid, true).then(draw, fail) }, '🔒 Close entries and make the bracket'),
+            : h('button', { class: 'btn primary', type: 'button', onclick: () => confirm('Close entries now? Everyone’s best run so far becomes their entry.') && backend.closeTournament(tid, true).then(draw, fail) }, 'Close entries and make the bracket'),
           h('button', { class: 'btn small danger', type: 'button', onclick: () => confirm(`Delete “${t.title}”?`) && backend.deleteTournament(tid).then(() => (location.hash = `#/tournament/${classId}`), fail) }, 'Delete'))
       : '';
     if (!t.closedAt) {
@@ -174,7 +174,7 @@ export function tournamentView({ backend, page, classId, tid, me }) {
         info,
         tools,
         h('div', { class: 'card' },
-          h('h3', {}, '🏁 Entries so far'),
+          h('h3', {}, 'Entries so far'),
           h('p', { class: 'small muted' }, 'Race the map in the robot practice field. Your best run counts: reaching the goal first, then the fastest time, then the fewest wall hits.'),
           runs.length ? h('table', { class: 'grid-table small' }, h('tr', {}, h('th', {}, 'Seed'), h('th', {}, 'Name'), h('th', {}, 'Best run')), runs.map((r, i) => h('tr', { class: r.studentId === me?.id ? 'tour-me' : '' }, h('td', {}, String(i + 1)), h('td', {}, r.name), h('td', {}, fmt(r))))) : h('p', { class: 'muted' }, 'No runs yet.'),
         ),
@@ -227,7 +227,7 @@ export function tournamentView({ backend, page, classId, tid, me }) {
     };
     drawGrid();
     drawPodium();
-    body.replaceChildren(info, tools, h('div', { class: 'row' }, h('button', { class: 'btn primary', type: 'button', onclick: playAll }, '▶ Play the whole tournament'), h('button', { class: 'btn small', type: 'button', onclick: () => (rounds.flat().forEach((m) => shown.add(m)), drawGrid(), drawPodium()) }, 'Show all results')), podium, stage, grid);
+    body.replaceChildren(info, tools, h('div', { class: 'row' }, h('button', { class: 'btn primary', type: 'button', onclick: playAll }, 'Play the whole tournament'), h('button', { class: 'btn small', type: 'button', onclick: () => (rounds.flat().forEach((m) => shown.add(m)), drawGrid(), drawPodium()) }, 'Show all results')), podium, stage, grid);
   };
 
   const draw = () => (tid ? detail() : list()).catch(fail);

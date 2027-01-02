@@ -65,7 +65,7 @@ function entryCard(j, extra) {
 /** The student's own journal and goals for one class. */
 export function journalView({ backend, page, classId }) {
   const err = errorBox();
-  const title = h('h2', {}, '📓 My journal & goals');
+  const title = h('h2', {}, 'My journal & goals');
   const goalsWrap = h('div', {});
   const list = h('div', {});
   let mood = 0;
@@ -90,7 +90,7 @@ export function journalView({ backend, page, classId }) {
   const load = async () => {
     const [classes, items] = await Promise.all([backend.listClasses(), backend.listJournal(classId)]);
     const c = classes.find((x) => x.id === classId);
-    if (c) title.textContent = `📓 ${c.name} · My journal & goals`;
+    if (c) title.textContent = `${c.name} · My journal & goals`;
     const goals = items.filter((j) => j.kind === 'goal').reverse();
     goalsWrap.replaceChildren(
       goalsBlock(goals, {
@@ -115,7 +115,7 @@ export function journalView({ backend, page, classId }) {
     h(
       'div',
       { class: 'card' },
-      h('h3', {}, '🎯 My goals'),
+      h('h3', {}, 'My goals'),
       goalsWrap,
       h(
         'form',
@@ -128,7 +128,7 @@ export function journalView({ backend, page, classId }) {
     h(
       'form',
       { class: 'card journal-form', onsubmit: (ev) => (ev.preventDefault(), body.value.trim() && run(async () => (await backend.saveJournal(classId, { kind: 'entry', body: body.value, mood: mood || null }), (body.value = ''), (mood = 0), moodRow.querySelectorAll('.mood').forEach((b) => b.setAttribute('aria-pressed', 'false'))))()) },
-      h('h3', {}, '✍️ New entry'),
+      h('h3', {}, 'New entry'),
       h('p', { class: 'muted small' }, 'Ideas: ', PROMPTS.join(' · ')),
       body,
       moodRow,
@@ -141,7 +141,7 @@ export function journalView({ backend, page, classId }) {
 /** Teachers: every student's journal and goals, with a reply on each. */
 export function classJournalsView({ backend, page, classId }) {
   const err = errorBox();
-  const title = h('h2', {}, '📓 Journals & goals');
+  const title = h('h2', {}, 'Journals & goals');
   const body = h('div', {}, h('p', { class: 'muted' }, 'Loading…'));
   const open = new Set();
   const reply = (j) =>
@@ -165,7 +165,7 @@ export function classJournalsView({ backend, page, classId }) {
     );
   const load = async () => {
     const [roster, items] = await Promise.all([backend.getRoster(classId), backend.listJournal(classId)]);
-    title.textContent = `📓 ${roster.class.name} · Journals & goals`;
+    title.textContent = `${roster.class.name} · Journals & goals`;
     const by = new Map();
     for (const j of items) (by.get(j.studentId) || by.set(j.studentId, []).get(j.studentId)).push(j);
     const students = roster.students.map((s) => ({ id: s.studentId || s.id, name: s.displayName }));
@@ -180,10 +180,10 @@ export function classJournalsView({ backend, page, classId }) {
               'details',
               { class: 'card journal-student', open: open.has(s.id), ontoggle: (e) => (e.target.open ? open.add(s.id) : open.delete(s.id)) },
               h('summary', {}, h('strong', {}, s.name), h('span', { class: 'muted small' }, ` · ${entries.length} entr${entries.length === 1 ? 'y' : 'ies'} · ${goals.filter((g) => g.done).length}/${goals.length} goals${entries[0] ? ` · last ${day(entries[0].createdAt)}` : ''}${moods ? ` · ${moods}` : ''}`)),
-              h('h4', {}, '🎯 Goals'),
+              h('h4', {}, 'Goals'),
               goalsBlock(goals, { editable: false }),
               goals.length ? h('div', { class: 'row' }, goals.map((g) => h('span', { class: 'small' }, `"${g.body.slice(0, 30)}" `, reply(g)))) : '',
-              h('h4', {}, '✍️ Entries'),
+              h('h4', {}, 'Entries'),
               entries.length ? entries.map((j) => entryCard(j, reply(j))) : h('p', { class: 'muted small' }, 'No entries yet.'),
             );
           })
@@ -200,12 +200,12 @@ export function classJournalsView({ backend, page, classId }) {
 export function kudosView({ backend, page, classId }) {
   const err = errorBox();
   const ok = h('p', { class: 'ok-line', hidden: true });
-  const title = h('h2', {}, '🙌 Kudos');
+  const title = h('h2', {}, 'Kudos');
   const body = h('div', {}, h('p', { class: 'muted' }, 'Loading…'));
   const load = async () => {
     const [classes, k] = await Promise.all([backend.listClasses(), backend.classKudos(classId)]);
     const c = classes.find((x) => x.id === classId);
-    if (c) title.textContent = `🙌 ${c.name} · Kudos`;
+    if (c) title.textContent = `${c.name} · Kudos`;
     if (!k?.mates) return body.replaceChildren(h('p', { class: 'muted' }, 'Kudos are for students in this class.'));
     const who = h('select', { required: true, 'aria-label': 'Classmate to thank' }, h('option', { value: '' }, 'Pick a classmate…'), k.mates.map((m) => h('option', { value: m.id }, m.name)));
     let reason = '';
@@ -258,7 +258,7 @@ export function kudosView({ backend, page, classId }) {
 /** Teachers: who thanked whom, on the Students tab. */
 export function kudosCard({ backend, classId }) {
   const list = h('div', {}, h('p', { class: 'muted small' }, 'Loading…'));
-  const el = h('div', { class: 'card', 'data-feature': 'kudos' }, h('h3', {}, '🙌 Kudos'), h('p', { class: 'muted small' }, 'Students thank each other for help, ideas, kindness, teamwork and effort. Students see the reason, not who sent it.'), list);
+  const el = h('div', { class: 'card', 'data-feature': 'kudos' }, h('h3', {}, 'Kudos'), h('p', { class: 'muted small' }, 'Students thank each other for help, ideas, kindness, teamwork and effort. Students see the reason, not who sent it.'), list);
   backend
     .classKudos(classId)
     .then((k) => {
@@ -337,10 +337,10 @@ export function portfolioView({ backend, page, me }) {
               { class: 'card portfolio-class' },
               h('h3', {}, c.name, c.archivedAt ? h('span', { class: 'muted small' }, ' · past class') : ''),
               h('p', { class: 'muted small' }, `Teacher: ${c.teacherName}`),
-              sites.length ? [h('h4', {}, '🌐 Projects I published'), h('ul', {}, sites.map((s) => h('li', {}, h('a', { href: siteLink(s.slug), target: '_blank', rel: 'noopener' }, s.title), h('span', { class: 'muted small' }, ` · ${siteLink(s.slug)}`))))] : '',
-              work.length ? [h('h4', {}, '📝 Work I handed in'), h('ul', {}, work.map((a) => h('li', {}, `${kindIcon(a)} ${a.title}`, a.mine.status === 'returned' && a.mine.score != null ? h('span', { class: 'muted small' }, ` · ${a.mine.score} / ${a.points}`) : '')))] : '',
-              mine && badgesOf(mine).length ? [h('h4', {}, `🏅 Badges (${mine.points} points)`), h('p', { class: 'portfolio-badges' }, badgesOf(mine).map((b) => h('span', { class: 'pill' }, `${b.icon} ${b.name}`)))] : '',
-              goals.length ? [h('h4', {}, '🎯 Goals I reached'), h('ul', {}, goals.map((g) => h('li', {}, g.body)))] : '',
+              sites.length ? [h('h4', {}, 'Projects I published'), h('ul', {}, sites.map((s) => h('li', {}, h('a', { href: siteLink(s.slug), target: '_blank', rel: 'noopener' }, s.title), h('span', { class: 'muted small' }, ` · ${siteLink(s.slug)}`))))] : '',
+              work.length ? [h('h4', {}, 'Work I handed in'), h('ul', {}, work.map((a) => h('li', {}, `${kindIcon(a)} ${a.title}`, a.mine.status === 'returned' && a.mine.score != null ? h('span', { class: 'muted small' }, ` · ${a.mine.score} / ${a.points}`) : '')))] : '',
+              mine && badgesOf(mine).length ? [h('h4', {}, `Badges (${mine.points} points)`), h('p', { class: 'portfolio-badges' }, badgesOf(mine).map((b) => h('span', { class: 'pill' }, `${b.icon} ${b.name}`)))] : '',
+              goals.length ? [h('h4', {}, 'Goals I reached'), h('ul', {}, goals.map((g) => h('li', {}, g.body)))] : '',
               !sites.length && !work.length && !(mine && badgesOf(mine).length) && !goals.length ? h('p', { class: 'muted' }, 'Nothing here yet. Hand in work, publish a project or earn a badge to fill it up.') : '',
             ),
           )
@@ -350,7 +350,7 @@ export function portfolioView({ backend, page, me }) {
   return page(
     h('div', { class: 'print-only print-lh' }, h('span', {}, h('img', { src: 'logo.png', alt: '' }), ' ClassCode'), h('span', {}, `Printed ${longDate(new Date())}`)),
     h('p', { class: 'no-print' }, h('a', { href: '#' }, '← My classes')),
-    h('div', { class: 'row spread' }, h('h2', {}, `🗂 ${me.displayName}'s coding portfolio`), h('button', { class: 'btn no-print', type: 'button', onclick: () => print() }, '🖨 Print or save as PDF')),
+    h('div', { class: 'row spread' }, h('h2', {}, `${me.displayName}'s coding portfolio`), h('button', { class: 'btn no-print', type: 'button', onclick: () => print() }, 'Print or save as PDF')),
     h('p', { class: 'muted' }, `Everything I have made and earned on ClassCode · ${day(new Date().toISOString())}`),
     err,
     body,
