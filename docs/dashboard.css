@@ -485,6 +485,7 @@ html.read-contrast .cs-card { border-color: #111; }
   .pg h2, .pg .big-h { font-size: 22px; }
   .pg .card { padding: 14px; }
   .pg .stream-col .card { padding: 14px; }
+  .pg .assign-card { padding: 0; }
   .pg .comments { margin-inline: -14px; padding-inline: 14px; }
   .pg .composer .q-box { margin-left: 0; }
   .tool-grid { grid-template-columns: repeat(auto-fill, minmax(145px, 1fr)); gap: 8px; }
