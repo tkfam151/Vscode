@@ -437,6 +437,10 @@ export function create(url, anonKey) {
       ok(await sb.from('classes').delete().eq('id', id));
     },
 
+    async setClassBackdrop(classId, backdrop) {
+      ok(await sb.rpc('set_class_backdrop', { p_class: classId, p_backdrop: backdrop }));
+    },
+
     async getRoster(classId) {
       const data = ok(await sb.rpc('class_roster', { p_class: classId }));
       if (!data) throw new Error('Class not found');

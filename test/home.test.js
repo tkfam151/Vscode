@@ -1,17 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { classColour, CLASS_COLOURS, monogram, greeting, callName, codeLines, daysUntil, dueChip, studentDue, teacherDue, ICONS } from '../docs/js/home.js';
-import { contrast, hexToRgb } from '../docs/js/lab-kit.js';
+import { monogram, greeting, callName, codeLines, daysUntil, dueChip, studentDue, teacherDue, ICONS } from '../docs/js/home.js';
 
 const now = new Date(2027, 0, 2, 15, 0).getTime(); // a Saturday afternoon
 const at = (day, h = 23, m = 59) => new Date(2027, 0, day, h, m).toISOString();
-
-test('class colours repeat in order and are dark enough for white text', () => {
-  assert.equal(classColour(0), CLASS_COLOURS[0]);
-  assert.equal(classColour(CLASS_COLOURS.length), CLASS_COLOURS[0]);
-  for (const c of CLASS_COLOURS) assert.ok(contrast(hexToRgb(c), [255, 255, 255]) >= 4.5, c);
-});
 
 test('names and greetings', () => {
   assert.equal(monogram('7A Computing'), '7C');

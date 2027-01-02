@@ -478,6 +478,10 @@ alter table public.classes add column if not exists join_open boolean not null d
 -- periods: [{ id, name, start, end }], showOverall }
 alter table public.classes add column if not exists grading jsonb not null default '{}';
 -- A video call link for the class (Google Meet, Zoom, Teams...)
+-- the picture behind the class's name (docs/js/backdrops.js); none: ClassCode picks one
+alter table public.classes add column if not exists backdrop text;
+alter table public.classes drop constraint if exists classes_backdrop_check;
+alter table public.classes add constraint classes_backdrop_check check (backdrop is null or backdrop ~ '^[a-z]{2,20}$');
 alter table public.classes add column if not exists meet_link text;
 alter table public.classes drop constraint if exists classes_meet_link_check;
 alter table public.classes add constraint classes_meet_link_check check (meet_link is null or meet_link ~ '^https://[^\s<>"]{4,400}$');
@@ -522,7 +526,7 @@ end $$;
 create or replace function public.class_roster(p_class uuid) returns json
 language sql stable security definer set search_path = '' as $$
   select json_build_object(
-    'class', json_build_object('id', c.id, 'name', c.name, 'joinCode', c.join_code, 'joinOpen', c.join_open, 'topics', c.topics, 'meetLink', c.meet_link, 'teacherId', c.teacher_id, 'archivedAt', c.archived_at,
+    'class', json_build_object('id', c.id, 'name', c.name, 'joinCode', c.join_code, 'joinOpen', c.join_open, 'topics', c.topics, 'meetLink', c.meet_link, 'backdrop', c.backdrop, 'teacherId', c.teacher_id, 'archivedAt', c.archived_at,
                                'teacherName', (select t.display_name from public.profiles t where t.id = c.teacher_id),
                                'orgId', c.org_id, 'orgName', (select o.name from public.organizations o where o.id = c.org_id),
                                'orgLogo', (select o.logo from public.organizations o where o.id = c.org_id),
@@ -3036,7 +3040,7 @@ language sql stable security definer set search_path = '' as $$
   select case
     when public.is_staff() then (
       select coalesce(json_agg(json_build_object(
-               'id', c.id, 'name', c.name, 'joinCode', c.join_code, 'archivedAt', c.archived_at,
+               'id', c.id, 'name', c.name, 'joinCode', c.join_code, 'archivedAt', c.archived_at, 'backdrop', c.backdrop,
                'studentCount', (select count(*) from public.enrollments e where e.class_id = c.id and e.kind = 'student'),
                'teacherName', t.display_name, 'teacherId', c.teacher_id,
                'orgId', c.org_id, 'orgName', (select o.name from public.organizations o where o.id = c.org_id),
@@ -3048,7 +3052,7 @@ language sql stable security definer set search_path = '' as $$
       where public.is_class_teacher(c.id))
     else (
       select coalesce(json_agg(json_build_object(
-               'id', c.id, 'name', c.name, 'teacherName', t.display_name, 'workspaceId', e.id, 'orgId', c.org_id, 'archivedAt', c.archived_at,
+               'id', c.id, 'name', c.name, 'teacherName', t.display_name, 'workspaceId', e.id, 'orgId', c.org_id, 'archivedAt', c.archived_at, 'backdrop', c.backdrop,
                'meetLink', case when c.archived_at is null then c.meet_link end,
                'features', coalesce(o.features, '{}'::jsonb), 'orgColor', o.color, 'holidays', o.calendar -> 'holidays')
              order by (c.archived_at is not null), e.created_at desc), '[]'::json)
@@ -3065,7 +3069,7 @@ $$;
 create or replace function public.learning_classes() returns json
 language sql stable security definer set search_path = '' as $$
   select coalesce(json_agg(json_build_object(
-           'id', c.id, 'name', c.name, 'teacherName', t.display_name, 'workspaceId', e.id, 'orgId', c.org_id, 'archivedAt', c.archived_at,
+           'id', c.id, 'name', c.name, 'teacherName', t.display_name, 'workspaceId', e.id, 'orgId', c.org_id, 'archivedAt', c.archived_at, 'backdrop', c.backdrop,
            'meetLink', case when c.archived_at is null then c.meet_link end,
            'features', coalesce(o.features, '{}'::jsonb), 'orgColor', o.color, 'holidays', o.calendar -> 'holidays')
          order by (c.archived_at is not null), e.created_at desc), '[]'::json)
@@ -7058,6 +7062,19 @@ begin
 end $$;
 revoke all on function public.set_meet_link(uuid, text) from public, anon;
 grant execute on function public.set_meet_link(uuid, text) to authenticated;
+
+-- ------------------------------------------------------ class backdrop --
+create or replace function public.set_class_backdrop(p_class uuid, p_backdrop text) returns void
+language plpgsql security definer set search_path = '' as $$
+declare
+  v text := nullif(btrim(coalesce(p_backdrop, '')), '');
+begin
+  if not public.is_class_teacher(p_class) then raise exception 'Only the class teacher can change this'; end if;
+  if v is not null and v !~ '^[a-z]{2,20}$' then raise exception 'Pick one of the backdrops'; end if;
+  update public.classes c set backdrop = v where c.id = p_class;
+end $$;
+revoke all on function public.set_class_backdrop(uuid, text) from public, anon;
+grant execute on function public.set_class_backdrop(uuid, text) to authenticated;
 
 -- --------------------------------------------------------------- drafts --
 -- Students save work in progress (written answers, drawings...) without handing it in.
