@@ -607,4 +607,4 @@ html.read-contrast .cl-art { display: none; }
   .side.open { animation: none; }
   .cl-card:hover .caret { animation: none; }
 }
-@media print { .side, .cbar, .crumb, .aside, .quick, .icon-btn { display: none !important; } .pg { max-width: none; padding: 0; } .class-cols { display: block; } :is(.cl-banner, .cl-banner.has-bd, .class-hero, .class-hero.has-bd) { color: #000; background: none; } .has-bd :is(h2, h3, p) { text-shadow: none; } .class-hero { min-height: 0; padding: 0; } .hero-btn.hero-btn { display: none; } .cl-art { display: none; } }
+@media print { .side, .cbar, .crumb, .aside, .quick, .icon-btn { display: none !important; } .shell, .page-col, .class-cols { display: block; } .pg { max-width: none; padding: 0; } :is(.cl-banner, .cl-banner.has-bd, .class-hero, .class-hero.has-bd) { color: #000; background: none; } .has-bd :is(h2, h3, p) { text-shadow: none; } .class-hero { min-height: 0; padding: 0; } .hero-btn.hero-btn { display: none; } .cl-art { display: none; } }
