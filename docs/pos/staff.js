@@ -32,6 +32,7 @@ export function staffSide({ S, $, sound, toast, paper, go, send, screens, lowPap
   const w = (k) => staffWords(lang())[k];
   // the staff page of another device shows what the ticket machine has; its printer, payment and settings stay there
   const TABS = away ? ['orders', 'dishes', 'offers', 'extras', 'sales', 'kiosk'] : page === 'staff' ? ['orders', 'dishes', 'offers', 'extras', 'sales', 'screens', 'printer', 'payment', 'settings'] : ['dishes', 'offers', 'extras', 'orders', 'sales', 'screens', 'printer', 'payment', 'settings'];
+  const TAB_ICON = { orders: 'ticket', dishes: 'eat', offers: 'tag', extras: 'half', sales: 'bars', screens: 'tv', printer: 'window', payment: 'cash', settings: 'gear', kiosk: 'app' }; // for who can't read the words
   const first = TABS[0];
   let tab = first;
   let code = null; // { which: '' | 'admin', step: 'ask' | 'word' | 'new' | 'again' | 'forgot', typed, first, note }
@@ -130,8 +131,12 @@ export function staffSide({ S, $, sound, toast, paper, go, send, screens, lowPap
     const lost = away && !!remote()?.heard && remote().lost();
     const list = S.orders.filter((o) => o.state === 'wait').length;
     $('staff').lang = lang();
-    $('staff').innerHTML = `<div class="stafftop"><nav class="tabs">${tabs.map((k) => `<button data-do="tab" data-v="${k}" aria-current="${k === tab}">${w(k)}${k === 'orders' && list ? `<i class="num">${list}</i>` : ''}</button>`).join('')}</nav><div class="slang" role="group" aria-label="Language">${[['en', 'EN'], ['th', 'ไทย']].map(([k, name]) => `<button data-do="staffLang" data-v="${k}" lang="${k}" aria-pressed="${k === lang()}">${name}</button>`).join('')}</div><button class="go small" data-do="lock">${w('lock')}</button></div>
+    $('staff').innerHTML = `<div class="stafftop"><p class="house"><img src="mark-light.png" alt="" width="292" height="292"><b>MENDOWA</b></p><nav class="tabs">${tabs.map((k) => `<button data-do="tab" data-v="${k}" aria-current="${k === tab}">${ICONS[TAB_ICON[k]]}<span>${w(k)}</span>${k === 'orders' && list ? `<i class="num">${list}</i>` : ''}</button>`).join('')}</nav><div class="slang" role="group" aria-label="Language">${[['en', 'EN'], ['th', 'ไทย']].map(([k, name]) => `<button data-do="staffLang" data-v="${k}" lang="${k}" aria-pressed="${k === lang()}">${name}</button>`).join('')}</div><button class="go small" data-do="lock">${w('lock')}</button></div>
       ${call ? `<p class="callbar" role="alert">${ICONS.bell}<span>${w('k_call')}</span><button data-do="coming">${w('k_coming')}</button></p>` : lost ? `<p class="callbar lost" role="alert">${w('k_lost')}</p>` : ''}${!away && isLow(S.set.roll) ? lowBar(w, true) : ''}${away ? '' : openingHtml({ list: opening(), ticks: ticksOf(loadOpening()), open: openUp, w: (k, n) => { const x = w(k); return typeof x === 'function' ? x(n) : x; } })}<div class="stafftab">${away && !remote()?.heard && tab !== 'kiosk' ? `<p class="empty">${w('k_wait')}</p>` : { kiosk: kioskTab, dishes, offers: offers.html, extras, orders, sales, screens: () => screensHtml({ S, w, here: screens.here, oneOf, onOff, sure: sure === 'room' }), printer, payment: admin.html, settings }[tab]()}</div>`;
+    // on a phone the tabs are one long row: keep the open one in view
+    const nav = $('staff').querySelector('.tabs');
+    const on = nav.querySelector('[aria-current="true"]');
+    if (on && nav.scrollWidth > nav.clientWidth) nav.scrollLeft = on.offsetLeft - nav.offsetLeft - (nav.clientWidth - on.offsetWidth) / 2;
   }
   /** On another device: which machine this page looks after, and how it is. */
   function kioskTab() {

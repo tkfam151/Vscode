@@ -43,6 +43,12 @@ export const ICONS = {
   pen: line('<path d="M12 52l3-12 27-27 9 9-27 27zM37 18l9 9M30 53h22"/>'),
   alert: line('<path d="M32 9 58 54H6zM32 26v13M32 46.5v.2"/>'),
   clock: line('<circle cx="32" cy="32" r="23"/><path d="M32 19v14l9 6"/>'),
+  tag: line('<path d="M9 31V11a2 2 0 0 1 2-2h20l24 24-22 22z"/><circle cx="21" cy="21" r="3.5"/><path d="M40 30 30 40"/>'),
+  half: line('<path d="M32 8c11 0 19 15 19 27a19 19 0 0 1-38 0C13 23 21 8 32 8z"/><circle cx="32" cy="37" r="8.5"/>'),
+  ticket: line('<path d="M15 7h34v50l-5.7-4-5.7 4-5.6-4-5.7 4-5.6-4-5.7 4zM24 19h16M24 29h16M24 39h9"/>'),
+  bars: line('<path d="M8 56h48M16 56V36h8v20M29 56V12h8v44M42 56V25h8v31"/>'),
+  tv: line('<rect x="6" y="11" width="52" height="34" rx="4"/><path d="M22 55h20M32 45v10"/>'),
+  gear: line('<path d="M8 18h26M46 18h10M8 46h10M30 46h26"/><circle cx="40" cy="18" r="6"/><circle cx="24" cy="46" r="6"/>'),
   staff: line('<rect x="13" y="28" width="38" height="28" rx="5"/><path d="M21 28v-8a11 11 0 0 1 22 0v8M32 39v7"/>'),
 };
 
