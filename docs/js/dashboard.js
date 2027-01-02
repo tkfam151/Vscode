@@ -34,7 +34,8 @@ import { guideWidget, helpRequestsCard } from './help.js';
 import { aiCornerWidget } from './aihelper.js';
 import { documentsCard, documentEditor, documentStatus, studentDocuments, signView } from './sign.js';
 import { applyBrand } from './brand.js';
-import { classColour, classBanner, icon, iconButton, sideLink, sideMenu, plusMenu, askBox, greeting, callName, fillStudentDue, fillTeacherDue } from './home.js';
+import { classBanner, icon, iconButton, sideLink, sideMenu, plusMenu, askBox, greeting, callName, fillStudentDue, fillTeacherDue } from './home.js';
+import { lookFor, lookOf, lookStyle, openBackdropPicker } from './backdrops.js';
 import { makeZip } from './zip.js';
 import { pollCard, calendarCard, studentCalendar, nextSessionLine } from './live.js';
 import { lessonsCard, lessonEditor } from './lessons.js';
@@ -236,7 +237,7 @@ function startDemo(role) {
 /** A password box with a 👁 button to show what you typed. */
 function passwordBox(attrs) {
   const input = h('input', { ...attrs, type: 'password' });
-  const eye = h('button', { type: 'button', class: 'pw-eye', 'aria-label': 'Show password', title: 'Show password', 'aria-pressed': 'false' }, '👁');
+  const eye = h('button', { type: 'button', class: 'pw-eye', 'aria-label': 'Show password', title: 'Show password', 'aria-pressed': 'false' }, icon('eye'));
   eye.onclick = () => {
     const show = input.type === 'password';
     input.type = show ? 'text' : 'password';
@@ -248,9 +249,12 @@ function passwordBox(attrs) {
   return h('span', { class: 'pw-box' }, input, eye);
 }
 
+/** A box with its name inside it; the name moves up out of the way when you type. */
+const authField = (label, box, hint) => h('label', { class: 'field' }, box, h('span', { class: 'field-t' }, label), hint && h('span', { class: 'field-hint' }, hint));
+
 function authView(startMode = 'login') {
   let mode = startMode;
-  const container = h('div', { class: 'center' });
+  const container = h('div', { class: 'center auth-page' });
 
   const draw = () => {
     const err = errorBox();
@@ -279,7 +283,7 @@ function authView(startMode = 'login') {
     const form = h(
       'form',
       {
-        class: 'card auth',
+        class: 'auth',
         onsubmit: async (ev) => {
           ev.preventDefault();
           const f = Object.fromEntries(new FormData(form).entries());
@@ -296,28 +300,23 @@ function authView(startMode = 'login') {
           }
         },
       },
-      h('h1', { class: 'auth-hello' }, signup ? '✨ Make your account' : '👋 Hi! Sign in'),
-      h('p', { class: 'muted' }, signup ? 'For students. It only takes a minute.' : 'Type your email and password, then press the big button.'),
-      OSS && !signup && h('p', { class: 'oss-line small' }, '💚 Free and open source'),
-      signup && h('label', {}, '🙂 Your name', h('input', { name: 'displayName', required: true, maxlength: 60, autocomplete: 'name', placeholder: 'First and last name' })),
+      signup && authField('Your name', h('input', { name: 'displayName', required: true, maxlength: 60, autocomplete: 'name', placeholder: 'First and last name' })),
       signup
-        ? h('label', {}, '📧 Email', h('input', { name: 'email', type: 'email', required: true, autocomplete: 'email', inputmode: 'email', autocapitalize: 'none', spellcheck: 'false', placeholder: 'you@school.com' }))
-        : h('label', {}, '📧 Email (or guest name)', h('input', { name: 'email', type: 'text', required: true, autocomplete: 'username', inputmode: 'email', autocapitalize: 'none', spellcheck: 'false', placeholder: 'you@school.com' })),
-      h('label', {}, '🔒 Password', passwordBox({ name: 'password', required: true, minlength: signup ? 8 : null, autocomplete: signup ? 'new-password' : 'current-password' })),
-      signup && h('p', { class: 'muted small' }, 'At least 8 letters or numbers.'),
+        ? authField('Email', h('input', { name: 'email', type: 'email', required: true, autocomplete: 'email', inputmode: 'email', autocapitalize: 'none', spellcheck: 'false', placeholder: 'you@school.com' }))
+        : authField('Email or guest name', h('input', { name: 'email', type: 'text', required: true, autocomplete: 'username', inputmode: 'email', autocapitalize: 'none', spellcheck: 'false', placeholder: 'you@school.com' })),
+      authField('Password', passwordBox({ name: 'password', required: true, placeholder: ' ', minlength: signup ? 8 : null, autocomplete: signup ? 'new-password' : 'current-password' }), signup && 'At least 8 letters or numbers'),
       !signup && h('a', { href: '#', class: 'small forgot', onclick: (ev) => (ev.preventDefault(), (mode = 'forgot'), draw()) }, 'Forgot password?'),
       err,
-      h('button', { type: 'submit', class: 'btn primary wide big-go' }, signup ? 'Create my account' : 'Sign in ➜'),
+      h(
+        'div',
+        { class: 'auth-go' },
+        h('a', { class: 'btn auth-swap', href: '#', onclick: (ev) => (ev.preventDefault(), (mode = signup ? 'login' : 'signup'), draw()) }, signup ? 'Sign in instead' : 'Create account'),
+        h('button', { type: 'submit', class: 'btn primary big-go' }, signup ? 'Create account' : 'Sign in'),
+      ),
       (GOOGLE_SIGN_IN || APPLE_SIGN_IN) && !demoMode && h('div', { class: 'or' }, h('span', {}, 'or')),
       GOOGLE_SIGN_IN && !demoMode && providerButton('google', h('span', { class: 'g', 'aria-hidden': 'true' }, 'G'), ' Continue with Google'),
       APPLE_SIGN_IN && !demoMode && providerButton('apple', h('span', { class: 'apple-logo', 'aria-hidden': 'true' }, '\uF8FF'), ' Continue with Apple'),
-      h(
-        'p',
-        { class: 'muted switch' },
-        signup ? 'Already have an account? ' : 'New student? ',
-        h('a', { href: '#', onclick: (ev) => (ev.preventDefault(), (mode = signup ? 'login' : 'signup'), draw()) }, signup ? 'Sign in' : 'Create an account'),
-      ),
-      h('p', { class: 'muted small' }, "Teachers: your school's admin creates your account and emails you a link to set your password."),
+      h('p', { class: 'muted small auth-note' }, signup ? 'For students. ' : '', "Teachers: your school's admin creates your account and emails you a link to set your password."),
       signup && demoMode && h('p', { class: 'muted small' }, 'Demo mode: the first account created becomes the admin.'),
       !tryDemo &&
         h(
@@ -326,6 +325,8 @@ function authView(startMode = 'login') {
           h('button', { type: 'button', class: 'btn small', onclick: () => startDemo('teacher') }, '▶ Try the demo'),
           h('span', { class: 'muted small' }, 'no account needed, made-up data'),
         ),
+    );
+    const foot = [
       h(
         'p',
         { class: 'legal-links' },
@@ -336,7 +337,7 @@ function authView(startMode = 'login') {
         OSS && GITHUB && [' · ', h('a', { href: GITHUB, target: '_blank', rel: 'noopener' }, 'View on GitHub')],
       ),
       h('p', { class: 'legal-links' }, h('a', { href: '#', onclick: (ev) => (ev.preventDefault(), (location.hash = ''), render()) }, '← About ClassCode')),
-    );
+    ];
     // coming back from Google with a problem (e.g. it was cancelled)
     const back = new URLSearchParams(location.search + '&' + location.hash.slice(1));
     if (back.get('error_description') || back.get('error')) {
@@ -344,35 +345,38 @@ function authView(startMode = 'login') {
       history.replaceState(null, '', location.pathname + (school ? `?school=${school.slug}` : '') + '#/signin');
     }
     const pics = !signup ? pictureSignIn({ backend, onDone: (u) => ((me = u), (location.hash = ''), render()) }) : null;
-    container.replaceChildren(authSplit(pics ? h('div', { class: 'pic-wrap' }, pics, form) : form));
+    container.replaceChildren(...authCard(signup ? 'Create your account' : 'Sign in', signup ? 'It only takes a minute.' : 'Write and run code in your browser, together with your class.', pics ? h('div', { class: 'pic-wrap' }, pics, form) : form, foot));
     applyBrand(container);
     form.querySelector('input')?.focus({ preventScroll: true });
   };
 
-  /** The ClassCode logo on the left, the sign-in box on the right (stacked on a phone). */
-  const authSplit = (right) =>
+  /** One card: ClassCode's logo and what to do on the left, the boxes on the right (stacked on a phone). */
+  const authCard = (title, text, right, foot) => [
     h(
       'div',
-      { class: 'auth-split' },
+      { class: 'card auth-split' },
       h(
-        'aside',
+        'div',
         { class: 'auth-side' },
         h('div', { class: 'brand-title auth-logo' }, 'ClassCode'),
         school && h('h2', { class: 'school-title' }, school.name),
-        h('p', { class: 'auth-tag' }, 'Write and run code in your browser, together with your class.'),
-        h('ul', { class: 'auth-points' }, h('li', {}, '💻 Write and run code'), h('li', {}, '📝 Hand in your class work'), h('li', {}, '🏅 Earn badges and points')),
+        h('h1', { class: 'auth-hello' }, title),
+        h('p', { class: 'auth-tag' }, text),
+        OSS && h('p', { class: 'oss-line small' }, 'Free and open source'),
       ),
       h('div', { class: 'auth-main' }, right),
-    );
+    ),
+    foot && h('div', { class: 'auth-foot' }, foot),
+  ].filter(Boolean);
 
   const drawForgot = () => {
     const err = errorBox();
     const done = h('div', { class: 'notice-box', hidden: true });
-    const email = h('input', { name: 'email', type: 'email', required: true, autocomplete: 'email' });
+    const email = h('input', { name: 'email', type: 'email', required: true, autocomplete: 'email', placeholder: 'you@school.com' });
     const form = h(
       'form',
       {
-        class: 'card auth',
+        class: 'auth',
         onsubmit: async (ev) => {
           ev.preventDefault();
           const button = form.querySelector('button[type=submit]');
@@ -391,15 +395,17 @@ function authView(startMode = 'login') {
           button.disabled = false;
         },
       },
-      h('h1', { class: 'auth-hello' }, '🔑 Forgot your password?'),
-      h('p', { class: 'muted' }, "That's OK! Enter your email and we'll send you a link to choose a new one."),
-      h('label', {}, 'Email', email),
+      authField('Email', email),
       err,
       done,
-      h('button', { type: 'submit', class: 'btn primary wide' }, 'Send reset link'),
-      h('p', { class: 'muted switch' }, h('a', { href: '#', onclick: (ev) => (ev.preventDefault(), (mode = 'login'), draw()) }, '← Back to sign in')),
+      h(
+        'div',
+        { class: 'auth-go' },
+        h('a', { class: 'btn auth-swap', href: '#', onclick: (ev) => (ev.preventDefault(), (mode = 'login'), draw()) }, 'Back to sign in'),
+        h('button', { type: 'submit', class: 'btn primary big-go' }, 'Send reset link'),
+      ),
     );
-    container.replaceChildren(authSplit(form));
+    container.replaceChildren(...authCard('Forgot your password?', "That's OK! Enter your email and we'll send you a link to choose a new one.", form));
     applyBrand(container);
   };
   draw();
@@ -581,7 +587,8 @@ function studentHome() {
     todoBtn.hidden = !classes.some((c) => featureOn(c.features, 'todo') && featureOn(c.features, 'assignments'));
     quickCal.hidden = calBtn.hidden;
     quickTodo.hidden = todoBtn.hidden;
-    side.setClasses(classes.map((c, i) => ({ name: c.name, sub: c.teacherName, href: workspaceUrl(c.workspaceId), colour: classColour(i) })));
+    const looks = lookFor(classes);
+    side.setClasses(classes.map((c) => ({ name: c.name, sub: c.teacherName, href: workspaceUrl(c.workspaceId), colour: looks.get(c.id).colour })));
     picWrap.replaceChildren(...(classes.some((c) => c.features?.picturesignin === true) ? [pictureSetupCard({ me })] : []));
     // each class card shows the teacher's latest message
     await Promise.all(
@@ -606,11 +613,11 @@ function studentHome() {
     classWork(backend, me.id).then((all) => all.forEach(({ c, work }) => dueBoxes.has(c.id) && fillStudentDue(dueBoxes.get(c.id), c, work)), () => {});
     list.replaceChildren(
       ...(classes.length
-        ? classes.map((c, i) =>
+        ? classes.map((c) =>
             h(
               'div',
-              { class: 'card st-class cl-card', style: `--cls:${classColour(i)}` },
-              classBanner({ name: c.name, sub: c.teacherName, href: workspaceUrl(c.workspaceId), title: 'Open workspace', initials: c.teacherName }),
+              { class: 'card st-class cl-card', style: lookStyle(looks.get(c.id)) },
+              classBanner({ name: c.name, sub: c.teacherName, href: workspaceUrl(c.workspaceId), title: 'Open workspace', initials: c.teacherName, look: looks.get(c.id) }),
               dueBoxes.get(c.id),
               holidayToday(c.holidays) ? h('p', { class: 'holiday-line small' }, `🏖 Today is a holiday: ${holidayToday(c.holidays).name || 'school holiday'}`) : '',
               nextSessionLine(c.sessions),
@@ -790,22 +797,49 @@ function teacherHome() {
     join && { pic: 'people', label: 'Join class', hint: 'As a student, with a class code', onclick: join.open },
   ]);
 
-  // each class keeps its colour while you search, and its due box while the list is redrawn
-  const colours = new Map();
+  // each class keeps its backdrop while you search, and its due box while the list is redrawn
+  let looks = new Map();
   const dueBoxes = new Map();
+  const backdropButton = (c) => {
+    const label = `Change the backdrop of ${c.name}`;
+    return h(
+      'button',
+      {
+        class: 'icon-btn',
+        type: 'button',
+        title: label,
+        'aria-label': label,
+        onclick: () =>
+          openBackdropPicker({
+            name: c.name,
+            seed: c.id,
+            current: looks.get(c.id).id,
+            save: async (id) => {
+              await backend.setClassBackdrop(c.id, id);
+              c.backdrop = id;
+              showLooks();
+              draw();
+            },
+          }),
+      },
+      icon('picture'),
+    );
+  };
   const card = (c) => {
     if (!dueBoxes.has(c.id)) dueBoxes.set(c.id, h('div', { class: 'cl-due-box' }));
     const people = `${c.studentCount} student${c.studentCount === 1 ? '' : 's'}${c.coTeacher ? ` · co-teaching with ${c.teacherName}` : c.mine === false && !isAdmin ? ` · ${c.teacherName}` : ''}`;
     return h(
       'div',
-      { class: 'card link cl-card' + (c.archivedAt ? ' past' : ''), style: `--cls:${colours.get(c.id)}` },
-      classBanner({ name: c.name, sub: people, href: `#/class/${c.id}` }),
+      { class: 'card link cl-card' + (c.archivedAt ? ' past' : ''), style: lookStyle(looks.get(c.id)) },
+      classBanner({ name: c.name, sub: people, href: `#/class/${c.id}`, look: looks.get(c.id) }),
       !c.archivedAt && dueBoxes.get(c.id),
       h(
         'div',
         { class: 'row cl-foot small muted' },
         c.archivedAt ? '📦 Archived' : h('span', {}, 'Join code ', h('code', { class: 'code' }, c.joinCode)),
         h('span', { class: 'spacer' }),
+        // (a database without the column yet doesn't say, so there is nothing to change)
+        !c.archivedAt && c.backdrop !== undefined && backdropButton(c),
         !c.archivedAt && featureOn(c.features, 'assignments') && iconButton('marks', `Marks for ${c.name}`, { href: `#/grades/${c.id}` }),
       ),
     );
@@ -844,10 +878,13 @@ function teacherHome() {
   };
 
   const guide = h('div', {});
+  const showLooks = () => {
+    looks = lookFor(classes);
+    side.setClasses(classes.filter((c) => !c.archivedAt && (!isAdmin || c.mine)).map((c) => ({ name: c.name, sub: `${c.studentCount} student${c.studentCount === 1 ? '' : 's'}`, href: `#/class/${c.id}`, colour: looks.get(c.id).colour })));
+  };
   const load = async () => {
     classes = await backend.listClasses();
-    classes.forEach((c, i) => colours.set(c.id, classColour(i)));
-    side.setClasses(classes.filter((c) => !c.archivedAt && (!isAdmin || c.mine)).map((c) => ({ name: c.name, sub: `${c.studentCount} student${c.studentCount === 1 ? '' : 's'}`, href: `#/class/${c.id}`, colour: colours.get(c.id) })));
+    showLooks();
     draw();
     classWork(backend, me.id).then((all) => all.forEach(({ c, work }) => dueBoxes.has(c.id) && fillTeacherDue(dueBoxes.get(c.id), c, work)), () => {});
     if (!guide.firstChild && !tryDemo && classes.filter((c) => c.mine !== false).length < 3) guide.replaceChildren(teacherGuideCard({ backend, classes }));
@@ -1042,6 +1079,28 @@ function teacherClass(classId) {
   );
 
   const title = h('h2', {}, 'Class');
+  const heroSub = h('p', {});
+  const heroBtn = h('button', { class: 'btn hero-btn', type: 'button', hidden: true }, icon('picture'), 'Change backdrop');
+  const hero = h('div', { class: 'class-hero' }, h('div', { class: 'cl-name' }, title, heroSub), heroBtn);
+  let look;
+  const wear = (next) => {
+    look = next;
+    hero.classList.toggle('has-bd', !!look.picture);
+    hero.setAttribute('style', lookStyle(look));
+  };
+  wear(lookOf('code', classId));
+  // the same backdrop as on the class's card
+  backend.listClasses().then((all) => wear(lookFor(all).get(classId) || lookOf('code', classId)), () => {});
+  heroBtn.onclick = () =>
+    openBackdropPicker({
+      name: title.textContent,
+      seed: classId,
+      current: look.id,
+      save: async (id) => {
+        await backend.setClassBackdrop(classId, id);
+        wear(lookOf(id, classId));
+      },
+    });
   const code = h('code', { class: 'code big' });
   const teacherLine = h('p', { class: 'muted teacher-line' });
   const isAdmin = isAdminRole(me);
@@ -1251,6 +1310,8 @@ function teacherClass(classId) {
     const data = await backend.getRoster(classId);
     materials.setFeatures(data.class.features);
     title.textContent = data.class.name;
+    heroSub.textContent = `${data.students.length} student${data.students.length === 1 ? '' : 's'}`;
+    heroBtn.hidden = data.class.backdrop === undefined || !!data.class.archivedAt;
     archived = !!data.class.archivedAt;
     archiveBtn.textContent = archived ? '↩ Restore class' : '📦 Archive';
     archivedBanner.hidden = !archived;
@@ -1403,11 +1464,11 @@ function teacherClass(classId) {
     h('p', {}, h('a', { href: '#' }, '← All classes')),
     h(
       'div',
-      { class: 'row spread' },
-      title,
+      { class: 'class-top' },
+      hero,
       h(
         'div',
-        { class: 'row' },
+        { class: 'row class-acts' },
         h(
           'button',
           {

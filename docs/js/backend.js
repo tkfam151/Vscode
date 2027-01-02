@@ -105,6 +105,7 @@
 //   classGrading(classId) -> { mode: 'total'|'weighted', categories: [{ id, name, weight }],
 //     periods: [{ id, name, start, end }], showOverall }     setGrading(classId, g)   (teacher)
 //   listAssignments also gives teachers toMark (handed in, no mark) and toReturn (marked, not returned)
+//   setClassBackdrop(classId, id|null)  (teacher) the picture behind the class's name (js/backdrops.js); the class lists and getRoster give backdrop
 //   setMeetLink(classId, link|null)   (teacher) a video call link; getRoster's class and students' listClasses give meetLink
 //   saveDraft(assignmentId, { files, answers })   (student) work in progress, not handed in
 //   resetJoinCode(classId) -> new code      setJoinOpen(classId, open)   (teacher)
