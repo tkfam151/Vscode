@@ -31,6 +31,7 @@ import { staffSide } from './staff.js';
 import { machineRoom } from './screens.js';
 import { deskMachine, deskStaff } from './desk.js';
 import { PAGE, KIOSK } from './page.js';
+import { asApp, onOffer } from './app.js';
 import { takeKeys } from './keys.js';
 import { isRoom } from './lock.js';
 import { waitMinutes, toCook } from './wait.js';
@@ -48,7 +49,7 @@ add('style', {}).textContent = TICKET_CSS;
 add('style', { id: 'page-size' });
 add('meta', { name: 'apple-mobile-web-app-capable', content: 'yes' }); // opened from the Home Screen: no browser bars
 add('meta', { name: 'apple-mobile-web-app-status-bar-style', content: 'default' });
-add('link', { rel: 'apple-touch-icon', href: 'logo.png' });
+asApp();
 document.title = PAGE === 'staff' ? 'Mendowa staff' : 'Mendowa ticket machine';
 document.body.dataset.page = PAGE;
 document.body.innerHTML = `<p class="test" id="test" role="note"></p>
@@ -87,7 +88,7 @@ const reprice = () => { S.shop = priced(S.menu, new Date(S.since)); prepare(S.me
 reprice();
 S.cart = usable(S.shop, visit.cart);
 S.group = Math.min(MAX_FRIENDS, Math.max(Number(visit.group) || 0, S.cart.some((l) => l.who) ? Math.max(...S.cart.map((l) => l.who || 1)) : 0));
-const keep = () => saveVisit({ lang: S.lang, mode: S.mode, cart: S.cart, member: S.member, since: S.since, group: S.group, allergy: S.allergy, note: S.note, spot: S.spot });
+const keep = () => saveVisit({ left, lang: S.lang, mode: S.mode, cart: S.cart, member: S.member, since: S.since, group: S.group, allergy: S.allergy, note: S.note, spot: S.spot });
 /** Whose dishes are being added or paid now, and what they can't eat. */
 const whoNow = () => (S.bills ? S.bills.who : S.group ? S.who : 1);
 const cantEat = (who = whoNow()) => S.allergy[who];
@@ -128,20 +129,34 @@ addEventListener('popstate', (e) => {
 });
 
 // ---- the full screen, which staff switch on (staff.js). An iPad always lets someone leave it: then the page stops
-// and asks for staff, who turn it on again behind their code. A ticket on screen stays, so nobody loses a number. ----
+// and calls staff, who turn it on again behind their code. A ticket on screen stays, so nobody loses a number.
+// Only leaving does that. A page that just opened, or loaded again, fills the screen with the next tap. ----
 let typing = false; // a keyboard over the code box can end full screen by itself: that isn't a customer leaving
+let left = visit.left === true; // someone closed the full screen, and staff haven't opened it again
 const wanted = () => PAGE !== 'staff' && S.set.full && canFull() && !fromHome() && !isFull();
+function leftIt(yes) {
+  if (left === yes) return;
+  left = yes;
+  keep();
+  if (yes) ringStaff('left'); else screens.hush();
+}
 function hold() {
-  const on = wanted() && !['staff', 'ticket'].includes(S.screen);
+  const on = left && wanted() && !['staff', 'ticket'].includes(S.screen);
   $('hold').hidden = !on;
   $('machine').inert = on;
-  $('hold').innerHTML = on ? `<div>${ICONS.staff}<h1>${both('hold')}</h1><p>${both('hold2')}</p><button data-do="staff">${both('staff')}</button></div>` : '';
+  const n = cartCount(S.cart);
+  $('hold').innerHTML = on ? `<div>${ICONS.shut}<h1>${both('hold')}</h1><p>${both('hold2')}</p>${n ? `<p class="kept">${ICONS.eat}<span><b class="num">×${n}</b> ${t('kept')}</span></p>` : ''}<button data-do="staff">${ICONS.staff}<span>${both('staff')}</span></button></div>` : '';
 }
 onFull(() => {
   if (!isFull() && $('sheet').open && ($('sheet').classList.contains('code') || document.activeElement?.matches('#words, #dishnote')) && $('hold').hidden) typing = true;
-  else hold();
+  else {
+    if (!wanted()) leftIt(false); else if (!['staff', 'ticket'].includes(S.screen)) leftIt(true);
+    hold();
+  }
   if (S.screen === 'staff') staff.draw();
 });
+/** The full screen comes back with a customer's first tap, when nobody closed it: after the page opened or was loaded again. */
+const fillAgain = (el) => { if (!left && wanted() && S.screen !== 'staff' && !$('sheet').classList.contains('code') && !['staff', 'paid', 'print', 'again'].includes(el.dataset.do)) goFull(); };
 
 /** After a customer typed something: back to the full screen that the keyboard ended. */
 const fullAgain = () => { if (!typing || S.screen === 'staff') return; typing = false; goFull().then(hold); };
@@ -538,6 +553,7 @@ setInterval(() => {
   if (S.screen === 'staff') { if (quiet > 180) go('start'); return; }
   // a question that nobody answers goes away, and then the one below comes
   if ($('ask').open && quiet > IDLE && !$('ask').querySelector('[data-do=restart]')) return $('ask').close();
+  if (!$('hold').hidden) return; // the order waits for staff
   if ($('ask').open || ['wait', 'change'].includes(S.card) || quiet < (S.screen === 'pay' ? PAYING : IDLE) || !['member', 'allergy', 'menu', 'order', 'pay'].includes(S.screen)) return;
   let n = ASK;
   const tick = () => {
@@ -613,15 +629,18 @@ if (!away) setInterval(() => wallet.sweep(S.slot?.key || ''), 30000);
 
 // ---- the kitchen's screen and the order-ready one (screens.js) ----
 const desk = deskMachine({ S, link, days: loadDays, run: (...a) => staff.run(...a) });
-const screens = away ? { here: () => [], refresh() {}, fresh() {}, ring: () => false } : machineRoom({ S, desk, quiet: PAGE === 'staff', saveOrders, saveSettings, low: () => isLow(S.set.roll), changed: () => staff.sent(), coming: () => { sound('ready'); toast(t('coming')); if ($('ask').classList.contains('called')) $('ask').close(); } });
+const screens = away ? { here: () => [], refresh() {}, fresh() {}, ring: () => false, hush() {} } : machineRoom({ S, desk, quiet: PAGE === 'staff', saveOrders, saveSettings, low: () => isLow(S.set.roll), changed: () => staff.sent(), coming: () => { sound('ready'); toast(t('coming')); if ($('ask').classList.contains('called')) $('ask').close(); } });
 let called = 0;
-/** A customer asks for staff: the kitchen screen rings, and without one this device rings itself. */
+/** Rings the kitchen screen and the staff page; without one this device rings itself. `why`: 'call' a customer asked · 'left' the full screen was closed. */
+function ringStaff(why) {
+  if (Date.now() - called < 15000) return;
+  called = Date.now();
+  const heard = screens.ring(why);
+  for (let i = 0; i < (heard ? 1 : 4); i++) setTimeout(() => play('call', true), i * 1800);
+}
+/** A customer asks for staff. */
 function callStaff() {
-  if (Date.now() - called > 15000) {
-    called = Date.now();
-    const heard = screens.ring();
-    for (let i = 0; i < (heard ? 1 : 4); i++) setTimeout(() => play('call', true), i * 1800);
-  }
+  ringStaff('call');
   $('ask').innerHTML = `${ICONS.bell}<h2>${both('called')}</h2><p>${t('called2')}</p><button class="issue" data-do="here">${both('close')}</button>`;
   $('ask').classList.remove('clashes');
   $('ask').classList.add('called');
@@ -631,6 +650,7 @@ function callStaff() {
 // ---- the staff side ----
 let remote = null; // on a staff page of its own: the ticket machine it looks after (desk.js)
 const staff = staffSide({ S, page: PAGE, away: !!away, remote: () => remote, $, sound, toast, paper, go, send, screens, lowPaper, onVoid: () => wallet.sweep(S.slot?.key || ''), redraw: () => draw(), onMenu: () => menuChanged() });
+onOffer(() => { if (S.screen === 'staff') staff.draw(); });
 if (away) remote = await deskStaff({ code: away, S, changed: () => { if (S.staff) draw(); }, failed: (word) => { sound('no'); toast(staffWords(staff.lang())[word]); }, called: (call) => staff.called(call) });
 function lock() { S.staff = false; staff.close(); }
 
@@ -848,6 +868,7 @@ document.addEventListener('click', (e) => {
   if (e.target === $('sheet')) return DO.close(); // tapped beside the sheet
   const el = e.target.closest('[data-do]');
   if (!el || el.disabled) return;
+  fillAgain(el);
   const near = ['do', 'v', 'by', 'at'].filter((k) => el.dataset[k]).map((k) => `[data-${k}="${CSS.escape(el.dataset[k])}"]`).join('');
   (DO[el.dataset.do] || staff.DO[el.dataset.do])?.(el.dataset.v, el);
   if (!el.isConnected && document.activeElement === document.body) document.querySelector(near)?.focus({ preventScroll: true }); // a redrawn button keeps the focus
@@ -867,6 +888,7 @@ const back = starAnswer(location.search); // Star's app just came back: null whe
 history.replaceState({ screen: first }, '', location.pathname);
 show(first);
 if (PAGE === 'staff') staff.open(); // the code first, always
+if (left) { if (wanted()) ringStaff('left'); else leftIt(false); }
 if (!away) { checkLink(); document.body.classList.toggle('lowpaper', isLow(S.set.roll)); }
 // asked again while the page stays open: a link that comes later switches the member question on by itself
 if (!away) setInterval(() => { if (!document.hidden && Date.now() - link.at > (link.crm === 'yes' ? 600000 : 60000)) checkLink(true).then(() => staff.sent()); }, 15000);

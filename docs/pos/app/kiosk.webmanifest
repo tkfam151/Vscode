@@ -1,0 +1,32 @@
+{
+  "id": "/pos/kiosk/",
+  "name": "Mendowa kiosk",
+  "short_name": "Mendowa kiosk",
+  "description": "For customers: order, pay and take a ticket.",
+  "start_url": "/pos/kiosk/",
+  "scope": "/pos/kiosk/",
+  "display": "fullscreen",
+  "background_color": "#ffffff",
+  "theme_color": "#ffffff",
+  "icons": [
+    {
+      "src": "kiosk-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "kiosk-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "kiosk-mask.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "orientation": "landscape"
+}
