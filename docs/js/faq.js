@@ -40,7 +40,7 @@ const FAQ = [
     public: true,
     q: 'How do I join my class?',
     keys: ['join', 'class code', 'join code', 'join a class', 'join my class', 'code from teacher', 'no class found', 'enroll', 'add class'],
-    a: 'After you sign in you\'ll see **My classes**. Type the **class code** your teacher gives you in the box and press **Join class**.\n\n"No class found with that code"? Check the code with your teacher (capitals and spaces don\'t matter). If your teacher added you by email, you join automatically the first time you sign in.',
+    a: 'After you sign in, press **＋** at the top and choose **Join class**. Type the **class code** your teacher gives you and press **Join class**.\n\n"No class found with that code"? Check the code with your teacher (capitals and spaces don\'t matter). If your teacher added you by email, you join automatically the first time you sign in.',
   },
   {
     public: true,

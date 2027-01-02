@@ -510,7 +510,7 @@ export function teacherGuideCard({ backend, classes }) {
   const mine = classes.filter((c) => c.mine !== false && !c.archivedAt);
   const first = mine[0];
   const steps = [
-    ['create', 'Create your first class', 'Type a name above and press Create class.', mine.length > 0],
+    ['create', 'Create your first class', 'Press ＋ at the top, then Create class.', mine.length > 0],
     ['students', 'Add students', 'Give them the join code, or add them by email on the Students tab.', mine.some((c) => c.studentCount > 0)],
     ['starter', 'Set up the model workspace', 'Files you put there are copied to every student (Content tab → Edit model workspace).', null],
     ['assign', 'Give an assignment', 'Use the exercise library for a ready-made one (Work tab).', null],

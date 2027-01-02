@@ -25,7 +25,7 @@ export const resetTours = () => {
 export const TOURS = {
   teacher: [
     { title: '👋 Welcome to ClassCode', text: 'A quick tour of the main things. It takes 30 seconds, and you can skip it.' },
-    { sel: 'input[name=name]', title: '1. Make a class', text: 'Type a class name and press Create class. Each class gets a code students type to join.' },
+    { sel: '.plus > summary', title: '1. Make a class', text: 'Press ＋, then Create class, and type its name. Each class gets a code students type to join.' },
     { sel: '.class-card, .grid .card', title: '2. Your classes', text: 'Open a class for its Work, Live lesson, People and Tools tabs.' },
     { sel: 'button[aria-label=Search]', title: '3. Search', text: 'Find any class, student or assignment (Ctrl+K).' },
     { sel: '.bell > summary', title: '4. Notifications', text: 'Hand-ins, help requests and messages show up here.' },
@@ -33,7 +33,7 @@ export const TOURS = {
   ],
   student: [
     { title: '👋 Welcome to ClassCode', text: 'A quick tour. It takes 30 seconds, and you can skip it.' },
-    { sel: '.code-input', title: '1. Join a class', text: 'Type the class code from your teacher and press Join class.' },
+    { sel: '.plus > summary', title: '1. Join a class', text: 'Press ＋, then Join class, and type the class code from your teacher.' },
     { sel: 'a.btn.primary[href*="workspace"], .grid .card', title: '2. Your classes', text: 'Open your workspace to write and run code. Your work saves by itself.' },
     { sel: 'a[href="#/todo"]:not([hidden])', title: '3. To-do', text: 'All the work you need to do, in every class.' },
     { sel: 'a[href="#/settings"]', title: '4. Settings', text: 'Change your password here, and show this tour again.' },
@@ -54,10 +54,13 @@ const visible = (el) => {
   return r.width > 0 && r.height > 0 && !el.closest('[hidden]');
 };
 
+// the first one on the screen: some links are both in the side menu and on the page
+const find = (sel) => [...document.querySelectorAll(sel)].find(visible) || null;
+
 /** Runs the tour `id` with `steps` (only the first time, unless force). */
 export function startTour(id, steps = TOURS[id], { force = false } = {}) {
   if (!steps || (!force && seen(id)) || document.querySelector('.tour-card')) return;
-  const list = steps.filter((s) => !s.sel || visible(document.querySelector(s.sel)));
+  const list = steps.filter((s) => !s.sel || find(s.sel));
   if (list.length < 2) return;
   let i = 0;
   const shade = document.createElement('div');
