@@ -4,6 +4,7 @@ import { h } from './assignments.js';
 
 /** [date, icon, name, what it does, link]. Newest first. */
 export const NEWS = [
+  ['2027-01-02', '⌚', 'ClassCode on Apple Watch', 'Send yourself classcode.net/watch in Messages and tap it on your watch. Teachers: start the timer, lock screens, answer help requests, see who is here and what is waiting for a mark, and pick a name. Students: work to do, marks back, replies and the next lesson.', ''],
   ['2026-12-27', '🔁', 'while loops', 'In the loops lab: loops that run until something changes, and break.', '#/labs/loops'],
   ['2026-12-27', '🧷', 'order and align-self', 'In the CSS layout lab: move one flex box along the row or line it up on its own.', '#/labs/layout'],
   ['2026-12-27', '🗃', 'GROUP BY and HAVING', 'In the SQL joins lab: rows gathered into groups with COUNT, SUM and AVG.', '#/labs/joins'],
