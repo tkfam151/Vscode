@@ -1188,3 +1188,6 @@ button.plc:active { background: var(--sun); }
 .asleep .mascot .m-sleepy { opacity: 1 !important; }
 .asleep .mascot { animation-duration: 9s; }
 .asleep.f-start { filter: saturate(.7) brightness(.86); }
+
+/* ---- the full screen was closed: a customer can bring it back ---- */
+#hold .refill { width: min(420px, 86vw); min-height: 84px; margin: 8px auto 4px; }

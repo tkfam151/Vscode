@@ -144,9 +144,12 @@ function leftIt(yes) {
   left = yes;
   leftAt = Date.now();
   keep();
-  if (yes) ringStaff('left'); else if (!locked) screens.hush();
+  if (!yes && !locked && leftRang) screens.hush();
+  leftRang = false;
 }
 let leftAt = Date.now();
+let leftRang = false; // staff were rung for it
+const SOON = 30; // seconds a customer has to bring the full screen back before staff are rung
 function hold() {
   const shut = left && wanted() && !['staff', 'ticket'].includes(S.screen);
   const on = (locked && S.screen !== 'staff') || shut;
@@ -157,15 +160,15 @@ function hold() {
   if (!on) { $('hold').innerHTML = ''; return; }
   const n = cartCount(S.cart);
   const undo = locked ? UNDO - Math.floor((Date.now() - locked.at) / 1000) : 0;
-  const [head, more] = locked ? (locked.coming ? ['coming', 'called2'] : ['called', 'called2']) : ['hold', 'hold2'];
+  const [head, more] = locked ? (locked.coming ? ['coming', 'called2'] : ['called', 'called2']) : leftRang ? ['hold', 'hold2'] : ['smaller', 'smaller2'];
   $('hold').innerHTML = `<div><i class="sign ${locked && !locked.coming ? 'ringing' : ''}">${ICONS[locked ? 'bell' : 'shut']}</i><h1>${both(head)}</h1><p>${both(more)}</p>${S.screen === 'ticket' && S.ticket ? `<p class="kept">${ICONS.ticket}<span>${t('number')} <b class="num">${String(S.ticket.n).padStart(3, '0')}</b></span></p>` : n ? `<p class="kept">${ICONS.eat}<span><b class="num">×${n}</b> ${t('kept')}</span></p>` : ''}
-    ${undo > 0 ? `<button class="oops" data-do="oops">${t('oops')} <b class="num" id="undo">${undo}</b></button>` : ''}<button class="unlock" data-do="unlock">${ICONS.staff}<span>${both('staff')}</span><i class="four" aria-hidden="true">••••</i></button></div>`;
+    ${shut && !locked ? `<button class="issue refill" data-do="refill">${both('refill')}</button>` : ''}${undo > 0 ? `<button class="oops" data-do="oops">${t('oops')} <b class="num" id="undo">${undo}</b></button>` : ''}<button class="unlock" data-do="unlock">${ICONS.staff}<span>${both('staff')}</span><i class="four" aria-hidden="true">••••</i></button></div>`;
   if (!held) $('hold').querySelector('button').focus({ preventScroll: true });
 }
 /** Once a second while the screen waits: the time to take it back runs out, and staff are rung again. */
 function onHold() {
   if ($('hold').hidden) return;
-  if (!locked) return void (Date.now() - leftAt > AGAIN * 1000 && (leftAt = Date.now(), ringStaff('left')));
+  if (!locked) { if (Date.now() - leftAt > (leftRang ? AGAIN : SOON) * 1000) { leftAt = Date.now(); leftRang = true; ringStaff('left'); hold(); } return; }
   const undo = UNDO - Math.floor((Date.now() - locked.at) / 1000);
   if ($('undo')) { if (undo > 0) $('undo').textContent = undo; else hold(); }
   if (Date.now() - (locked.rung || locked.at) > AGAIN * 1000) { Object.assign(locked, { rung: Date.now(), coming: false }); ringStaff('call'); hold(); }
@@ -176,6 +179,7 @@ function freed(who) {
   saveCall({ at: locked ? locked.at : leftAt, done: Date.now(), why, who: who?.name || '' });
   locked = null;
   left = false;
+  leftRang = false;
   keep();
   screens.hush();
   if (wanted()) goFull().then(hold); // the browser may say no so long after the tap: then the next tap fills the screen
@@ -708,6 +712,8 @@ const lineOf = (el) => (el.dataset.at ? S.dish.line.picks[Number(el.dataset.at)]
 const DO = {
   ...wallet.DO,
   call: callStaff,
+  /** A customer brings the full screen back: a swipe by mistake needs no staff. A call for staff still does. */
+  refill: () => { if (!locked) goFull().then(hold); },
   unlock: () => { typing = false; if (hasKeys()) staff.unlock(freed); else staff.open(); }, // no code was ever set: then one is chosen first
   /** Tapped by mistake. */
   oops: () => { if (!locked || Date.now() - locked.at > UNDO * 1000) return hold(); locked = null; called = 0; keep(); screens.hush(); hold(); sound('tap'); },
@@ -941,7 +947,7 @@ const back = starAnswer(location.search); // Star's app just came back: null whe
 history.replaceState({ screen: first }, '', location.pathname);
 show(first);
 if (PAGE === 'staff') staff.open(); // the code first, always
-if (left) { if (wanted()) ringStaff('left'); else leftIt(false); }
+if (left && !wanted()) leftIt(false);
 if (locked) ringStaff('call');
 if (!away) { checkLink(); document.body.classList.toggle('lowpaper', isLow(S.set.roll)); }
 // asked again while the page stays open: a link that comes later switches the member question on by itself
