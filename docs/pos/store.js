@@ -8,12 +8,17 @@ import { isRoom } from './lock.js';
 import { cleanTables } from './place.js';
 import { cleanRoll } from './paper.js';
 import { cleanMap } from './map.js';
+import { BRANCH, isBranch } from './page.js';
 
-const get = (store, key) => { try { return JSON.parse(store().getItem(`mendowa-pos-${key}`)); } catch { return null; } };
+/** Where a shop keeps its things: the first one as always, a branch under its own name. */
+const homeOf = (branch) => `mendowa-pos-${branch ? `${branch}/` : ''}`;
+export const HERE = homeOf(BRANCH);
+
+const get = (store, key) => { try { return JSON.parse(store().getItem(HERE + key)); } catch { return null; } };
 const put = (store, key, v) => {
   try {
-    if (v === null) store().removeItem(`mendowa-pos-${key}`);
-    else store().setItem(`mendowa-pos-${key}`, JSON.stringify(v));
+    if (v === null) store().removeItem(HERE + key);
+    else store().setItem(HERE + key, JSON.stringify(v));
     return true;
   } catch { return false; } // full, or private browsing
 };
@@ -202,3 +207,53 @@ export function dropOrders(orders, ids) {
   return rest;
 }
 export const dropDays = (keys) => put(local, 'days', Object.fromEntries(Object.entries(loadDays()).filter(([k]) => !keys.includes(k))));
+
+// ---- branches (branches.js) ----
+// The list of this device's branches is the first shop's. Everything else of a branch is under its own name, so its
+// orders, sales, codes and payment never meet another shop's.
+const FIRST = homeOf('');
+const read = (where, key) => { try { return JSON.parse(localStorage.getItem(where + key)); } catch { return null; } };
+const write = (where, key, v) => { try { localStorage.setItem(where + key, JSON.stringify(v)); return true; } catch { return false; } };
+const keysOf = (branch) => Object.keys(localStorage).filter((k) => k.startsWith(homeOf(branch)));
+export const cleanBranchName = (v) => String(v ?? '').normalize('NFC').replace(/[\u0000-\u001f<>]/g, '').trim().replace(/\s+/g, ' ').slice(0, 16);
+export const loadBranches = () => { const x = read(FIRST, 'branches'); return (Array.isArray(x) ? x : []).filter((b) => isBranch(b?.id) && cleanBranchName(b.name)).map(({ id, name }) => ({ id, name: cleanBranchName(name) })); };
+export const knowsBranch = (id = BRANCH) => !id || loadBranches().some((x) => x.id === id);
+/** This branch's name, for the staff side and the tickets. '' in the first shop. */
+export const shopName = () => (BRANCH ? loadBranches().find((x) => x.id === BRANCH)?.name || BRANCH : '');
+/** What a new branch or another device starts from: a shop's menu without today's counts, and its tables. */
+export function branchCopy(id) {
+  const from = homeOf(id);
+  const menu = cleanMenu(read(from, 'menu')) || sampleMenu();
+  const s = cleanSettings(read(from, 'settings'));
+  return { name: loadBranches().find((x) => x.id === id)?.name || id, menu: { ...menu, items: menu.items.map((x) => ({ ...x, left: null })) }, map: s.map, tables: s.tables, lang: s.lang };
+}
+/** 'ok' · 'bare' without the shop's own photos, as there was no room for them · 'full' not made. The shops that are here keep room to write. */
+export function addBranch({ id, name, menu, map = null, tables = 0, lang = '' }) {
+  const list = loadBranches();
+  if (!isBranch(id) || list.some((x) => x.id === id)) return 'full';
+  const to = homeOf(id);
+  const fits = (m) => {
+    const ok = write(to, 'menu', m) && write(to, 'settings', { map: cleanMap(map), tables: cleanTables(tables), lang }) && write(to, 'spare', 'x'.repeat(400000));
+    localStorage.removeItem(`${to}spare`);
+    return ok;
+  };
+  const noPhoto = (x) => ({ ...x, photo: '' });
+  const went = fits(menu) ? 'ok' : fits({ ...menu, items: menu.items.map(noPhoto), extras: menu.extras.map(noPhoto) }) ? 'bare' : 'full';
+  if (went === 'full' || !write(FIRST, 'branches', [...list, { id, name: cleanBranchName(name) }])) { dropBranch(id); return 'full'; }
+  return went;
+}
+export const nameBranch = (id, name) => write(FIRST, 'branches', loadBranches().map((x) => (x.id === id ? { id, name: cleanBranchName(name) } : x)));
+/** Takes a branch and all it kept off this device. */
+export function dropBranch(id) {
+  if (!isBranch(id)) return;
+  for (const k of keysOf(id)) localStorage.removeItem(k);
+  write(FIRST, 'branches', loadBranches().filter((x) => x.id !== id));
+}
+/** What would go with it: its real orders and what they came to, and its test ones. */
+export function branchFacts(id) {
+  const from = homeOf(id);
+  const days = Object.values(read(from, 'days') || {});
+  const open2 = (read(from, 'orders') || []).filter((o) => o?.state === 'wait').length; // not in the sums yet
+  const sum = (k, f) => days.reduce((n, d) => n + (Number(d?.[k]?.[f]) || 0), 0);
+  return { real: sum('real', 'n') + open2, sum: sum('real', 'total'), test: sum('test', 'n') };
+}

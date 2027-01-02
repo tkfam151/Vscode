@@ -3,7 +3,8 @@
 import { baht, esc } from './menu.js';
 import { allergyOf, allergyWords, holdNames } from './asks.js';
 import { canAskNetwork, epsonUrl, epsonXml, epsonAnswer, epsonNear, starLink } from './printers.js';
-import { saveSent } from './store.js';
+import { HERE, saveSent, shopName } from './store.js';
+import { HOME } from './page.js';
 import { qr, qrBits } from './qr.js';
 import { drawing, COLOUR_WORDS } from './colour.js';
 import { dishSvg, load, own, plain, ready, signSvg } from './signs.js';
@@ -152,7 +153,7 @@ const todo = (l) => (l.signs ? (l.signs.length ? `<div class="cs">${l.signs.map(
 /** The small ticket that goes to staff: the number, and the dish and what to do as pictures, for who can't read the words. The words are always English and Thai. */
 export const itemHtml = (o, { l, at }, again = false) => `<div class="tk" lang="en"><div class="top"><p class="no">${no(o)}</p><div class="md"><div><span>${LABEL[o.mode].replace(' / ', '<br>')}</span><b>${at}</b></div>${pic({ k: SHOW[o.mode] })}</div></div>${placeHtml(o)}${allergyOf(o, l) ? allergyHtml(allergyOf(o, l), true) : ''}
     <div class="dish">${dishHtml(l)}<strong>${esc(l.en)}</strong>${names(l).length ? `<span class="also">${names(l).map(esc).join(' · ')}</span>` : ''}${l.hit ? `<div class="hit">${pic(ALLERGIC)}${l.hit.map((id) => `<i>${holdSvg(id)}</i>`).join('')}${pic({ k: 'has' })}<span>${esc(warn(l))}</span></div>` : ''}${todo(l)}${l.note ? askHtml(`“${l.note}”`) : ''}${l.set ? `<em>${SET}: ${esc(l.set)}</em>` : ''}${l.who ? `<div class="whose">${pic({ k: 'who' })}<b>${l.who}</b><small>${FRIEND} ${l.who}</small></div>` : ''}</div>${o.note ? askHtml(`${SAID}: “${o.note}”`) : ''}
-    <div class="tst money">${MONEY[o.state] ? pic({ k: MONEY[o.state] }) : ''}<p>${paidWords(o).join('<br/>')}</p></div>${again ? `<p class="again">${AGAIN}</p>` : ''}${o.first ? `<p class="again">${WITH} ${String(o.first).padStart(3, '0')}</p>` : ''}<p class="row"><span>${when(o)}</span><span>MENDOWA</span></p></div>`;
+    <div class="tst money">${MONEY[o.state] ? pic({ k: MONEY[o.state] }) : ''}<p>${paidWords(o).join('<br/>')}</p></div>${again ? `<p class="again">${AGAIN}</p>` : ''}${o.first ? `<p class="again">${WITH} ${String(o.first).padStart(3, '0')}</p>` : ''}<p class="row"><span>${when(o)}</span><span>${esc(shopName() || 'MENDOWA')}</span></p></div>`;
 
 /** The receipt, which the customer keeps: every dish, the prices and how it was paid. */
 export function receiptHtml(o, { again = false, logo = 'logo.png' } = {}) {
@@ -166,7 +167,7 @@ export function receiptHtml(o, { again = false, logo = 'logo.png' } = {}) {
     ${o.join ? `<div class="join">${qr(o.join).replace('<svg ', '<svg style="display:block;width:9em;height:9em;margin:.5em auto 0" ')}<p class="end">${join(o)}</p></div>` : ''}<p class="end">${thanks(o)}</p></div>`;
 }
 /** The colouring ticket that a kids' order gets. */
-const colourHtml = (o) => `<div class="tk" lang="en"><p class="title">${COLOUR_WORDS[0]}</p>${drawing(o).replace('<svg ', '<svg style="display:block;width:22em;height:auto;margin:.6em auto 0" ')}<p class="end">${COLOUR_WORDS[1]}</p><p class="row"><span>${no(o)}</span><span>MENDOWA</span></p></div>`;
+const colourHtml = (o) => `<div class="tk" lang="en"><p class="title">${COLOUR_WORDS[0]}</p>${drawing(o).replace('<svg ', '<svg style="display:block;width:22em;height:auto;margin:.6em auto 0" ')}<p class="end">${COLOUR_WORDS[1]}</p><p class="row"><span>${no(o)}</span><span>${esc(shopName() || 'MENDOWA')}</span></p></div>`;
 /** Everything that comes out for one order, in this order: the small tickets, the receipt, and a colouring ticket for kids. */
 export const piecesHtml = (o, more = {}) => [...itemsOf(o).map((x) => itemHtml(o, x, more.again)), receiptHtml(o, more), ...(o.colour ? [colourHtml(o)] : [])];
 
@@ -359,7 +360,7 @@ function draw(o, dots, again, logo, item, art) {
     const wide = dots - 2 * edge;
     if (item.art.naturalWidth) { const high = (wide * item.art.naturalHeight) / item.art.naturalWidth; g.drawImage(item.art, edge, y, wide, high); y += high; }
     y = text(COLOUR_WORDS[1], { weight: 700 }) + em * 0.3;
-    sides(no(o), 'MENDOWA', { size: 0.9 });
+    sides(no(o), shopName() || 'MENDOWA', { size: 0.9 });
     y += em * 0.3;
   } else if (item) {
     const { l, at } = item;
@@ -410,7 +411,7 @@ function draw(o, dots, again, logo, item, art) {
     if (o.note) { y -= em * 0.5; typed(`${SAID}: “${o.note}”`); y += em * 0.3; }
     y -= em * 0.5;
     status();
-    sides(when(o), 'MENDOWA', { size: 0.9 });
+    sides(when(o), shopName() || 'MENDOWA', { size: 0.9 });
     y += em * 0.3;
   } else {
   if (logo.naturalWidth) { const w = em * 6.4; const h = (w * logo.naturalHeight) / logo.naturalWidth; g.drawImage(logo, (dots - w) / 2, y, w, h); y += h; } else y = text('MENDOWA', { size: 2, weight: 800 });
@@ -529,12 +530,12 @@ async function printEpson(o, host, paper, again) {
 // answer there and passes it on here through this device's storage. ----
 function printStar(o, paper, again, test) {
   saveSent({ n: o.n, day: o.day, test: test || null, at: Date.now() });
-  const back = new URL('/pos/', location.origin).href;
+  const back = new URL(HOME, location.origin).href;
   location.href = starLink(piecesHtml(o, { again, logo: '' }).join('<hr class="cutline"/>'), TICKET_CSS, PAPERS[paper].dots, back);
   return new Promise((yes, fail) => {
     let left = false;
     const end = (run, x) => { clearTimeout(timer); removeEventListener('storage', heard); document.removeEventListener('visibilitychange', seen); run(x); };
-    const heard = (e) => { if (e.key === 'mendowa-pos-answer' && e.newValue) { const { wrong } = JSON.parse(e.newValue); if (wrong) end(fail, new PrintError(wrong)); else end(yes, 'yes'); } };
+    const heard = (e) => { if (e.key === `${HERE}answer` && e.newValue) { const { wrong } = JSON.parse(e.newValue); if (wrong) end(fail, new PrintError(wrong)); else end(yes, 'yes'); } };
     const seen = () => { if (document.hidden) { left = true; clearTimeout(timer); } else if (left) timer = setTimeout(end, 3000, yes, 'unsure'); };
     let timer = setTimeout(end, 4000, fail, new PrintError('eNoApp')); // the app never opened
     addEventListener('storage', heard);

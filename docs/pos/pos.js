@@ -18,7 +18,7 @@ import { walletSide, offLines } from './wallet.js';
 import { kidsHtml, forKids, groupBar, payHow } from './friends.js';
 import { piecesHtml, printTicket, findUsb, used, TICKET_CSS } from './print.js';
 import { starAnswer } from './printers.js';
-import { loadMenu, saveMenu, loadSettings, saveSettings, loadPay, orderKey, loadOrders, saveOrders, loadVisit, saveVisit, takeSent, saveAnswer, hasCode, lastTaken, saveTaken, lastDrawing, saveDrawing, hasKeys, saveCall, loadDesk, saveDesk, loadDays } from './store.js';
+import { HERE, knowsBranch, shopName, loadMenu, saveMenu, loadSettings, saveSettings, loadPay, orderKey, loadOrders, saveOrders, loadVisit, saveVisit, takeSent, saveAnswer, hasCode, lastTaken, saveTaken, lastDrawing, saveDrawing, hasKeys, saveCall, loadDesk, saveDesk, loadDays } from './store.js';
 import { pickDrawing } from './colour.js';
 import { T, LANGS, staffWords } from './words.js';
 import { play } from './sound.js';
@@ -31,7 +31,7 @@ import { link, checkLink, findMember, sender } from './link.js';
 import { staffSide } from './staff.js';
 import { machineRoom } from './screens.js';
 import { deskMachine, deskStaff } from './desk.js';
-import { PAGE, KIOSK } from './page.js';
+import { BRANCH, PAGE, KIOSK } from './page.js';
 import { asApp, onOffer } from './app.js';
 import { takeKeys } from './keys.js';
 import { isRoom } from './lock.js';
@@ -51,7 +51,7 @@ add('style', { id: 'page-size' });
 add('meta', { name: 'apple-mobile-web-app-capable', content: 'yes' }); // opened from the Home Screen: no browser bars
 add('meta', { name: 'apple-mobile-web-app-status-bar-style', content: 'default' });
 asApp();
-document.title = PAGE === 'staff' ? 'Mendowa staff' : 'Mendowa ticket machine';
+document.title = `${PAGE === 'staff' ? 'Mendowa staff' : 'Mendowa ticket machine'}${BRANCH ? `: ${shopName()}` : ''}`;
 document.body.dataset.page = PAGE;
 document.body.innerHTML = `<p class="test" id="test" role="note"></p>
 <main>
@@ -947,7 +947,7 @@ if (back !== null) fromStar(takeSent(), back);
 
 // ---- the kiosk and the staff page can be open on one device, each in its own tab: they share what is kept there ----
 function catchUp(e) {
-  if (away || (e && e.key !== null && !/^mendowa-pos-(menu|orders|settings|pay)$/.test(e.key))) return;
+  if (away || (e && e.key !== null && !['menu', 'orders', 'settings', 'pay'].some((k) => e.key === HERE + k))) return;
   const { menu, orders, settings, pay } = { menu: loadMenu(), orders: loadOrders(), settings: loadSettings(), pay: loadPay() };
   const moved = JSON.stringify([S.menu, S.set, S.pay]) !== JSON.stringify([menu, settings, pay]);
   Object.assign(S, { menu, orders, set: settings, pay });
@@ -955,7 +955,10 @@ function catchUp(e) {
   if (moved && S.screen === 'start') { newPrices(); reprice(); draw(); } else if (moved && ['menu', 'order', 'pay'].includes(S.screen)) menuChanged();
   staff.sent();
 }
-addEventListener('storage', (e) => { if (/^mendowa-pos-/.test(e.key || 'mendowa-pos-')) catchUp(e); });
+addEventListener('storage', (e) => {
+  if (!away && !knowsBranch()) location.reload(); // it was taken off this device in another tab
+  else if (e.key === null || e.key.startsWith(HERE)) catchUp(e);
+});
 document.addEventListener('visibilitychange', () => { if (!document.hidden) catchUp(); });
 
 // ---- the kiosk page has no staff button. Staff hold the shop's sign for two seconds, then key in their code. ----

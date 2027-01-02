@@ -7,6 +7,7 @@ import { WAYS, cleanPay, missing, promptPayId } from './payment.js';
 import { savePay } from './store.js';
 import { isMobile } from './member.js';
 import { link, checkLink, findMember, waiting } from './link.js';
+import { BRANCH } from './page.js';
 
 export function adminSide({ S, $, w, sound, toast, draw, redraw, onOff, askCode }) {
   let inside = false;
@@ -15,6 +16,7 @@ export function adminSide({ S, $, w, sound, toast, draw, redraw, onOff, askCode 
 
   const links = () => {
     const row = (name, what, state, crm) => `<div class="linkrow"><div><b>${name}</b><small>${state === 'yes' ? what : state === 'checking' ? w('linkWait2') : crm && link.pos !== 'yes' ? w('crmFirst') : w(`${crm ? 'crm' : 'link'}${state === 'no' ? 'No2' : 'Away2'}`)}</small></div><b class="${{ yes: 'good', away: 'bad' }[state] || 'hint'}">${w({ yes: 'linkYes', no: 'linkNo', away: 'linkAway', checking: 'linkWait' }[state])}</b></div>`;
+    if (BRANCH) return `<h3>${w('links')}</h3><p class="hint">${w('brNoLink')}</p>`;
     const left = waiting(S.orders).length;
     return `<h3>${w('links')}</h3>${row('Lumen POS', w('linkPos'), link.pos)}${row('CRM', w('linkCrm'), link.crm, true)}${S.pay.live && link.crm === 'no' ? `<p class="bad">${w('crmNoAsk')}</p>` : ''}${left && link.pos !== 'no' ? `<p class="hint">${w('queue')(left)}</p>` : ''}
       <div class="trynumber"><label class="field"><span>${w('tryNumber')}</span><input id="trynumber" value="${esc(tried.phone)}" placeholder="08" inputmode="numeric" autocomplete="off" maxlength="14"></label><button class="plain" data-do="tryNumber" ${tried.said === 'busy' ? 'disabled' : ''}>${w(tried.said === 'busy' ? 'linkWait' : 'tryGo')}</button><button class="plain" data-do="checkAgain">${w('checkAgain')}</button></div>
