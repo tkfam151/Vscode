@@ -586,6 +586,7 @@ export function create({ tryDemo = false } = {}) {
             teacherId: c.teacherId,
             mine: c.teacherId === me.id || (db.classTeachers || []).some((t) => t.classId === c.id && t.teacherId === me.id),
             archivedAt: c.archivedAt || null,
+            backdrop: c.backdrop || null,
           }))
           .sort((a, b) => Number(b.mine) - Number(a.mine));
       }
@@ -602,7 +603,7 @@ export function create({ tryDemo = false } = {}) {
           const c = db.classes.find((x) => x.id === e.classId);
           const t = db.users.find((u) => u.id === c.teacherId);
           const o = (db.orgs || []).find((x) => x.id === c.orgId);
-          return { id: c.id, name: c.name, teacherName: t?.displayName || '', workspaceId: e.id, meetLink: c.archivedAt ? null : c.meetLink || null, orgId: c.orgId || null, features: o?.features || {}, archivedAt: c.archivedAt || null, orgColor: o?.color || null, holidays: o?.calendar?.holidays || null };
+          return { id: c.id, name: c.name, teacherName: t?.displayName || '', workspaceId: e.id, meetLink: c.archivedAt ? null : c.meetLink || null, orgId: c.orgId || null, features: o?.features || {}, archivedAt: c.archivedAt || null, backdrop: c.backdrop || null, orgColor: o?.color || null, holidays: o?.calendar?.holidays || null };
         })
         .sort((a, b) => !!a.archivedAt - !!b.archivedAt);
     },
@@ -655,7 +656,7 @@ export function create({ tryDemo = false } = {}) {
       const name = (id) => db.users.find((u) => u.id === id)?.displayName || '';
       const coTeachers = (db.classTeachers || []).filter((t) => t.classId === c.id).map((t) => ({ id: t.teacherId, displayName: name(t.teacherId) }));
       return {
-        class: { id: c.id, name: c.name, joinCode: c.joinCode, joinOpen: c.joinOpen !== false, topics: c.topics || [], meetLink: c.meetLink || null, archivedAt: c.archivedAt || null, teacherId: c.teacherId, teacherName: name(c.teacherId), orgId: c.orgId || null, orgName: (db.orgs || []).find((o) => o.id === c.orgId)?.name || '', orgLogo: (db.orgs || []).find((o) => o.id === c.orgId)?.logo || null, orgColor: (db.orgs || []).find((o) => o.id === c.orgId)?.color || null, orgPrint: (db.orgs || []).find((o) => o.id === c.orgId)?.print || {}, features: (db.orgs || []).find((o) => o.id === c.orgId)?.features || {}, coTeachers },
+        class: { id: c.id, name: c.name, joinCode: c.joinCode, joinOpen: c.joinOpen !== false, topics: c.topics || [], meetLink: c.meetLink || null, backdrop: c.backdrop || null, archivedAt: c.archivedAt || null, teacherId: c.teacherId, teacherName: name(c.teacherId), orgId: c.orgId || null, orgName: (db.orgs || []).find((o) => o.id === c.orgId)?.name || '', orgLogo: (db.orgs || []).find((o) => o.id === c.orgId)?.logo || null, orgColor: (db.orgs || []).find((o) => o.id === c.orgId)?.color || null, orgPrint: (db.orgs || []).find((o) => o.id === c.orgId)?.print || {}, features: (db.orgs || []).find((o) => o.id === c.orgId)?.features || {}, coTeachers },
         students,
       };
     },
@@ -4735,6 +4736,14 @@ export function create({ tryDemo = false } = {}) {
       const v = String(link || '').trim();
       if (v && !/^https:\/\/[^\s<>"]{4,400}$/.test(v)) throw new Error('The link must start with https://');
       c.meetLink = v || null;
+      save(db);
+    },
+
+    async setClassBackdrop(classId, backdrop) {
+      const db = load();
+      const c = ownClass(db, classId);
+      if (backdrop && !/^[a-z]{2,20}$/.test(backdrop)) throw new Error('Pick one of the backdrops');
+      c.backdrop = backdrop || null;
       save(db);
     },
 

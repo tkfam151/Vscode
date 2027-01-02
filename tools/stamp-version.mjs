@@ -10,7 +10,7 @@ import path from 'node:path';
 
 const docs = path.resolve(new URL('../docs', import.meta.url).pathname);
 const jsFiles = fs.readdirSync(path.join(docs, 'js')).filter((f) => f.endsWith('.js')).sort();
-const hashed = [...jsFiles.map((f) => `js/${f}`), 'config.js', 'style.css', 'dashboard.css', 'logo.png', 'favicon.png'].filter((f) => fs.existsSync(path.join(docs, f)));
+const hashed = [...jsFiles.map((f) => `js/${f}`), 'config.js', 'style.css', 'dashboard.css', 'logo.png', 'favicon.png', ...(fs.existsSync(path.join(docs, 'backdrops')) ? fs.readdirSync(path.join(docs, 'backdrops')).sort().map((f) => `backdrops/${f}`) : [])].filter((f) => fs.existsSync(path.join(docs, f)));
 const hash = crypto.createHash('sha256');
 for (const f of hashed) hash.update(f).update(fs.readFileSync(path.join(docs, f)));
 const v = hash.digest('hex').slice(0, 10);
