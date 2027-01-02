@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { classColour, CLASS_COLOURS, monogram, greeting, callName, codeLines, daysUntil, dueChip, studentDue, teacherDue } from '../docs/js/home.js';
+import { classColour, CLASS_COLOURS, monogram, greeting, callName, codeLines, daysUntil, dueChip, studentDue, teacherDue, ICONS } from '../docs/js/home.js';
 import { contrast, hexToRgb } from '../docs/js/lab-kit.js';
 
 const now = new Date(2027, 0, 2, 15, 0).getTime(); // a Saturday afternoon
@@ -66,4 +66,14 @@ test('the new look is loaded by the main page only', () => {
   const using = fs.readdirSync(docs).filter((f) => f.endsWith('.html') && /href="dashboard\.css/.test(fs.readFileSync(new URL(f, docs), 'utf8')));
   assert.deepEqual(using, ['index.html']);
   assert.match(fs.readFileSync(new URL('index.html', docs), 'utf8'), /href="dashboard\.css\?v=[0-9a-f]{10}"/);
+});
+
+test('every picture used in the menu and on the cards exists', () => {
+  const src = fs.readFileSync(new URL('../docs/js/dashboard.js', import.meta.url), 'utf8') + fs.readFileSync(new URL('../docs/js/home.js', import.meta.url), 'utf8');
+  const used = new Set([...src.matchAll(/\b(?:icon|iconButton|sideLink|tool)\('(\w+)'/g)].map((m) => m[1]));
+  // the header's links and a teacher's tools are lists of [picture, name, …]
+  for (const m of src.matchAll(/\['(\w+)', (?:'[^']+'|owner \? '[^']+' : '[^']+'), \{ href/g)) used.add(m[1]);
+  assert.ok(used.size > 25, `only ${used.size} found`);
+  for (const name of used) assert.ok(ICONS[name], name);
+  for (const [name, d] of Object.entries(ICONS)) assert.match(d, /^M[\d\sa-zA-Z.-]+$/, name);
 });

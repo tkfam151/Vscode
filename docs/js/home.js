@@ -1,7 +1,7 @@
 // The look of the home page (the class cards students and teachers land on):
+// - a menu at the side with your classes and every tool; on a phone it opens from ☰
 // - each class gets a banner in its own colour, with a few "lines of code" drawn from its name
-// - what's due sits on the class it belongs to
-// - the page's tools are a row of small tiles
+// - what's due sits on the class it belongs to, with a row of icon buttons under it
 // The styles are in dashboard.css, which only index.html loads.
 
 import { h, kindIcon, dueFor } from './assignments.js';
@@ -69,18 +69,132 @@ function codeArt(name) {
   return svg;
 }
 
-/** The coloured top of a class card. href makes the whole banner open the class. */
-export const classBanner = ({ name, sub, href, title }) =>
+// ---- icons: ClassCode's own simple line drawings, on a 24 by 24 grid ----
+export const ICONS = {
+  menu: 'M4 7h16M4 12h16M4 17h16',
+  close: 'M6 6l12 12M18 6L6 18',
+  home: 'M4 11.5L12 5l8 6.5M6.5 10v9h11v-9M10 19v-5h4v5',
+  todo: 'M4 7l1.5 1.5L8 6M4 13l1.5 1.5L8 12M4 19l1.5 1.5L8 18M12 7.5h8M12 13.5h8M12 19.5h8',
+  calendar: 'M5 6.5h14v13H5zM5 10.5h14M9 4v4M15 4v4',
+  plan: 'M5 6.5h14v13H5zM5 10.5h14M9 4v4M15 4v4M9 15l2 2 4-4',
+  inbox: 'M5 5h14v14H5zM5 14h4l1.5 2h3L15 14h4M12 7.5v4M10 9.8l2 2 2-2',
+  compare: 'M6 19v-7M12 19V5M18 19v-10M4 19h16',
+  labs: 'M9.5 4h5M10.5 4v5.5L5.5 18a1.5 1.5 0 0 0 1.3 2h10.4a1.5 1.5 0 0 0 1.3-2l-5-8.5V4M8 15h8',
+  review: 'M5 12a7 7 0 0 1 12-5l2 2M19 5v4h-4M19 12a7 7 0 0 1-12 5l-2-2M5 19v-4h4',
+  puzzle: 'M5 8h4a2 2 0 1 1 4 0h4v4a2 2 0 1 1 0 4v4H5z',
+  typing: 'M3.5 7h17v10h-17zM7 10.5h.01M10.3 10.5h.01M13.7 10.5h.01M17 10.5h.01M8 14h8',
+  errors: 'M6 4.5h11a1 1 0 0 1 1 1V19a1 1 0 0 1-1 1H6zM9 4.5V20M12 9h3M12 12.5h3',
+  portfolio: 'M4 7a1 1 0 0 1 1-1h4.5l2 2.5H19a1 1 0 0 1 1 1V18a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1z',
+  people: 'M9 11.5a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM3.5 19c.4-3 2.6-4.5 5.5-4.5s5.1 1.5 5.5 4.5M15.5 5.9a3 3 0 0 1 0 5.2M17 14.9c2 .5 3.2 1.9 3.5 4.1',
+  school: 'M4 20V10l8-5 8 5v10M4 20h16M10 20v-5h4v5M9 11.5h.01M15 11.5h.01',
+  bingo: 'M5 5h14v14H5zM5 9.7h14M5 14.3h14M9.7 5v14M14.3 5v14',
+  party: 'M12 14.5a4.7 4.7 0 1 0 0-9.4 4.7 4.7 0 0 0 0 9.4zM12 14.5l-1 1.8h2zM12 16.3c-1.5 1.5 1.5 2.2 0 4',
+  setup: 'M5 7h8M17 7h2M5 12h2M11 12h8M5 17h8M17 17h2M15 5v4M9 10v4M15 15v4',
+  safety: 'M12 4l7 2.5v5c0 4.2-2.8 7-7 8.5-4.2-1.5-7-4.3-7-8.5v-5zM9 12l2.2 2.2L15.2 10',
+  lock: 'M6.5 11h11v8.5h-11zM9 11V8a3 3 0 0 1 6 0v3M12 14.5v2',
+  remote: 'M8 3.5h8v17H8zM11 17.5h2',
+  learner: 'M3.5 9.5L12 6l8.5 3.5L12 13zM7 11.3V16c2.5 2 7.5 2 10 0v-4.7M20.5 9.5V15',
+  settings: 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM12 4v2.5M12 17.5V20M4 12h2.5M17.5 12H20M6.3 6.3l1.8 1.8M15.9 15.9l1.8 1.8M17.7 6.3l-1.8 1.8M8.1 15.9l-1.8 1.8',
+  signout: 'M13 5H6v14h7M10 12h10M17 9l3 3-3 3',
+  code: 'M9 8l-4 4 4 4M15 8l4 4-4 4',
+  work: 'M7 5.5h10V20H7zM10 4h4v3h-4zM10 11h4M10 14.5h4',
+  stream: 'M5 6h14v10h-7l-4 3.5V16H5z',
+  more: 'M12 6h.01M12 12h.01M12 18h.01',
+  marks: 'M4.5 19.5h15M7 15.5l1-3.5 7.5-7.5 2.5 2.5-7.5 7.5z',
+};
+export function icon(name) {
+  const svg = document.createElementNS(NS, 'svg');
+  for (const [k, v] of Object.entries({ viewBox: '0 0 24 24', class: `ic ic-${name}`, 'aria-hidden': 'true' })) svg.setAttribute(k, v);
+  const path = document.createElementNS(NS, 'path');
+  path.setAttribute('d', ICONS[name]);
+  svg.append(path);
+  return svg;
+}
+
+/** The coloured top of a class card. href makes the name (and the banner around it) open the class. */
+export const classBanner = ({ name, sub, href, title, initials }) =>
   h(
     'div',
     { class: 'cl-banner' },
     codeArt(name),
-    h('span', { class: 'st-mono', 'aria-hidden': 'true' }, monogram(name)),
     h('div', { class: 'cl-name' }, h('h3', {}, href ? h('a', { href, title }, name) : name), h('p', { class: 'small' }, sub)),
+    h('span', { class: 'cl-who', 'aria-hidden': 'true' }, monogram(initials || name)),
   );
 
-/** One tool in the row at the top: a small picture with its name under it. */
-export const toolTile = (icon, label, attrs) => h('a', { class: 'tool-tile', ...attrs }, h('span', { class: 'tool-i', 'aria-hidden': 'true' }, icon), h('span', { class: 'tool-t' }, label));
+/** A round button that shows only a picture; its name is there for screen readers and on hover. */
+export const iconButton = (name, label, attrs = {}) => h('a', { class: 'icon-btn', title: label, ...attrs }, icon(name), h('span', { class: 'sr-only' }, label));
+
+// ---- the menu at the side ----
+export const sideLink = (name, label, { tag = 'a', ...attrs } = {}) => h(tag, { class: 'side-link', ...(tag === 'button' && { type: 'button' }), ...attrs }, icon(name), h('span', { class: 'side-t' }, label));
+
+const sideClass = ({ name, sub, href, colour }) =>
+  h(
+    'a',
+    { class: 'side-link side-class', href, title: name, style: `--cls:${colour}` },
+    h('span', { class: 'side-mono', 'aria-hidden': 'true' }, monogram(name)),
+    h('span', { class: 'side-t' }, h('b', {}, name), sub && h('small', {}, sub)),
+  );
+
+const SMALL = 'classcode_side_small'; // remembers that someone made the menu narrow on this device
+const WIDE = '(min-width: 1001px)';
+/**
+ * The menu beside the classes, and its ☰ button for the header.
+ * On a laptop ☰ makes it narrow (pictures only); on a tablet or phone it slides over the page.
+ * groups: [{ title, links }]; classes go in with setClasses once they are loaded.
+ */
+export function sideMenu(groups) {
+  const mq = matchMedia(WIDE);
+  let small = false;
+  try {
+    small = localStorage.getItem(SMALL) === '1';
+  } catch {}
+  let open = false;
+  const group = (title, links) => h('div', { class: 'side-group', role: 'group', 'aria-label': title || 'Main' }, title && h('p', { class: 'side-title', 'aria-hidden': 'true' }, title), links);
+  const classes = h('div', { class: 'side-group', role: 'group', 'aria-label': 'My classes', hidden: true });
+  const shut = h('button', { type: 'button', class: 'side-x', 'aria-label': 'Close the menu', title: 'Close', onclick: () => close() }, icon('close'));
+  const nav = h('nav', { class: 'side', id: 'sideMenu', 'aria-label': 'Main' }, shut, group('', groups[0].links), classes, groups.slice(1).map((g) => group(g.title, g.links)));
+  const shade = h('div', { class: 'side-shade', onclick: () => close() });
+  const button = h('button', { type: 'button', class: 'btn side-btn', 'aria-controls': 'sideMenu', 'aria-label': 'Menu', title: 'Menu', onclick: () => toggle() }, icon('menu'));
+  const draw = () => {
+    nav.classList.toggle('small', small);
+    nav.classList.toggle('open', open);
+    button.setAttribute('aria-expanded', String(mq.matches ? !small : open));
+    // while it covers the page, the page behind can't be reached with Tab
+    for (const el of document.querySelectorAll('#app header.top, #app main, #app .site-foot')) el.inert = open;
+  };
+  const close = () => {
+    if (!open) return;
+    open = false;
+    draw();
+    button.focus();
+  };
+  const toggle = () => {
+    if (mq.matches) {
+      small = !small;
+      try {
+        localStorage.setItem(SMALL, small ? '1' : '');
+      } catch {}
+      return draw();
+    }
+    open = true;
+    draw();
+    shut.focus();
+  };
+  nav.addEventListener('click', (e) => e.target.closest('a') && close());
+  nav.addEventListener('keydown', (e) => e.key === 'Escape' && close());
+  const resized = () => {
+    if (!nav.isConnected) return mq.removeEventListener('change', resized);
+    open = false;
+    draw();
+  };
+  mq.addEventListener('change', resized);
+  draw();
+  const setClasses = (list) => {
+    classes.hidden = !list.length;
+    classes.replaceChildren(h('p', { class: 'side-title', 'aria-hidden': 'true' }, 'My classes'), ...list.map(sideClass));
+  };
+  return { nav, shade, button, setClasses };
+}
 
 const midnight = (t) => {
   const d = new Date(t);
@@ -130,9 +244,9 @@ export function fillStudentDue(box, c, work) {
   if (!work || !featureOn(c.features, 'assignments') || !featureOn(c.features, 'duesoon')) return;
   const due = studentDue(work);
   box.replaceChildren(
-    due.length
-      ? h('ul', { class: 'cl-due' }, due.slice(0, SHOW).map((x) => dueRow(x, `#/assignment/${x.a.id}`)), due.length > SHOW && h('li', {}, h('a', { class: 'cl-due-more', href: `#/work/${c.id}` }, `${due.length - SHOW} more to hand in`)))
-      : h('p', { class: 'cl-clear small' }, 'Nothing due'),
+    ...(due.length
+      ? [h('p', { class: 'cl-due-h small' }, 'To hand in'), h('ul', { class: 'cl-due' }, due.slice(0, SHOW).map((x) => dueRow(x, `#/assignment/${x.a.id}`)), due.length > SHOW && h('li', {}, h('a', { class: 'cl-due-more', href: `#/work/${c.id}` }, `${due.length - SHOW} more to hand in`)))]
+      : [h('p', { class: 'cl-clear small' }, 'Nothing due')]),
   );
 }
 
@@ -141,7 +255,7 @@ export function fillTeacherDue(box, c, work) {
   if (!work || !featureOn(c.features, 'assignments')) return;
   const { next, toMark } = teacherDue(work);
   box.replaceChildren(
-    next.length ? h('ul', { class: 'cl-due' }, next.slice(0, SHOW).map((x) => dueRow(x, `#/grades/${c.id}?a=${x.a.id}`))) : h('p', { class: 'cl-clear small' }, 'Nothing due soon'),
+    ...(next.length ? [h('p', { class: 'cl-due-h small' }, 'Due next'), h('ul', { class: 'cl-due' }, next.slice(0, SHOW).map((x) => dueRow(x, `#/grades/${c.id}?a=${x.a.id}`)))] : [h('p', { class: 'cl-clear small' }, 'Nothing due soon')]),
     ...(toMark ? [h('a', { class: 'cl-mark', href: `#/grades/${c.id}` }, `${toMark} to mark`)] : []),
   );
 }

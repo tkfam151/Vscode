@@ -54,10 +54,13 @@ const visible = (el) => {
   return r.width > 0 && r.height > 0 && !el.closest('[hidden]');
 };
 
+// the first one on the screen: some links are both in the side menu and on the page
+const find = (sel) => [...document.querySelectorAll(sel)].find(visible) || null;
+
 /** Runs the tour `id` with `steps` (only the first time, unless force). */
 export function startTour(id, steps = TOURS[id], { force = false } = {}) {
   if (!steps || (!force && seen(id)) || document.querySelector('.tour-card')) return;
-  const list = steps.filter((s) => !s.sel || visible(document.querySelector(s.sel)));
+  const list = steps.filter((s) => !s.sel || find(s.sel));
   if (list.length < 2) return;
   let i = 0;
   const shade = document.createElement('div');
