@@ -4,7 +4,7 @@
 // is pretend (payment.js). The menu, the tickets and the settings stay on this device (store.js); a ticket goes to the
 // printer staff picked, and orders go to Lumen POS once that is linked (link.js).
 import { KAEDAMA, TODAY, tabOf, dishesAt, MAX_QTY, itemById, nameOf, unitPrice, choices, startLine, priced, friends, dishesOf, MAX_FRIENDS, cartCount, cartTotal, addLine, changeQty, lineKey, usable, gone, roomFor, sell, nextNumber, ticketLines, baht, esc } from './menu.js';
-import { tile, names, holdSigns, ICONS } from './art.js';
+import { tile, names, picture, holdSigns, ICONS } from './art.js';
 import { sheetHtml, legendHtml, plainDish } from './dish.js';
 import { MAX, allergyBar, allergyFront, allergyKey, allergySide, askedHtml, clashHtml, clashes, cleanAllergy, cleanAnswers, forOrder, hits, holdNames, tidy, writeHtml } from './asks.js';
 import { asksPlace, cleanSpot, clock, placeHtml, placeKey, placeOf } from './place.js';
@@ -12,7 +12,7 @@ import { isLow, printed } from './paper.js';
 import { ranOut, swapHtml } from './swap.js';
 import { pictureShow } from './show.js';
 import { prepare, signSvg } from './signs.js';
-import { helloShow, mascotHtml, watchMood } from './mascot.js';
+import { helloShow, mascotHtml, masterHtml, watchMood } from './mascot.js';
 import { walletSide, offLines } from './wallet.js';
 import { kidsHtml, forKids, groupBar, payHow } from './friends.js';
 import { piecesHtml, printTicket, findUsb, used, TICKET_CSS } from './print.js';
@@ -177,7 +177,7 @@ function drawFront(fresh) {
   const was = front.querySelector('.tiles')?.scrollTop || 0;
   front.className = `front ${{ start: 'f-start', member: 'f-member', allergy: 'f-allergy', pay: 'f-pay', ticket: 'f-ticket' }[S.screen] || 'f-menu'}${fresh ? ' fresh' : ''}`;
   const master = S.screen === 'start' && front.querySelector(':scope > .mascot'); // still waving while the words change
-  if (S.screen === 'start') front.innerHTML = `<span class="kanji" lang="ja" aria-hidden="true">麺</span>${mascotHtml()}<h1>${both('hello')}</h1><p class="tap">${both('start')}</p>${happy()}`;
+  if (S.screen === 'start') front.innerHTML = `${mascotHtml()}<h1>${both('hello')}</h1><p class="tap">${both('start')}</p>${happy()}`;
   else if (S.screen === 'member') front.innerHTML = memberFront({ S, t, both, tryOne: tryNumber() });
   else if (S.screen === 'allergy') front.innerHTML = allergyFront({ S, t, both, who: whoNow() });
   else if (S.screen === 'pay') front.innerHTML = payHtml({ S, t, both, total: wallet.bill().due });
@@ -185,7 +185,7 @@ function drawFront(fresh) {
   else if (S.kids && forKids(S.shop).length) { front.innerHTML = allergyBar({ a: cantEat(), t, lang: S.lang }) + kidsHtml({ S, t, both, a: cantEat() }); front.classList.add('f-kids'); lamps(); } else {
     if (!shown().some((c) => c.id === S.cat)) S.cat = shown()[0]?.id;
     const items = tabOf(S.shop, S.cat, S.cat === shown()[0]?.id);
-    front.innerHTML = `<nav class="cats${shown().length + (forKids(S.shop).length ? 1 : 0) > 4 ? ' lots' : ''}">${shown().map((c) => `<button data-do="cat" data-v="${c.id}" aria-current="${c.id === S.cat}">${names(c, S.lang)}</button>`).join('')}${forKids(S.shop).length ? `<button class="kidstab" data-do="kids">${both('kidsTab')}</button>` : ''}</nav>${allergyBar({ a: cantEat(), t, lang: S.lang }) || legendHtml(items, S.lang, t)}
+    front.innerHTML = `<nav class="cats${shown().length + (forKids(S.shop).length ? 1 : 0) > 4 ? ' lots' : ''}">${shown().map((c) => `<button data-do="cat" data-v="${c.id}" aria-current="${c.id === S.cat}">${tabPicture(dishesAt(S.shop, c.id))}<span>${names(c, S.lang)}</span></button>`).join('')}${forKids(S.shop).length ? `<button class="kidstab" data-do="kids">${tabPicture(forKids(S.shop))}<span>${both('kidsTab')}</span></button>` : ''}</nav>${allergyBar({ a: cantEat(), t, lang: S.lang }) || legendHtml(items, S.lang, t)}
       <div class="tiles n${Math.min(items.length, 7)}">${items.map((i) => `<button class="tile" data-do="${gone(S.shop, i) ? 'soldOut' : 'dish'}" data-v="${i.id}"${gone(S.shop, i) ? ' data-out' : ''}>${tile(i, S.lang)}${i.has.length ? `<span class="signs">${holdSigns(i.has, S.lang)}</span>` : ''}${gone(S.shop, i) ? `<em class="gone">${both('soldout')}</em>` : hits(S.shop, startLine(S.shop, i), cantEat()).length ? `<em class="gone cant-it">${esc(t('contains')(holdNames(hits(S.shop, startLine(S.shop, i), cantEat()), S.lang)))}</em>` : i.left !== null && i.left <= FEW ? `<em class="gone few">${t('fewLeft')(i.left)}</em>` : i.deal ? `<em class="gone few">−${i.deal.percent}% ${t('until')(i.deal.to)}</em>` : i.id === TODAY ? `<em class="gone few today">${both('todays')}</em>` : i.star ? `<em class="pick">${both('star')}</em>` : ''}<span class="lamp num" hidden></span></button>`).join('')}</div>`;
     front.querySelector('.tiles').scrollTop = was;
     lamps();
@@ -193,6 +193,8 @@ function drawFront(fresh) {
   if (master && S.screen === 'start') front.querySelector(':scope > .mascot')?.replaceWith(master);
 }
 
+/** A dish type's round picture: its first dish that isn't sold out. */
+const tabPicture = (list) => `<i class="dot">${picture(list.find((i) => !gone(S.shop, i)) || list[0])}</i>`;
 /** How many of each dish are in the order, on its tile. */
 function lamps() {
   for (const el of document.querySelectorAll('.tile[data-do="dish"]')) {
@@ -204,7 +206,7 @@ function lamps() {
   }
 }
 
-const LOGO = `<div class="logo"><img src="logo.png" alt="Mendowa, the flow of craft" width="414" height="420"></div>`;
+const LOGO = `<div class="logo"><img src="logo-light.png" alt="Mendowa, the flow of craft" width="414" height="420"></div>`;
 const brand = () => `<div class="brand">${S.member && S.screen !== 'member' ? '' : '<img src="mark-light.png" alt="" width="292" height="292">'}<button class="where" data-do="swap" aria-label="${t(S.mode)}. ${t('change')}">${ICONS[S.mode === 'dine_in' ? 'eat' : 'bag']}<span lang="ja">${T.ja[S.mode]}</span>${S.lang === 'ja' ? '' : `<small>${t(S.mode)}</small>`}</button>${S.member && S.screen !== 'member' ? `<button class="where" data-do="member" aria-label="${t('isMember')}. ${t('change')}">${ICONS.star}<small class="num">•••${S.member.slice(6)}</small></button>` : ''}${['menu', 'order', 'pay'].includes(S.screen) ? allergyKey({ a: cantEat(), t, lang: S.lang, locked: !!S.bills || !!S.card }) : ''}</div>`;
 const modeKey = (m, icon) => `<button class="way-in" data-do="mode" data-v="${m}">${ICONS[icon]}<span>${both(m)}</span></button>`;
 /** More noodles, straight from the first screen, once staff have given it a price. */
@@ -235,9 +237,9 @@ function drawSide() {
         const key = esc(lineKey(l));
         const name = esc(nameOf(i, S.lang));
         const more = esc(choices(S.shop, l, S.lang));
-        return `${S.group && l.who !== all[n - 1]?.who ? `<li class="whose">${t('friend')(l.who || 1)}</li>` : ''}<li>${names(i, S.lang)}${more ? `<small class="with">${more}</small>` : ''}${askedHtml({ menu: S.shop, line: l, a: cantEat(S.bills?.who || (S.group ? l.who || 1 : 1)), t, lang: S.lang })}${paying || S.bills ? '' : `<button class="edit" data-do="edit" data-v="${key}" aria-label="${t('edit')}: ${name}">${ICONS.pen}${t('edit')}</button>`}<span class="cost num">${baht(l.qty * unitPrice(S.shop, l))}</span>
+        return `${S.group && l.who !== all[n - 1]?.who ? `<li class="whose">${t('friend')(l.who || 1)}</li>` : ''}<li><i class="thumb">${picture(i)}</i>${names(i, S.lang)}${more ? `<small class="with">${more}</small>` : ''}${askedHtml({ menu: S.shop, line: l, a: cantEat(S.bills?.who || (S.group ? l.who || 1 : 1)), t, lang: S.lang })}${paying || S.bills ? '' : `<button class="edit" data-do="edit" data-v="${key}" aria-label="${t('edit')}: ${name}">${ICONS.pen}${t('edit')}</button>`}<span class="cost num">${baht(l.qty * unitPrice(S.shop, l))}</span>
           <div class="many" ${S.slot || ['wait', 'change'].includes(S.card) ? 'inert' : ''}><button data-do="qty" data-by="-1" data-v="${key}" aria-label="${t('less')}: ${name}">−</button><output class="num">${l.qty}</output><button data-do="qty" data-by="1" data-v="${key}" aria-label="${t('plus')}: ${name}" ${roomFor(S.shop, S.cart, l) <= 0 ? 'disabled' : ''}>+</button></div></li>`;
-      }).join('')}</ul>${count ? '' : `<p class="empty">${t('empty')}</p>`}
+      }).join('')}</ul>${count ? '' : `<div class="empty">${masterHtml()}<p>${t('empty')}</p></div>`}
       <div class="sums">${waiting()}<div class="besides">${wallet.shown() && !S.slot && !S.card ? `<button class="usecoupon" data-do="wallet">${ICONS.coupon}<span>${t('couponTitle')}</span></button>` : ''}${count && !S.bills && !S.slot && !S.card ? `<button class="usecoupon addnote" data-do="write" data-v="order">${ICONS.pen}<span>${S.note ? `“${esc(S.note)}”` : t('comment')}</span></button>${placeKey({ S, t })}` : ''}</div>${offLines({ b, w: wallet.get(), t, locked: !!S.slot })}<p><span>${both('bought')}</span><b class="lit num">${sum}</b></p>${coins ? `<p><span>${both('inserted')}</span><b class="lit num" id="slot">${baht(S.cash)}</b></p><p><span>${both(short ? 'left' : 'change2')}</span><b class="lit num">${baht(Math.abs(total - S.cash))}</b></p>` : ''}</div>
       <div class="keys">${paying && S.card ? cardKeys() : `<button class="grey" data-do="${paying ? 'back' : 'restart'}" ${count && !(paying && S.bills?.first) ? '' : 'disabled'}>${both(paying ? 'back' : 'restart')}</button>${S.screen === 'menu' || S.bills ? '' : `<button class="grey more" data-do="more">${both('more')}</button>`}<button class="issue" data-do="${paying ? (S.way === 'card' && total ? 'charge' : 'paid') : 'topay'}" ${count && !short ? '' : 'disabled'}>${both(paying ? (total ? { cash: 'get', card: 'byCard' }[S.way] || 'didpay' : 'get') : 'topay')}</button>`}</div>`;
     side.querySelector('.lines').scrollTop = was;
