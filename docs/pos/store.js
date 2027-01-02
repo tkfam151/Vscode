@@ -96,10 +96,10 @@ export const saveOpening = (x) => put(local, 'opening', x);
 export const loadVisit = () => get(session, 'visit') || {};
 export const saveVisit = (v) => put(session, 'visit', v);
 
-// ---- the codes: four digits for the staff side, and four others for the admin's payment set-up. Both are chosen on
-// this device and only a scrambled form is kept. They are locks on this screen, not accounts: four digits keep a
-// customer's or a colleague's fingers out, not someone who can take the device away and open its storage.
-// `which` is '' for the staff code and 'admin' for the admin's. ----
+// ---- the codes: four digits each, chosen on this device, and only a scrambled form is kept. They are locks on this
+// screen, not accounts: four digits keep a customer's or a colleague's fingers out, not someone who can take the device
+// away and open its storage. `which` is '' for the staff code that everyone shares, 'admin' for the Payment tab and
+// 'boss' for the Admin tab. Each member of staff can have a code of their own as well (further down). ----
 export const isCode = (typed) => /^\d{4}$/.test(typed);
 // staff codes used to be words; one kept from then still opens the staff side once, to choose four digits
 export const cleanCode = (typed) => String(typed ?? '').normalize('NFKC').toLowerCase().trim().replace(/\s+/g, ' ').slice(0, 40);
@@ -118,7 +118,7 @@ export async function setCode(code, which = '') {
   return put(local, place(which), { salt, hash: await hashCode(code, salt), four: isCode(code), wrong: 0, until: 0 });
 }
 export const clearCode = (which = '') => put(local, place(which), null);
-export const codeWait = (which = '') => Math.min(WAIT, Math.max(0, (get(local, place(which))?.until || 0) - Date.now()));
+export const codeWait = (which = '') => Math.min(WAIT, Math.max(0, (get(local, place(which))?.until || 0) - Date.now(), which ? 0 : crew().until - Date.now()));
 export async function checkCode(code, which = '') {
   const p = get(local, place(which));
   if (!p?.hash || codeWait(which) > 0) return false;
@@ -127,3 +127,77 @@ export async function checkCode(code, which = '') {
   put(local, place(which), { ...p, wrong: wrong >= TRIES ? 0 : wrong, until: wrong >= TRIES ? Date.now() + WAIT : 0 });
   return ok;
 }
+
+/** The Admin tab opens with this until the admin picks a code of their own there. It opens nothing else. */
+export const STARTER = '9999';
+
+// ---- each member of staff with a code of their own (team.js). Two people may have the same four digits: then a star
+// and a number after them say who it is, like 4 digits, *, 2. ----
+const crew = () => { const t = get(local, 'team'); return { salt: '', wrong: 0, until: 0, ...t, people: Array.isArray(t?.people) ? t.people : [] }; };
+/** Who there is, without their codes. `shares`: someone else has the same digits, so the star is needed. */
+export const loadTeam = () => { const { people } = crew(); return people.map(({ id, name, star, hash }) => ({ id, name, star, shares: people.some((x) => x.id !== id && x.hash === hash) })); };
+/** Can a member of staff key in something that opens a stopped screen? */
+export const hasKeys = () => crew().people.length > 0 || hasCode() === 'four';
+/** Adds someone, or gives them a new name or a new code. Returns everyone who shares their digits, themselves included. null when it couldn't be kept. */
+export async function putPerson({ id, name, code }) {
+  const t = crew();
+  t.salt ||= hex(crypto.getRandomValues(new Uint8Array(16)));
+  const was = t.people.find((x) => x.id === id);
+  const hash = code ? await hashCode(code, t.salt) : was?.hash;
+  if (!hash) return null;
+  const same = t.people.filter((x) => x.hash === hash && x.id !== id);
+  const free = () => { let n = 1; while (same.some((x) => x.star === n)) n += 1; return n; };
+  for (const x of same) if (!x.star) { x.star = -1; x.star = free(); } // the one who had it first gets the first number
+  const me = { id, name, hash, star: !same.length ? 0 : was?.hash === hash && was.star && !same.some((x) => x.star === was.star) ? was.star : free() };
+  t.people = was ? t.people.map((x) => (x.id === id ? me : x)) : [...t.people, me];
+  if (!put(local, 'team', t)) return null;
+  return same.length ? [...same, me].map((x) => ({ id: x.id, name: x.name, star: x.star })) : [];
+}
+export const dropPerson = (id) => { const t = crew(); return put(local, 'team', { ...t, people: t.people.filter((x) => x.id !== id) }); };
+/** Staff key in a code: { id, name } for a person, { id: '' } for the shared code, 'who' when two people have it and the star is missing, or null. */
+export async function checkStaff(code, star = 0) {
+  if (codeWait() > 0) return null;
+  const t = crew();
+  const hash = t.people.length ? await hashCode(code, t.salt) : '';
+  const some = t.people.filter((x) => x.hash === hash);
+  if (some.length > 1 && !star) return 'who'; // not a wrong try
+  const one = some.find((x) => (star ? x.star === star : true));
+  const count = (wrong) => put(local, 'team', { ...crew(), wrong: wrong >= TRIES ? 0 : wrong, until: wrong >= TRIES ? Date.now() + WAIT : 0 });
+  if (one) { if (t.wrong) count(0); return { id: one.id, name: one.name }; }
+  if (!star && hasCode() === 'four') return (await checkCode(code)) ? { id: '' } : null;
+  count((t.wrong || 0) + 1);
+  return null;
+}
+/** Is a new code in use already, for something else here? 'used' · 'wait' after many questions, so nobody finds a code out this way · ''. `which` is as above, or 'person'. */
+export async function taken(code, which) {
+  if (code === STARTER) return 'used';
+  const asked = (get(local, 'asked') || []).filter((at) => Date.now() - at < 600000);
+  if (asked.length >= 20) return 'wait';
+  put(local, 'asked', [...asked, Date.now()]);
+  for (const w of ['', 'admin', 'boss']) {
+    const p = w === which ? null : get(local, place(w));
+    if (p?.hash && (await hashCode(code, p.salt)) === p.hash) return 'used';
+  }
+  const t = crew();
+  if (which === 'person' || !t.people.length) return ''; // two people may share one
+  const hash = await hashCode(code, t.salt);
+  return t.people.some((x) => x.hash === hash) ? 'used' : '';
+}
+/** Who came when a customer asked, or when the full screen was closed: the last 30, for the Admin tab. */
+export const loadCalls = () => (get(local, 'calls') || []).filter((x) => x && Number.isFinite(x.at));
+export const saveCall = (x) => put(local, 'calls', [x, ...loadCalls()].slice(0, 30));
+
+// ---- deleting what was made while testing (team.js). Only from this device: Lumen POS keeps what it got. ----
+export const orderId = (o) => o.key || `${o.day} ${o.n}`;
+/** The orders that stay. Their numbers are never given out again today, and the day's sums follow. */
+export function dropOrders(orders, ids) {
+  const today = new Date().toDateString();
+  const out = orders.filter((o) => ids.includes(orderId(o)));
+  const n = Math.max(0, ...out.filter((o) => o.day === today).map((o) => o.n));
+  if (n) saveTaken(today, Math.max(n, lastTaken(today)));
+  const rest = orders.filter((o) => !out.includes(o));
+  saveOrders(rest);
+  if (!rest.some((o) => o.day === today)) dropDays([dayKey(new Date())]);
+  return rest;
+}
+export const dropDays = (keys) => put(local, 'days', Object.fromEntries(Object.entries(loadDays()).filter(([k]) => !keys.includes(k))));

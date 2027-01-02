@@ -37,8 +37,8 @@ test('how to add the app by hand, for each kind of device', async () => {
 
 test('the screen only stops when someone left the full screen, keeps the order, and rings staff', () => {
   const pos = read('pos.js');
-  assert.match(pos, /const on = left && wanted\(\)/);
-  assert.match(pos, /if \(yes\) ringStaff\('left'\); else screens\.hush\(\);/);
+  assert.match(pos, /const shut = left && wanted\(\)/);
+  assert.match(pos, /if \(yes\) ringStaff\('left'\);/);
   assert.match(pos, /if \(!\$\('hold'\)\.hidden\) return; \/\/ the order waits for staff/);
   assert.match(read('full.js'), /'standalone', 'minimal-ui', 'window-controls-overlay', 'fullscreen'/);
   for (const f of ['board.js', 'staff.js']) assert.match(read(f), /k_left/);

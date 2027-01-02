@@ -17,7 +17,7 @@ import { walletSide, offLines } from './wallet.js';
 import { kidsHtml, forKids, groupBar, payHow } from './friends.js';
 import { piecesHtml, printTicket, findUsb, used, TICKET_CSS } from './print.js';
 import { starAnswer } from './printers.js';
-import { loadMenu, saveMenu, loadSettings, saveSettings, loadPay, orderKey, loadOrders, saveOrders, loadVisit, saveVisit, takeSent, saveAnswer, hasCode, lastTaken, saveTaken, lastDrawing, saveDrawing, loadDesk, saveDesk, loadDays } from './store.js';
+import { loadMenu, saveMenu, loadSettings, saveSettings, loadPay, orderKey, loadOrders, saveOrders, loadVisit, saveVisit, takeSent, saveAnswer, hasCode, lastTaken, saveTaken, lastDrawing, saveDrawing, hasKeys, saveCall, loadDesk, saveDesk, loadDays } from './store.js';
 import { pickDrawing } from './colour.js';
 import { T, LANGS, staffWords } from './words.js';
 import { play } from './sound.js';
@@ -88,7 +88,7 @@ const reprice = () => { S.shop = priced(S.menu, new Date(S.since)); prepare(S.me
 reprice();
 S.cart = usable(S.shop, visit.cart);
 S.group = Math.min(MAX_FRIENDS, Math.max(Number(visit.group) || 0, S.cart.some((l) => l.who) ? Math.max(...S.cart.map((l) => l.who || 1)) : 0));
-const keep = () => saveVisit({ left, lang: S.lang, mode: S.mode, cart: S.cart, member: S.member, since: S.since, group: S.group, allergy: S.allergy, note: S.note, spot: S.spot });
+const keep = () => saveVisit({ left, locked: locked?.at || 0, lang: S.lang, mode: S.mode, cart: S.cart, member: S.member, since: S.since, group: S.group, allergy: S.allergy, note: S.note, spot: S.spot });
 /** Whose dishes are being added or paid now, and what they can't eat. */
 const whoNow = () => (S.bills ? S.bills.who : S.group ? S.who : 1);
 const cantEat = (who = whoNow()) => S.allergy[who];
@@ -133,19 +133,55 @@ addEventListener('popstate', (e) => {
 // Only leaving does that. A page that just opened, or loaded again, fills the screen with the next tap. ----
 let typing = false; // a keyboard over the code box can end full screen by itself: that isn't a customer leaving
 let left = visit.left === true; // someone closed the full screen, and staff haven't opened it again
+const UNDO = 15; // seconds to take back a tap on "Call our staff"
+const AGAIN = 180; // staff are rung again after this long
+/** A customer called: the screen waits for a member of staff and their code. { at, rung, coming }. Kept when the page is loaded again. */
+let locked = Number(visit.locked) > Date.now() - 6 * 3600000 && hasKeys() ? { at: Number(visit.locked), rung: 0 } : null;
 const wanted = () => PAGE !== 'staff' && S.set.full && canFull() && !fromHome() && !isFull();
 function leftIt(yes) {
   if (left === yes) return;
   left = yes;
+  leftAt = Date.now();
   keep();
-  if (yes) ringStaff('left'); else screens.hush();
+  if (yes) ringStaff('left'); else if (!locked) screens.hush();
 }
+let leftAt = Date.now();
 function hold() {
-  const on = left && wanted() && !['staff', 'ticket'].includes(S.screen);
+  const shut = left && wanted() && !['staff', 'ticket'].includes(S.screen);
+  const on = (locked && S.screen !== 'staff') || shut;
+  const held = !$('hold').hidden;
   $('hold').hidden = !on;
   $('machine').inert = on;
+  $('bar').inert = on;
+  if (!on) { $('hold').innerHTML = ''; return; }
   const n = cartCount(S.cart);
-  $('hold').innerHTML = on ? `<div>${ICONS.shut}<h1>${both('hold')}</h1><p>${both('hold2')}</p>${n ? `<p class="kept">${ICONS.eat}<span><b class="num">×${n}</b> ${t('kept')}</span></p>` : ''}<button data-do="staff">${ICONS.staff}<span>${both('staff')}</span></button></div>` : '';
+  const undo = locked ? UNDO - Math.floor((Date.now() - locked.at) / 1000) : 0;
+  const [head, more] = locked ? (locked.coming ? ['coming', 'called2'] : ['called', 'called2']) : ['hold', 'hold2'];
+  $('hold').innerHTML = `<div><i class="sign ${locked && !locked.coming ? 'ringing' : ''}">${ICONS[locked ? 'bell' : 'shut']}</i><h1>${both(head)}</h1><p>${both(more)}</p>${S.screen === 'ticket' && S.ticket ? `<p class="kept">${ICONS.ticket}<span>${t('number')} <b class="num">${String(S.ticket.n).padStart(3, '0')}</b></span></p>` : n ? `<p class="kept">${ICONS.eat}<span><b class="num">×${n}</b> ${t('kept')}</span></p>` : ''}
+    ${undo > 0 ? `<button class="oops" data-do="oops">${t('oops')} <b class="num" id="undo">${undo}</b></button>` : ''}<button class="unlock" data-do="unlock">${ICONS.staff}<span>${both('staff')}</span><i class="four" aria-hidden="true">••••</i></button></div>`;
+  if (!held) $('hold').querySelector('button').focus({ preventScroll: true });
+}
+/** Once a second while the screen waits: the time to take it back runs out, and staff are rung again. */
+function onHold() {
+  if ($('hold').hidden) return;
+  if (!locked) return void (Date.now() - leftAt > AGAIN * 1000 && (leftAt = Date.now(), ringStaff('left')));
+  const undo = UNDO - Math.floor((Date.now() - locked.at) / 1000);
+  if ($('undo')) { if (undo > 0) $('undo').textContent = undo; else hold(); }
+  if (Date.now() - (locked.rung || locked.at) > AGAIN * 1000) { Object.assign(locked, { rung: Date.now(), coming: false }); ringStaff('call'); hold(); }
+}
+/** Staff came and keyed in a code: the customer goes on where they were. */
+function freed(who) {
+  const why = locked ? 'call' : 'left';
+  saveCall({ at: locked ? locked.at : leftAt, done: Date.now(), why, who: who?.name || '' });
+  locked = null;
+  left = false;
+  keep();
+  screens.hush();
+  if (wanted()) goFull().then(hold); // the browser may say no so long after the tap: then the next tap fills the screen
+  hold();
+  awake();
+  sound('ready');
+  if (who?.name) toast(`✓ ${who.name}`);
 }
 onFull(() => {
   if (!isFull() && $('sheet').open && ($('sheet').classList.contains('code') || document.activeElement?.matches('#words, #dishnote')) && $('hold').hidden) typing = true;
@@ -368,6 +404,7 @@ function countDown() {
   let n = NEXT;
   const tick = () => {
     if (S.screen !== 'ticket') return clearInterval(leaving);
+    if (!$('hold').hidden) return; // staff are on their way: the number stays
     const el = $('next');
     if (el) el.textContent = S.bills?.rest.length ? '' : t('next')(n);
     if (n-- <= 0) DO.again();
@@ -543,6 +580,7 @@ const slideshow = pictureShow({ box: $('reel'), S, both });
 for (const ev of ['pointerdown', 'keydown', 'input', 'scroll', 'touchmove']) addEventListener(ev, awake, { passive: true });
 setInterval(() => {
   quiet += 1;
+  onHold();
   if (PAGE === 'staff') { if (S.staff && quiet > 1800) go('start'); return; }
   const covered = $('sheet').open || $('ask').open || !$('hold').hidden;
   waving.again();
@@ -629,7 +667,7 @@ if (!away) setInterval(() => wallet.sweep(S.slot?.key || ''), 30000);
 
 // ---- the kitchen's screen and the order-ready one (screens.js) ----
 const desk = deskMachine({ S, link, days: loadDays, run: (...a) => staff.run(...a) });
-const screens = away ? { here: () => [], refresh() {}, fresh() {}, ring: () => false, hush() {} } : machineRoom({ S, desk, quiet: PAGE === 'staff', saveOrders, saveSettings, low: () => isLow(S.set.roll), changed: () => staff.sent(), coming: () => { sound('ready'); toast(t('coming')); if ($('ask').classList.contains('called')) $('ask').close(); } });
+const screens = away ? { here: () => [], refresh() {}, fresh() {}, ring: () => false, hush() {} } : machineRoom({ S, desk, quiet: PAGE === 'staff', saveOrders, saveSettings, low: () => isLow(S.set.roll), changed: () => staff.sent(), coming: () => { sound('ready'); toast(t('coming')); if (locked) { locked.coming = true; hold(); } if ($('ask').classList.contains('called')) $('ask').close(); } });
 let called = 0;
 /** Rings the kitchen screen and the staff page; without one this device rings itself. `why`: 'call' a customer asked · 'left' the full screen was closed. */
 function ringStaff(why) {
@@ -638,9 +676,14 @@ function ringStaff(why) {
   const heard = screens.ring(why);
   for (let i = 0; i < (heard ? 1 : 4); i++) setTimeout(() => play('call', true), i * 1800);
 }
-/** A customer asks for staff. */
+/** A customer asks for staff: the screen waits for them, with the order as it is. Without any staff code there would be no way back, so then it only says so. */
 function callStaff() {
   ringStaff('call');
+  if (hasKeys()) {
+    locked = { at: Date.now(), rung: 0 };
+    keep();
+    return hold();
+  }
   $('ask').innerHTML = `${ICONS.bell}<h2>${both('called')}</h2><p>${t('called2')}</p><button class="issue" data-do="here">${both('close')}</button>`;
   $('ask').classList.remove('clashes');
   $('ask').classList.add('called');
@@ -649,7 +692,7 @@ function callStaff() {
 
 // ---- the staff side ----
 let remote = null; // on a staff page of its own: the ticket machine it looks after (desk.js)
-const staff = staffSide({ S, page: PAGE, away: !!away, remote: () => remote, $, sound, toast, paper, go, send, screens, lowPaper, onVoid: () => wallet.sweep(S.slot?.key || ''), redraw: () => draw(), onMenu: () => menuChanged() });
+const staff = staffSide({ S, page: PAGE, away: !!away, remote: () => remote, $, sound, toast, paper, go, send, screens, lowPaper, onVoid: () => wallet.sweep(S.slot?.key || ''), onFree: () => { locked = null; left = false; keep(); }, redraw: () => draw(), onMenu: () => menuChanged() });
 onOffer(() => { if (S.screen === 'staff') staff.draw(); });
 if (away) remote = await deskStaff({ code: away, S, changed: () => { if (S.staff) draw(); }, failed: (word) => { sound('no'); toast(staffWords(staff.lang())[word]); }, called: (call) => staff.called(call) });
 function lock() { S.staff = false; staff.close(); }
@@ -660,6 +703,9 @@ const lineOf = (el) => (el.dataset.at ? S.dish.line.picks[Number(el.dataset.at)]
 const DO = {
   ...wallet.DO,
   call: callStaff,
+  unlock: () => { typing = false; if (hasKeys()) staff.unlock(freed); else staff.open(); }, // no code was ever set: then one is chosen first
+  /** Tapped by mistake. */
+  oops: () => { if (!locked || Date.now() - locked.at > UNDO * 1000) return hold(); locked = null; called = 0; keep(); screens.hush(); hold(); sound('tap'); },
   wake: () => { slideshow.stop(); waving.play(); sound('tap'); },
   here: () => $('ask').close(),
   restart: () => { if ($('ask').open) $('ask').close(); newCustomer(); },
@@ -675,6 +721,7 @@ const DO = {
   },
   swap: () => { S.mode = S.mode === 'dine_in' ? 'takeout' : 'dine_in'; keep(); drawSide(); sound('tap'); },
   member: () => go('member'),
+  star: () => { if ($('sheet').open) staff.DO.codeStar(); },
   digit: (v) => { if ($('sheet').open) return $('sheet').classList.contains('wallet') ? wallet.DO.pinDigit(v) : staff.DO.codeDigit(v); if (S.look === 'busy' || S.typed.length > 9) return; S.typed += v; S.look = ''; draw(); sound('tap'); },
   erase: (v) => { if ($('sheet').open) return $('sheet').classList.contains('wallet') ? wallet.DO.pinErase() : staff.DO.codeErase(); if (S.look === 'busy') return; S.typed = v === 'all' ? '' : S.typed.slice(0, -1); S.look = ''; draw(); sound('tap'); },
   lookup: lookUp,
@@ -889,6 +936,7 @@ history.replaceState({ screen: first }, '', location.pathname);
 show(first);
 if (PAGE === 'staff') staff.open(); // the code first, always
 if (left) { if (wanted()) ringStaff('left'); else leftIt(false); }
+if (locked) ringStaff('call');
 if (!away) { checkLink(); document.body.classList.toggle('lowpaper', isLow(S.set.roll)); }
 // asked again while the page stays open: a link that comes later switches the member question on by itself
 if (!away) setInterval(() => { if (!document.hidden && Date.now() - link.at > (link.crm === 'yes' ? 600000 : 60000)) checkLink(true).then(() => staff.sent()); }, 15000);
