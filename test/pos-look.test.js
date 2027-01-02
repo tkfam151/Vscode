@@ -11,7 +11,7 @@ const read = (f) => fs.readFileSync(at(f), 'utf8');
 const css = read('pos.css') + read('board.css');
 
 test('every picture the styles and the page name is there, and small', () => {
-  const used = new Set([...css.matchAll(/url\(([\w./-]+)\)/g)].map(([, f]) => f).concat('mark-light.png'));
+  const used = new Set([...css.matchAll(/url\(([\w./-]+)\)/g)].map(([, f]) => f).concat('logo-mark.png'));
   assert.ok(used.has('flow.svg'));
   for (const f of used) assert.ok(fs.statSync(at(f)).size < 60000, f);
   assert.ok(MOODS.some((m) => masterHtml().includes(`mascot/${m}.webp`)));
