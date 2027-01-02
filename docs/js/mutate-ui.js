@@ -135,7 +135,7 @@ export function testMyTestsPanel({ getFiles, runFiles, goTo, onClose }) {
         return;
       }
       const sites = sampleSites(mutationSites(code), 15);
-      if (!sites.length) return void (head.textContent = `✅ Your tests pass. ${path} has nothing to change for a bug test (no comparisons, sums or numbers).`);
+      if (!sites.length) return void (head.textContent = `Your tests pass. ${path} has nothing to change for a bug test (no comparisons, sums or numbers).`);
       bar.hidden = false;
       const missed = [];
       for (let i = 0; i < sites.length; i++) {

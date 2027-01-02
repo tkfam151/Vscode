@@ -94,7 +94,7 @@ export function lab() {
     }
     const req = formRequest({ method, action: form.getAttribute('action') || '/submit', pairs: got.pairs });
     out.replaceChildren(
-      h('h4', {}, '📨 What the server gets'),
+      h('h4', {}, 'What the server gets'),
       got.pairs.length ? h('table', { class: 'grid-table small' }, h('tr', {}, h('th', {}, 'name'), h('th', {}, 'value')), got.pairs.map(([n, v]) => h('tr', {}, h('td', { class: 'mono' }, n), h('td', { class: 'mono' }, v === '' ? '(empty)' : v)))) : h('p', { class: 'error small' }, 'Nothing! Only boxes with a name="…" are sent.'),
       got.unnamed.length ? h('p', { class: 'small error' }, `⚠️ Not sent because they have no name: ${got.unnamed.join(', ')}.`) : '',
       h('p', { class: 'small muted' }, method === 'GET' ? 'GET puts the fields in the address, so they show in the address bar and history. Fine for a search, not for a password.' : 'POST puts the fields in the body of the request, so they are not in the address.'),
@@ -122,7 +122,7 @@ export function lab() {
     panel('🧾 Build a form',
       h('p', { class: 'small muted' }, 'Write a form on the left, fill it in on the right, then press its button to see what the browser would send. Nothing really leaves the page.'),
       h('div', { class: 'row git-chips' }, Object.keys(SAMPLES).map((k) => h('button', { type: 'button', class: 'chip', onclick: () => ((ta.value = SAMPLES[k]), draw(), out.replaceChildren()) }, k))),
-      h('div', { class: 'tr-two' }, ta, h('div', {}, frame, h('button', { type: 'button', class: 'btn primary small', onclick: send }, '📨 Send the form'))),
+      h('div', { class: 'tr-two' }, ta, h('div', {}, frame, h('button', { type: 'button', class: 'btn primary small', onclick: send }, 'Send the form'))),
       out),
     panel('🎯 Goals', goals),
   );

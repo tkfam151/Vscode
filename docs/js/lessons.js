@@ -57,12 +57,12 @@ export function lessonsCard({ backend, classId }) {
               h(
                 'div',
                 { class: 'row spread' },
-                h('div', {}, h('strong', {}, `🪜 ${l.title}`), ' ', h('span', { class: 'muted small' }, `${l.steps.length} step${l.steps.length === 1 ? '' : 's'} · `), h('span', { class: l.published ? 'pill ok' : 'pill' }, l.published ? 'Students can see it' : 'Draft')),
+                h('div', {}, h('strong', {}, `${l.title}`), ' ', h('span', { class: 'muted small' }, `${l.steps.length} step${l.steps.length === 1 ? '' : 's'} · `), h('span', { class: l.published ? 'pill ok' : 'pill' }, l.published ? 'Students can see it' : 'Draft')),
                 h(
                   'div',
                   { class: 'row' },
-                  h('button', { class: 'btn small', type: 'button', onclick: showProg }, '📊 Progress'),
-                  h('a', { class: 'btn small', href: `#/lesson-edit/${classId}/${l.id}` }, '✎ Edit'),
+                  h('button', { class: 'btn small', type: 'button', onclick: showProg }, 'Progress'),
+                  h('a', { class: 'btn small', href: `#/lesson-edit/${classId}/${l.id}` }, 'Edit'),
                   h(
                     'button',
                     {
@@ -108,7 +108,7 @@ export function lessonsCard({ backend, classId }) {
   return h(
     'div',
     { class: 'card', 'data-feature': 'lessons' },
-    h('div', { class: 'row spread' }, h('h3', {}, '🪜 Step-by-step lessons'), h('a', { class: 'btn primary', href: `#/lesson-edit/${classId}/new` }, '+ New lesson')),
+    h('div', { class: 'row spread' }, h('h3', {}, 'Step-by-step lessons'), h('a', { class: 'btn primary', href: `#/lesson-edit/${classId}/new` }, '+ New lesson')),
     h('p', { class: 'muted' }, 'Students follow the steps in the Learn tab of their workspace. A step can give them starter code and check what their program prints before they move on.'),
     err,
     list,

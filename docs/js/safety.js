@@ -108,7 +108,7 @@ export function openReport({ backend, classId, kind = 'other', target = null, ex
   const card = h(
     'div',
     { class: 'card report-dialog', role: 'dialog', 'aria-label': title },
-    h('h3', {}, `🚩 ${title}`),
+    h('h3', {}, `${title}`),
     h('p', { class: 'muted small' }, 'Only your teachers and the school\'s admins see this. Nobody else is told who sent it.'),
     excerpt ? h('blockquote', { class: 'report-excerpt' }, excerpt.slice(0, 300)) : '',
     reason,
@@ -235,7 +235,7 @@ export function safetyReportsView({ backend, page, classId = null, orgId = null,
   if (!pickOrg) load();
   return page(
     h('p', {}, h('a', { href: classId ? `#/class/${classId}` : '#/' }, classId ? '← Back to the class' : '← All classes')),
-    h('h2', {}, heading || '🚩 Safety reports'),
+    h('h2', {}, heading || 'Safety reports'),
     h('p', { class: 'muted' }, 'Things students reported privately, and messages the word filter cleaned up. Deal with each one, then note what you did.'),
     h('div', { class: 'row' }, orgPick, h('label', { class: 'inline small' }, openOnly, 'Only show ones still waiting')),
     list,
@@ -292,11 +292,11 @@ export function safetySettingsCard({ backend, org }) {
   return h(
     'div',
     { class: 'card safety-settings' },
-    h('h3', {}, '🛡 Safety'),
-    h('h4', {}, '🧹 Word filter'),
+    h('h3', {}, 'Safety'),
+    h('h4', {}, 'Word filter'),
     h('p', { class: 'muted small' }, 'Rude words in English and Thai are hidden as **** in help requests, peer feedback, hackathon projects and names, and the teacher is told. Add your own words here. (Switch: Word filter.)'),
     words,
-    h('h4', {}, '🌙 Quiet hours'),
+    h('h4', {}, 'Quiet hours'),
     h('p', { class: 'muted small' }, "Students can't use their workspace at these times (teachers still can). Good for bedtime and weekends. (Switch: Quiet hours.)"),
     h('label', { class: 'inline' }, on, 'Use quiet hours'),
     h('div', { class: 'row' }, h('label', { class: 'inline small' }, 'From ', from), h('label', { class: 'inline small' }, 'until ', to), tz),

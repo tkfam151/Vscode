@@ -121,7 +121,7 @@ export function guideWidget() {
     send: async (text) => answer(text, { signedIn: false }),
     footer: h('p', { class: 'muted small ai-note' }, 'Never type your password here. For anything else, ask your teacher.'),
   });
-  panel.append(h('div', { class: 'guide-head' }, h('strong', {}, '💬 ClassCode help'), h('button', { class: 'icon', title: 'Close', onclick: () => (panel.hidden = true) }, '✕')), chat.el);
+  panel.append(h('div', { class: 'guide-head' }, h('strong', {}, 'ClassCode help'), h('button', { class: 'icon', title: 'Close', onclick: () => (panel.hidden = true) }, '✕')), chat.el);
   const btn = h(
     'button',
     {
@@ -240,7 +240,7 @@ export function helpRequestsCard({ backend, classId, channel, workspaceUrl }) {
   const el = h(
     'div',
     { class: 'card help-card' },
-    h('div', { class: 'row spread' }, h('h3', {}, '🙋 Help requests ', count), h('label', { class: 'inline small' }, showSolved, ' Show solved')),
+    h('div', { class: 'row spread' }, h('h3', {}, 'Help requests ', count), h('label', { class: 'inline small' }, showSolved, ' Show solved')),
     err,
     list,
   );

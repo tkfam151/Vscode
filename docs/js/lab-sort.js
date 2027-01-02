@@ -185,7 +185,7 @@ function player({ search }) {
   const stop = () => {
     clearInterval(timer);
     timer = null;
-    playBtn.textContent = '▶ Play';
+    playBtn.textContent = 'Play';
   };
   const playBtn = h('button', {
     class: 'btn',
@@ -193,14 +193,14 @@ function player({ search }) {
     onclick: () => {
       if (timer) return stop();
       if (at >= frames.length - 1) at = 0;
-      playBtn.textContent = '⏸ Pause';
+      playBtn.textContent = 'Pause';
       timer = setInterval(() => (bars.isConnected ? step(1) : stop()), 700);
     },
-  }, '▶ Play');
+  }, 'Play');
   reset(true);
   return panel(
     search ? '🔍 Searching' : '📶 Sorting',
-    h('div', { class: 'row' }, sel, sizeSel, search && h('label', { class: 'inline' }, 'Look for ', tIn), h('button', { class: 'btn small', type: 'button', onclick: () => ((custom.value = ''), search && (tIn.value = ''), reset(true)) }, '🎲 New list')),
+    h('div', { class: 'row' }, sel, sizeSel, search && h('label', { class: 'inline' }, 'Look for ', tIn), h('button', { class: 'btn small', type: 'button', onclick: () => ((custom.value = ''), search && (tIn.value = ''), reset(true)) }, 'New list')),
     h('div', { class: 'row' }, custom, h('button', { class: 'btn small', type: 'button', onclick: () => reset(true) }, 'Use my list')),
     h('label', { class: 'inline' }, guessBox, ' 🤔 Guess mode: answer each step before it happens'),
     bars,

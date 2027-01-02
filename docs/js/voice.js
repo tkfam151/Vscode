@@ -64,7 +64,7 @@ export function voiceRecorder({ backend, a, studentId }) {
     box.replaceChildren(
       h('span', { class: 'voice-live' }, '● Recording'),
       h('span', { class: 'small', role: 'timer' }, '0:00'),
-      h('button', { type: 'button', class: 'btn small primary', onclick: () => rec.state === 'recording' && rec.stop() }, '■ Stop'),
+      h('button', { type: 'button', class: 'btn small primary', onclick: () => rec.state === 'recording' && rec.stop() }, 'Stop'),
     );
     const clock = box.querySelector('[role=timer]');
     timer = setInterval(() => {
@@ -97,7 +97,7 @@ export function voicePlayer({ backend, a }) {
   const box = h('div', {});
   backend
     .voiceFeedback(a.id)
-    .then((v) => v && box.replaceChildren(h('div', { class: 'card voice-box' }, h('strong', {}, '🔊 Your teacher’s spoken feedback'), h('audio', { controls: true, src: v.audio }), h('span', { class: 'muted small' }, fmt(v.seconds)))))
+    .then((v) => v && box.replaceChildren(h('div', { class: 'card voice-box' }, h('strong', {}, 'Your teacher’s spoken feedback'), h('audio', { controls: true, src: v.audio }), h('span', { class: 'muted small' }, fmt(v.seconds)))))
     .catch(() => {});
   return box;
 }

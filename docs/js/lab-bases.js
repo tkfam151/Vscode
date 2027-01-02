@@ -167,11 +167,11 @@ function drill() {
       if (left <= 0) {
         clearInterval(t);
         const b = best('bases_drill', score);
-        box.replaceChildren(h('h3', {}, `⏱ Time! ${score} right`), h('p', {}, `Your best on this device: ${b}`), h('button', { class: 'btn primary', type: 'button', onclick: start }, 'Again'));
+        box.replaceChildren(h('h3', {}, `Time! ${score} right`), h('p', {}, `Your best on this device: ${b}`), h('button', { class: 'btn primary', type: 'button', onclick: start }, 'Again'));
       }
     }, 1000);
   };
-  box.replaceChildren(h('p', { class: 'muted' }, `60 seconds: as many as you can. Your best: ${best('bases_drill')}`), h('button', { class: 'btn primary', type: 'button', onclick: start }, '▶ Start'));
+  box.replaceChildren(h('p', { class: 'muted' }, `60 seconds: as many as you can. Your best: ${best('bases_drill')}`), h('button', { class: 'btn primary', type: 'button', onclick: start }, 'Start'));
   return panel('⏱ Drill', h('div', { class: 'chip-row' }, kinds), box);
 }
 

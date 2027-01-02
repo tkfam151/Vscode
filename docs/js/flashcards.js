@@ -52,7 +52,7 @@ export function flashcardsView({ backend, page, classId, me }) {
   const teacher = me.role !== 'student';
   const err = errorBox();
   const body = h('div', {}, h('p', { class: 'muted' }, 'Loading…'));
-  const view = page(h('p', {}, h('a', { href: teacher ? `#/class/${classId}` : '#' }, teacher ? '← Back to the class' : '← My classes')), h('h2', {}, '🃏 Flashcards'), err, body);
+  const view = page(h('p', {}, h('a', { href: teacher ? `#/class/${classId}` : '#' }, teacher ? '← Back to the class' : '← My classes')), h('h2', {}, 'Flashcards'), err, body);
   let sets = [];
   const load = async () => {
     sets = await backend.flashSets(classId);
@@ -74,9 +74,9 @@ export function flashcardsView({ backend, page, classId, me }) {
                 ? h(
                     'div',
                     { class: 'row' },
-                    h('button', { type: 'button', class: 'btn small', onclick: () => edit(s) }, '✎ Edit'),
-                    h('button', { type: 'button', class: 'btn small', onclick: () => progress(s) }, '📊 Progress'),
-                    h('button', { type: 'button', class: 'btn small', onclick: () => study(s, true) }, '👀 Try it'),
+                    h('button', { type: 'button', class: 'btn small', onclick: () => edit(s) }, 'Edit'),
+                    h('button', { type: 'button', class: 'btn small', onclick: () => progress(s) }, 'Progress'),
+                    h('button', { type: 'button', class: 'btn small', onclick: () => study(s, true) }, 'Try it'),
                     h(
                       'button',
                       {
@@ -97,7 +97,7 @@ export function flashcardsView({ backend, page, classId, me }) {
                     h('span', { class: 'muted small' }, `${learnt(s, s.mine || {})} of ${s.cards.length} learnt · ${due} to review today`),
                     h('span', { class: 'spacer' }),
                     h('button', { type: 'button', class: 'btn primary small', onclick: () => study(s) }, due ? `Study (${due})` : 'Study again'),
-                    h('button', { type: 'button', class: 'btn small', onclick: () => match(s) }, `⏱ Match game${s.mine?.best ? ` · best ${s.mine.best}s` : ''}`),
+                    h('button', { type: 'button', class: 'btn small', onclick: () => match(s) }, `Match game${s.mine?.best ? ` · best ${s.mine.best}s` : ''}`),
                   ),
             );
           })
@@ -135,7 +135,7 @@ export function flashcardsView({ backend, page, classId, me }) {
         h('label', {}, 'Title', title),
         h('label', {}, 'Cards ', count, text),
         h('p', { class: 'muted small' }, 'Separate the front and back with a dash ( - ), a colon, an equals sign or a tab. You can paste two columns from a spreadsheet.'),
-        h('div', { class: 'row' }, h('span', { class: 'small muted' }, 'Add cards from:'), h('button', { type: 'button', class: 'btn small', onclick: () => addFrom(text, 'words', upd) }, '📖 Coding words'), h('button', { type: 'button', class: 'btn small', onclick: () => addFrom(text, 'quiz', upd) }, '📝 Quiz questions')),
+        h('div', { class: 'row' }, h('span', { class: 'small muted' }, 'Add cards from:'), h('button', { type: 'button', class: 'btn small', onclick: () => addFrom(text, 'words', upd) }, 'Coding words'), h('button', { type: 'button', class: 'btn small', onclick: () => addFrom(text, 'quiz', upd) }, 'Quiz questions')),
         h('label', { class: 'inline' }, pub, ' Students can see it'),
         h('div', { class: 'row' }, save, h('button', { type: 'button', class: 'btn', onclick: list }, 'Cancel')),
       ),
@@ -181,7 +181,7 @@ export function flashcardsView({ backend, page, classId, me }) {
       h(
         'div',
         { class: 'card' },
-        h('h3', {}, `📊 ${s.title}`),
+        h('h3', {}, `${s.title}`),
         h('p', { class: 'muted small' }, 'Learnt = the card is in box 4 or 5 (answered right several times, days apart).'),
         h('table', {}, h('thead', {}, h('tr', {}, h('th', {}, 'Student'), h('th', {}, 'Learnt'), h('th', {}, 'Seen'), h('th', {}, 'Best match time'))), h('tbody', {}, rows.map((r) => h('tr', {}, h('td', {}, r.name), h('td', {}, `${r.learnt} / ${s.cards.length}`), h('td', {}, String(r.seen)), h('td', {}, r.best ? `${r.best}s` : '—'))))),
       ),
@@ -205,7 +205,7 @@ export function flashcardsView({ backend, page, classId, me }) {
       if (!c) {
         saveP();
         s.mine = p;
-        return body.replaceChildren(h('div', { class: 'card flash-done' }, h('h3', {}, '🎉 Done for now'), h('p', {}, `${learnt(s, p)} of ${s.cards.length} cards learnt. Cards you knew come back in a few days.`), h('div', { class: 'row' }, h('button', { type: 'button', class: 'btn primary', onclick: list }, 'Back to the sets'), !teacher && h('button', { type: 'button', class: 'btn', onclick: () => match(s) }, '⏱ Match game'))));
+        return body.replaceChildren(h('div', { class: 'card flash-done' }, h('h3', {}, 'Done for now'), h('p', {}, `${learnt(s, p)} of ${s.cards.length} cards learnt. Cards you knew come back in a few days.`), h('div', { class: 'row' }, h('button', { type: 'button', class: 'btn primary', onclick: list }, 'Back to the sets'), !teacher && h('button', { type: 'button', class: 'btn', onclick: () => match(s) }, 'Match game'))));
       }
       card.replaceChildren(h('span', { class: 'flash-side muted small' }, flipped ? 'Back' : 'Front'), h('span', { class: 'flash-text' }, flipped ? c.back : c.front), sayBtn(flipped ? c.back : c.front));
       card.classList.toggle('flipped', flipped);
@@ -213,9 +213,9 @@ export function flashcardsView({ backend, page, classId, me }) {
       btns.replaceChildren(
         ...(flipped
           ? [
-              h('button', { type: 'button', class: 'btn', onclick: () => rate(0) }, '😕 Again'),
-              h('button', { type: 'button', class: 'btn primary', onclick: () => rate(1) }, '🙂 Good'),
-              h('button', { type: 'button', class: 'btn', onclick: () => rate(2) }, '😎 Easy'),
+              h('button', { type: 'button', class: 'btn', onclick: () => rate(0) }, 'Again'),
+              h('button', { type: 'button', class: 'btn primary', onclick: () => rate(1) }, 'Good'),
+              h('button', { type: 'button', class: 'btn', onclick: () => rate(2) }, 'Easy'),
             ]
           : [h('button', { type: 'button', class: 'btn primary', onclick: flip }, 'Show the back')]),
       );
@@ -300,9 +300,9 @@ export function flashcardsView({ backend, page, classId, me }) {
         s.mine = p;
         await backend.flashSaveProgress(s.id, p).catch((e) => showError(err, e));
       }
-      body.replaceChildren(h('div', { class: 'card flash-done' }, h('h3', {}, `⏱ ${secs}s`), h('p', {}, best && !teacher ? '🏆 Your best time!' : `Your best: ${p.best}s`), h('p', { class: 'muted small' }, 'Each wrong pair adds 1 second.'), h('div', { class: 'row' }, h('button', { type: 'button', class: 'btn primary', onclick: () => match(s) }, 'Play again'), h('button', { type: 'button', class: 'btn', onclick: list }, 'Back to the sets'))));
+      body.replaceChildren(h('div', { class: 'card flash-done' }, h('h3', {}, `${secs}s`), h('p', {}, best && !teacher ? '🏆 Your best time!' : `Your best: ${p.best}s`), h('p', { class: 'muted small' }, 'Each wrong pair adds 1 second.'), h('div', { class: 'row' }, h('button', { type: 'button', class: 'btn primary', onclick: () => match(s) }, 'Play again'), h('button', { type: 'button', class: 'btn', onclick: list }, 'Back to the sets'))));
     };
-    body.replaceChildren(h('p', {}, h('button', { type: 'button', class: 'btn small', onclick: list }, '← All sets')), h('div', { class: 'row spread' }, h('h3', {}, `⏱ Match: ${s.title}`), clock), h('p', { class: 'muted small' }, 'Click a word, then its partner. Wrong pairs add 1 second.'), grid);
+    body.replaceChildren(h('p', {}, h('button', { type: 'button', class: 'btn small', onclick: list }, '← All sets')), h('div', { class: 'row spread' }, h('h3', {}, `Match: ${s.title}`), clock), h('p', { class: 'muted small' }, 'Click a word, then its partner. Wrong pairs add 1 second.'), grid);
   }
 
   load().catch((e) => showError(err, e));

@@ -83,7 +83,7 @@ export function orgsView({ backend, page, onTheme }) {
       h(
         'div',
         { class: 'row spread' },
-        h('h3', {}, `${o.kind === 'cca' ? '🤖' : '🏫'} ${o.name}`),
+        h('h3', {}, o.name),
         h(
           'span',
           { class: 'row' },
@@ -106,7 +106,7 @@ export function orgsView({ backend, page, onTheme }) {
             },
             '✎ Edit',
           ),
-          h('a', { class: 'btn small', href: `#/school-settings/${o.id}` }, '⚙ Features'),
+          h('a', { class: 'btn small', href: `#/school-settings/${o.id}` }, 'Features'),
           h(
             'button',
             {
@@ -233,7 +233,7 @@ function remoteTestCard(backend) {
     }
   }
   box.append(
-    h('h3', {}, '🧪 Remote test codes'),
+    h('h3', {}, 'Remote test codes'),
     h('p', { class: 'muted small' }, 'Typing one of these on classcode.net/remote opens a pretend smartboard (Simple OS) instead of a real one, so people can try the remote without a board. TAP works for everyone; signed-in teachers, admins and owners can also touch anywhere. Remove a code to stop it working.'),
     listEl,
     h(
@@ -374,7 +374,7 @@ function letterheadCard({ backend, org }) {
   return h(
     'div',
     { class: 'card' },
-    h('h3', {}, '🖨 Letterhead for printing'),
+    h('h3', {}, 'Letterhead for printing'),
     h('p', { class: 'muted small' }, 'Printed certificates, reports and letters show the school logo, name and these details at the top, with the ClassCode logo.'),
     h(
       'div',
@@ -470,7 +470,7 @@ function logoCard({ backend, org }) {
   return h(
     'div',
     { class: 'card' },
-    h('h3', {}, '🏫 School logo'),
+    h('h3', {}, 'School logo'),
     h('p', { class: 'muted' }, `Shown next to the ClassCode logo on certificates and on ${org.name}'s own page. A logo on a clear or white background works best.`),
     preview,
     h('div', { class: 'row' }, pickBtn, removeBtn, status),

@@ -40,7 +40,7 @@ export function peerCard({ backend, classId }) {
                 'div',
                 { class: 'row' },
                 a.peerReview == null
-                  ? [h('label', { class: 'inline small' }, 'Each student reviews ', count), h('button', { class: 'btn small primary', type: 'button', onclick: () => act(() => backend.startPeerReview(a.id, Number(count.value) || 2)) }, '🤝 Start peer review')]
+                  ? [h('label', { class: 'inline small' }, 'Each student reviews ', count), h('button', { class: 'btn small primary', type: 'button', onclick: () => act(() => backend.startPeerReview(a.id, Number(count.value) || 2)) }, 'Start peer review')]
                   : [
                       h('a', { class: 'btn small', href: `#/peer-reviews/${classId}/${a.id}` }, 'See reviews'),
                       h('button', { class: 'btn small', type: 'button', onclick: () => act(() => backend.setPeerReviewOpen(a.id, !a.peerReview)) }, a.peerReview ? 'Close' : 'Reopen'),
@@ -55,7 +55,7 @@ export function peerCard({ backend, classId }) {
   return h(
     'div',
     { class: 'card', 'data-feature': 'peerreview' },
-    h('h3', {}, '🤝 Peer review'),
+    h('h3', {}, 'Peer review'),
     h('p', { class: 'muted' }, "Students who handed in get classmates' work to review, without names: something good, and one idea to make it better. You can read every review and hide any that isn't kind."),
     err,
     list,
@@ -65,11 +65,11 @@ export function peerCard({ backend, classId }) {
 /** Every review for one assignment, with names, for the teacher. */
 export function peerReviewsView({ backend, page, classId, assignmentId }) {
   const err = errorBox();
-  const title = h('h2', {}, '🤝 Peer reviews');
+  const title = h('h2', {}, 'Peer reviews');
   const body = h('div', {}, h('p', { class: 'muted' }, 'Loading…'));
   const load = async () => {
     const [rows, a] = await Promise.all([backend.peerReviewsFor(assignmentId), backend.getAssignment(assignmentId)]);
-    title.textContent = `🤝 ${a.title} · Peer reviews`;
+    title.textContent = `${a.title} · Peer reviews`;
     const done = rows.filter((r) => r.submittedAt);
     const byAuthor = new Map();
     for (const r of rows) byAuthor.set(r.author, [...(byAuthor.get(r.author) || []), r]);
@@ -86,7 +86,7 @@ export function peerReviewsView({ backend, page, classId, assignmentId }) {
                   'div',
                   { class: 'peer-review' + (r.hidden ? ' hidden-review' : '') },
                   h('div', { class: 'muted small' }, `From ${r.reviewer}${r.submittedAt ? ` · ${when(r.submittedAt)}` : ' · not written yet'}${r.hidden ? ' · hidden from the student' : ''}`),
-                  r.submittedAt && [h('p', {}, h('strong', {}, '👍 Good: '), r.good), h('p', {}, h('strong', {}, '💡 Idea: '), r.better)],
+                  r.submittedAt && [h('p', {}, h('strong', {}, 'Good: '), r.good), h('p', {}, h('strong', {}, 'Idea: '), r.better)],
                   r.submittedAt &&
                     h(
                       'button',
@@ -120,12 +120,12 @@ export function peerReviewsView({ backend, page, classId, assignmentId }) {
 /** The student's peer review page for one assignment. */
 export function studentPeerView({ backend, page, assignmentId }) {
   const err = errorBox();
-  const title = h('h2', {}, '🤝 Peer review');
+  const title = h('h2', {}, 'Peer review');
   const back = h('a', { href: '#' }, '← My classes');
   const body = h('div', {}, h('p', { class: 'muted' }, 'Loading…'));
   const load = async () => {
     const [a, r] = await Promise.all([backend.getAssignment(assignmentId), backend.myPeerReviews(assignmentId)]);
-    title.textContent = `🤝 ${a.title} · Peer review`;
+    title.textContent = `${a.title} · Peer review`;
     back.href = `#/assignment/${assignmentId}`;
     back.textContent = `← ${a.title}`;
     const parts = [];
@@ -160,8 +160,8 @@ export function studentPeerView({ backend, page, assignmentId }) {
                 }
               },
             },
-            h('label', {}, '👍 What is good about it?', good),
-            h('label', {}, '💡 One idea to make it better', better),
+            h('label', {}, 'What is good about it?', good),
+            h('label', {}, 'One idea to make it better', better),
             r.open && h('div', { class: 'row' }, h('button', { class: 'btn primary' }, rv.submittedAt ? 'Update review' : 'Send review'), msg),
             h('p', { class: 'muted small' }, 'Be kind and specific. Your classmate sees what you write but not your name; your teacher sees both.'),
           ),
@@ -173,7 +173,7 @@ export function studentPeerView({ backend, page, assignmentId }) {
         'div',
         { class: 'card' },
         h('h3', {}, 'What classmates said about your work'),
-        ...(r.aboutMe.length ? r.aboutMe.map((x) => h('div', { class: 'peer-review' }, h('p', {}, h('strong', {}, '👍 '), x.good), h('p', {}, h('strong', {}, '💡 '), x.better), x.id ? reportButton({ backend, classId: a.classId, kind: 'peer', target: x.id, excerpt: `${x.good}\n${x.better}` }) : '')) : [h('p', { class: 'muted small' }, 'Nothing yet.')]),
+        ...(r.aboutMe.length ? r.aboutMe.map((x) => h('div', { class: 'peer-review' }, h('p', {}, h('strong', {}, ''), x.good), h('p', {}, h('strong', {}, ''), x.better), x.id ? reportButton({ backend, classId: a.classId, kind: 'peer', target: x.id, excerpt: `${x.good}\n${x.better}` }) : '')) : [h('p', { class: 'muted small' }, 'Nothing yet.')]),
       ),
     );
     body.replaceChildren(...parts);

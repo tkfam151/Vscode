@@ -330,10 +330,10 @@ export function lab() {
           ['Bar chart', `bar([r["${d.cols[0]}"] for r in rows], [r["${d.cols.find((c, i) => d.rows.every((x) => num(x[i]) != null)) || d.cols[0]}"] for r in rows], "My chart")\n`],
           ['Filter rows', `for r in rows:\n    if r["${d.cols.find((c, i) => d.rows.every((x) => num(x[i]) != null)) || d.cols[0]}"] > 50:\n        print(r["${d.cols[0]}"])\n`],
         ];
-        return h('div', {}, h('div', { class: 'row' }, h('span', { class: 'small muted' }, 'Add: '), ideas.map(([t, c]) => h('button', { class: 'btn small', type: 'button', onclick: () => ((code.value = code.value.replace(/\n*$/, '\n\n') + c), code.focus()) }, t))), code, h('div', { class: 'row' }, h('button', { class: 'btn primary', type: 'button', onclick: go, title: 'Ctrl+Enter' }, '▶ Run'), h('span', { class: 'muted small' }, `Columns: ${d.cols.join(', ')}`)), out);
+        return h('div', {}, h('div', { class: 'row' }, h('span', { class: 'small muted' }, 'Add: '), ideas.map(([t, c]) => h('button', { class: 'btn small', type: 'button', onclick: () => ((code.value = code.value.replace(/\n*$/, '\n\n') + c), code.focus()) }, t))), code, h('div', { class: 'row' }, h('button', { class: 'btn primary', type: 'button', onclick: go, title: 'Ctrl+Enter' }, 'Run'), h('span', { class: 'muted small' }, `Columns: ${d.cols.join(', ')}`)), out);
       },
     ],
   ]);
   load();
-  return h('div', {}, panel('📄 Data', h('div', { class: 'row' }, pick, h('label', { class: 'btn small' }, '📂 Open a CSV file', file), h('button', { class: 'btn small', type: 'button', onclick: load }, '↻ Use this data')), csv, info), view, tabs);
+  return h('div', {}, panel('📄 Data', h('div', { class: 'row' }, pick, h('label', { class: 'btn small' }, 'Open a CSV file', file), h('button', { class: 'btn small', type: 'button', onclick: load }, '↻ Use this data')), csv, info), view, tabs);
 }

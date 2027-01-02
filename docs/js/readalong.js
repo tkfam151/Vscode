@@ -105,9 +105,9 @@ const whenLoaded = (frame, fn) => {
 export function readAlongBar({ box, words }) {
   const tip = h('p', { class: 'ra-tip small', hidden: true, 'aria-live': 'polite' });
   const rate = h('select', { class: 'ra-rate', 'aria-label': 'Reading speed', onchange: () => saveRate(Number(rate.value)) }, [[0.7, '🐢 Slow'], [0.95, 'Normal'], [1.2, '🐇 Fast']].map(([v, t]) => h('option', { value: v, selected: Number(settings().rate || 0.95) === v }, t)));
-  const playBtn = h('button', { type: 'button', class: 'btn small primary', onclick: () => (speechSynthesis.speaking && speechSynthesis.paused ? (speechSynthesis.resume(), sync()) : start(0)) }, '🔊 Read along');
-  const pauseBtn = h('button', { type: 'button', class: 'btn small', hidden: true, onclick: () => (speechSynthesis.pause(), sync()) }, '⏸ Pause');
-  const stopBtn = h('button', { type: 'button', class: 'btn small', hidden: true, onclick: () => stop() }, '■ Stop');
+  const playBtn = h('button', { type: 'button', class: 'btn small primary', onclick: () => (speechSynthesis.speaking && speechSynthesis.paused ? (speechSynthesis.resume(), sync()) : start(0)) }, 'Read along');
+  const pauseBtn = h('button', { type: 'button', class: 'btn small', hidden: true, onclick: () => (speechSynthesis.pause(), sync()) }, 'Pause');
+  const stopBtn = h('button', { type: 'button', class: 'btn small', hidden: true, onclick: () => stop() }, 'Stop');
   let spans = [];
   let now = null;
   let run = 0;
@@ -116,7 +116,7 @@ export function readAlongBar({ box, words }) {
     const on = speechSynthesis.speaking;
     pauseBtn.hidden = !on || speechSynthesis.paused;
     stopBtn.hidden = !on;
-    playBtn.textContent = on && speechSynthesis.paused ? '▶ Carry on' : '🔊 Read along';
+    playBtn.textContent = on && speechSynthesis.paused ? 'Carry on' : 'Read along';
   };
   const light = (s) => {
     now?.classList.remove('now');

@@ -76,7 +76,7 @@ export function hackathonCard({ backend, classId, channel }) {
       title,
       theme,
       h('div', { class: 'row wrap' }, h('label', {}, 'Starts', start), h('label', {}, 'How long', h('span', { class: 'row' }, mins, ' minutes'))),
-      h('button', { class: 'btn primary' }, '🏁 Set up the hackathon'),
+      h('button', { class: 'btn primary' }, 'Set up the hackathon'),
     );
   };
 
@@ -180,10 +180,10 @@ export function hackathonCard({ backend, classId, channel }) {
       h(
         'div',
         { class: 'row wrap' },
-        h('button', { class: 'btn small', type: 'button', onclick: async () => teamsBox.replaceChildren(await teamsEditor(x)) }, '👥 Teams'),
+        h('button', { class: 'btn small', type: 'button', onclick: async () => teamsBox.replaceChildren(await teamsEditor(x)) }, 'Teams'),
         x.stage === 'building' && h('button', { class: 'btn small', type: 'button', onclick: () => act(() => backend.updateHackathon(x.id, { endsAt: new Date(Math.max(Date.now(), new Date(x.endsAt).getTime()) + 10 * 60000).toISOString() })) }, '+10 minutes'),
-        x.stage === 'building' && h('button', { class: 'btn small primary', type: 'button', onclick: () => confirm('Stop building and open voting?') && act(() => backend.updateHackathon(x.id, { stage: 'voting', endsAt: new Date(Math.min(Date.now(), new Date(x.endsAt).getTime())).toISOString() })) }, '🗳 Start voting'),
-        x.stage === 'voting' && h('button', { class: 'btn small primary', type: 'button', onclick: () => act(() => backend.updateHackathon(x.id, { stage: 'results' })) }, `🏆 Show results (${x.votes} vote${x.votes === 1 ? '' : 's'})`),
+        x.stage === 'building' && h('button', { class: 'btn small primary', type: 'button', onclick: () => confirm('Stop building and open voting?') && act(() => backend.updateHackathon(x.id, { stage: 'voting', endsAt: new Date(Math.min(Date.now(), new Date(x.endsAt).getTime())).toISOString() })) }, 'Start voting'),
+        x.stage === 'voting' && h('button', { class: 'btn small primary', type: 'button', onclick: () => act(() => backend.updateHackathon(x.id, { stage: 'results' })) }, `Show results (${x.votes} vote${x.votes === 1 ? '' : 's'})`),
         x.stage !== 'building' && h('button', { class: 'btn small', type: 'button', onclick: () => act(() => backend.updateHackathon(x.id, { stage: 'building', endsAt: new Date(Math.max(Date.now(), new Date(x.endsAt).getTime()) + 15 * 60000).toISOString() })) }, '↩ Back to building'),
         h('a', { class: 'btn small', href: `#/hackathon/${classId}` }, 'Open the big screen view'),
         h('button', { class: 'btn small danger', type: 'button', onclick: () => confirm(`Delete "${x.title}" with its teams, projects and votes?`) && act(() => backend.deleteHackathon(x.id)) }, 'Delete'),
@@ -194,14 +194,14 @@ export function hackathonCard({ backend, classId, channel }) {
   };
   load().catch((e) => showError(err, e));
   const timer = setInterval(() => !document.hidden && !body.querySelector('.teams-edit, .hack-form') && load().catch(() => {}), 15000);
-  return { el: h('div', { class: 'card', 'data-feature': 'hackathon' }, h('h3', {}, '🏁 Hackathon'), err, body), stop: () => clearInterval(timer) };
+  return { el: h('div', { class: 'card', 'data-feature': 'hackathon' }, h('h3', {}, 'Hackathon'), err, body), stop: () => clearInterval(timer) };
 }
 
 // -------------------------------------------- the student (and big screen) view --
 
 export function hackathonView({ backend, page, classId, me }) {
   const err = errorBox();
-  const title = h('h2', {}, '🏁 Hackathon');
+  const title = h('h2', {}, 'Hackathon');
   const body = h('div', {}, h('p', { class: 'muted' }, 'Loading…'));
   const staff = me.role !== 'student';
   let editing = false;
@@ -209,7 +209,7 @@ export function hackathonView({ backend, page, classId, me }) {
     if (editing) return;
     const x = await backend.currentHackathon(classId);
     if (!x) return body.replaceChildren(h('p', { class: 'muted' }, 'No hackathon in this class right now.'));
-    title.textContent = `🏁 ${x.title}`;
+    title.textContent = `${x.title}`;
     const mine = x.teams.find((t) => t.id === x.myTeam);
     const parts = [h('div', { class: 'card hack-head' }, h('div', { class: 'row spread' }, h('span', { class: 'pill' }, STAGE[x.stage]), clock(x)), x.theme.trim() ? noteFrame(x.theme) : '')];
 

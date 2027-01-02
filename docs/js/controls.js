@@ -28,7 +28,7 @@ export function classControlsCard({ backend, classId, channel }) {
   const timerBtn = h('button', { class: 'btn' });
   const timerShow = h('span', { class: 'timer-pill', hidden: true });
   const objective = h('input', { placeholder: 'Today we will… e.g. "use a for loop to repeat code"', maxlength: 300, 'aria-label': "Today's learning objective" });
-  const objBtn = h('button', { class: 'btn', type: 'button', onclick: () => set({ objective: objective.value.trim() }) }, '🎯 Show');
+  const objBtn = h('button', { class: 'btn', type: 'button', onclick: () => set({ objective: objective.value.trim() }) }, 'Show');
   let tick = null;
 
   const set = async (changes) => {
@@ -53,15 +53,15 @@ export function classControlsCard({ backend, classId, channel }) {
   };
 
   function draw() {
-    lockBtn.textContent = state.locked ? '🔓 Unlock screens' : '🔒 Lock screens';
+    lockBtn.textContent = state.locked ? 'Unlock screens' : 'Lock screens';
     lockBtn.className = state.locked ? 'btn danger' : 'btn';
     if (document.activeElement !== lockMsg) lockMsg.value = state.lockMessage || '';
     if (document.activeElement !== objective) objective.value = state.objective || '';
-    objBtn.textContent = state.objective ? '🎯 Update' : '🎯 Show';
-    testBtn.textContent = state.testMode ? '📝 Test mode is ON (turn off)' : '📝 Start test mode';
+    objBtn.textContent = state.objective ? 'Update' : 'Show';
+    testBtn.textContent = state.testMode ? 'Test mode is ON (turn off)' : 'Start test mode';
     testBtn.className = state.testMode ? 'btn danger' : 'btn';
     const running = state.timerEnd && new Date(state.timerEnd) > Date.now();
-    timerBtn.textContent = running ? '⏹ Stop timer' : '⏱ Start timer';
+    timerBtn.textContent = running ? 'Stop timer' : 'Start timer';
     clearInterval(tick);
     timerShow.hidden = !state.timerEnd;
     if (state.timerEnd) {
@@ -70,7 +70,7 @@ export function classControlsCard({ backend, classId, channel }) {
         timerShow.textContent = c.left ? `⏱ ${state.timerLabel ? state.timerLabel + ' · ' : ''}${c.text} left` : `⏱ ${state.timerLabel || 'Timer'}: time's up`;
         if (!c.left) {
           clearInterval(tick);
-          timerBtn.textContent = '⏱ Start timer';
+          timerBtn.textContent = 'Start timer';
         }
       };
       paint();
@@ -89,7 +89,7 @@ export function classControlsCard({ backend, classId, channel }) {
   const el = h(
     'div',
     { class: 'card controls-card' },
-    h('div', { class: 'row spread' }, h('h3', {}, '🎛 Class controls'), timerShow),
+    h('div', { class: 'row spread' }, h('h3', {}, 'Class controls'), timerShow),
     h('div', { class: 'control-row' }, lockBtn, lockMsg),
     h('div', { class: 'control-row', 'data-feature': 'objective' }, objBtn, objective, h('button', { class: 'btn small', type: 'button', title: 'Hide the objective', onclick: () => ((objective.value = ''), set({ objective: '' })) }, '✕')),
     h('div', { class: 'control-row' }, (testBtn.title = 'Hides learning materials during a test, and shows "Test mode" on every screen.', testBtn), h('span', { class: 'control-gap' }), timerBtn, mins, h('span', { class: 'muted small' }, 'min'), label),
@@ -170,9 +170,9 @@ export function invitesCard({ backend, classId, onChange }) {
   return h(
     'details',
     { class: 'card invites-card' },
-    h('summary', {}, h('strong', {}, '👥 Add students by email'), h('span', { class: 'muted small' }, ' (instead of a join code)')),
+    h('summary', {}, h('strong', {}, 'Add students by email'), h('span', { class: 'muted small' }, ' (instead of a join code)')),
     text,
-    h('div', { class: 'row' }, h('button', { class: 'btn primary', onclick: () => add(text.value) }, 'Add students'), h('button', { class: 'btn', onclick: () => file.click() }, '⬆ Upload a CSV class list'), file),
+    h('div', { class: 'row' }, h('button', { class: 'btn primary', onclick: () => add(text.value) }, 'Add students'), h('button', { class: 'btn', onclick: () => file.click() }, 'Upload a CSV class list'), file),
     note,
     err,
     list,
@@ -185,7 +185,7 @@ export function attendanceView({ backend, page, classId }) {
   const title = h('h2', {}, 'Attendance');
   const days = h('select', {}, h('option', { value: 7 }, 'Last 7 days'), h('option', { value: 14, selected: true }, 'Last 14 days'), h('option', { value: 30 }, 'Last 30 days'), h('option', { value: 90 }, 'Last 90 days'));
   const wrap = h('div', {}, h('p', { class: 'muted' }, 'Loading…'));
-  const exportBtn = h('button', { class: 'btn' }, '⬇ Export CSV');
+  const exportBtn = h('button', { class: 'btn' }, 'Export CSV');
   const view = page(h('p', {}, h('a', { href: `#/class/${classId}` }, '← Back to the class')), h('div', { class: 'row spread' }, title, h('div', { class: 'row' }, days, exportBtn)), h('p', { class: 'muted' }, 'A tick means the student had their workspace open that day. Hover over it for when, and about how many minutes they were active.'), err, wrap);
   let rows = [];
   let cols = [];

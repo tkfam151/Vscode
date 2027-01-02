@@ -8,7 +8,7 @@ const lateFor = (m, at) => !!(m.due && at && new Date(at) > new Date(m.due + 'T2
 /** The student's card on the assignment page. */
 export function stagesCard({ backend, a, locked = false }) {
   const ms = a.settings?.milestones || [];
-  const box = h('div', { class: 'card stages' }, h('h3', {}, '🚩 Milestones'), h('p', { class: 'muted small' }, 'Hand in each stage when it is done. Your teacher can reply to each one.'));
+  const box = h('div', { class: 'card stages' }, h('h3', {}, 'Milestones'), h('p', { class: 'muted small' }, 'Hand in each stage when it is done. Your teacher can reply to each one.'));
   const list = h('ol', { class: 'stage-list' });
   const err = h('p', { class: 'error small', role: 'alert', hidden: true });
   box.append(list, err);
@@ -42,7 +42,7 @@ export function stagesCard({ backend, a, locked = false }) {
           ),
           r && h('p', { class: 'small muted' }, `Handed in ${new Date(r.doneAt).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}${lateFor(m, r.doneAt) ? ' (late)' : ''}${r.note ? `: ${r.note}` : ''}`),
           r?.feedback && h('p', { class: 'stage-feedback' }, '💬 ', r.feedback),
-          !locked && !r?.checked && (r || i === firstOpen) && h('details', {}, h('summary', { class: 'small' }, r ? 'Hand in again' : 'Hand in this stage'), note, h('div', { class: 'row' }, h('button', { class: 'btn small primary', type: 'button', onclick: done }, '📤 Hand in'), r && h('button', { class: 'btn small', type: 'button', onclick: () => backend.stageUndo(a.id, i).then(load) }, 'Take back'))),
+          !locked && !r?.checked && (r || i === firstOpen) && h('details', {}, h('summary', { class: 'small' }, r ? 'Hand in again' : 'Hand in this stage'), note, h('div', { class: 'row' }, h('button', { class: 'btn small primary', type: 'button', onclick: done }, 'Hand in'), r && h('button', { class: 'btn small', type: 'button', onclick: () => backend.stageUndo(a.id, i).then(load) }, 'Take back'))),
         );
       }),
     );
@@ -55,12 +55,12 @@ export function stagesCard({ backend, a, locked = false }) {
 /** The teacher's page: every student × every stage. */
 export function stagesView({ backend, page, classId, assignmentId }) {
   const wrap = h('div', {}, h('p', { class: 'muted' }, 'Loading…'));
-  const title = h('h2', {}, '🚩 Milestones');
+  const title = h('h2', {}, 'Milestones');
   const detail = h('div', {});
   const load = async () => {
     const [a, gb, rows] = await Promise.all([backend.getAssignment(assignmentId), backend.gradebook(classId), backend.projectStages(assignmentId)]);
     const ms = a.settings?.milestones || [];
-    title.textContent = `🚩 Milestones · ${a.title}`;
+    title.textContent = `Milestones · ${a.title}`;
     const students = gb.students.filter((s) => !a.assignees?.length || a.assignees.includes(s.studentId));
     const cell = (s, i) => rows.find((r) => r.studentId === s.studentId && r.idx === i);
     const counts = ms.map((_, i) => students.filter((s) => cell(s, i)).length);
@@ -75,7 +75,7 @@ export function stagesView({ backend, page, classId, assignmentId }) {
           h('div', { class: 'row spread' }, h('h3', {}, `${s.displayName} · ${ms[i].title}`), h('button', { class: 'icon', title: 'Close', onclick: () => detail.replaceChildren() }, '✕')),
           h('p', { class: 'small muted' }, `Handed in ${new Date(r.doneAt).toLocaleString()}${lateFor(ms[i], r.doneAt) ? ' (late)' : ''}`),
           r.note ? h('p', {}, '📝 ', r.note) : h('p', { class: 'muted small' }, 'No note.'),
-          s.workspaceId && h('p', {}, h('a', { href: `#/watch/${classId}`, 'data-feature': 'watch' }, '👀 See the class’s code')),
+          s.workspaceId && h('p', {}, h('a', { href: `#/watch/${classId}`, 'data-feature': 'watch' }, 'See the class’s code')),
           fb,
           h('label', { class: 'inline' }, ok, ' ✅ Checked: this stage is fine (the student can no longer take it back)'),
           h('div', { class: 'row' }, h('button', { class: 'btn primary', type: 'button', onclick: () => backend.stageFeedback(assignmentId, s.studentId, i, fb.value, ok.checked).then(() => ((msg.textContent = 'Saved ✓'), load()), (e) => (msg.textContent = e.message)) }, 'Save'), msg),

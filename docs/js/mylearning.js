@@ -40,7 +40,7 @@ export const ERROR_KINDS = {
 export function errorJournalView({ backend, page }) {
   const err = errorBox();
   const body = h('div', {}, h('p', { class: 'muted' }, 'Loading…'));
-  const view = page(h('p', {}, h('a', { href: '#' }, '← My classes')), h('h2', {}, '📓 My errors'), h('p', { class: 'muted small' }, 'Every kind of error your programs stopped with, how often, and your own note on how you fix it. Only you can see this.'), err, body);
+  const view = page(h('p', {}, h('a', { href: '#' }, '← My classes')), h('h2', {}, 'My errors'), h('p', { class: 'muted small' }, 'Every kind of error your programs stopped with, how often, and your own note on how you fix it. Only you can see this.'), err, body);
   backend
     .myErrors()
     .then((list) => {
@@ -77,7 +77,7 @@ export function errorJournalView({ backend, page }) {
 /** 🗺 My skills (#/my-skills/<classId>): marks on returned work, grouped by the skills the teacher tagged. */
 export function mySkillsView({ backend, page, classId }) {
   const err = errorBox();
-  const title = h('h2', {}, '🗺 My skills');
+  const title = h('h2', {}, 'My skills');
   const body = h('div', {}, h('p', { class: 'muted' }, 'Loading…'));
   const view = page(h('p', {}, h('a', { href: `#/work/${classId}` }, '← Assignments')), title, err, body);
   backend
@@ -154,7 +154,7 @@ export function practiceInput(q, answers, tag = 'practice') {
 }
 
 export function practiceCard({ backend, a, s }) {
-  const card = h('details', { class: 'card practice' }, h('summary', {}, '🔁 Practise the ones I got wrong'));
+  const card = h('details', { class: 'card practice' }, h('summary', {}, 'Practise the ones I got wrong'));
   const inner = h('div', {}, h('p', { class: 'muted small' }, 'Checking…'));
   card.append(inner);
   let started = false;

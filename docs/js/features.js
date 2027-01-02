@@ -255,5 +255,5 @@ export const featureOn = (features, key) => (OFF_UNLESS_ON.has(key) ? features?.
 
 /** Hide everything marked data-feature="key" inside `root` that is switched off. */
 export function applyFeatures(root, features) {
-  for (const el of root.querySelectorAll('[data-feature]')) if (!featureOn(features, el.dataset.feature)) el.hidden = true;
+  for (const el of root.querySelectorAll('[data-feature]')) if (!el.closest('.side') && !featureOn(features, el.dataset.feature)) el.hidden = true; // the side menu is for every class
 }

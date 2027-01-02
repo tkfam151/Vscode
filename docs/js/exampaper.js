@@ -123,16 +123,16 @@ export function examPaperView({ backend, page, classId }) {
     const wLines = h('input', { type: 'number', min: 1, max: 30, value: 6, 'aria-label': 'Answer lines' });
     const wAns = h('textarea', { rows: 2, placeholder: 'Mark scheme: one marking point per line', 'aria-label': 'Mark scheme' });
     sources.replaceChildren(
-      h('details', { class: 'ep-box', open: true }, h('summary', {}, '✍ Write a question'), wText, h('div', { class: 'row' }, h('label', { class: 'small inline' }, 'Marks ', wMarks), h('label', { class: 'small inline' }, 'Lines ', wLines)), wAns, h('button', { type: 'button', class: 'btn small primary', onclick: () => {
+      h('details', { class: 'ep-box', open: true }, h('summary', {}, 'Write a question'), wText, h('div', { class: 'row' }, h('label', { class: 'small inline' }, 'Marks ', wMarks), h('label', { class: 'small inline' }, 'Lines ', wLines)), wAns, h('button', { type: 'button', class: 'btn small primary', onclick: () => {
         if (!wText.value.trim()) return fail(new Error('Write the question first.'));
         err.hidden = true;
         add({ src: `own-${rid()}`, type: 'long', text: wText.value.trim(), options: [], answer: wAns.value.trim(), marks: Number(wMarks.value) || 1, lines: Number(wLines.value) || 6 });
         wText.value = wAns.value = '';
       } }, '＋ Add')),
       ...quizzes.map((a) =>
-        h('details', { class: 'ep-box' }, h('summary', {}, `📝 ${a.title} (${a.qs.length})`), a.qs.length ? h('button', { type: 'button', class: 'btn small', onclick: () => (a.qs.forEach(([q, src]) => !has(src) && target().items.push({ id: rid(), ...q })), keep(), draw(), drawSources()) }, '＋ All') : '', ...a.qs.map(([q, src]) => qRow(q, src)), a.skipped ? h('p', { class: 'muted small' }, `${a.skipped} question${a.skipped === 1 ? '' : 's'} of other kinds can't go on paper.`) : ''),
+        h('details', { class: 'ep-box' }, h('summary', {}, `${a.title} (${a.qs.length})`), a.qs.length ? h('button', { type: 'button', class: 'btn small', onclick: () => (a.qs.forEach(([q, src]) => !has(src) && target().items.push({ id: rid(), ...q })), keep(), draw(), drawSources()) }, '＋ All') : '', ...a.qs.map(([q, src]) => qRow(q, src)), a.skipped ? h('p', { class: 'muted small' }, `${a.skipped} question${a.skipped === 1 ? '' : 's'} of other kinds can't go on paper.`) : ''),
       ),
-      bank.length ? h('details', { class: 'ep-box' }, h('summary', {}, `🙋 Question bank (${bank.length})`), ...bank.map(([q, src]) => qRow(q, src))) : '',
+      bank.length ? h('details', { class: 'ep-box' }, h('summary', {}, `Question bank (${bank.length})`), ...bank.map(([q, src]) => qRow(q, src))) : '',
     );
   }
 
@@ -186,13 +186,13 @@ export function examPaperView({ backend, page, classId }) {
   draw();
   return page(
     h('p', {}, h('a', { href: `#/class/${classId}` }, '← Back to the class')),
-    h('div', { class: 'row spread' }, h('h2', {}, '📝 Exam paper'), sumEl),
+    h('div', { class: 'row spread' }, h('h2', {}, 'Exam paper'), sumEl),
     err,
     h('div', { class: 'ep-head' }, h('label', { class: 'small' }, 'Title', titleIn), h('label', { class: 'small' }, 'Minutes', minutes), h('label', { class: 'small ep-instr' }, 'Instructions', instr)),
     h('div', { class: 'ep-wrap' },
       h('div', {}, h('h3', { class: 'small-h' }, 'Add questions'), sources),
       h('div', {}, h('div', { class: 'row spread' }, h('h3', { class: 'small-h' }, 'The paper'), h('span', { class: 'row' }, h('button', { type: 'button', class: 'btn small', onclick: () => (paper.sections.push({ id: rid(), title: `Section ${L(paper.sections.length)}`, items: [] }), keep(), draw()) }, '＋ Section'), h('button', { type: 'button', class: 'btn small', onclick: () => confirm('Start a new empty paper?') && ((paper.sections = [{ id: rid(), title: 'Section A', items: [] }]), keep(), draw(), drawSources()) }, 'Clear'))), paperBox,
-        h('div', { class: 'row' }, h('label', { class: 'inline small' }, withScheme, ' With the mark scheme'), h('button', { type: 'button', class: 'btn primary', onclick: print }, '🖨 Print')),
+        h('div', { class: 'row' }, h('label', { class: 'inline small' }, withScheme, ' With the mark scheme'), h('button', { type: 'button', class: 'btn primary', onclick: print }, 'Print')),
         h('p', { class: 'muted small' }, 'Kept on this device. Prints on your school letterhead.'))),
   );
 }

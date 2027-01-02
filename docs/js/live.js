@@ -157,8 +157,8 @@ export function pollCard({ backend, classId, channel }) {
   const el = h(
     'div',
     { class: 'card poll-card', 'data-feature': 'polls' },
-    h('h3', { title: "A quick question that pops up on every student's screen. Answers come in live." }, '📊 Live poll'),
-    h('form', { class: 'poll-form', onsubmit: start }, question, h('div', { class: 'row' }, kind, presets), options, h('div', { class: 'row' }, h('button', { class: 'btn primary' }, 'Ask the class'), h('button', { class: 'btn', type: 'button', 'data-feature': 'exittickets', title: 'End of lesson: confidence 1 to 5, one thing learned, one question', onclick: startExit }, '🎟 Exit ticket'))),
+    h('h3', { title: "A quick question that pops up on every student's screen. Answers come in live." }, 'Live poll'),
+    h('form', { class: 'poll-form', onsubmit: start }, question, h('div', { class: 'row' }, kind, presets), options, h('div', { class: 'row' }, h('button', { class: 'btn primary' }, 'Ask the class'), h('button', { class: 'btn', type: 'button', 'data-feature': 'exittickets', title: 'End of lesson: confidence 1 to 5, one thing learned, one question', onclick: startExit }, 'Exit ticket'))),
     err,
     live,
   );
@@ -275,7 +275,7 @@ export function calendarPanel({ backend, classId, className = 'Class', canEdit }
   const list = h('div', { class: 'session-list' }, h('p', { class: 'muted small' }, 'Loading…'));
   let sessions = [];
   let showPast = false;
-  const icsBtn = h('button', { class: 'btn small', type: 'button', onclick: () => downloadIcs(typeof className === 'function' ? className() : className, sessions) }, '⬇ Add to my calendar (.ics)');
+  const icsBtn = h('button', { class: 'btn small', type: 'button', onclick: () => downloadIcs(typeof className === 'function' ? className() : className, sessions) }, 'Add to my calendar (.ics)');
   const draw = () => {
     const now = Date.now();
     const shown = sessions.filter((s) => showPast || new Date(s.endsAt) > now);
@@ -365,17 +365,17 @@ export function calendarPanel({ backend, classId, className = 'Class', canEdit }
 
 export function calendarCard({ backend, classId, className }) {
   const panel = calendarPanel({ backend, classId, className, canEdit: true });
-  return h('div', { class: 'card calendar-card', 'data-feature': 'calendar' }, h('h3', {}, '🗓 Session calendar'), h('p', { class: 'muted' }, 'When your class meets. Students see the next session on their dashboard and can add them all to their phone\'s calendar.'), panel.el);
+  return h('div', { class: 'card calendar-card', 'data-feature': 'calendar' }, h('h3', {}, 'Session calendar'), h('p', { class: 'muted' }, 'When your class meets. Students see the next session on their dashboard and can add them all to their phone\'s calendar.'), panel.el);
 }
 
 export function studentCalendar({ backend, page, classId }) {
-  const title = h('h2', {}, '🗓 Sessions');
+  const title = h('h2', {}, 'Sessions');
   const holder = h('div', {});
   backend
     .listClasses()
     .then((cs) => {
       const c = cs.find((x) => x.id === classId);
-      if (c) title.textContent = `🗓 ${c.name} · Sessions`;
+      if (c) title.textContent = `${c.name} · Sessions`;
       holder.append(calendarPanel({ backend, classId, className: c?.name || 'Class', canEdit: false }).el);
     })
     .catch(() => holder.append(calendarPanel({ backend, classId, canEdit: false }).el));
@@ -429,5 +429,5 @@ export function exportButton({ backend, orgId, name }) {
     },
     '⬇ Download school data (.zip)',
   );
-  return h('div', { class: 'card' }, h('h3', {}, '📦 School data'), h('p', { class: 'muted' }, 'Every class, student, mark and attendance day as spreadsheets (CSV) in one .zip, for your records or to move to another system.'), btn, err);
+  return h('div', { class: 'card' }, h('h3', {}, 'School data'), h('p', { class: 'muted' }, 'Every class, student, mark and attendance day as spreadsheets (CSV) in one .zip, for your records or to move to another system.'), btn, err);
 }

@@ -22,7 +22,7 @@ export function askChecklist(items = [], title = 'Before you hand in') {
     const dlg = h(
       'dialog',
       { class: 'checklist-dialog card', 'aria-label': title },
-      h('h3', {}, `✅ ${title}`),
+      h('h3', {}, `${title}`),
       h('p', { class: 'muted small' }, 'Tick each one when it is true.'),
       ...items.map((t, i) => h('label', { class: 'inline check-line' }, boxes[i], ' ', t)),
       h('div', { class: 'row' }, go, h('button', { type: 'button', class: 'btn', onclick: () => close(false) }, 'Not yet')),
@@ -121,10 +121,10 @@ export function calendarView({ backend, page, me }) {
       const link = h('a', { href: URL.createObjectURL(new Blob([text], { type: 'text/calendar' })), download: 'classcode-due-dates.ics' });
       link.click();
     },
-  }, '📅 Add to my calendar app');
+  }, 'Add to my calendar app');
   return page(
     h('p', {}, h('a', { href: '#' }, '← My classes')),
-    h('div', { class: 'row spread' }, h('h2', {}, '🗓 My calendar'), icsBtn),
+    h('div', { class: 'row spread' }, h('h2', {}, 'My calendar'), icsBtn),
     h('p', { class: 'muted small', 'data-feature': 'icsfeed' }, '📅 Add to my calendar app downloads a file; open it (or import it in Google Calendar or Outlook) to see due dates there. Download it again when new work is set.'),
     h('div', { class: 'row cal-bar' }, h('button', { class: 'btn small', onclick: () => move(-1), 'aria-label': 'Previous month' }, '←'), title, h('button', { class: 'btn small', onclick: () => move(1), 'aria-label': 'Next month' }, '→'), h('button', { class: 'btn small', onclick: () => ((month = new Date()), month.setDate(1), draw()) }, 'Today')),
     grid,
@@ -155,7 +155,7 @@ const WHAT = {
 /** Live lesson: which errors the class is hitting in the last 20 minutes, with who and what it means. */
 export function commonErrorsCard({ backend, classId }) {
   const body = h('div', {}, h('p', { class: 'muted small' }, 'Loading…'));
-  const card = h('details', { class: 'card common-errors', 'data-feature': 'commonerrors', open: true }, h('summary', {}, h('strong', {}, '🔥 Common errors right now')), body);
+  const card = h('details', { class: 'card common-errors', 'data-feature': 'commonerrors', open: true }, h('summary', {}, h('strong', {}, 'Common errors right now')), body);
   const load = async () => {
     const list = await backend.classErrors(classId, 20);
     body.replaceChildren(
@@ -189,7 +189,7 @@ export function peerHelpers({ backend, classId, me }) {
   const load = async () => {
     const all = await backend.listHelpers(classId);
     mine = all.some((x) => x.studentId === me.id);
-    btn.textContent = mine ? '✋ Stop offering help' : '🙋 I finished: I can help others';
+    btn.textContent = mine ? 'Stop offering help' : 'I finished: I can help others';
     topic.hidden = mine;
     const others = all.filter((x) => x.studentId !== me.id);
     list.replaceChildren(
@@ -213,7 +213,7 @@ export function peerHelpers({ backend, classId, me }) {
   const box = h(
     'details',
     { class: 'peer-helpers', 'data-feature': 'helpers' },
-    h('summary', {}, '🙋 Classmates who can help'),
+    h('summary', {}, 'Classmates who can help'),
     list,
     h('p', { class: 'muted small' }, 'Ask a classmate first, then your teacher. Offers last 3 hours.'),
     topic,

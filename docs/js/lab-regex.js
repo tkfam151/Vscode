@@ -103,7 +103,7 @@ export function lab() {
     p.oninput = check;
     cbox.replaceChildren(
       h('div', { class: 'row' }, CHALLENGES.map((_, j) => h('button', { type: 'button', class: `chip${j === ci ? ' on' : ''}`, onclick: () => ((ci = j), showC()) }, `${done.has(j) ? '✓' : ''}${j + 1}`))),
-      h('div', { class: 'lg-challenge' }, h('b', {}, `🎯 ${ci + 1}. `), title),
+      h('div', { class: 'lg-challenge' }, h('b', {}, `${ci + 1}. `), title),
       p,
       res,
       h('details', { class: 'small' }, h('summary', {}, 'Show one answer'), h('code', {}, answer)),

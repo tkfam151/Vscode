@@ -175,6 +175,6 @@ export function lab() {
     'div',
     {},
     panel('🧮 Boolean algebra and K-maps', h('div', { class: 'row' }, h('label', { class: 'small grow' }, 'Q = ', expr), nSel), h('p', { class: 'small muted' }, "AND: . or AND · OR: + or OR · NOT: ! or NOT before, or ' after · XOR: ^ · brackets ( )"), err, out),
-    h('details', { class: 'card' }, h('summary', {}, '📖 Laws of Boolean algebra'), h('table', { class: 'grid-table small mono' }, LAWS.map(([a, b, n]) => h('tr', {}, h('td', {}, a), h('td', {}, b), h('td', { class: 'muted' }, n))))),
+    h('details', { class: 'card' }, h('summary', {}, 'Laws of Boolean algebra'), h('table', { class: 'grid-table small mono' }, LAWS.map(([a, b, n]) => h('tr', {}, h('td', {}, a), h('td', {}, b), h('td', { class: 'muted' }, n))))),
   );
 }

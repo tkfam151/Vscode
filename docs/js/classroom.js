@@ -244,7 +244,7 @@ export function classroomView({ backend, page, classId, me }) {
                   {},
                   h('td', {}, a.title, a.dueAt ? h('div', { class: 'muted small' }, `Due ${new Date(a.dueAt).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}`) : ''),
                   h('td', { class: 'small' }, posted(a) ? '✓ Posted' : '–'),
-                  h('td', {}, h('div', { class: 'row' }, posted(a) ? h('button', { class: 'btn small primary', type: 'button', onclick: sendMarks(a) }, '⬆ Send marks') : h('button', { class: 'btn small', type: 'button', onclick: postWork(a) }, '📤 Post'))),
+                  h('td', {}, h('div', { class: 'row' }, posted(a) ? h('button', { class: 'btn small primary', type: 'button', onclick: sendMarks(a) }, 'Send marks') : h('button', { class: 'btn small', type: 'button', onclick: postWork(a) }, 'Post'))),
                 ),
               ),
             ),
@@ -253,19 +253,19 @@ export function classroomView({ backend, page, classId, me }) {
     );
   };
 
-  const connectBtn = h('button', { class: 'btn primary', type: 'button', onclick: connect }, '🎓 Connect Google Classroom');
+  const connectBtn = h('button', { class: 'btn primary', type: 'button', onclick: connect }, 'Connect Google Classroom');
   Promise.all([backend.gradebook(classId), backend.getRoster(classId)])
     .then(([g, r]) => {
       gb = g;
       cls = r.class;
-      title.textContent = `🎓 Google Classroom · ${cls.name}`;
+      title.textContent = `Google Classroom · ${cls.name}`;
     })
     .catch((e) => showError(err, e));
-  const title = h('h2', {}, '🎓 Google Classroom');
+  const title = h('h2', {}, 'Google Classroom');
 
   body.append(
-    h('div', { class: 'card' }, h('h3', {}, '👥 Students'), h('p', { class: 'muted small' }, 'Add everyone in the Google Classroom class to this class. They join when they first sign in to ClassCode with Google.'), h('button', { class: 'btn', type: 'button', onclick: importStudents }, '⬇ Bring in the class list'), importOut),
-    h('div', { class: 'card' }, h('h3', {}, '📤 Work and marks'), h('p', { class: 'muted small' }, 'Post ClassCode work to Classroom (with a link back and the due date). When it is marked here, send the marks to the Classroom gradebook. Classroom only lets ClassCode send marks to work it posted.'), workList, workOut),
+    h('div', { class: 'card' }, h('h3', {}, 'Students'), h('p', { class: 'muted small' }, 'Add everyone in the Google Classroom class to this class. They join when they first sign in to ClassCode with Google.'), h('button', { class: 'btn', type: 'button', onclick: importStudents }, 'Bring in the class list'), importOut),
+    h('div', { class: 'card' }, h('h3', {}, 'Work and marks'), h('p', { class: 'muted small' }, 'Post ClassCode work to Classroom (with a link back and the due date). When it is marked here, send the marks to the Classroom gradebook. Classroom only lets ClassCode send marks to work it posted.'), workList, workOut),
   );
 
   return page(

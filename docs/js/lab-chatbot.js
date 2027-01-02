@@ -186,11 +186,11 @@ export function lab() {
     panel(
       '🤖 Chatbot builder',
       h('p', { class: 'small muted' }, 'No AI here: your bot only knows your rules. It checks them from the top and the first match answers, so put specific rules above general ones. Use * in a pattern to catch words (my name is *), save them, and use {name} or {*} in a reply.'),
-      h('div', { class: 'row' }, h('label', { class: 'small' }, 'Name ', nameIn), tpl, h('button', { type: 'button', class: 'btn small', onclick: () => (bot.rules.push({ match: '', replies: [''] }), keep(), drawRules()) }, '＋ Rule'), h('button', { type: 'button', class: 'btn small', onclick: () => ((code.hidden = !code.hidden), (code.textContent = pythonCode(bot))) }, '🐍 Python'), h('button', { type: 'button', class: 'btn small', onclick: () => {
+      h('div', { class: 'row' }, h('label', { class: 'small' }, 'Name ', nameIn), tpl, h('button', { type: 'button', class: 'btn small', onclick: () => (bot.rules.push({ match: '', replies: [''] }), keep(), drawRules()) }, '＋ Rule'), h('button', { type: 'button', class: 'btn small', onclick: () => ((code.hidden = !code.hidden), (code.textContent = pythonCode(bot))) }, 'Python'), h('button', { type: 'button', class: 'btn small', onclick: () => {
         const a = h('a', { href: URL.createObjectURL(new Blob([pythonCode(bot)], { type: 'text/x-python' })), download: `${bot.name.replace(/\W+/g, '_') || 'chatbot'}.py` });
         a.click();
         setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-      } }, '⬇ .py')),
+      } }, '.py')),
       code,
       h('div', { class: 'cb-wrap' },
         h('div', { class: 'cb-left' }, rulesBox, h('label', { class: 'small' }, 'If nothing matches, reply (one per line)', fb)),

@@ -135,7 +135,7 @@ export function lab() {
       h('label', { class: 'small' }, 'From ', startSel), h('label', { class: 'small' }, 'to ', goalSel),
       h('button', { class: 'btn small', type: 'button', onclick: () => i > 0 && (i--, draw()) }, '◀'),
       h('button', { class: 'btn small primary', type: 'button', onclick: () => i < list.length - 1 && (i++, draw()) }, 'Step ▶'),
-      h('button', { class: 'btn small', type: 'button', onclick: () => ((i = list.length - 1), draw()) }, '⏭ End'),
+      h('button', { class: 'btn small', type: 'button', onclick: () => ((i = list.length - 1), draw()) }, 'End'),
     ),
     h('div', { class: 'gr-wrap' }, pic, info),
     h('p', { class: 'small muted' }, 'BFS and DFS ignore the weights; BFS finds the fewest edges. Dijkstra finds the shortest total distance. A* adds a guess of the distance left (straight-line, h) so it often visits fewer nodes.'),

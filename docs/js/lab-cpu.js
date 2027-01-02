@@ -267,7 +267,7 @@ export function lab() {
   const stop = () => {
     clearInterval(timer);
     timer = null;
-    runBtn.textContent = '▶ Run';
+    runBtn.textContent = 'Run';
   };
   const runBtn = h('button', {
     class: 'btn',
@@ -275,10 +275,10 @@ export function lab() {
     onclick: () => {
       if (timer) return stop();
       if (halted || !mem.length) load();
-      runBtn.textContent = '⏸ Pause';
+      runBtn.textContent = 'Pause';
       timer = setInterval(() => (memBox.isConnected ? step() : stop()), 1100 - Number(speed.value) * 100);
     },
-  }, '▶ Run');
+  }, 'Run');
   src.oninput = () => ((mem = []), stop());
   queueMicrotask(load);
   return h(
@@ -286,10 +286,10 @@ export function lab() {
     {},
     panel(
       '🖥 Tiny CPU',
-      h('div', { class: 'row' }, ex, h('button', { class: 'btn', type: 'button', onclick: load }, '⚙ Load into memory'), h('button', { class: 'btn primary', type: 'button', onclick: step }, '⏭ Step'), runBtn, h('label', { class: 'inline small' }, 'Speed ', speed)),
+      h('div', { class: 'row' }, ex, h('button', { class: 'btn', type: 'button', onclick: load }, 'Load into memory'), h('button', { class: 'btn primary', type: 'button', onclick: step }, 'Step'), runBtn, h('label', { class: 'inline small' }, 'Speed ', speed)),
       err,
       h('div', { class: 'cpu-grid' }, h('div', {}, src, h('label', {}, 'Inputs', inputs), h('p', { class: 'small' }, h('b', {}, 'Output')), out), h('div', {}, stageBox, explain, regBox, h('p', { class: 'small muted' }, 'Memory (the yellow cell is where PC points):'), memBox)),
     ),
-    h('details', { class: 'card' }, h('summary', {}, '📖 Instructions'), h('table', { class: 'grid-table small' }, h('tr', {}, h('th', {}, 'Instruction'), h('th', {}, 'What it does')), Object.entries(OPS).map(([k, [, arg, t]]) => h('tr', {}, h('td', { class: 'mono' }, `${k}${arg ? (k === 'SET' ? ' n' : ' address') : ''}`), h('td', {}, t))), h('tr', {}, h('td', { class: 'mono' }, 'label: DATA n'), h('td', {}, 'A memory cell holding a number, with a name'))), h('p', { class: 'small muted' }, 'Write "name:" before a line to give it a label, and use the label instead of an address. ; starts a comment.')),
+    h('details', { class: 'card' }, h('summary', {}, 'Instructions'), h('table', { class: 'grid-table small' }, h('tr', {}, h('th', {}, 'Instruction'), h('th', {}, 'What it does')), Object.entries(OPS).map(([k, [, arg, t]]) => h('tr', {}, h('td', { class: 'mono' }, `${k}${arg ? (k === 'SET' ? ' n' : ' address') : ''}`), h('td', {}, t))), h('tr', {}, h('td', { class: 'mono' }, 'label: DATA n'), h('td', {}, 'A memory cell holding a number, with a name'))), h('p', { class: 'small muted' }, 'Write "name:" before a line to give it a label, and use the label instead of an address. ; starts a comment.')),
   );
 }

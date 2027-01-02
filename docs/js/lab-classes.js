@@ -86,7 +86,7 @@ function objectsTab() {
     h('p', { class: 'small muted' }, 'A class is a plan; each object made from it has its own attributes. __init__ runs when an object is made, and self means "this object". Step through the lines with ▶ and watch the objects change. Edit the class or the lines, then run again.'),
     h('div', { class: 'row git-chips' }, Object.keys(EXAMPLES).map((k) => h('button', { type: 'button', class: 'chip', onclick: () => pick(k) }, k))),
     code, h('label', { class: 'small' }, 'Lines to run, one per line'), stepsBox,
-    h('button', { class: 'btn small', type: 'button', onclick: run }, '▶ Run'), out);
+    h('button', { class: 'btn small', type: 'button', onclick: run }, 'Run'), out);
 }
 
 export const CLASS_QUIZ = [

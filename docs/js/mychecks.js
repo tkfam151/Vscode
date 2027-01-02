@@ -87,11 +87,11 @@ export function myChecksPanel({ getProgram, read, write, runFiles, onClose }) {
     prog = getProgram();
     msg.textContent = '';
     if (!prog) {
-      title.textContent = '✅ My checks';
+      title.textContent = 'My checks';
       list.replaceChildren(el('p', { class: 'muted small' }, 'Open a .py file to keep checks for it.'));
       return;
     }
-    title.textContent = `✅ My checks · ${prog.path.split('/').pop()}`;
+    title.textContent = `My checks · ${prog.path.split('/').pop()}`;
     checks = parseChecks(read(checksPath(prog.path)));
     draw();
   };

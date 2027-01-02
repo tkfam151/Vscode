@@ -18,7 +18,7 @@ export function askSelfMark(rubric) {
       h(
         'div',
         { class: 'builder card selfmark' },
-        h('h3', {}, '🪞 Mark yourself first'),
+        h('h3', {}, 'Mark yourself first'),
         h('p', { class: 'muted small' }, 'Before you hand in, give yourself a mark for each part. Your teacher sees your marks next to theirs. It doesn’t change your mark.'),
         ...rubric.map((r) =>
           h(
@@ -68,7 +68,7 @@ export function selfMarkSummary(rubric, self, teacherScores = {}) {
   return h(
     'div',
     { class: 'selfmark-summary small' },
-    h('strong', {}, `🪞 They gave themselves ${fmt(mine)} / ${fmt(max)}`),
+    h('strong', {}, `They gave themselves ${fmt(mine)} / ${fmt(max)}`),
     marked ? h('span', { class: Math.abs(gap) >= max * 0.2 ? 'gap big' : 'gap' }, gap === 0 ? ' · the same as you' : ` · ${fmt(Math.abs(gap))} ${gap > 0 ? 'more' : 'less'} than you`) : '',
     self.note ? h('div', { class: 'muted' }, `“${self.note}”`) : '',
   );

@@ -3,6 +3,7 @@
 
 import { h, when, letter, statusOf, kindIcon } from './assignments.js';
 import { classWork } from './aids.js';
+import { icon } from './home.js';
 import { featureOn } from './features.js';
 
 const errorBox = () => h('p', { class: 'error', role: 'alert', hidden: true });
@@ -155,7 +156,7 @@ export function gradingDialog({ backend, classId, grading = {}, onSave }) {
   const dlg = h(
     'dialog',
     { class: 'card grading-dialog', 'aria-label': 'Grading settings' },
-    h('h3', {}, '⚖ Grading settings'),
+    h('h3', {}, 'Grading settings'),
     h('p', { class: 'small' }, 'How the overall grade is worked out'),
     h('label', { class: 'inline' }, total, ' Total points: all marks added up, over all points'),
     h('label', { class: 'inline' }, weighted, ' Weighted categories: e.g. Homework 40%, Tests 60%'),
@@ -192,14 +193,14 @@ export function todoView({ backend, page, me }) {
   const list = h('div', { class: 'todo-list' });
   let tab = 'todo';
   let all = [];
-  const view = page(h('p', {}, h('a', { href: '#' }, '← My classes')), h('div', { class: 'row spread' }, h('h2', {}, '📋 To-do'), pick), err, tabs, list);
+  const view = page(h('p', {}, h('a', { href: '#' }, '← My classes')), h('div', { class: 'row spread' }, h('h2', {}, 'To-do'), pick), err, tabs, list);
   const bucket = (k) => (['assigned'].includes(k) ? 'todo' : k === 'missing' ? 'missing' : 'done');
   const draw = () => {
     const rows = all.filter((x) => !pick.value || x.c.id === pick.value);
     const n = { todo: 0, missing: 0, done: 0 };
     for (const x of rows) n[x.b]++;
     tabs.replaceChildren(
-      ...[['todo', '📝 Assigned'], ['missing', '⚠ Missing'], ['done', '✅ Done']].map(([k, label]) =>
+      ...[['todo', 'Assigned'], ['missing', 'Missing'], ['done', 'Done']].map(([k, label]) =>
         h('button', { type: 'button', role: 'tab', class: `class-tab${tab === k ? ' active' : ''}`, 'aria-selected': String(tab === k), onclick: () => ((tab = k), draw()) }, `${label} (${n[k]})`),
       ),
     );
@@ -211,8 +212,10 @@ export function todoView({ backend, page, me }) {
             h(
               'a',
               { class: 'card link todo-item', href: `#/assignment/${a.id}` },
-              h('div', { class: 'row spread' }, h('strong', {}, `${kindIcon(a)} ${a.title}`), h('span', { class: `pill ${st.cls}` }, st.label)),
-              h('div', { class: 'muted small' }, `${c.name} · ${a.dueAt ? `Due ${when(a.dueAt)}` : 'No due date'}`),
+              h('span', { class: 'cw-pic', title: a.kind === 'quiz' ? 'Quiz' : 'Code' }, icon(a.kind === 'quiz' ? 'ask' : 'code')),
+              h('div', { class: 'assign-name' }, h('strong', {}, a.title), h('div', { class: 'muted small' }, c.name)),
+              h('span', { class: `pill ${st.cls}` }, st.label),
+              h('div', { class: 'assign-when muted small' }, a.dueAt ? `Due ${when(a.dueAt)}` : 'No due date'),
             ),
           )
         : [h('p', { class: 'muted' }, tab === 'todo' ? '🎉 Nothing to do right now.' : tab === 'missing' ? 'Nothing missing. Well done!' : 'Nothing handed in yet.')]),
@@ -242,7 +245,7 @@ export function todoView({ backend, page, me }) {
 export function toReviewView({ backend, page, me }) {
   const err = errorBox();
   const list = h('div', {}, h('p', { class: 'muted' }, 'Loading…'));
-  const view = page(h('p', {}, h('a', { href: '#' }, '← My classes')), h('h2', {}, '📥 To review'), h('p', { class: 'muted' }, 'Work handed in and waiting for a mark, and marked work not yet returned, in all your classes.'), err, list);
+  const view = page(h('p', {}, h('a', { href: '#' }, '← My classes')), h('h2', {}, 'To review'), h('p', { class: 'muted' }, 'Work handed in and waiting for a mark, and marked work not yet returned, in all your classes.'), err, list);
   (async () => {
     const classes = (await backend.listClasses()).filter((c) => !c.archivedAt && c.mine !== false && featureOn(c.features, 'assignments'));
     const groups = await Promise.all(classes.map(async (c) => ({ c, work: (await backend.listAssignments(c.id).catch(() => [])).filter((a) => a.toMark || a.toReturn) })));
@@ -260,7 +263,7 @@ export function toReviewView({ backend, page, me }) {
                   h(
                     'div',
                     { class: 'row spread review-row' },
-                    h('span', {}, `${kindIcon(a)} `, h('strong', {}, a.title), h('span', { class: 'muted small' }, a.dueAt ? ` · due ${when(a.dueAt)}` : '')),
+                    h('span', { class: 'review-name' }, h('span', { class: 'cw-pic', title: a.kind === 'quiz' ? 'Quiz' : 'Code' }, icon(a.kind === 'quiz' ? 'ask' : 'code')), h('strong', {}, a.title), h('span', { class: 'muted small' }, a.dueAt ? ` · due ${when(a.dueAt)}` : '')),
                     h(
                       'span',
                       { class: 'row' },

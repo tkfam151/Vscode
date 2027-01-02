@@ -66,7 +66,7 @@ export function dailyCard({ backend }) {
       h(
         'div',
         { class: 'row spread' },
-        h('h3', {}, '🧩 Daily challenge'),
+        h('h3', {}, 'Daily challenge'),
         h('span', { class: 'streak' + (streak ? ' on' : ''), title: 'Days in a row with a right answer (weekends don\'t break it)' }, `🔥 ${streak} day${streak === 1 ? '' : 's'}`),
       ),
       h('p', { class: 'small muted' }, 'What does this print?'),

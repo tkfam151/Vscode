@@ -22,13 +22,13 @@ export function diceOdds(dice) {
 
 const pyBox = (code) => {
   const out = h('pre', { class: 'output small', hidden: true });
-  return h('details', { class: 'small' }, h('summary', {}, '🐍 The same in Python'), h('pre', { class: 'output small' }, code), h('button', { class: 'btn small', type: 'button', onclick: async () => {
+  return h('details', { class: 'small' }, h('summary', {}, 'The same in Python'), h('pre', { class: 'output small' }, code), h('button', { class: 'btn small', type: 'button', onclick: async () => {
     out.hidden = false;
     out.textContent = 'Running… (the first run takes a few seconds)';
     const { runPython } = await import('./contest.js');
     const r = await runPython(code, '', 20000);
     out.textContent = r.output || '(no output)';
-  } }, '▶ Run it'), out);
+  } }, 'Run it'), out);
 };
 
 function dice() {
@@ -52,7 +52,7 @@ function dice() {
     );
   };
   go();
-  return h('div', {}, h('div', { class: 'row' }, h('label', { class: 'small' }, 'Dice ', n), rolls, h('button', { class: 'btn primary small', type: 'button', onclick: go }, '🎲 Roll')), box, pyBox('import random\n\ncounts = {}\nfor i in range(1000):\n    total = random.randint(1, 6) + random.randint(1, 6)\n    counts[total] = counts.get(total, 0) + 1\n\nfor total in sorted(counts):\n    print(total, "#" * (counts[total] // 10))'));
+  return h('div', {}, h('div', { class: 'row' }, h('label', { class: 'small' }, 'Dice ', n), rolls, h('button', { class: 'btn primary small', type: 'button', onclick: go }, 'Roll')), box, pyBox('import random\n\ncounts = {}\nfor i in range(1000):\n    total = random.randint(1, 6) + random.randint(1, 6)\n    counts[total] = counts.get(total, 0) + 1\n\nfor total in sorted(counts):\n    print(total, "#" * (counts[total] // 10))'));
 }
 
 function coins() {
@@ -83,7 +83,7 @@ function coins() {
     );
   };
   go();
-  return h('div', {}, h('div', { class: 'row' }, k, h('button', { class: 'btn primary small', type: 'button', onclick: go }, '🪙 Toss')), box, pyBox('import random\n\nheads = 0\nfor i in range(1000):\n    if random.choice(["H", "T"]) == "H":\n        heads += 1\nprint("Heads:", heads, "out of 1000")'));
+  return h('div', {}, h('div', { class: 'row' }, k, h('button', { class: 'btn primary small', type: 'button', onclick: go }, 'Toss')), box, pyBox('import random\n\nheads = 0\nfor i in range(1000):\n    if random.choice(["H", "T"]) == "H":\n        heads += 1\nprint("Heads:", heads, "out of 1000")'));
 }
 
 function walk() {
@@ -118,7 +118,7 @@ function walk() {
     box.replaceChildren(svgEl, h('p', { class: 'small' }, `Distance from the start after ${n} steps: ${ends.join(', ')}. On average it grows like √n ≈ ${Math.round(Math.sqrt(n))}, not n.`));
   };
   go();
-  return h('div', {}, h('div', { class: 'row' }, steps, h('button', { class: 'btn primary small', type: 'button', onclick: go }, '🚶 Walk')), box, pyBox('import random\n\nx, y = 0, 0\nfor i in range(500):\n    dx, dy = random.choice([(1, 0), (-1, 0), (0, 1), (0, -1)])\n    x, y = x + dx, y + dy\nprint("Ended at", x, y)'));
+  return h('div', {}, h('div', { class: 'row' }, steps, h('button', { class: 'btn primary small', type: 'button', onclick: go }, 'Walk')), box, pyBox('import random\n\nx, y = 0, 0\nfor i in range(500):\n    dx, dy = random.choice([(1, 0), (-1, 0), (0, 1), (0, -1)])\n    x, y = x + dx, y + dy\nprint("Ended at", x, y)'));
 }
 
 function darts() {
@@ -146,7 +146,7 @@ function darts() {
     res.textContent = `${inside.toLocaleString()} of ${n.toLocaleString()} darts landed inside, so π ≈ 4 × ${inside} ÷ ${n} = ${est.toFixed(4)} (really 3.1416, off by ${Math.abs(est - Math.PI).toFixed(4)}).`;
   };
   go();
-  return h('div', {}, h('div', { class: 'row' }, k, h('button', { class: 'btn primary small', type: 'button', onclick: go }, '🎯 Throw')), h('div', { class: 'row' }, canvas, res), pyBox('import random\n\ninside = 0\nn = 10000\nfor i in range(n):\n    x, y = random.random(), random.random()\n    if x * x + y * y <= 1:\n        inside += 1\nprint("pi is about", 4 * inside / n)'));
+  return h('div', {}, h('div', { class: 'row' }, k, h('button', { class: 'btn primary small', type: 'button', onclick: go }, 'Throw')), h('div', { class: 'row' }, canvas, res), pyBox('import random\n\ninside = 0\nn = 10000\nfor i in range(n):\n    x, y = random.random(), random.random()\n    if x * x + y * y <= 1:\n        inside += 1\nprint("pi is about", 4 * inside / n)'));
 }
 
 export function lab() {

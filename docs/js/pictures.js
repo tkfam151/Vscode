@@ -122,7 +122,7 @@ export function pictureSetupCard({ me }) {
           draw();
         }),
       );
-    card.replaceChildren(h('summary', {}, h('strong', {}, '🖼 Picture sign-in on this computer')), h('p', { class: 'muted small' }, 'For a shared class computer or tablet: sign in next time by tapping pictures instead of typing your password. Only on this device.'), step);
+    card.replaceChildren(h('summary', {}, h('strong', {}, 'Picture sign-in on this computer')), h('p', { class: 'muted small' }, 'For a shared class computer or tablet: sign in next time by tapping pictures instead of typing your password. Only on this device.'), step);
     chooseAnimal();
   };
   draw();
@@ -137,7 +137,7 @@ export function pictureSignIn({ backend, onDone }) {
   const err = h('p', { class: 'error', role: 'alert', hidden: true });
   const choose = () =>
     box.replaceChildren(
-      h('h3', {}, '🖼 Tap your picture'),
+      h('h3', {}, 'Tap your picture'),
       h('div', { class: 'pic-people' }, all().map((x) => h('button', { type: 'button', class: 'pic-person', onclick: () => secret(x) }, h('span', { class: 'pic big' }, x.animal), h('span', {}, x.name)))),
     );
   const secret = (x) => {

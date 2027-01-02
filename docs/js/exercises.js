@@ -203,7 +203,7 @@ export function exerciseLibrary({ backend, page, classId, kind }) {
   draw();
   return page(
     h('p', {}, h('a', { href: `#/class/${classId}` }, '← Back to the class')),
-    h('div', { class: 'row spread' }, h('h2', {}, '📚 Exercise library'), h('div', { class: 'row' }, type, kit, level, topic)),
+    h('div', { class: 'row spread' }, h('h2', {}, 'Exercise library'), h('div', { class: 'row' }, type, kit, level, topic)),
     h('p', { class: 'muted' }, 'Ready-made challenges with automatic checks, "fix the bug" puzzles, and starter projects. Adding one creates an assignment with a short rubric that you can edit before or after students start.'),
     err,
     list,

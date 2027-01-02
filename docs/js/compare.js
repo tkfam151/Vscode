@@ -88,5 +88,5 @@ export function compareView({ backend, page }) {
     })
     .catch((e) => ((err.textContent = e.message), (err.hidden = false)));
 
-  return page(h('p', {}, h('a', { href: '#' }, '← All classes')), h('h2', {}, '📊 Compare classes'), h('p', { class: 'muted' }, 'The same numbers side by side for your classes (up to 12).'), err, pickBox, out);
+  return page(h('p', {}, h('a', { href: '#' }, '← All classes')), h('h2', {}, 'Compare classes'), h('p', { class: 'muted' }, 'The same numbers side by side for your classes (up to 12).'), err, pickBox, out);
 }

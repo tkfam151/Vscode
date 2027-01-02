@@ -19,14 +19,14 @@ export const siteLink = (slug) => (/(^|\.)classcode\.net$/i.test(location.hostna
 
 export function galleryView({ backend, page, classId, me }) {
   const err = errorBox();
-  const title = h('h2', {}, '🌐 Class gallery');
+  const title = h('h2', {}, 'Class gallery');
   const grid = h('div', { class: 'grid gallery-grid' }, h('p', { class: 'muted' }, 'Loading…'));
   const staff = me.role !== 'student';
   const load = async () => {
     const [items, classes, spot] = await Promise.all([backend.classGallery(classId), backend.listClasses(), backend.classSpotlight(classId).catch(() => null)]);
     const c = classes.find((x) => x.id === classId);
     const spotOn = staff && featureOn(c?.features, 'spotlight');
-    if (c) title.textContent = `🌐 ${c.name} · Gallery`;
+    if (c) title.textContent = `${c.name} · Gallery`;
     grid.replaceChildren(
       ...(items.length
         ? items.map((x) =>
@@ -110,7 +110,7 @@ export function statsView({ backend, page }) {
           ),
           h('div', { class: 'bar-axis muted small' }, h('span', {}, days[0].label), h('span', {}, 'today')),
         ),
-        s.bySchool &&
+        !s.bySchool ? '' :
           h(
             'div',
             { class: 'card' },
@@ -128,18 +128,18 @@ export function statsView({ backend, page }) {
       );
     })
     .catch((e) => showError(err, e));
-  return page(h('h2', {}, '📊 Usage'), err, body);
+  return page(h('h2', {}, 'Usage'), err, body);
 }
 
 // --------------------------------------------------------- certificates --
 
 export function certificatesView({ backend, page, classId, me }) {
   const err = errorBox();
-  const title = h('h2', {}, '🎓 Certificates');
+  const title = h('h2', {}, 'Certificates');
   const body = h('div', {}, h('p', { class: 'muted' }, 'Loading…'));
   Promise.all([backend.getRoster(classId), backend.classProgress(classId).catch(() => ({ students: [] })), backend.attendance(classId, 366).catch(() => [])])
     .then(([roster, prog, att]) => {
-      title.textContent = `🎓 ${roster.class.name} · Certificates`;
+      title.textContent = `${roster.class.name} · Certificates`;
       const heading = h('input', { value: 'Certificate of Completion', maxlength: 60 });
       const text = h('textarea', { rows: 2 });
       text.value = `has successfully completed ${roster.class.name}${roster.class.orgName ? ` at ${roster.class.orgName}` : ''}.`;
@@ -263,7 +263,7 @@ export function certificatesView({ backend, page, classId, me }) {
         h('div', { class: 'card cert-form' }, h('label', {}, 'Kind', kind), h('label', {}, 'Title', heading), h('label', {}, 'Text (after the student\'s name). {hours} and {sessions} become each student\'s time in class.', text), h('div', { class: 'two' }, h('label', {}, 'Date', date), h('label', {}, 'Teacher\'s name (printed under the line you sign)', signer)), h('label', { class: 'inline' }, showBadges, ' Show the badges each student earned')),
         h('div', { class: 'row' }, h('button', { class: 'btn small', onclick: () => picks.forEach((p) => (p.box.checked = true)) }, 'Select all'), h('button', { class: 'btn small', onclick: () => picks.forEach((p) => (p.box.checked = false)) }, 'Select none')),
         h('div', { class: 'cert-list' }, picks.length ? picks.map((p) => h('label', { class: 'inline' }, p.box, p.st.displayName)) : h('p', { class: 'muted' }, 'No students yet.')),
-        h('div', { class: 'row' }, h('button', { class: 'btn primary', onclick: print, disabled: !picks.length }, '🖨 Print / save as PDF')),
+        h('div', { class: 'row' }, h('button', { class: 'btn primary', onclick: print, disabled: !picks.length }, 'Print / save as PDF')),
       );
     })
     .catch((e) => showError(err, e));

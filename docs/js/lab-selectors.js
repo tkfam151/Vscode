@@ -109,7 +109,7 @@ export function lab() {
     sel.oninput = draw;
     draw();
     out.replaceChildren(
-      h('div', { class: 'lg-challenge' }, h('b', {}, `🎯 ${i + 1}. `), goal),
+      h('div', { class: 'lg-challenge' }, h('b', {}, `${i + 1}. `), goal),
       code,
       h('div', { class: 'row' }, sel, h('button', { class: 'btn small', type: 'button', onclick: (e) => e.target.replaceWith(h('span', { class: 'small muted' }, `💡 ${hint}`)) }, 'Hint')),
       fb,
@@ -119,7 +119,7 @@ export function lab() {
   show();
   return h('div', {},
     panel('🎯 CSS selectors game', h('p', { class: 'small muted' }, 'CSS rules start with a selector that says which tags they style. Write one that picks exactly the starred (★) tags: matches turn green as you type.'), list, out),
-    h('details', { class: 'card' }, h('summary', {}, '📖 Selector cheat sheet'), h('table', { class: 'grid-table small' }, [
+    h('details', { class: 'card' }, h('summary', {}, 'Selector cheat sheet'), h('table', { class: 'grid-table small' }, [
       ['p', 'every <p>'], ['.warning', 'class="warning"'], ['#title', 'id="title"'], ['ul li', '<li> anywhere inside a <ul>'], ['ul > li', '<li> directly inside a <ul>'], ['h2 + p', 'the <p> right after an <h2>'],
       ['[type="checkbox"]', 'an attribute with that value'], ['[href^="https"]', 'an attribute starting with https'], [':first-child', 'first in its parent'], [':nth-child(even)', '2nd, 4th, 6th…'], [':not(.done)', 'leave out class done'], ['h1, h2', 'either one'],
     ].map(([a, b]) => h('tr', {}, h('td', { class: 'mono' }, a), h('td', {}, b))))),

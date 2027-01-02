@@ -26,13 +26,13 @@ function addedLines(before, now) {
 
 export function replayView({ backend, page, classId, workspaceId }) {
   const err = errorBox();
-  const title = h('h2', {}, '🕘 Code replay');
+  const title = h('h2', {}, 'Code replay');
   const body = h('div', { class: 'replay' }, h('p', { class: 'muted' }, 'Loading the history…'));
 
   (async () => {
     const [steps, snap] = await Promise.all([backend.workspaceTimeline(workspaceId), backend.classSnapshot(classId).catch(() => [])]);
     const who = snap.find((r) => r.workspaceId === workspaceId)?.name || 'Student';
-    title.textContent = `🕘 Code replay · ${who}`;
+    title.textContent = `Code replay · ${who}`;
     if (!steps.length) return body.replaceChildren(h('p', { class: 'muted' }, `${who} has no code history yet. Versions are kept about once a minute while they type.`));
 
     // ---- summary, worked out on the server ----
@@ -71,7 +71,7 @@ export function replayView({ backend, page, classId, workspaceId }) {
     );
     const slider = h('input', { type: 'range', min: 0, max: steps.length - 1, value: i, class: 'replay-slider', 'aria-label': 'Position in the replay' });
     slider.oninput = () => go(Number(slider.value));
-    const playBtn = h('button', { type: 'button', class: 'btn primary small', onclick: () => (playing ? stop() : play()) }, '▶ Play');
+    const playBtn = h('button', { type: 'button', class: 'btn primary small', onclick: () => (playing ? stop() : play()) }, 'Play');
     const speed = h('select', { 'aria-label': 'Speed' }, h('option', { value: 900 }, '1×'), h('option', { value: 450, selected: true }, '2×'), h('option', { value: 150 }, '6×'));
     const info = h('div', { class: 'replay-info', role: 'status' });
     const tabs = h('div', { class: 'replay-tabs' });
@@ -118,11 +118,11 @@ export function replayView({ backend, page, classId, workspaceId }) {
     const stop = () => {
       clearInterval(playing);
       playing = null;
-      playBtn.textContent = '▶ Play';
+      playBtn.textContent = 'Play';
     };
     const play = () => {
       if (i >= steps.length - 1) i = 0;
-      playBtn.textContent = '⏸ Pause';
+      playBtn.textContent = 'Pause';
       playing = setInterval(() => {
         if (!body.isConnected || i >= steps.length - 1) return stop();
         go(i + 1);
@@ -150,7 +150,7 @@ export function replayView({ backend, page, classId, workspaceId }) {
           h('button', { type: 'button', class: 'btn small', title: 'Forward one (→)', onclick: () => go(i + 1) }, '▶'),
           h('button', { type: 'button', class: 'btn small', title: 'Now', onclick: () => go(steps.length - 1) }, '⏭'),
           speed,
-          pastes.length ? h('button', { type: 'button', class: 'btn small', onclick: () => nextFlag(1) === undefined && nextFlag(-1) }, '📋 Next paste') : '',
+          pastes.length ? h('button', { type: 'button', class: 'btn small', onclick: () => nextFlag(1) === undefined && nextFlag(-1) }, 'Next paste') : '',
           h('span', { class: 'muted small' }, 'Green lines are new since the version before. ← → to step.'),
         ),
         info),

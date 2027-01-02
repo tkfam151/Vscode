@@ -20,6 +20,7 @@ import { fillTags, tagValues } from './email.js';
 import { featureOn, applyFeatures } from './features.js';
 import { shareButton, openQuestionBank, commentBank } from './library.js';
 import { pressable } from './keys.js';
+import { icon as drawing } from './home.js';
 
 /** "Title | 2026-01-15" lines into milestone stages (at most 8). */
 export function parseStages(text) {
@@ -275,7 +276,7 @@ export function assignmentEditor({ backend, page, classId, id }) {
     const codeBox = h(
       'fieldset',
       { class: 'card' },
-      h('legend', {}, '💻 Coding work'),
+      h('legend', {}, 'Coding work'),
       h('label', {}, 'Folder in the student\'s workspace', folder),
       h('p', { class: 'muted small' }, 'Students press Start to get this folder, then Hand in sends what is in it.'),
       h(
@@ -286,7 +287,7 @@ export function assignmentEditor({ backend, page, classId, id }) {
           'span',
           { class: 'row' },
           newFile,
-          h('button', { type: 'button', class: 'btn small', onclick: () => upload.click() }, '⬆ Upload'),
+          h('button', { type: 'button', class: 'btn small', onclick: () => upload.click() }, 'Upload'),
           fromModel,
           h(
             'button',
@@ -447,7 +448,7 @@ export function assignmentEditor({ backend, page, classId, id }) {
       'div',
       { class: 'quiz-settings', 'data-feature': 'quiztimer' },
       h('label', { class: 'inline' }, shuffle, ' 🔀 Shuffle the questions and options (each student gets their own order)'),
-      h('label', { class: 'inline' }, '⏱ Time limit ', timeLimit, ' minutes (the clock starts when the student opens the quiz; it is handed in automatically when time is up)'),
+      h('label', { class: 'inline' }, 'Time limit ', timeLimit, ' minutes (the clock starts when the student opens the quiz; it is handed in automatically when time is up)'),
     );
     // ---- hint ladder ----
     const hints = [...a.hints];
@@ -469,7 +470,7 @@ export function assignmentEditor({ backend, page, classId, id }) {
     const hintBox = h(
       'fieldset',
       { class: 'card', 'data-feature': 'hintladder' },
-      h('legend', {}, '🪜 Hints (optional)'),
+      h('legend', {}, 'Hints (optional)'),
       h('p', { class: 'muted small' }, 'Up to 5 hints, from a small nudge to a big help. Students reveal them one at a time, and the gradebook shows how many each student used. They stay hidden until revealed.'),
       hintList,
     );
@@ -480,9 +481,9 @@ export function assignmentEditor({ backend, page, classId, id }) {
     const extraBox = h(
       'fieldset',
       { class: 'card' },
-      h('legend', {}, '🧭 Skills and levels (optional)'),
+      h('legend', {}, 'Skills and levels (optional)'),
       h('label', { 'data-feature': 'skills' }, 'Skills it practises (comma-separated, for the 🧭 skills map)', skillsIn),
-      h('div', { class: 'two', 'data-feature': 'levels' }, h('label', {}, '🌱 Easier version', easyIn), h('label', {}, '🌶 Challenge version', hardIn)),
+      h('div', { class: 'two', 'data-feature': 'levels' }, h('label', {}, 'Easier version', easyIn), h('label', {}, 'Challenge version', hardIn)),
       h('p', { class: 'muted small', 'data-feature': 'levels' }, 'Students choose a level when they open the assignment. All levels are marked the same way.'),
     );
     // ---- when students see it, late work, a checklist, and other classes ----
@@ -509,18 +510,18 @@ export function assignmentEditor({ backend, page, classId, id }) {
     const whenBox = h(
       'fieldset',
       { class: 'card' },
-      h('legend', {}, '📅 When, late work and checklist'),
-      h('div', { class: 'two' }, h('label', { 'data-feature': 'schedule' }, '⏰ Show to students from (optional)', publishAt), h('label', { 'data-feature': 'laterules' }, '⏳ Late work: take off % a day ', perDay)),
+      h('legend', {}, 'When, late work and checklist'),
+      h('div', { class: 'two' }, h('label', { 'data-feature': 'schedule' }, 'Show to students from (optional)', publishAt), h('label', { 'data-feature': 'laterules' }, 'Late work: take off % a day ', perDay)),
       h('label', { class: 'inline', 'data-feature': 'laterules' }, closed, ' 🔒 Close it at the due date (no hand-ins after)'),
-      h('label', { 'data-feature': 'path' }, '🧗 Learning path: students can start it', after),
-      h('label', { 'data-feature': 'checklist' }, '✅ Checklist before handing in (students tick each one first)', checklistIn),
-      h('label', { 'data-feature': 'milestones' }, '🚩 Project milestones (stages students hand in along the way)', stagesIn),
+      h('label', { 'data-feature': 'path' }, 'Learning path: students can start it', after),
+      h('label', { 'data-feature': 'checklist' }, 'Checklist before handing in (students tick each one first)', checklistIn),
+      h('label', { 'data-feature': 'milestones' }, 'Project milestones (stages students hand in along the way)', stagesIn),
       id === 'new' && h('div', { 'data-feature': 'multiclass' }, h('p', { class: 'small' }, '📋 Also add it to:'), otherClasses),
     );
     const quizBox = h(
       'fieldset',
       { class: 'card' },
-      h('legend', {}, '❓ Quiz'),
+      h('legend', {}, 'Quiz'),
       quizList,
       h(
         'div',
@@ -575,7 +576,7 @@ export function assignmentEditor({ backend, page, classId, id }) {
     const rubricBox = h(
       'fieldset',
       { class: 'card' },
-      h('legend', {}, '✅ Rubric (optional)'),
+      h('legend', {}, 'Rubric (optional)'),
       h('p', { class: 'muted small' }, 'Criteria you score while marking. The mark is filled in from them, and students see the breakdown.'),
       rubricList,
       h('button', { type: 'button', class: 'btn small', onclick: () => (rubric.push({ id: uid(), text: '', points: 1 }), drawRubric()) }, '＋ Add a criterion'),
@@ -696,7 +697,7 @@ export function assignmentEditor({ backend, page, classId, id }) {
         'div',
         { class: 'row' },
         saveBtn,
-        id !== 'new' && h('a', { class: 'btn', href: `#/preview/${id}`, 'data-feature': 'preview', title: 'See the saved version the way a student does' }, '👁 Preview as a student'),
+        id !== 'new' && h('a', { class: 'btn', href: `#/preview/${id}`, 'data-feature': 'preview', title: 'See the saved version the way a student does' }, 'Preview as a student'),
         id !== 'new' &&
           h(
             'button',
@@ -779,7 +780,7 @@ export function gradebookView({ backend, page, classId, focus, openEmail }) {
         },
         periodSet ? period : undefined,
       ),
-      h('button', { class: 'btn', 'data-feature': 'gradecategories', onclick: () => gradingDialog({ backend, classId, grading, onSave: (g) => ((grading = g), draw()) }) }, '⚖ Grading settings'),
+      h('button', { class: 'btn', 'data-feature': 'gradecategories', onclick: () => gradingDialog({ backend, classId, grading, onSave: (g) => ((grading = g), draw()) }) }, 'Grading settings'),
       h(
         'button',
         {
@@ -800,8 +801,8 @@ export function gradebookView({ backend, page, classId, focus, openEmail }) {
         },
         `↩ Return all marked (${waiting.length})`,
       ),
-      h('button', { class: 'btn', onclick: exportCsv, disabled: !students.length }, '⬇ Export CSV'),
-      openEmail && h('button', { class: 'btn primary', onclick: () => openEmail(data), disabled: !students.length }, '✉ Email students'),
+      h('button', { class: 'btn', onclick: exportCsv, disabled: !students.length }, 'Export CSV'),
+      openEmail && h('button', { class: 'btn primary', onclick: () => openEmail(data), disabled: !students.length }, 'Email students'),
     );
     if (!assignments.length) {
       wrap.replaceChildren(h('p', { class: 'muted' }, 'No assignments yet. ', h('a', { href: `#/assignment-edit/${classId}/new` }, 'Create one')));
@@ -911,16 +912,16 @@ export function gradebookView({ backend, page, classId, focus, openEmail }) {
       }
     };
     out.append(
-      h('div', { class: 'row spread' }, h('h3', {}, a.title), h('div', { class: 'row' }, a.settings?.milestones?.length && featureOn(feats, 'milestones') && h('a', { class: 'btn small', href: `#/milestones/${classId}/${a.id}` }, '🚩 Milestones'), h('a', { class: 'btn small', href: `#/assignment-edit/${classId}/${a.id}` }, '✎ Edit assignment'), h('button', { class: 'icon', title: 'Close', onclick: () => detail.replaceChildren() }, '✕'))),
+      h('div', { class: 'row spread' }, h('h3', {}, a.title), h('div', { class: 'row' }, a.settings?.milestones?.length && featureOn(feats, 'milestones') && h('a', { class: 'btn small', href: `#/milestones/${classId}/${a.id}` }, 'Milestones'), h('a', { class: 'btn small', href: `#/assignment-edit/${classId}/${a.id}` }, 'Edit assignment'), h('button', { class: 'icon', title: 'Close', onclick: () => detail.replaceChildren() }, '✕'))),
       h('p', { class: 'muted' }, Object.entries(counts).map(([k, n]) => `${n} ${{ returned: 'returned', turned_in: 'handed in', late: 'late', missing: 'missing', assigned: 'not handed in yet', graded: 'marked, not returned', notassigned: 'not given it' }[k]}`).join(' · ')),
       h(
         'div',
         { class: 'row' },
         returnBtn,
-        h('button', { class: 'btn', type: 'button', 'data-feature': 'bulkfeedback', title: 'One comment or rubric mark for several students', onclick: () => import('./bulkfeedback.js').then((m) => m.bulkFeedbackDialog({ backend, a, students: data.students, subOf, onDone: () => load() })) }, '💬 Feedback to many'),
-        a.kind === 'quiz' && h('button', { class: 'btn', type: 'button', 'data-feature': 'quizanalysis', title: 'How many got each question right, and the most common wrong answers', onclick: () => import('./teachkit.js').then((m) => simBox.replaceChildren(m.questionAnalysis({ backend, a }))) }, '📊 Question analysis'),
-        a.kind === 'quiz' && h('button', { class: 'btn', type: 'button', 'data-feature': 'worksheets', title: 'Print this quiz on paper, with an answer sheet', onclick: () => import('./worksheet.js').then((m) => m.printWorksheet(backend, a.id, a.className || '')).catch((e) => alert(e.message)) }, '🖨 Worksheet'),
-        h('a', { class: 'btn', href: `#/second-mark/${classId}/${a.id}`, 'data-feature': 'secondmark', title: 'Another teacher marks a sample without seeing the first marks' }, '🧾 Second marking'),
+        h('button', { class: 'btn', type: 'button', 'data-feature': 'bulkfeedback', title: 'One comment or rubric mark for several students', onclick: () => import('./bulkfeedback.js').then((m) => m.bulkFeedbackDialog({ backend, a, students: data.students, subOf, onDone: () => load() })) }, 'Feedback to many'),
+        a.kind === 'quiz' && h('button', { class: 'btn', type: 'button', 'data-feature': 'quizanalysis', title: 'How many got each question right, and the most common wrong answers', onclick: () => import('./teachkit.js').then((m) => simBox.replaceChildren(m.questionAnalysis({ backend, a }))) }, 'Question analysis'),
+        a.kind === 'quiz' && h('button', { class: 'btn', type: 'button', 'data-feature': 'worksheets', title: 'Print this quiz on paper, with an answer sheet', onclick: () => import('./worksheet.js').then((m) => m.printWorksheet(backend, a.id, a.className || '')).catch((e) => alert(e.message)) }, 'Worksheet'),
+        h('a', { class: 'btn', href: `#/second-mark/${classId}/${a.id}`, 'data-feature': 'secondmark', title: 'Another teacher marks a sample without seeing the first marks' }, 'Second marking'),
         a.kind === 'code' &&
           h(
             'button',
@@ -951,7 +952,7 @@ export function gradebookView({ backend, page, classId, focus, openEmail }) {
     if (a.kind === 'code')
       backend
         .challengeBoard?.(a.id)
-        .then((rows) => backend.hiddenChecks(a.id).then((hc) => hc.length && boardBox.replaceChildren(h('details', { class: 'board-details', open: true }, h('summary', {}, `🏆 Hidden checks leaderboard (${hc.length} checks · ${rows.length} tried)`), boardTable(rows)))))
+        .then((rows) => backend.hiddenChecks(a.id).then((hc) => hc.length && boardBox.replaceChildren(h('details', { class: 'board-details', open: true }, h('summary', {}, `Hidden checks leaderboard (${hc.length} checks · ${rows.length} tried)`), boardTable(rows)))))
         .catch(() => {});
     detail.replaceChildren(out);
     applyFeatures(out, feats);
@@ -1270,12 +1271,11 @@ export function studentWork({ backend, page, classId, workspaceUrl }) {
   const err = errorBox();
   const title = h('h2', {}, 'Assignments');
   const list = h('div', {});
-  const view = page(h('p', {}, h('a', { href: '#' }, '← My classes')), title, err, list);
+  const view = page(title, err, list);
   (async () => {
     const classes = await backend.listClasses();
     const c = classes.find((x) => x.id === classId);
     if (!c) throw new Error("You aren't in this class.");
-    title.textContent = `${c.name} · Assignments`;
     const [items, topics, grading] = await Promise.all([backend.listAssignments(classId), backend.classTopics ? backend.classTopics(classId).catch(() => []) : [], backend.classGrading ? backend.classGrading(classId).catch(() => ({})) : {}]);
     if (grading?.showOverall && featureOn(c.features, 'gradecategories')) {
       // the student's overall grade, from returned work
@@ -1288,7 +1288,7 @@ export function studentWork({ backend, page, classId, workspaceUrl }) {
           h('p', { class: 'muted small' }, 'From work your teacher has returned.'),
         );
       };
-      const box = h('div', { class: 'card overall-card' }, h('div', { class: 'row spread' }, h('strong', {}, '📊 My overall grade'), periodSelect(grading, show) || ''), out);
+      const box = h('div', { class: 'card overall-card' }, h('div', { class: 'row spread' }, h('strong', {}, 'My overall grade'), periodSelect(grading, show) || ''), out);
       show(null);
       title.after(box);
     }
@@ -1305,10 +1305,11 @@ export function studentWork({ backend, page, classId, workspaceUrl }) {
             return h(
               'a',
               { class: `card link assign-tile${lock ? ' locked' : ''}${a === nextUp ? ' next-up' : ''}`, href: `#/assignment/${a.id}` },
-              h('div', { class: 'row spread' }, h('strong', {}, `${lock ? '🔒' : kindIcon(a)} ${a.title}`), a === nextUp ? h('span', { class: 'pill next-pill' }, '▶ Next up') : pill(st)),
-              lock && h('div', { class: 'small muted' }, `Unlocks after ${lock.title}`),
-              h('div', { class: 'muted small' }, dueFor(a, a.mine) ? `Due ${when(dueFor(a, a.mine))}${a.mine?.extendedTo ? ' (more time given)' : ''}` : 'No due date'),
-              a.mine?.score != null && h('div', {}, `Mark: `, h('strong', {}, `${fmtNum(a.mine.score)} / ${fmtNum(a.points)}`)),
+              h('span', { class: 'cw-pic', title: lock ? 'Locked' : a.kind === 'quiz' ? 'Quiz' : 'Code' }, drawing(lock ? 'lock' : a.kind === 'quiz' ? 'ask' : 'code')),
+              h('div', { class: 'assign-name' }, h('strong', {}, a.title), lock && h('div', { class: 'small muted' }, `Unlocks after ${lock.title}`)),
+              a === nextUp ? h('span', { class: 'pill next-pill' }, 'Next up') : pill(st),
+              h('div', { class: 'assign-when muted small' }, dueFor(a, a.mine) ? `Due ${when(dueFor(a, a.mine))}${a.mine?.extendedTo ? ' (more time given)' : ''}` : 'No due date'),
+              a.mine?.score != null && h('div', { class: 'small' }, `Mark: `, h('strong', {}, `${fmtNum(a.mine.score)} / ${fmtNum(a.points)}`)),
               a.peerReview != null && h('div', { class: 'small peer-note' }, a.peerReview ? '🤝 Peer review is open' : '🤝 Peer review'),
             );
           };
@@ -1316,7 +1317,7 @@ export function studentWork({ backend, page, classId, workspaceUrl }) {
       ...(items.length
         ? groupByTopic(items, topics)
             .filter((g) => g.items.length)
-            .map((g) => h('section', { class: 'cw-student-topic' }, g.topic ? h('h3', {}, `📂 ${g.topic}`) : '', h('div', { class: 'grid' }, ...g.items.map(tile))))
+            .map((g) => h('section', { class: 'cw-student-topic' }, g.topic ? h('h3', { class: 'big-h' }, g.topic) : '', h('div', { class: 'work-rows' }, ...g.items.map(tile))))
         : [h('p', { class: 'muted' }, 'No assignments yet.')]),
     );
   })().catch((e) => showError(err, e));
@@ -1363,9 +1364,10 @@ export function studentAssignment({ backend, page, id, workspaceUrl, preview = f
     a.peerReview = siblings.find((x) => x.id === id)?.peerReview ?? null;
     const before = a.settings.after && siblings.find((x) => x.id === a.settings.after);
     a.lockedBy = before && !['turned_in', 'returned'].includes(before.mine?.status) ? before : null;
+    if (!preview) dispatchEvent(new CustomEvent('cc-class', { detail: a.classId })); // so the class's tabs show
     back.href = preview ? `#/assignment-edit/${a.classId}/${a.id}` : `#/work/${a.classId}`;
     back.textContent = preview ? '← Back to editing' : `← ${a.className} assignments`;
-    heading.textContent = `${kindIcon(a)} ${a.title}`;
+    heading.textContent = a.title;
     draw();
   };
 
@@ -1458,7 +1460,7 @@ export function studentAssignment({ backend, page, id, workspaceUrl, preview = f
     return h(
       'div',
       { class: 'card preview-banner' },
-      h('div', { class: 'row spread' }, h('strong', {}, '👁 Student preview'), s && h('button', { class: 'btn small', type: 'button', onclick: () => ((fake = null), load()) }, '↺ Start again')),
+      h('div', { class: 'row spread' }, h('strong', {}, 'Student preview'), s && h('button', { class: 'btn small', type: 'button', onclick: () => ((fake = null), load()) }, '↺ Start again')),
       h('p', { class: 'muted small' }, 'This is what students see. Nothing you do here is saved or handed in.'),
       mark,
     );
@@ -1487,7 +1489,7 @@ export function studentAssignment({ backend, page, id, workspaceUrl, preview = f
     return h(
       'div',
       { class: 'card hint-ladder' },
-      h('h3', {}, '🪜 Hints'),
+      h('h3', {}, 'Hints'),
       hintState.hints.length ? h('ol', {}, hintState.hints.map((x) => h('li', {}, noteFrame(x)))) : h('p', { class: 'muted small' }, 'Stuck? Try first, then reveal a hint. Each one helps a bit more. Your teacher can see how many you used.'),
       left > 0
         ? h(
@@ -1519,7 +1521,7 @@ export function studentAssignment({ backend, page, id, workspaceUrl, preview = f
       return h(
         'div',
         { class: 'card quiz-start' },
-        h('h3', {}, `⏱ This quiz has a ${a.settings.timeLimit}-minute time limit${a.settings.extraTime ? ` (with your ${a.settings.extraTime}% extra time)` : ''}`),
+        h('h3', {}, `This quiz has a ${a.settings.timeLimit}-minute time limit${a.settings.extraTime ? ` (with your ${a.settings.extraTime}% extra time)` : ''}`),
         h('p', {}, `The clock starts when you press Start and keeps going even if you close the page. When time is up, your answers are handed in automatically. ${a.quiz.length} question${a.quiz.length === 1 ? '' : 's'}.`),
         h(
           'button',

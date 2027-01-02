@@ -84,15 +84,15 @@ export function lab() {
   const printed = h('ol', { class: 'al-printed mono small' });
   const runNote = h('p', { class: 'small muted', role: 'status' });
   let stop = null;
-  const runBtn = h('button', { class: 'btn primary', type: 'button' }, '▶ Run');
+  const runBtn = h('button', { class: 'btn primary', type: 'button' }, 'Run');
   runBtn.onclick = () => {
     if (stop) return stop();
     printed.replaceChildren();
     runNote.textContent = 'Running…';
-    runBtn.textContent = '■ Stop';
+    runBtn.textContent = 'Stop';
     stop = runInWorker(mine.value, ({ k, t, a }) => printed.append(h('li', { class: k === 'err' ? 'error' : '' }, h('span', { class: 'muted' }, `${t} ms `), a)), (why) => {
       stop = null;
-      runBtn.textContent = '▶ Run';
+      runBtn.textContent = 'Run';
       runNote.textContent = { time: 'Stopped after 3 seconds. Timers still waiting were dropped.', lines: 'Stopped after 200 lines.', stopped: 'Stopped.' }[why];
     });
   };
@@ -108,7 +108,7 @@ export function lab() {
       verdict,
       h('div', { class: 'row' },
         h('button', { class: 'btn small', type: 'button', onclick: () => go(0), 'aria-label': 'First step' }, '⏮'),
-        h('button', { class: 'btn small', type: 'button', onclick: () => go(at - 1) }, '◀ Back'),
+        h('button', { class: 'btn small', type: 'button', onclick: () => go(at - 1) }, 'Back'),
         h('button', { class: 'btn small primary', type: 'button', onclick: () => go(at + 1) }, 'Next ▶'),
         h('button', { class: 'btn small', type: 'button', onclick: () => go(run.steps.length - 1), 'aria-label': 'Last step' }, '⏭'),
         count),
@@ -120,7 +120,7 @@ export function lab() {
       h('div', { class: 'row' }, runBtn, h('span', { class: 'muted small' }, 'Ctrl+Enter')),
       printed,
       runNote),
-    h('details', { class: 'card' }, h('summary', {}, '📖 The rules'), h('ol', { class: 'small' },
+    h('details', { class: 'card' }, h('summary', {}, 'The rules'), h('ol', { class: 'small' },
       h('li', {}, 'All the normal code runs first, top to bottom.'),
       h('li', {}, 'Then every waiting microtask runs: .then functions and the rest of async functions after await.'),
       h('li', {}, 'Then one task runs (like a setTimeout function, shortest time first), then the microtasks again, and so on.'),

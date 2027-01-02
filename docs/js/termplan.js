@@ -20,7 +20,7 @@ const short = (d) => d.toLocaleDateString(undefined, { day: 'numeric', month: 's
 
 export function termPlanView({ backend, page, classId }) {
   const err = h('p', { class: 'error', role: 'alert', hidden: true });
-  const heading = h('h2', {}, '🗓 Plan the term');
+  const heading = h('h2', {}, 'Plan the term');
   const start = h('input', { type: 'date', value: iso(thisMonday()), 'aria-label': 'First day of the term' });
   const weeks = h('input', { type: 'number', min: 1, max: 30, value: 10, class: 'pts', 'aria-label': 'Weeks' });
   const showTime = h('input', { type: 'time', value: '08:00', 'aria-label': 'Time it appears' });
@@ -69,7 +69,7 @@ export function termPlanView({ backend, page, classId }) {
   };
   const load = async () => {
     const [cls, all] = await Promise.all([backend.getRoster(classId).catch(() => null), backend.listAssignments(classId)]);
-    if (cls) heading.textContent = `🗓 ${cls.class.name} · Plan the term`;
+    if (cls) heading.textContent = `${cls.class.name} · Plan the term`;
     list = all;
     // start on the Monday of the earliest planned date, if there is one in the future
     const firstPlanned = all.map((a) => a.settings?.publishAt).filter((x) => x && Date.parse(x) > Date.now() - 60 * DAY).sort()[0];

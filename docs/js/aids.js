@@ -66,7 +66,7 @@ export function dueThisWeekCard({ backend, me }) {
       if (!items.length) return;
       card.hidden = false;
       card.replaceChildren(
-        h('h3', {}, '📅 Due this week'),
+        h('h3', {}, 'Due this week'),
         h(
           'ul',
           { class: 'due-list' },
@@ -76,7 +76,7 @@ export function dueThisWeekCard({ backend, me }) {
               'li',
               { class: d < Date.now() ? 'late' : '' },
               h('span', { class: 'due-day', 'aria-hidden': 'true' }, h('b', {}, String(d.getDate())), h('i', {}, d.toLocaleDateString('en-GB', { month: 'short' }))),
-              h('span', { class: 'due-what' }, h('a', { href: `#/assignment/${a.id}` }, `${kindIcon(a)} ${a.title}`), h('span', { class: 'muted small' }, `${c.name} · ${dueText(a.dueAt)}`)),
+              h('span', { class: 'due-what' }, h('a', { href: `#/assignment/${a.id}` }, a.title), h('span', { class: 'muted small' }, `${c.name} · ${dueText(a.dueAt)}`)),
             );
           }),
         ),
@@ -212,7 +212,7 @@ export function readingMenu() {
       check('ruler', 'Reading ruler (follows the pointer)'),
       h('label', { class: 'inline' }, 'Page tint ', h('select', { 'aria-label': 'Page tint', onchange: (e) => ((r.tint = e.target.value), save()) }, [['', 'None'], ['cream', 'Cream'], ['blue', 'Blue'], ['green', 'Green'], ['rose', 'Rose'], ['grey', 'Grey']].map(([v, t]) => h('option', { value: v, selected: (r.tint || '') === v }, t)))),
       h('label', { class: 'inline' }, 'Reading speed ', h('select', { 'aria-label': 'Reading speed', onchange: (e) => ((r.rate = Number(e.target.value)), save()) }, [[0.7, 'Slow'], [0.95, 'Normal'], [1.2, 'Fast']].map(([v, t]) => h('option', { value: v, selected: Number(r.rate || 0.95) === v }, t)))),
-      h('div', { class: 'row' }, h('button', { class: 'btn small', onclick: () => speak(String(getSelection()) || document.querySelector('main')?.innerText || '') }, '🔊 Read aloud'), h('button', { class: 'btn small', onclick: () => speechSynthesis?.cancel() }, '■ Stop')),
+      h('div', { class: 'row' }, h('button', { class: 'btn small', onclick: () => speak(String(getSelection()) || document.querySelector('main')?.innerText || '') }, 'Read aloud'), h('button', { class: 'btn small', onclick: () => speechSynthesis?.cancel() }, 'Stop')),
       h('p', { class: 'muted small' }, 'Select some text first to read just that. Settings stay on this device.'),
     ),
   );
@@ -362,7 +362,7 @@ export function typingView({ page }) {
   setTimeout(() => input.focus(), 50);
   return page(
     h('p', {}, h('a', { href: '#' }, '← Home')),
-    h('h2', {}, '⌨ Typing practice'),
+    h('h2', {}, 'Typing practice'),
     h('p', { class: 'muted' }, 'Type each line of real code exactly, brackets and all. Speed counts 5 letters as a word. Press Tab for 4 spaces.'),
     langs,
     h('div', { class: 'card type-card' }, target, input, keyHint, stats),

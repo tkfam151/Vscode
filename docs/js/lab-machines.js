@@ -129,7 +129,7 @@ function fsmTab() {
     result.replaceChildren(
       m.errors.length ? h('p', { class: 'error small' }, m.errors.join(' · ')) : '',
       h('div', { class: 'fsm-tape' }, [...input.value].map((c, i) => h('span', { class: i === step - 1 ? 'on' : i < step ? 'used' : '' }, c))),
-      h('div', { class: 'row' }, h('button', { class: 'btn small', type: 'button', onclick: () => ((step = 0), draw()) }, '⏮ Start'), h('button', { class: 'btn small', type: 'button', onclick: () => ((step = Math.max(0, step - 1)), draw()) }, '◀ Back'), h('button', { class: 'btn primary small', type: 'button', onclick: () => ((step += 1), draw()) }, 'Step ▶'), h('button', { class: 'btn small', type: 'button', onclick: () => ((step = r.path.length - 1), draw()) }, 'Run to the end ⏭')),
+      h('div', { class: 'row' }, h('button', { class: 'btn small', type: 'button', onclick: () => ((step = 0), draw()) }, 'Start'), h('button', { class: 'btn small', type: 'button', onclick: () => ((step = Math.max(0, step - 1)), draw()) }, 'Back'), h('button', { class: 'btn primary small', type: 'button', onclick: () => ((step += 1), draw()) }, 'Step ▶'), h('button', { class: 'btn small', type: 'button', onclick: () => ((step = r.path.length - 1), draw()) }, 'Run to the end ⏭')),
       h('p', { class: 'small' }, `Path: ${r.path.slice(0, step + 1).join(' → ')}`),
       done && h('p', { class: r.accepted ? 'ok-line' : 'error' }, r.stuck ? `✗ Stuck: ${cur} has no rule for "${r.stuck}", so the input is rejected.` : r.accepted ? `✓ Accepted: it ends in ${cur}, an accepting state (double circle).` : `✗ Rejected: it ends in ${cur}, which is not an accepting state.`),
     );
@@ -209,7 +209,7 @@ function tmTab() {
       p.errors.length ? h('p', { class: 'error small' }, p.errors.join(' · ')) : '',
       h('div', { class: 'tm-tape' }, cells),
       h('p', { class: 'small' }, h('b', {}, `State: ${st.state}`), ` · step ${steps} · ${st.note}`),
-      h('div', { class: 'row' }, h('button', { class: 'btn small', type: 'button', onclick: reset }, '⏮ Reset'), h('button', { class: 'btn primary small', type: 'button', disabled: st.halted, onclick: step }, 'Step ▶'), h('button', { class: 'btn small', type: 'button', disabled: st.halted, onclick: () => (timer ? (clearInterval(timer), (timer = null)) : (timer = setInterval(step, 350)), draw()) }, timer ? '⏸ Pause' : '▶▶ Run')),
+      h('div', { class: 'row' }, h('button', { class: 'btn small', type: 'button', onclick: reset }, 'Reset'), h('button', { class: 'btn primary small', type: 'button', disabled: st.halted, onclick: step }, 'Step ▶'), h('button', { class: 'btn small', type: 'button', disabled: st.halted, onclick: () => (timer ? (clearInterval(timer), (timer = null)) : (timer = setInterval(step, 350)), draw()) }, timer ? '⏸ Pause' : '▶▶ Run')),
       st.halted && st.state === 'halt' && h('p', { class: 'ok-line' }, `✓ Halted. The tape now reads ${[...Array(hi - lo + 1)].map((_, i) => st.tape.get(lo + i) ?? '_').join('').replace(/^_+|_+$/g, '')}.`),
     );
   };

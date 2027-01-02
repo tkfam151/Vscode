@@ -50,15 +50,15 @@ export function lab() {
     gen++;
     draw();
   };
-  const playBtn = h('button', { type: 'button', class: 'btn small primary', onclick: () => toggle() }, '▶ Play');
+  const playBtn = h('button', { type: 'button', class: 'btn small primary', onclick: () => toggle() }, 'Play');
   const toggle = (stop) => {
     if (timer || stop) {
       clearInterval(timer);
       timer = null;
-      playBtn.textContent = '▶ Play';
+      playBtn.textContent = 'Play';
     } else {
       timer = setInterval(() => (board.isConnected ? step() : toggle(true)), 160);
-      playBtn.textContent = '⏸ Pause';
+      playBtn.textContent = 'Pause';
     }
   };
   const load = (pat) => ((grid = place(grid, pat)), (gen = 0), draw());
@@ -66,9 +66,9 @@ export function lab() {
   return h('div', {},
     panel('🧬 Game of Life',
       h('div', { class: 'row git-tools' }, playBtn,
-        h('button', { type: 'button', class: 'btn small', onclick: step }, '⏭ Step'),
-        h('button', { type: 'button', class: 'btn small', onclick: () => ((grid = grid.map((r) => r.map(() => (Math.random() < 0.25 ? 1 : 0)))), (gen = 0), draw()) }, '🎲 Random'),
-        h('button', { type: 'button', class: 'btn small', onclick: () => ((grid = grid.map((r) => r.map(() => 0))), (gen = 0), draw()) }, '🧹 Clear'),
+        h('button', { type: 'button', class: 'btn small', onclick: step }, 'Step'),
+        h('button', { type: 'button', class: 'btn small', onclick: () => ((grid = grid.map((r) => r.map(() => (Math.random() < 0.25 ? 1 : 0)))), (gen = 0), draw()) }, 'Random'),
+        h('button', { type: 'button', class: 'btn small', onclick: () => ((grid = grid.map((r) => r.map(() => 0))), (gen = 0), draw()) }, 'Clear'),
         rule),
       h('div', { class: 'row git-chips' }, Object.entries(PATTERNS).map(([name, pat]) => h('button', { type: 'button', class: 'chip', onclick: () => load(pat) }, name))),
       board, info),

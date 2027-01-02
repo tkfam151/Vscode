@@ -86,7 +86,7 @@ export function lab() {
   draw();
   return h('div', {},
     panel('🖼 Image filters',
-      h('div', { class: 'row cl-row' }, pick, amountBox, h('label', { class: 'small' }, '📷 Your own picture ', file)),
+      h('div', { class: 'row cl-row' }, pick, amountBox, h('label', { class: 'small' }, 'Your own picture ', file)),
       h('div', { class: 'fl-two' }, h('figure', {}, before, h('figcaption', { class: 'small muted' }, 'Before')), h('figure', {}, after, h('figcaption', { class: 'small muted' }, 'After'))),
       maths),
     panel('📖 How it works', h('p', { class: 'small' }, 'A picture is a grid of pixels, each three numbers for red, green and blue (0 to 255). Simple filters change each pixel on its own. Blur, sharpen and edges look at the 8 pixels around it too, multiplied by a small grid of numbers called a kernel. Your picture stays on this device.')),
