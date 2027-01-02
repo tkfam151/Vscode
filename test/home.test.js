@@ -73,7 +73,22 @@ test('every picture used in the menu and on the cards exists', () => {
   const used = new Set([...src.matchAll(/\b(?:icon|iconButton|sideLink|tool)\('(\w+)'/g)].map((m) => m[1]));
   // the header's links and a teacher's tools are lists of [picture, name, …]
   for (const m of src.matchAll(/\['(\w+)', (?:'[^']+'|owner \? '[^']+' : '[^']+'), \{ href/g)) used.add(m[1]);
+  for (const m of src.matchAll(/\bpic: '(\w+)'/g)) used.add(m[1]);
   assert.ok(used.size > 25, `only ${used.size} found`);
   for (const name of used) assert.ok(ICONS[name], name);
   for (const [name, d] of Object.entries(ICONS)) assert.match(d, /^M[\d\sa-zA-Z.-]+$/, name);
+});
+
+test('＋ offers each person what they can do, and the first-time tour points at it', () => {
+  const src = fs.readFileSync(new URL('../docs/js/dashboard.js', import.meta.url), 'utf8');
+  const student = src.slice(src.indexOf('function studentHome('), src.indexOf('function studentMaterials('));
+  const teacher = src.slice(src.indexOf('function teacherHome('), src.indexOf('function teacherClass('));
+  assert.match(student, /label: 'Join class'/);
+  assert.doesNotMatch(student, /Create class/);
+  assert.match(teacher, /label: 'Create class'/);
+  assert.match(teacher, /join && \{ pic: 'people', label: 'Join class'/); // only teachers who can also learn
+  // the box and a button for someone with no classes yet are on both pages
+  for (const [page, name] of [[student, 'join'], [teacher, 'create']]) assert.ok(page.includes(`${name}.el,`) && page.includes(`onclick: ${name}.open }, '`), name);
+  const tour = fs.readFileSync(new URL('../docs/js/tour.js', import.meta.url), 'utf8');
+  assert.equal(tour.match(/sel: '\.plus > summary'/g)?.length, 2);
 });

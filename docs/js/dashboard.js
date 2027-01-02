@@ -34,7 +34,7 @@ import { guideWidget, helpRequestsCard } from './help.js';
 import { aiCornerWidget } from './aihelper.js';
 import { documentsCard, documentEditor, documentStatus, studentDocuments, signView } from './sign.js';
 import { applyBrand } from './brand.js';
-import { classColour, classBanner, icon, iconButton, sideLink, sideMenu, greeting, callName, fillStudentDue, fillTeacherDue } from './home.js';
+import { classColour, classBanner, icon, iconButton, sideLink, sideMenu, plusMenu, askBox, greeting, callName, fillStudentDue, fillTeacherDue } from './home.js';
 import { makeZip } from './zip.js';
 import { pollCard, calendarCard, studentCalendar, nextSessionLine } from './live.js';
 import { lessonsCard, lessonEditor } from './lessons.js';
@@ -463,6 +463,7 @@ function shell(content, side) {
       me.asTeacher && h('span', { class: 'pill learner-pill', title: 'You are seeing the classes you joined as a student' }, '🎒 Learner view'),
       me.asTeacher && h('button', { class: 'btn small', onclick: () => switchLearner(false) }, '↩ Back to teaching'),
       h('span', { class: 'spacer' }),
+      side?.plus,
       h('button', { class: 'btn small', title: 'Search (Ctrl+K)', 'aria-label': 'Search', onclick: () => openSearch() }, '🔍'),
       readingMenu(),
       bell({ backend, me }),
@@ -496,11 +497,27 @@ const homePage = (side, ...content) => shell(h('div', { class: 'home' }, content
 // the end of both side menus
 const accountLinks = () => [sideLink('settings', 'Settings', { href: '#/settings', title: 'Settings: picture, name, password and details' }), sideLink('signout', 'Sign out', { tag: 'button', onclick: signOut })];
 
+// Join class, from ＋: the box for a class code. joined() shows the new class.
+function joinBox(joined, text = 'Type the class code your teacher gave you.') {
+  const input = h('input', { name: 'code', required: true, autocomplete: 'off', autocapitalize: 'characters', spellcheck: 'false', class: 'code-input' });
+  return askBox({
+    title: 'Join class',
+    text,
+    fields: h('label', {}, 'Class code', input),
+    button: 'Join class',
+    send: async () => {
+      await backend.joinClass(input.value);
+      await joined();
+    },
+  });
+}
+// teachers can join a class as a student too (it shows in Learner view)
+const canLearn = () => me.role === 'teacher' && !me.guestUntil && !!backend.learningClasses;
+
 function studentHome() {
   const list = h('div', { class: 'grid' });
   const pastWrap = h('div', {});
   const err = errorBox();
-  const input = h('input', { name: 'code', placeholder: 'Class code', required: true, autocomplete: 'off', autocapitalize: 'characters', class: 'code-input' });
 
   // the tools in the side menu; each one shows once a class that uses it is found
   const tool = (pic, label, href, title) => sideLink(pic, label, { href, hidden: true, title });
@@ -523,6 +540,8 @@ function studentHome() {
     { title: 'Tools', links: [labsBtn, puzzlesBtn, reviewBtn, revisionBtn, typingBtn, errorsBtn, portfolioBtn, familyBtn] },
     { title: 'Account', links: accountLinks() },
   ]);
+  const join = joinBox(() => load());
+  side.plus = plusMenu('Join a class', [{ pic: 'people', label: 'Join class', hint: 'With the code from your teacher', onclick: join.open }]);
   // To-do and Calendar stay on the page where the side menu is folded away
   const quickTodo = h('a', { class: 'quick-link', href: '#/todo', hidden: true }, icon('todo'), 'To-do');
   const quickCal = h('a', { class: 'quick-link', href: '#/calendar', hidden: true }, icon('calendar'), 'Calendar');
@@ -656,7 +675,14 @@ function studentHome() {
               })(),
             ),
           )
-        : [h('p', { class: 'muted' }, past.length ? 'No classes this term yet. Ask your teacher for the new class code.' : me.asTeacher ? 'You have not joined a class as a student yet. Type the class code above, e.g. the code of a CCA you take part in.' : 'You have not joined a class yet. Ask your teacher for the class code.')]),
+        : [
+            h(
+              'div',
+              { class: 'card cl-none' },
+              h('p', { class: 'muted' }, past.length ? 'No classes this term yet. Ask your teacher for the new class code.' : me.asTeacher ? 'You have not joined a class as a student yet. Use its class code, e.g. the code of a CCA you take part in.' : 'You have not joined a class yet. Ask your teacher for the class code.'),
+              h('button', { class: 'btn primary', type: 'button', onclick: join.open }, 'Join class'),
+            ),
+          ]),
     );
     pastWrap.replaceChildren(
       past.length
@@ -670,31 +696,11 @@ function studentHome() {
     );
   };
 
-  const form = h(
-    'form',
-    {
-      class: 'row join',
-      onsubmit: async (ev) => {
-        ev.preventDefault();
-        err.hidden = true;
-        try {
-          await backend.joinClass(input.value);
-          input.value = '';
-          await load();
-        } catch (e) {
-          showError(err, e);
-        }
-      },
-    },
-    input,
-    h('button', { class: 'btn primary', type: 'submit' }, 'Join class'),
-  );
-  form.classList.add('st-join');
-
   load().catch((e) => showError(err, e));
   return homePage(
     side,
-    h('div', { class: 'st-head' }, homeHello(), form),
+    h('div', { class: 'st-head' }, homeHello()),
+    join.el,
     err,
     h('nav', { class: 'quick', 'aria-label': 'Quick links' }, quickTodo, quickCal),
     gameWrap,
@@ -740,9 +746,9 @@ function teacherHome() {
   const isOwner = me.role === 'owner' && !school; // owners on the main link: grouped by school
   const list = h('div', {});
   const err = errorBox();
-  const input = h('input', { name: 'name', placeholder: 'New class name, e.g. Period 3 Python', required: true, maxlength: 80 });
+  const input = h('input', { name: 'name', placeholder: 'e.g. Period 3 Python', required: true, maxlength: 80, autocomplete: 'off' });
   // admins: create a class for any teacher, and search every class
-  const teacherPick = isAdmin && h('select', { name: 'teacher', title: 'Teacher of the new class' }, h('option', { value: '' }, 'For me'));
+  const teacherPick = isAdmin && h('select', { name: 'teacher' }, h('option', { value: '' }, 'For me'));
   const search = isAdmin && h('input', { type: 'search', placeholder: 'Search classes or teachers', class: 'class-search', autocomplete: 'off' });
   let classes = [];
 
@@ -760,6 +766,22 @@ function teacherHome() {
     ...(isAdmin ? [{ title: 'Manage', links: sideLinks(links.filter(([pic]) => !extras.has(pic))) }] : []),
     { title: 'More', links: sideLinks(links.filter(([pic]) => extras.has(pic))) },
     { title: 'Account', links: accountLinks() },
+  ]);
+
+  const create = askBox({
+    title: 'Create class',
+    text: 'The class gets a code for your students to join with.',
+    fields: [h('label', {}, 'Class name', input), teacherPick && h('label', {}, 'Teacher', teacherPick)],
+    button: 'Create class',
+    send: async () => {
+      const created = await backend.createClass(input.value, teacherPick?.value || undefined);
+      location.hash = `#/class/${created.id}`;
+    },
+  });
+  const join = canLearn() && joinBox(() => switchLearner(true), 'You join as a student. The class shows in Learner view.');
+  side.plus = plusMenu(join ? 'Create or join a class' : 'Create a class', [
+    { pic: 'school', label: 'Create class', hint: 'A new class to teach', onclick: create.open },
+    join && { pic: 'people', label: 'Join class', hint: 'As a student, with a class code', onclick: join.open },
   ]);
 
   // each class keeps its colour while you search, and its due box while the list is redrawn
@@ -789,7 +811,7 @@ function teacherHome() {
   const draw = () => {
     const q = (search?.value || '').trim().toLowerCase();
     const all = q ? classes.filter((c) => c.name.toLowerCase().includes(q) || (c.teacherName || '').toLowerCase().includes(q) || c.joinCode.toLowerCase() === q) : classes;
-    if (!classes.length) return list.replaceChildren(h('p', { class: 'muted' }, 'No classes yet. Create one, then give students its join code.'));
+    if (!classes.length) return list.replaceChildren(h('div', { class: 'card cl-none' }, h('p', { class: 'muted' }, 'No classes yet. Create one, then give students its join code.'), h('button', { class: 'btn primary', type: 'button', onclick: create.open }, 'Create class')));
     if (!all.length) return list.replaceChildren(h('p', { class: 'muted' }, 'No classes match your search.'));
     const shown = all.filter((c) => !c.archivedAt);
     const past = all.filter((c) => c.archivedAt);
@@ -843,39 +865,20 @@ function teacherHome() {
       .catch(() => {});
   }
 
-  const form = h(
-    'form',
-    {
-      class: isAdmin ? 'row join new-class' : 'row join st-join',
-      onsubmit: async (ev) => {
-        ev.preventDefault();
-        err.hidden = true;
-        try {
-          const created = await backend.createClass(input.value, teacherPick?.value || undefined);
-          location.hash = `#/class/${created.id}`;
-        } catch (e) {
-          showError(err, e);
-        }
-      },
-    },
-    input,
-    teacherPick,
-    h('button', { class: 'btn primary', type: 'submit' }, 'Create class'),
-  );
-
   // ✨ the AI helper for teachers, admins and owners: a button in the bottom corner, like the sign-in page's help
   const aiCorner = featureOn(org?.features, 'aihelper') && typeof backend.aiHelper === 'function' ? aiCornerWidget({ backend }) : '';
 
   load().catch((e) => showError(err, e));
   return homePage(
     side,
-    h('div', { class: 'st-head' }, homeHello(), !isAdmin && form),
+    h('div', { class: 'st-head' }, homeHello()),
+    create.el,
+    join && join.el,
     h('nav', { class: 'quick', 'aria-label': 'Quick links' }, tools.filter(Boolean).map(([pic, label, attrs]) => h('a', { class: 'quick-link', ...attrs }, icon(pic), label))),
     termLine,
     (me.orgId || (isAdmin && school)) && kitSlotFrom('./schooltools.js', 'staffnotices', (m) => m.staffNoticesCard({ backend, orgId: me.orgId || school?.id || null, isAdmin })),
     guide,
     isAdmin && h('p', { class: 'muted' }, me.role === 'owner' ? (school ? `As the owner you can manage every class at ${school.name}.` : 'As the owner you can open and manage every class at every school and CCA.') : 'As an admin you can open and manage every class in your school or CCA.'),
-    isAdmin && form,
     err,
     h('div', { class: 'row spread home-sec' }, h('h3', { class: 'st-sec' + (isAdmin ? '' : ' sr-only') }, isAdmin ? 'All classes' : 'My classes'), search),
     list,

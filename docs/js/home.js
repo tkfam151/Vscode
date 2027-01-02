@@ -77,6 +77,7 @@ export const ICONS = {
   todo: 'M4 7l1.5 1.5L8 6M4 13l1.5 1.5L8 12M4 19l1.5 1.5L8 18M12 7.5h8M12 13.5h8M12 19.5h8',
   calendar: 'M5 6.5h14v13H5zM5 10.5h14M9 4v4M15 4v4',
   plan: 'M5 6.5h14v13H5zM5 10.5h14M9 4v4M15 4v4M9 15l2 2 4-4',
+  plus: 'M12 5v14M5 12h14',
   inbox: 'M5 5h14v14H5zM5 14h4l1.5 2h3L15 14h4M12 7.5v4M10 9.8l2 2 2-2',
   compare: 'M6 19v-7M12 19V5M18 19v-10M4 19h16',
   labs: 'M9.5 4h5M10.5 4v5.5L5.5 18a1.5 1.5 0 0 0 1.3 2h10.4a1.5 1.5 0 0 0 1.3-2l-5-8.5V4M8 15h8',
@@ -194,6 +195,75 @@ export function sideMenu(groups) {
     classes.replaceChildren(h('p', { class: 'side-title', 'aria-hidden': 'true' }, 'My classes'), ...list.map(sideClass));
   };
   return { nav, shade, button, setClasses };
+}
+
+// ---- ＋ in the header: create a class or join one ----
+/**
+ * The ＋ button and its small menu. items: [{ pic, label, hint, onclick }].
+ * It closes on a choice, on a click outside it and with Escape, and focus goes back to ＋.
+ */
+export function plusMenu(label, items) {
+  const top = h('summary', { class: 'btn plus-btn', title: label, 'aria-label': label }, icon('plus'));
+  const menu = h(
+    'details',
+    { class: 'plus' },
+    top,
+    h('div', { class: 'bell-panel plus-panel' }, items.filter(Boolean).map((x) => h('button', { type: 'button', class: 'plus-item', onclick: () => (shut(), x.onclick()) }, icon(x.pic), h('span', { class: 'side-t' }, h('b', {}, x.label), h('small', {}, x.hint))))),
+  );
+  const shut = () => {
+    menu.open = false;
+    top.focus();
+  };
+  menu.addEventListener('keydown', (e) => e.key === 'Escape' && menu.open && shut());
+  const outside = (e) => {
+    if (!menu.isConnected) return document.removeEventListener('click', outside);
+    if (menu.open && !menu.contains(e.target)) menu.open = false;
+  };
+  menu.addEventListener('toggle', () => menu.open && document.addEventListener('click', outside));
+  return menu;
+}
+
+/**
+ * A small box over the page with one form in it. send() does the work; if it fails, the box stays
+ * open and says why. Returns { el, open }: el goes on the page, open() shows it.
+ */
+export function askBox({ title, text, fields, button, send }) {
+  const err = h('p', { class: 'error', role: 'alert', hidden: true });
+  const go = h('button', { class: 'btn primary', type: 'submit' }, button);
+  const form = h(
+    'form',
+    {
+      class: 'ask-form',
+      onsubmit: async (ev) => {
+        ev.preventDefault();
+        if (go.disabled) return;
+        err.hidden = true;
+        go.disabled = true;
+        try {
+          await send();
+          el.close();
+          form.reset();
+        } catch (e) {
+          err.textContent = e.message || String(e);
+          err.hidden = false;
+        }
+        go.disabled = false;
+      },
+    },
+    h('h3', { id: `ask-${button.replace(/\W/g, '')}` }, title),
+    text && h('p', { class: 'muted small' }, text),
+    fields,
+    err,
+    h('div', { class: 'row ask-end' }, h('button', { class: 'btn', type: 'button', onclick: () => el.close() }, 'Cancel'), go),
+  );
+  const el = h('dialog', { class: 'card ask', 'aria-labelledby': `ask-${button.replace(/\W/g, '')}` }, form);
+  const open = () => {
+    if (!el.isConnected || el.open) return;
+    err.hidden = true;
+    el.showModal();
+    form.querySelector('input').focus();
+  };
+  return { el, open };
 }
 
 const midnight = (t) => {
