@@ -9,7 +9,7 @@ import { holdNames } from './asks.js';
 import { allergyCells, hitCells, shot, signCells, typedCell } from './look.js';
 import { signSvg } from './signs.js';
 import { canFull, fromHome, goFull, leaveFull } from './full.js';
-import { printTicket, printGuide, connectUsb, findUsb } from './print.js';
+import { printTicket, connectUsb, findUsb } from './print.js';
 import { BRANDS, brandById, canWay, canAskNetwork, cleanHost, deviceKind } from './printers.js';
 import { saveMenu, saveSettings, saveOrders, loadDays, savePay, hasCode, setCode, checkCode, clearCode, codeWait, saveDesk, loadOpening, saveOpening } from './store.js';
 import { pad } from './member.js';
@@ -23,7 +23,7 @@ import { isLow, lowBar, newRoll, rollHtml } from './paper.js';
 import { checks, openingHtml, ticksOf } from './opening.js';
 import { MAX_TABLES, cleanTables, placeMark } from './place.js';
 import { menuDiff, menuPatch } from './desk.js';
-import { KIOSK, STAFF } from './page.js';
+import { GUIDE, KIOSK, STAFF } from './page.js';
 import { play } from './sound.js';
 import { staffWords } from './words.js';
 
@@ -201,7 +201,7 @@ export function staffSide({ S, $, sound, toast, paper, go, send, screens, lowPap
     const state = !brand ? w('noPrinter2') : !direct ? w('throughWindow') : ok ? `<b class="good">${w('connected')}</b> · ${w('lastOk')(at(ok))}` : wrong ? `<b class="bad">${w('notAnswering')}</b> · ${w(wrong)}` : w('notYet');
     return `<div class="panel now ${lamp}"><i class="round">${ICONS[brand ? way : 'window']}</i><div><h3>${brand ? `${brandName(brand)} <small>${w(way)}${host ? ` · ${esc(host)}` : ''}</small>` : w('noPrinter')}</h3><p>${state}</p></div>
         <div class="inline"><button class="${brand ? 'plain' : 'go small'}" data-do="changePrinter">${w(brand ? 'changePrinter' : 'pickBrand')}</button>${brand ? `<button class="go small" data-do="testPrint">${w('test')}</button>` : ''}</div></div>
-      <div class="panel two">${onOff('auto', auto, w('auto'))}<div class="field"><span>${w('paper')}</span>${oneOf('paperSize', size, [['80', w('p80')], ['58', w('p58')], ...(way === 'window' ? [['a4', w('pa4')]] : [])])}</div></div>${size === 'a4' ? '' : rollHtml({ roll: S.set.roll, w, oneOf })}<div class="panel"><h3>${w('guideHead')}</h3><p class="hint">${w('guideHint')}</p><div class="inline"><button class="plain" data-do="guide">${w('guidePrint')}</button></div></div>`;
+      <div class="panel two">${onOff('auto', auto, w('auto'))}<div class="field"><span>${w('paper')}</span>${oneOf('paperSize', size, [['80', w('p80')], ['58', w('p58')], ...(way === 'window' ? [['a4', w('pa4')]] : [])])}</div></div>${size === 'a4' ? '' : rollHtml({ roll: S.set.roll, w, oneOf })}<div class="panel"><h3>${w('guideHead')}</h3><p class="hint">${w('guideHint')}</p><div class="inline"><a class="plain" href="${GUIDE}" target="_blank">${w('guideOpen')}</a></div></div>`;
   }
   function picker() {
     const kind = deviceKind();
@@ -488,7 +488,6 @@ export function staffSide({ S, $, sound, toast, paper, go, send, screens, lowPap
     keepPrinter: () => { pick = null; draw(); },
     brand: (v) => { if (pick.busy) return; Object.assign(pick, { brand: v, way: v === S.set.brand ? S.set.way : bestWay(v), note: '' }); draw(); $('staff').querySelector('.routes').scrollIntoView({ block: 'nearest' }); },
     wayTo: (v) => { if (pick.busy) return; Object.assign(pick, { way: v, note: '' }); draw(); },
-    guide: () => printGuide(S.menu),
     testPrint: async (v, el) => {
       el.disabled = true;
       el.textContent = w('testing');

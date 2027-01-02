@@ -187,17 +187,6 @@ function printWindow(o, paper, again) {
   print();
 }
 
-/** The picture guide for the wall, on A4 (guide.js). */
-export async function printGuide(menu) {
-  await ready();
-  const { guideHtml, GUIDE_CSS } = await import('./guide.js');
-  const box = document.getElementById('paper');
-  box.style.width = '186mm';
-  box.innerHTML = `<style>${GUIDE_CSS}</style>${guideHtml(menu)}`;
-  document.getElementById('page-size').textContent = '@page{size:A4;margin:9mm 12mm}';
-  print();
-}
-
 // ---- a receipt printer on USB ----
 let usb = null; // { device, out }
 async function openUsb(device) {
