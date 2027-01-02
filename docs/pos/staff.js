@@ -24,6 +24,7 @@ import { isLate, minutesOld } from './wait.js';
 import { isLow, lowBar, newRoll, rollHtml } from './paper.js';
 import { checks, openingHtml, ticksOf } from './opening.js';
 import { MAX_TABLES, cleanTables, placeMark } from './place.js';
+import { hasMap } from './map.js';
 import { menuDiff, menuPatch } from './desk.js';
 import { GUIDE, KIOSK, STAFF } from './page.js';
 import { play } from './sound.js';
@@ -285,7 +286,7 @@ export function staffSide({ S, $, sound, toast, paper, go, send, screens, lowPap
   }
 
   const settings = () => `<div class="panel"><h3>${w('pagesHead')}</h3><div class="inline"><a class="plain" href="${KIOSK}">${w('pageKiosk')}</a><a class="plain" href="${STAFF}">${w('pageStaff')}</a></div><p class="hint">${w('holdSign')}</p></div>
-    <div class="panel">${onOff('sound', S.set.sound, w('sound'))}${onOff('slides', S.set.slides, w('slides'))}<p class="hint">${w('slidesHint')}</p>${onOff('colour', S.set.colour, w('colourTicket'))}<h3>${w('camHead')}</h3>${oneOf('camSide', S.set.cam, [['user', w('camFront')], ['environment', w('camBack')]])}<p class="hint">${w('camHint')}</p><h3>${w('tablesHead')}</h3><div class="stepper"><button class="plain" data-do="tables" data-by="-1" aria-label="${w('fewer')}" ${S.set.tables ? '' : 'disabled'}>−</button><output class="num">${S.set.tables || w('tablesOff')}</output><button class="plain" data-do="tables" data-by="1" aria-label="${w('moreOf')}" ${S.set.tables < MAX_TABLES ? '' : 'disabled'}>+</button></div><p class="hint">${w('tablesHint')}</p><div class="inline"><button class="plain" data-do="newCode">${w('newCode')}</button></div></div>
+    <div class="panel">${onOff('sound', S.set.sound, w('sound'))}${onOff('slides', S.set.slides, w('slides'))}<p class="hint">${w('slidesHint')}</p>${onOff('colour', S.set.colour, w('colourTicket'))}<h3>${w('camHead')}</h3>${oneOf('camSide', S.set.cam, [['user', w('camFront')], ['environment', w('camBack')]])}<p class="hint">${w('camHint')}</p><h3>${w('tablesHead')}</h3>${hasMap(S.set) ? `<p class="hint">${w('tablesMap')(S.set.map.tables.length)}</p>` : `<div class="stepper"><button class="plain" data-do="tables" data-by="-1" aria-label="${w('fewer')}" ${S.set.tables ? '' : 'disabled'}>−</button><output class="num">${S.set.tables || w('tablesOff')}</output><button class="plain" data-do="tables" data-by="1" aria-label="${w('moreOf')}" ${S.set.tables < MAX_TABLES ? '' : 'disabled'}>+</button></div><p class="hint">${w('tablesHint')}</p>`}<div class="inline"><button class="plain" data-do="newCode">${w('newCode')}</button></div></div>
     <div class="panel">${fromHome() ? `<h3>${w('full2')}</h3><p class="hint">${w('fullHome')}</p>` : canFull() ? `${onOff('full', S.set.full, w('full2'))}<p class="hint">${w(S.set.full ? 'fullIs' : 'fullOff2')}</p><p class="hint">${w('fullLeave')}</p>` : `<h3>${w('full2')}</h3><p class="hint">${w('fullCant')}</p>`}
       <div class="two"><div><h3>${w('lockHead')}</h3><p class="hint">${w('lockWhy')}</p>${steps(w('lockSteps'))}</div><div><h3>${w('appHead')}</h3>${fromHome() && !isFull() ? `<p class="hint">${w('appIn')}</p>` : `<p class="hint">${w('appWhy')}</p>${canInstall() ? `<div class="inline"><button class="go small" data-do="install">${w('appGo')}</button></div>` : steps(w(`app_${byHand()}`))}`}</div></div></div>
     <div class="panel"><h3>${w('copy')}</h3><p class="hint">${w('copy2')}</p><div class="inline"><button class="plain" data-do="saveCopy">${w('saveCopy')}</button><label class="plain file">${w('loadCopy')}<input type="file" accept=".json,application/json" id="copyfile"></label></div>
@@ -391,7 +392,7 @@ export function staffSide({ S, $, sound, toast, paper, go, send, screens, lowPap
     if (edit && ['dish', 'extra'].includes(edit.kind) && e.target.closest('#editor') && e.target.type !== 'file') { typed(); $('sheet').querySelector('.mini').outerHTML = mini(edit.x); }
   });
   document.addEventListener('change', async (e) => {
-    if (S.staff && !e.target.files) admin.typed(e.target);
+    if (S.staff && !e.target.files) { admin.typed(e.target); team.typed(e.target); }
     const file = e.target.files?.[0];
     if (!file || !S.staff) return;
     if (await admin.file(e.target, file)) return;
@@ -413,7 +414,7 @@ export function staffSide({ S, $, sound, toast, paper, go, send, screens, lowPap
   const set = (more) => { S.set = { ...S.set, ...more }; saveSettings(S.set); draw(); };
   const orderBy = (v) => S.orders.find((o) => String(o.key || o.n) === v);
   const admin = adminSide({ S, $, w, sound, toast, draw, redraw, onOff, askCode });
-  const team = teamSide({ S, $, w, lang, sound, toast, draw, askCode, onMenu, onVoid, linked: () => link.pos !== 'no' });
+  const team = teamSide({ S, $, w, lang, sound, toast, draw, askCode, onMenu, onVoid, linked: () => link.pos !== 'no', saveSet: (more) => { S.set = { ...S.set, ...more }; return saveSettings(S.set); } });
   // ---- what staff do to an order, here or for the staff page of another device (desk.js) ----
   const ACT = {
     gotMoney: (o) => { if (o.state === 'wait') o.state = 'paid'; },

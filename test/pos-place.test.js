@@ -17,8 +17,8 @@ test('a table is asked for only when staff said how many there are, and a pick-u
   assert.equal(asksPlace(S('dine_in', { table: 0 })), false, 'no table yet is an answer');
   assert.equal(asksPlace(S('takeout', { table: 3 })), true);
   assert.equal(asksPlace(S('takeout', { soon: 0 })), false);
-  assert.deepEqual(cleanSpot({ table: 13, soon: 25 }, 12), { table: null, soon: null });
-  assert.deepEqual(cleanSpot({ table: 12, soon: 40 }, 12), { table: 12, soon: 40 });
+  assert.deepEqual(cleanSpot({ table: 13, soon: 25 }, { tables: 12 }), { table: null, soon: null });
+  assert.deepEqual(cleanSpot({ table: 12, soon: 40 }, { tables: 12 }), { table: 12, soon: 40 });
 });
 test('what goes with the order: the table, or the time in whole five minutes', () => {
   assert.deepEqual(placeOf(S('dine_in', { table: 5 }), at), { table: 5 });

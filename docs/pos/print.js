@@ -59,6 +59,7 @@ export const TICKET_CSS = `
 .tk .tbl{display:flex;align-items:center;justify-content:center;gap:.6em;border:.14em solid #000;margin:.35em 0;padding:.3em;font-weight:700;text-align:left;line-height:1.15}
 .tk .tbl i{flex:none;width:3.4em;height:3.4em}
 .tk .tbl b{font-size:3em;line-height:1;font-weight:800;font-variant-numeric:tabular-nums}
+.tk .tbl.long b{font-size:1.9em;white-space:nowrap}
 .tk .pic{display:flex;align-items:center;justify-content:center;gap:.5em}
 .tk .pic i{flex:none;width:15em;height:11.25em}
 .tk .pic i img{width:100%}
@@ -135,7 +136,7 @@ const SHOW = { dine_in: 'eat', takeout: 'bag' };
 /** The table, or when it is picked up: beside its sign, large. */
 const PLACE = { table: 'Table / โต๊ะ', clock: 'Pick up / รับเวลา' };
 const placed = (o) => (o.table ? { k: 'table', says: String(o.table) } : o.get ? { k: 'clock', says: clock(o.get) } : null);
-const placeHtml = (o) => { const x = placed(o); return x ? `<div class="tbl">${pic({ k: x.k })}<b>${x.says}</b><span>${PLACE[x.k].replace(' / ', '<br>')}</span></div>` : ''; };
+const placeHtml = (o) => { const x = placed(o); return x ? `<div class="tbl${x.k === 'table' && x.says.length > 4 ? ' long' : ''}">${pic({ k: x.k })}<b>${esc(x.says)}</b><span>${PLACE[x.k].replace(' / ', '<br>')}</span></div>` : ''; };
 const MONEY = { paid: 'paid', wait: 'unpaid' };
 const ALLERGIC = { k: 'warn' };
 const ASKS = { k: 'ask' }; // words that were typed: someone who can read them has to
@@ -339,14 +340,15 @@ function draw(o, dots, again, logo, item, art) {
     const x = placed(o);
     if (!x) return;
     const from = y;
-    font(3, 800);
+    const size = x.k === 'table' && x.says.length > 4 ? 1.9 : 3; // a long table name
+    font(size, 800);
     const number = g.measureText(x.says).width;
     const [en, thai] = PLACE[x.k].split(' / ');
     font(1, 700);
     const said = Math.max(g.measureText(en).width, g.measureText(thai).width) + em * 0.2;
     const left = (dots - number - said - em * 4.8) / 2;
     sign({ k: x.k }, left, from + em * 0.3, 3.4);
-    text(x.says, { size: 3, weight: 800, align: 'left', x: left + em * 4, wide: number * 1.1, top: from + em * 0.5, step: 1 });
+    text(x.says, { size, weight: 800, align: 'left', x: left + em * 4, wide: number * 1.1, top: from + em * (size < 3 ? 1.05 : 0.5), step: 1 });
     text(thai, { size: 1, weight: 700, align: 'left', x: left + em * 4.7 + number, wide: said, step: 1.15, top: text(en, { size: 1, weight: 700, align: 'left', x: left + em * 4.7 + number, wide: said, step: 1.15, top: from + em * 0.85 }) });
     box(edge, from, dots - 2 * edge, em * 4, 0.14);
     y = from + em * 4.5;
