@@ -71,8 +71,10 @@ export function machineRoom({ S, low, saveOrders, saveSettings, changed, coming,
     /** A new code: the screens that had the old one stop. */
     fresh: () => { S.set = { ...S.set, room: newCode() }; saveSettings(S.set); return join(); },
     refresh: push,
-    /** Rings the other screens. false when there is none to hear it. */
-    ring: () => { call = { id: `${Date.now()}`, at: Date.now() }; tell(); setTimeout(() => { if (call && Date.now() - call.at > 175000) { call = null; push(); } }, 180000); return here().some((x) => x.kind === 'kitchen'); },
+    /** Rings the other screens, and says why. false when there is none to hear it. */
+    ring: (why) => { call = { id: `${Date.now()}`, at: Date.now(), why }; tell(); setTimeout(() => { if (call && Date.now() - call.at > 175000) { call = null; push(); } }, 180000); return here().some((x) => x.kind === 'kitchen'); },
+    /** It's settled: the ringing stops everywhere. */
+    hush: () => { if (call) { call = null; push(); } },
   };
 }
 
