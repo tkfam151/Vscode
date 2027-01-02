@@ -1103,3 +1103,55 @@ em.has { display: block; width: max-content; max-width: 100%; padding: 2px 10px 
 .wipeask > svg { width: 54px; height: 54px; margin: 0 auto; color: var(--bad); }
 .facts { margin: 0; padding: 0; list-style: none; text-align: left; }
 .facts li { padding: 10px 2px; border-top: 1px solid var(--line); line-height: 1.4; }
+
+/* ---- the shop from above (map.js) ---- */
+.room { position: relative; container-type: inline-size; width: 100%; aspect-ratio: 32 / 20; border-radius: 20px; background: repeating-linear-gradient(90deg, #0000 0 calc(100% / 12 - 1px), #eadfcc 0 calc(100% / 12)), #faf4e8; box-shadow: inset 0 0 0 3px var(--gold); overflow: hidden; }
+.room > svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.room .chairs { fill: #cdb48f; }
+.room .desk { position: absolute; display: grid; place-items: center; min-width: 0; min-height: 0; padding: 0; border: 0; border-radius: 1.3cqw; background: #fff; box-shadow: inset 0 0 0 .28cqw var(--gold), 0 .3cqw .9cqw #3a2f2026; color: var(--ink); overflow: hidden; }
+.room .desk.k-round, .room .desk.k-seat { border-radius: 50%; }
+.room .desk.k-seat b { font-size: clamp(11px, 2.4cqw, 26px); }
+.room .desk.k-bar { border-radius: .8cqw; background: #f3e3c4; }
+.room .desk b { font: 700 clamp(12px, 3.3cqw, 36px)/1 var(--gothic); white-space: nowrap; }
+.room .desk[aria-pressed="true"] { background: var(--shine); box-shadow: 0 0 0 .5cqw #fff, 0 0 0 1cqw var(--brass); z-index: 2; }
+.room button.desk:active { background: var(--sun); }
+.spotmark { position: absolute; display: grid; place-items: center; align-content: center; gap: .2cqw; border-radius: 1cqw; background: #ffffffb8; color: var(--brass); text-align: center; overflow: hidden; }
+.spotmark.lying { display: flex; justify-content: center; gap: .8cqw; }
+.spotmark svg { flex: none; width: 3cqw; height: 3cqw; }
+.spotmark small { font-size: clamp(9px, 1.7cqw, 15px); line-height: 1.05; font-weight: 700; color: inherit; }
+.spotmark.k-here { overflow: visible; background: var(--ink); color: #fff; z-index: 1; }
+.spotmark.k-here small { position: absolute; top: 103%; left: 50%; translate: -50%; padding: 1px 6px; border-radius: 8px; background: #fff; color: var(--ink); white-space: nowrap; }
+.spotmark.k-door { background: none; border-top: .5cqw solid var(--brass); border-radius: 0; }
+.ask.onmap { width: min(1020px, calc(100vw - 24px)); max-width: none; max-height: calc(100dvh - 16px); padding: 18px 20px 12px; }
+.ask.onmap > .sg { display: none; }
+.ask.onmap .room { width: min(100%, calc((100dvh - 240px) * 1.6)); min-width: min(100%, 320px); margin: 12px auto; }
+.ask.onmap .desk { overflow: visible; }
+.ask.onmap .desk::after { content: ''; position: absolute; inset: -7px; }
+.ask.onmap > .grey, .ask.onmap > .quiet { display: block; margin: 4px auto 0; }
+.ask.onmap > .grey { width: min(100%, 420px); }
+.maphead { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; padding-bottom: 12px; }
+.maphead > div { flex: 1 1 300px; }
+.maphead h2 { padding: 0 !important; }
+.mapedit { display: grid; grid-template-columns: minmax(0, 1fr) 270px; gap: 14px; align-items: start; }
+.room.edit { touch-action: none; }
+.room.edit [data-item] { cursor: grab; touch-action: none; }
+.room.edit .spotmark[aria-pressed="true"] { box-shadow: 0 0 0 .5cqw #fff, 0 0 0 1cqw var(--brass); z-index: 3; }
+.room.edit .drag { cursor: grabbing; z-index: 4; box-shadow: 0 1cqw 2.4cqw #3a2f2066, 0 0 0 .5cqw var(--gold); }
+.room.edit .clash { background: #f6d3da; box-shadow: 0 0 0 .6cqw var(--bad); }
+.room.edit .empty { position: absolute; inset: 0; display: grid; place-items: center; padding: 20px; }
+.mapside .panel { margin: 0 0 12px; }
+.tools2 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; padding-top: 10px; }
+.tools2 .plain { padding: 0; min-height: 50px; font-size: 24px; }
+.tools2 svg { width: 25px; height: 25px; }
+.bad2 { color: var(--bad); }
+.addkeys { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 6px 0 4px; }
+.addkey { display: grid; justify-items: center; align-content: center; gap: 6px; min-height: 76px; padding: 6px; border: 0; border-radius: 16px; background: var(--wash); font-size: 13.5px; font-weight: 600; }
+.addkey:active { background: var(--sun); }
+.addkey svg { width: 30px; height: 30px; color: var(--brass); }
+.addkey .shape { display: block; width: 26px; height: 26px; border-radius: 6px; background: #fff; box-shadow: inset 0 0 0 2.5px var(--gold); }
+.addkey .k-wide { width: 42px; }
+.addkey .k-seat { width: 20px; height: 20px; border-radius: 50%; }
+.addkey .k-round { width: 30px; height: 30px; border-radius: 50%; }
+.addkey .k-bar { width: 58px; height: 15px; background: var(--sun); }
+.mini2 { max-width: 380px; margin: 10px 0; cursor: pointer; }
+@media (max-width: 760px) { .mapedit { grid-template-columns: 1fr; } }

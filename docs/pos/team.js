@@ -5,6 +5,7 @@ import { ICONS } from './art.js';
 import { signSvg } from './signs.js';
 import { baht, esc, sell } from './menu.js';
 import { dayKey } from './sales.js';
+import { mapSide } from './map.js';
 import { dropDays, dropOrders, dropPerson, hasCode, loadCalls, loadDays, loadTeam, orderId, putPerson, saveMenu } from './store.js';
 
 export const MAX_TEAM = 40;
@@ -22,7 +23,7 @@ export function toll(orders, days, ids, keys) {
   };
 }
 
-export function teamSide({ S, $, w, lang, sound, toast, draw, askCode, onMenu, onVoid, linked }) {
+export function teamSide({ S, $, w, lang, sound, toast, draw, askCode, onMenu, onVoid, linked, saveSet }) {
   let inside = false;
   let sure = '';
   let picked = []; // orders to delete
@@ -53,8 +54,9 @@ export function teamSide({ S, $, w, lang, sound, toast, draw, askCode, onMenu, o
       ${past.length ? `<h3>${w('wipeDays')}</h3><p class="hint">${w('wipeDays2')}</p><ul class="rows wipe">${past.map(([k, d]) => `<li>${tick(days.includes(k), 'pickDay', k, k)}<div><b>${new Date(`${k}T12:00`).toLocaleDateString(lang() === 'th' ? 'th' : 'en-GB', { weekday: 'short', day: 'numeric', month: 'short' })}</b><small>${[d.real?.n && w('dayReal')(d.real.n, baht(d.real.total)), d.test?.n && w('dayTest')(d.test.n)].filter(Boolean).join(' · ')}</small></div></li>`).join('')}</ul>` : ''}
       ${S.orders.length || past.length ? `<button class="danger wide" data-do="wipeAsk" ${count ? '' : 'disabled'}>${ICONS.bin}${w('wipeGo')(count)}</button>` : ''}</div>`;
   };
-  const html = () => `${hasCode('boss') === 'none' ? `<div class="panel starter2">${ICONS.alert}<p><b>${w('startCode')}</b><small>${w('startCode2')}</small></p><button class="go small" data-do="newBoss">${w('startGo')}</button></div>` : ''}
-    <div class="setup"><div>${people()}${calls()}</div><div>${wipe()}${hasCode('boss') === 'none' ? '' : `<button class="plain wide" data-do="newBoss">${w('newBoss')}</button>`}</div></div>`;
+  const map = mapSide({ S, $, w, sound, toast, draw, save: (x) => saveSet({ map: x }) });
+  const html = () => (map.isOpen() ? map.html() : `${hasCode('boss') === 'none' ? `<div class="panel starter2">${ICONS.alert}<p><b>${w('startCode')}</b><small>${w('startCode2')}</small></p><button class="go small" data-do="newBoss">${w('startGo')}</button></div>` : ''}
+    <div class="setup"><div>${people()}${map.panel()}${calls()}</div><div>${wipe()}${hasCode('boss') === 'none' ? '' : `<button class="plain wide" data-do="newBoss">${w('newBoss')}</button>`}</div></div>`);
 
   const sheet = (name, body) => { $('sheet').className = `sheet code ${name}`; $('sheet').innerHTML = `<button class="x" data-do="close" aria-label="${w('cancel')}">×</button>${body}`; if (!$('sheet').open) $('sheet').showModal(); };
   function drawPerson() {
@@ -91,6 +93,7 @@ export function teamSide({ S, $, w, lang, sound, toast, draw, askCode, onMenu, o
     personEdit: (v) => { const x = loadTeam().find((y) => y.id === v); if (!x) return; sure = ''; person = { id: x.id, name: x.name }; drawPerson(); },
     personCode: () => askCode('new', 'person', { person }),
     personDrop: () => { if (sure !== person.id) { sure = person.id; return drawPerson(); } sure = ''; dropPerson(person.id); $('sheet').close(); draw(); toast(w('teamGone')); },
+    ...map.DO,
     newBoss: () => askCode('new', 'boss'),
     pickOrder: (v) => { picked = picked.includes(v) ? picked.filter((x) => x !== v) : [...picked, v]; draw(); },
     pickDay: (v) => { days = days.includes(v) ? days.filter((x) => x !== v) : [...days, v]; draw(); },
@@ -109,7 +112,8 @@ export function teamSide({ S, $, w, lang, sound, toast, draw, askCode, onMenu, o
     DO, html,
     inside: () => inside,
     enter: () => { inside = true; },
-    leave: () => { inside = false; picked = []; days = []; sure = ''; person = null; },
+    typed: (el) => map.typed(el),
+    leave: () => { inside = false; map.close(); picked = []; days = []; sure = ''; person = null; },
     /** The name was typed. True when the form was this one. */
     submit: async (e) => {
       if (e.target.id !== 'personform' || !inside || !person) return;

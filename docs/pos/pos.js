@@ -8,6 +8,7 @@ import { tile, names, picture, holdSigns, ICONS } from './art.js';
 import { sheetHtml, legendHtml, plainDish } from './dish.js';
 import { MAX, allergyBar, allergyFront, allergyKey, allergySide, askedHtml, clashHtml, clashes, cleanAllergy, cleanAnswers, forOrder, hits, holdNames, tidy, writeHtml } from './asks.js';
 import { asksPlace, cleanSpot, clock, placeHtml, placeKey, placeOf } from './place.js';
+import { hasMap } from './map.js';
 import { isLow, printed } from './paper.js';
 import { ranOut, swapHtml } from './swap.js';
 import { pictureShow } from './show.js';
@@ -76,7 +77,7 @@ const S = {
   slot: null, // the order number that is being paid with a coupon or points: { n, day, key, at }
   joinable: false, join: '', // a number that isn't a member yet: the points can wait until they join, and where that is
   allergy: cleanAnswers(visit.allergy), pick: { ids: [], other: '' }, back: 'menu', // what each friend can't eat; the answer being given, and the screen it came from
-  spot: cleanSpot(visit.spot, loadSettings().tables), // their table, or when they pick it up (place.js)
+  spot: cleanSpot(visit.spot, loadSettings()), // their table, or when they pick it up (place.js)
   note: tidy(visit.note, MAX.order), // what they want to tell the kitchen about the whole order
   name: '', // the member's first name, only while the welcome shows
   typed: '', look: '', member: isMobile(visit.member || '') ? visit.member : '', // the member question: the number being keyed in, how the search went, the number that was found
@@ -359,6 +360,7 @@ function askPlace(then) {
   placing = then;
   $('ask').innerHTML = placeHtml({ S, t, both, wait: wait() });
   $('ask').classList.add('wheres');
+  $('ask').classList.toggle('onmap', S.mode === 'dine_in' && hasMap(S.set));
   $('ask').showModal();
   sound('tap');
 }
@@ -605,7 +607,7 @@ setInterval(() => {
   clearInterval(asking);
   asking = setInterval(tick, 1000);
 }, 1000);
-$('ask').addEventListener('close', () => { awake(); $('ask').classList.remove('called', 'clashes', ...($('ask').open ? [] : ['wheres', 'sold'])); });
+$('ask').addEventListener('close', () => { awake(); $('ask').classList.remove('called', 'clashes', ...($('ask').open ? [] : ['wheres', 'onmap', 'sold'])); });
 
 watchMood();
 if (PAGE !== 'staff' && !calm()) { const wave = () => setTimeout(() => { waving.play(); waving.ready(); }, 800); if (document.readyState === 'complete') wave(); else addEventListener('load', wave); }
@@ -847,7 +849,7 @@ const DO = {
   },
   askPlace: () => askPlace(false),
   place: (v) => {
-    S.spot[S.mode === 'dine_in' ? 'table' : 'soon'] = Number(v);
+    if (S.mode === 'dine_in') S.spot.table = v === '0' ? 0 : hasMap(S.set) ? v : Number(v); else S.spot.soon = Number(v);
     keep();
     $('ask').close();
     if (placing) return DO.topay('sure');
