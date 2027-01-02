@@ -5,6 +5,7 @@ import { joinRoom } from './room.js';
 import { isRoom } from './lock.js';
 import { isLate, minutesOld } from './wait.js';
 import { placeMark, startsAt } from './place.js';
+import { cleanMap, tagOf, whereHtml } from './map.js';
 import { signSvg } from './signs.js';
 import { esc } from './menu.js';
 import { ICONS } from './art.js';
@@ -23,7 +24,7 @@ const add = (tag, more) => { const el = document.createElement(tag); for (const 
 await Promise.all(['pos.css', 'board.css'].map((href) => new Promise((ok) => { const css = add('link', { rel: 'stylesheet', href }); css.onload = css.onerror = ok; })));
 document.title = kind === 'ready' ? 'Mendowa: ready orders' : 'Mendowa kitchen';
 document.body.className = `board ${kind}`;
-document.body.innerHTML = `<header class="top"><img src="logo-mark.png" alt="" width="300" height="300"><h1 id="name"></h1><p id="call" role="alert" hidden></p><p id="clock" class="num"></p><button id="lang" data-do="lang"></button></header><main id="main"></main><footer id="foot"></footer><section class="starter" id="starter"></section>`;
+document.body.innerHTML = `<header class="top"><img src="logo-mark.png" alt="" width="300" height="300"><h1 id="name"></h1><p id="call" role="alert" hidden></p><p id="clock" class="num"></p><button id="lang" data-do="lang"></button></header><main id="main"></main><footer id="foot"></footer><section class="starter" id="starter"></section><dialog class="ask wheres onmap" id="where"></dialog>`;
 const $ = (id) => document.getElementById(id);
 const read = (k) => { try { return localStorage.getItem(`mendowa-board-${k}`); } catch { return null; } };
 const write = (k, v) => { try { localStorage.setItem(`mendowa-board-${k}`, v); } catch { /* private browsing */ } };
@@ -43,13 +44,18 @@ const now = () => Date.now() - off;
 const no = (n) => String(n).padStart(3, '0');
 
 let room = null;
+let map = null; // the shop from above, asked for once and after a change
+let mapTag = '';
+let askedMap = 0;
 const photos = new Map(); // the shop's own photos, asked for when an order needs one
 const wanted = new Map();
 const photo = (id) => photos.get(id) || (() => { if (room && Date.now() - (wanted.get(id) || 0) > 20000) { wanted.set(id, Date.now()); room.send('photos', { ids: [id] }); } return ''; })();
 function take(what, x) {
   if (what === 'open') return hello(true);
   if (what === 'desk-photo' && typeof x?.photo === 'string' && x.photo.startsWith('data:image/')) { photos.set(x.id, x.photo); return draw(); }
+  if (what === 'map') { map = cleanMap(x?.map); mapTag = tagOf(map); return draw(); }
   if (what !== 'state' || !Array.isArray(x?.orders)) return;
+  if ((x.map || '') !== mapTag && Date.now() - askedMap > 4000) { if (x.map) { askedMap = Date.now(); room?.send('askmap', {}); } else { map = null; mapTag = ''; } }
   state = x;
   heard = Date.now();
   off = Date.now() - x.now;
@@ -73,12 +79,12 @@ function kitchen(list) {
   const card = (o) => {
     const age = minutesOld(o, now());
     const late = !o.due && isLate(o, state.late, now());
-    return `<article class="card${late ? ' late' : ''}${o.due ? ' due' : ''}"><header><b class="num">${no(o.n)}</b><div><span>${w(`k_${o.mode}`)}${o.test ? ' · TEST' : ''}</span><span class="num">${late ? `${w('k_late')} · ` : ''}${w('k_min')(age)}</span></div>${mark(o.mode === 'takeout' ? 'bag' : 'eat')}</header>${placeMark(o)}${o.due ? `<p class="unpaid">${mark('unpaid')}${w('k_due')}</p>` : ''}${(o.al || []).map((a) => allergyCells(a, lang, `${w('allergyIs')}${a.who ? ` · ${w('forFriend')(a.who)}` : ''}`)).join('')}
+    return `<article class="card${late ? ' late' : ''}${o.due ? ' due' : ''}"><header><b class="num">${no(o.n)}</b><div><span>${w(`k_${o.mode}`)}${o.test ? ' · TEST' : ''}</span><span class="num">${late ? `${w('k_late')} · ` : ''}${w('k_min')(age)}</span></div>${mark(o.mode === 'takeout' ? 'bag' : 'eat')}</header>${placeMark(o, map, w)}${o.due ? `<p class="unpaid">${mark('unpaid')}${w('k_due')}</p>` : ''}${(o.al || []).map((a) => allergyCells(a, lang, `${w('allergyIs')}${a.who ? ` · ${w('forFriend')(a.who)}` : ''}`)).join('')}
       <ul>${o.lines.map((l, i) => { const d = `${o.k} ${i}`; const note = lang === 'th' ? l.noteTh : l.noteEn; const todo = `${l.hit ? hitCells(l.hit, w('hasThat')(holdNames(l.hit, lang))) : ''}${signCells(l, lang)}${l.note ? `<span class="sgns">${typedCell(`“${l.note}”`)}</span>` : ''}`; return `<li><button data-do="dish" data-v="${esc(d)}" aria-pressed="${done.has(d)}"><b class="qty num">${l.qty}</b>${shot(l, photo)}<span class="what"><strong>${esc((lang === 'th' && l.th) || l.en)}</strong>${note ? `<small>${esc(note)}</small>` : ''}${l.set ? `<small>${esc(l.set)}</small>` : ''}${l.who ? `<em class="hit">${w('allergyIs')} · ${w('forFriend')(l.who)}</em>` : ''}</span>${todo ? `<span class="todo">${todo}</span>` : ''}</button></li>`; }).join('')}</ul>${o.note ? `<p class="said">${typedCell(`“${o.note}”`)}</p>` : ''}
       <button class="done" data-do="ready" data-v="${esc(o.k)}"><i aria-hidden="true">✓</i> ${w('k_ready')}</button></article>`;
   };
   $('main').innerHTML = cook.length ? cook.map(card).join('') : `<p class="nothing">${w('k_none')}</p>`;
-  $('foot').innerHTML = ready.length ? `<h2>${w('k_out')}</h2><div>${ready.map((o) => `<span class="out"><b class="num">${no(o.n)}</b><button data-do="served" data-v="${esc(o.k)}">${w('k_got')}</button><button data-do="cook" data-v="${esc(o.k)}" aria-label="${w('k_back')} ${no(o.n)}">↩</button></span>`).join('')}</div>` : '';
+  $('foot').innerHTML = ready.length ? `<h2>${w('k_out')}</h2><div>${ready.map((o) => `<span class="out"><b class="num">${no(o.n)}</b>${placeMark(o, map, w)}<button data-do="served" data-v="${esc(o.k)}">${w('k_got')}</button><button data-do="cook" data-v="${esc(o.k)}" aria-label="${w('k_back')} ${no(o.n)}">↩</button></span>`).join('')}</div>` : '';
 }
 function readyBoard(list) {
   const out = list.filter((o) => o.ready && now() - o.ready < SHOWN).sort((a, b) => b.ready - a.ready).slice(0, 12);
@@ -116,6 +122,8 @@ const DO = {
   ready: (v) => { tapTo(v, 'ready'); play('add', true); },
   cook: (v) => tapTo(v, 'cook'),
   served: (v) => { tapTo(v, 'served'); state.orders = state.orders.filter((o) => o.k !== v); draw(); },
+  whereTable: (v) => { if (!map) return; $('where').innerHTML = `${whereHtml({ map, table: v, w })}<button class="quiet" data-do="whereShut">${w('close2')}</button>`; $('where').showModal(); play('tap', true); },
+  whereShut: () => $('where').close(),
   coming: (v) => { room?.send('coming', { id: v }); state.call = null; draw(); },
 };
 document.addEventListener('click', (e) => { const el = e.target.closest('[data-do]'); if (el) DO[el.dataset.do]?.(el.dataset.v); });

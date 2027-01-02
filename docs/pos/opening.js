@@ -14,7 +14,7 @@ export function checks({ menu, set, pay, pos, kitchen, now = Date.now() }) {
     { k: 'printer', ok: !!set.ok && shopDay(set.ok) === shopDay(now), ask: true, test: true },
     isLow(set.roll) ? { k: 'paperLow', ok: false, ask: true, go: 'printer' } : { k: 'paper', ok: false, ask: true },
     { k: pay.live ? 'live' : 'test', ok: pay.live, go: 'payment' },
-    { k: 'pos', ok: pos === 'yes' },
+    ...(pos ? [{ k: 'pos', ok: pos === 'yes' }] : []), // a branch isn't linked
     ...(set.room ? [{ k: 'kitchen', ok: kitchen, go: 'screens' }] : []),
     { k: out ? 'sold' : 'soldNone', ok: !out, ask: true, n: out, go: 'dishes' },
     ...(dishes.some((i) => i.left !== null) ? [{ k: 'portions', ok: false, ask: true, go: 'dishes' }] : []),

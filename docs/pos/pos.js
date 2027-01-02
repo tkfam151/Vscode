@@ -99,7 +99,7 @@ const both = (k) => `<b lang="ja">${T.ja[k]}</b>${t(k) === T.ja[k] ? '' : `<smal
 const sound = (name) => play(name, S.set.sound);
 const say = (text) => { $('say').textContent = text; };
 const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
-const waving = helloShow({ box: () => $('front').querySelector('.f-start > .mascot'), still: () => calm() || S.screen !== 'start' });
+const waving = helloShow({ box: () => $('front').querySelector('.f-start > .mascot'), still: () => calm() || S.screen !== 'start' || S.set.shut });
 let toasting = 0;
 const toast = (text) => { $('toast').textContent = text; $('toast').classList.add('up'); clearTimeout(toasting); toasting = setTimeout(() => $('toast').classList.remove('up'), 2600); };
 
@@ -144,9 +144,12 @@ function leftIt(yes) {
   left = yes;
   leftAt = Date.now();
   keep();
-  if (yes) ringStaff('left'); else if (!locked) screens.hush();
+  if (!yes && !locked && leftRang) screens.hush();
+  leftRang = false;
 }
 let leftAt = Date.now();
+let leftRang = false; // staff were rung for it
+const SOON = 30; // seconds a customer has to bring the full screen back before staff are rung
 function hold() {
   const shut = left && wanted() && !['staff', 'ticket'].includes(S.screen);
   const on = (locked && S.screen !== 'staff') || shut;
@@ -157,15 +160,15 @@ function hold() {
   if (!on) { $('hold').innerHTML = ''; return; }
   const n = cartCount(S.cart);
   const undo = locked ? UNDO - Math.floor((Date.now() - locked.at) / 1000) : 0;
-  const [head, more] = locked ? (locked.coming ? ['coming', 'called2'] : ['called', 'called2']) : ['hold', 'hold2'];
+  const [head, more] = locked ? (locked.coming ? ['coming', 'called2'] : ['called', 'called2']) : leftRang ? ['hold', 'hold2'] : ['smaller', 'smaller2'];
   $('hold').innerHTML = `<div><i class="sign ${locked && !locked.coming ? 'ringing' : ''}">${ICONS[locked ? 'bell' : 'shut']}</i><h1>${both(head)}</h1><p>${both(more)}</p>${S.screen === 'ticket' && S.ticket ? `<p class="kept">${ICONS.ticket}<span>${t('number')} <b class="num">${String(S.ticket.n).padStart(3, '0')}</b></span></p>` : n ? `<p class="kept">${ICONS.eat}<span><b class="num">×${n}</b> ${t('kept')}</span></p>` : ''}
-    ${undo > 0 ? `<button class="oops" data-do="oops">${t('oops')} <b class="num" id="undo">${undo}</b></button>` : ''}<button class="unlock" data-do="unlock">${ICONS.staff}<span>${both('staff')}</span><i class="four" aria-hidden="true">••••</i></button></div>`;
+    ${shut && !locked ? `<button class="issue refill" data-do="refill">${both('refill')}</button>` : ''}${undo > 0 ? `<button class="oops" data-do="oops">${t('oops')} <b class="num" id="undo">${undo}</b></button>` : ''}<button class="unlock" data-do="unlock">${ICONS.staff}<span>${both('staff')}</span><i class="four" aria-hidden="true">••••</i></button></div>`;
   if (!held) $('hold').querySelector('button').focus({ preventScroll: true });
 }
 /** Once a second while the screen waits: the time to take it back runs out, and staff are rung again. */
 function onHold() {
   if ($('hold').hidden) return;
-  if (!locked) return void (Date.now() - leftAt > AGAIN * 1000 && (leftAt = Date.now(), ringStaff('left')));
+  if (!locked) { if (Date.now() - leftAt > (leftRang ? AGAIN : SOON) * 1000) { leftAt = Date.now(); leftRang = true; ringStaff('left'); hold(); } return; }
   const undo = UNDO - Math.floor((Date.now() - locked.at) / 1000);
   if ($('undo')) { if (undo > 0) $('undo').textContent = undo; else hold(); }
   if (Date.now() - (locked.rung || locked.at) > AGAIN * 1000) { Object.assign(locked, { rung: Date.now(), coming: false }); ringStaff('call'); hold(); }
@@ -176,6 +179,7 @@ function freed(who) {
   saveCall({ at: locked ? locked.at : leftAt, done: Date.now(), why, who: who?.name || '' });
   locked = null;
   left = false;
+  leftRang = false;
   keep();
   screens.hush();
   if (wanted()) goFull().then(hold); // the browser may say no so long after the tap: then the next tap fills the screen
@@ -228,8 +232,10 @@ function drawFront(fresh) {
   const front = $('front');
   const was = front.querySelector('.tiles')?.scrollTop || 0;
   front.className = `front ${{ start: 'f-start', member: 'f-member', allergy: 'f-allergy', pay: 'f-pay', ticket: 'f-ticket' }[S.screen] || 'f-menu'}${fresh ? ' fresh' : ''}`;
+  front.classList.toggle('asleep', S.screen === 'start' && S.set.shut); // closed: the noodle master sleeps
   const master = S.screen === 'start' && front.querySelector(':scope > .mascot'); // still waving while the words change
-  if (S.screen === 'start') front.innerHTML = `${mascotHtml()}<h1>${both('hello')}</h1><p class="tap">${both('start')}</p>${happy()}`;
+  if (S.screen === 'start' && S.set.shut) front.innerHTML = `${mascotHtml()}<h1>${both('shut')}</h1><p class="tap">${both('shut2')}</p>`;
+  else if (S.screen === 'start') front.innerHTML = `${mascotHtml()}<h1>${both('hello')}</h1><p class="tap">${both('start')}</p>${happy()}`;
   else if (S.screen === 'member') front.innerHTML = memberFront({ S, t, both, tryOne: tryNumber() });
   else if (S.screen === 'allergy') front.innerHTML = allergyFront({ S, t, both, who: whoNow() });
   else if (S.screen === 'pay') front.innerHTML = payHtml({ S, t, both, total: wallet.bill().due });
@@ -273,7 +279,8 @@ function drawSide() {
   const count = cartCount(S.cart);
   const b = wallet.bill();
   const sum = baht(b.due);
-  if (S.screen === 'start') side.innerHTML = `${LOGO}<div class="ways-in">${modeKey('dine_in', 'eat')}${modeKey('takeout', 'bag')}${kaedamaKey()}</div>`;
+  if (S.screen === 'start' && S.set.shut) side.innerHTML = LOGO;
+  else if (S.screen === 'start') side.innerHTML = `${LOGO}<div class="ways-in">${modeKey('dine_in', 'eat')}${modeKey('takeout', 'bag')}${kaedamaKey()}</div>`;
   else if (S.screen === 'ticket') side.innerHTML = ticketSide();
   else if (S.screen === 'member') side.innerHTML = brand() + memberSide({ S, t, both });
   else if (S.screen === 'allergy') side.innerHTML = brand() + allergySide({ S, t, both });
@@ -697,7 +704,7 @@ let remote = null; // on a staff page of its own: the ticket machine it looks af
 const staff = staffSide({ S, page: PAGE, away: !!away, remote: () => remote, $, sound, toast, paper, go, send, screens, lowPaper, onVoid: () => wallet.sweep(S.slot?.key || ''), onFree: () => { locked = null; left = false; keep(); }, redraw: () => draw(), onMenu: () => menuChanged() });
 onOffer(() => { if (S.screen === 'staff') staff.draw(); });
 if (away) remote = await deskStaff({ code: away, S, changed: () => { if (S.staff) draw(); }, failed: (word) => { sound('no'); toast(staffWords(staff.lang())[word]); }, called: (call) => staff.called(call) });
-function lock() { S.staff = false; staff.close(); }
+function lock() { S.staff = false; S.who = ''; staff.close(); }
 
 // ---- what each button does ----
 /** The dish a button is about: the one on the sheet, or one of a set. */
@@ -705,6 +712,8 @@ const lineOf = (el) => (el.dataset.at ? S.dish.line.picks[Number(el.dataset.at)]
 const DO = {
   ...wallet.DO,
   call: callStaff,
+  /** A customer brings the full screen back: a swipe by mistake needs no staff. A call for staff still does. */
+  refill: () => { if (!locked) goFull().then(hold); },
   unlock: () => { typing = false; if (hasKeys()) staff.unlock(freed); else staff.open(); }, // no code was ever set: then one is chosen first
   /** Tapped by mistake. */
   oops: () => { if (!locked || Date.now() - locked.at > UNDO * 1000) return hold(); locked = null; called = 0; keep(); screens.hush(); hold(); sound('tap'); },
@@ -713,6 +722,7 @@ const DO = {
   restart: () => { if ($('ask').open) $('ask').close(); newCustomer(); },
   lang: (v) => { S.lang = v; keep(); draw(); hold(); if (['yes', 'unsure'].includes(S.printed) && S.screen === 'ticket') countDown(); },
   mode: (v, el) => {
+    if (S.set.shut) return;
     S.mode = v;
     keep();
     sound('open');
@@ -741,7 +751,7 @@ const DO = {
     openDish({ item, line });
   },
   /** Someone who is eating wants more noodles: how firm, then paying. */
-  kaedama: () => { const item = itemById(S.shop, KAEDAMA); if (!item || gone(S.shop, item)) return; S.mode = 'dine_in'; keep(); go('menu'); openDish({ item, line: startLine(S.shop, item) }); },
+  kaedama: () => { const item = itemById(S.shop, KAEDAMA); if (S.set.shut || !item || gone(S.shop, item)) return; S.mode = 'dine_in'; keep(); go('menu'); openDish({ item, line: startLine(S.shop, item) }); },
   soldOut: (v, el) => offer(itemById(S.shop, v), { kid: !!el.dataset.kid }),
   instead: (v, el) => { $('ask').close(); if (S.screen !== 'menu') go('menu'); const item = itemById(S.shop, v); if (!item || gone(S.shop, item)) return; const line = startLine(S.shop, item, !!el.dataset.kid); if (!full(line)) openDish({ item, line }); },
   /** A dish that is in the order already: its choices, what to leave out and the comment. */
@@ -937,7 +947,7 @@ const back = starAnswer(location.search); // Star's app just came back: null whe
 history.replaceState({ screen: first }, '', location.pathname);
 show(first);
 if (PAGE === 'staff') staff.open(); // the code first, always
-if (left) { if (wanted()) ringStaff('left'); else leftIt(false); }
+if (left && !wanted()) leftIt(false);
 if (locked) ringStaff('call');
 if (!away) { checkLink(); document.body.classList.toggle('lowpaper', isLow(S.set.roll)); }
 // asked again while the page stays open: a link that comes later switches the member question on by itself

@@ -42,6 +42,12 @@ export function teamSide({ S, $, w, lang, sound, toast, draw, askCode, onMenu, o
     const all = loadCalls().filter((x) => new Date(x.at).toDateString() === today()).slice(0, 8);
     return all.length ? `<div class="panel"><h3>${w('callsHead')}</h3><ul class="rows calls">${all.map((x) => `<li>${ICONS[x.why === 'left' ? 'shut' : 'bell']}<div><b>${x.who ? esc(x.who) : w('callsAny')}</b><small>${time(x.at)} · ${w('callsIn')(Math.max(1, Math.round((x.done - x.at) / 60000)))}</small></div></li>`).join('')}</ul></div>` : '';
   };
+  /** Who took how much today, for counting the drawer. Only what someone confirmed with their own code. */
+  const takings = () => {
+    const by = new Map();
+    for (const o of S.orders) if (o.state === 'paid' && o.by && o.day === today()) { const x = by.get(o.by) || { n: 0, sum: 0, cash: 0 }; x.n += 1; x.sum += o.total; if (o.way === 'cash') x.cash += o.total; by.set(o.by, x); }
+    return by.size ? `<div class="panel"><h3>${w('takeHead')}</h3><ul class="rows calls">${[...by].sort((a, b) => b[1].sum - a[1].sum).map(([name, x]) => `<li>${ICONS.cash}<div><b>${esc(name)}</b><small>${w('takeIs')(x.n, baht(x.cash))}</small></div><b class="num">${baht(x.sum)}</b></li>`).join('')}</ul></div>` : '';
+  };
   const tick = (on, what, v, label) => `<button class="box" data-do="${what}" data-v="${esc(v)}" role="checkbox" aria-checked="${on}" aria-label="${esc(label)}"></button>`;
   const no = (n) => String(n).padStart(3, '0');
   const kind = (o) => (o.state === 'test' || !o.state ? `<b class="tag">${w('isTest')}</b>` : `<b class="tag real">${w({ paid: 'isReal', wait: 'isWait', void: 'voided' }[o.state])}</b>`);
@@ -58,7 +64,7 @@ export function teamSide({ S, $, w, lang, sound, toast, draw, askCode, onMenu, o
   const map = mapSide({ S, $, w, sound, toast, draw, save: (x) => saveSet({ map: x }) });
   const branches = branchSide({ $, w, sound, toast, draw, askCode, sheet: (...a) => sheet(...a) });
   const html = () => (map.isOpen() ? map.html() : `${hasCode('boss') === 'none' ? `<div class="panel starter2">${ICONS.alert}<p><b>${w('startCode')}</b><small>${w('startCode2')}</small></p><button class="go small" data-do="newBoss">${w('startGo')}</button></div>` : ''}
-    <div class="setup"><div>${people()}${map.panel()}${calls()}</div><div>${branches.panel()}${wipe()}${hasCode('boss') === 'none' ? '' : `<button class="plain wide" data-do="newBoss">${w('newBoss')}</button>`}</div></div>`);
+    <div class="setup"><div>${people()}${map.panel()}${calls()}${takings()}</div><div>${branches.panel()}${wipe()}${hasCode('boss') === 'none' ? '' : `<button class="plain wide" data-do="newBoss">${w('newBoss')}</button>`}</div></div>`);
 
   const sheet = (name, body) => { $('sheet').className = `sheet code ${name}`; $('sheet').innerHTML = `<button class="x" data-do="close" aria-label="${w('cancel')}">×</button>${body}`; if (!$('sheet').open) $('sheet').showModal(); };
   function drawPerson() {
