@@ -1,10 +1,10 @@
 /* 🍳 classcode.net/pos: the kitchen screen and the order-ready screen (board.js). Colours come from pos.css. */
 .board { background: var(--wash); height: 100vh; height: 100dvh; overflow: hidden; }
-.board .top { display: flex; align-items: center; gap: 14px; min-height: 64px; padding: 8px 18px; background: var(--night); color: var(--gilt); }
+.board .top { display: flex; align-items: center; gap: 14px; min-height: 64px; padding: 8px 18px; background: #fff; box-shadow: 0 1px 0 var(--line); }
 .board .top img { width: 44px; height: 44px; }
 .board .top h1 { font-size: 23px; margin-right: auto; }
 #clock { font-size: 22px; font-weight: 600; }
-#lang { min-width: 58px; min-height: 44px; border: 0; border-radius: 22px; background: #fff; color: var(--brass); font-weight: 700; }
+#lang { min-width: 58px; min-height: 44px; border: 0; border-radius: 22px; background: var(--mid); color: var(--brass); font-weight: 700; }
 #call { display: flex; align-items: center; gap: 12px; padding: 7px 18px; border-radius: 26px; background: var(--sun); color: var(--ink); font-weight: 700; }
 #call.ring { background: var(--bad); color: #fff; font-size: 19px; animation: beat2 1s ease-in-out infinite; }
 #call svg { width: 28px; height: 28px; }

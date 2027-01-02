@@ -19,14 +19,14 @@ const css = document.createElement('style');
 css.textContent = `${GUIDE_CSS}
 :root { color-scheme: light; --gold: #b89870; }
 body { margin: 0; min-height: 100vh; background: #e9e0d1 url(flow.svg) center / cover fixed; color: #1a1714; font: 16px/1.4 "Helvetica Neue", Helvetica, Arial, "Noto Sans Thai", Thonburi, sans-serif; }
-.tools { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: 14px; padding: 12px max(18px, env(safe-area-inset-left)); background: #171411; color: #fff; }
+.tools { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: 14px; padding: 12px max(18px, env(safe-area-inset-left)); background: #fff; box-shadow: 0 1px 0 #e8e2d8; }
 .tools img { width: 44px; height: 44px; }
 .tools h1 { flex: 1; margin: 0; font-size: 18px; line-height: 1.25; }
-.tools h1 small { display: block; font-size: 13.5px; font-weight: 400; color: #dcc19a; }
-.tools :is(a, button) { display: inline-flex; align-items: center; gap: 9px; min-height: 46px; padding: 0 20px; border: 0; border-radius: 23px; background: #ffffff1c; color: #fff; font: inherit; font-weight: 600; text-decoration: none; white-space: nowrap; cursor: pointer; }
+.tools h1 small { display: block; font-size: 13.5px; font-weight: 400; color: #655c50; }
+.tools :is(a, button) { display: inline-flex; align-items: center; gap: 9px; min-height: 46px; padding: 0 20px; border: 0; border-radius: 23px; background: #f1ebe1; color: inherit; font: inherit; font-weight: 600; text-decoration: none; white-space: nowrap; cursor: pointer; }
 .tools button { background: linear-gradient(#c6a67b, #b28e61); color: #14110d; font-weight: 700; }
 .tools svg { width: 22px; height: 22px; }
-.tools :focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+.tools :focus-visible { outline: 3px solid #1a1714; outline-offset: 2px; }
 .desk { display: grid; justify-content: center; padding: 30px 16px 50px; overflow: hidden; }
 .a4 { box-sizing: border-box; width: 210mm; min-height: 297mm; padding: 9mm 12mm; background: #fff; box-shadow: 0 2px 5px #3a2f2026, 0 18px 50px #3a2f2033; }
 @media (max-width: 700px) { .tools { flex-wrap: wrap; } .tools h1 { flex: 1 0 calc(100% - 60px); } .tools :is(a, button) { flex: 1; justify-content: center; } }
@@ -34,7 +34,7 @@ body { margin: 0; min-height: 100vh; background: #e9e0d1 url(flow.svg) center / 
 document.head.append(css);
 document.title = 'Mendowa picture guide';
 document.documentElement.lang = lang;
-document.body.innerHTML = `<div class="tools"><img src="mark-light.png" alt="" width="292" height="292"><h1>${w('guideHead')}<small>${w('guideSee')}</small></h1><a href="${STAFF}" id="back">${w('guideBack')}</a><button id="print">${ICONS.window}${w('guidePrint')}</button></div><main class="desk"><div class="a4" id="a4"></div></main>`;
+document.body.innerHTML = `<div class="tools"><img src="logo-mark.png" alt="" width="300" height="300"><h1>${w('guideHead')}<small>${w('guideSee')}</small></h1><a href="${STAFF}" id="back">${w('guideBack')}</a><button id="print">${ICONS.window}${w('guidePrint')}</button></div><main class="desk"><div class="a4" id="a4"></div></main>`;
 
 const $ = (id) => document.getElementById(id);
 prepare(menu); // the shop's own photos become drawings, as on the tickets

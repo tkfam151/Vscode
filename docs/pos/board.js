@@ -23,7 +23,7 @@ const add = (tag, more) => { const el = document.createElement(tag); for (const 
 await Promise.all(['pos.css', 'board.css'].map((href) => new Promise((ok) => { const css = add('link', { rel: 'stylesheet', href }); css.onload = css.onerror = ok; })));
 document.title = kind === 'ready' ? 'Mendowa: ready orders' : 'Mendowa kitchen';
 document.body.className = `board ${kind}`;
-document.body.innerHTML = `<header class="top"><img src="mark-light.png" alt="" width="292" height="292"><h1 id="name"></h1><p id="call" role="alert" hidden></p><p id="clock" class="num"></p><button id="lang" data-do="lang"></button></header><main id="main"></main><footer id="foot"></footer><section class="starter" id="starter"></section>`;
+document.body.innerHTML = `<header class="top"><img src="logo-mark.png" alt="" width="300" height="300"><h1 id="name"></h1><p id="call" role="alert" hidden></p><p id="clock" class="num"></p><button id="lang" data-do="lang"></button></header><main id="main"></main><footer id="foot"></footer><section class="starter" id="starter"></section>`;
 const $ = (id) => document.getElementById(id);
 const read = (k) => { try { return localStorage.getItem(`mendowa-board-${k}`); } catch { return null; } };
 const write = (k, v) => { try { localStorage.setItem(`mendowa-board-${k}`, v); } catch { /* private browsing */ } };
