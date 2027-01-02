@@ -2110,6 +2110,8 @@ function render() {
 
 const banner = document.getElementById('demo');
 banner.hidden = !demoMode;
+// written here, not in index.html, where search engines took it as the site's description
+if (demoMode && !tryDemo) banner.append('Demo mode: accounts and files are stored in this browser only. Add your Supabase details to ', h('code', {}, 'config.js'), ' to use it with a class.');
 if (tryDemo) {
   banner.replaceChildren(
     "You're trying ClassCode with made-up data. Nothing is saved online. ",
