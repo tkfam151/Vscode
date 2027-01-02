@@ -1177,7 +1177,7 @@ button.plc:active { background: var(--sun); }
 .plc .pin { display: grid; margin-left: 2px; color: var(--brass); }
 .plc .pin svg { width: 22px; height: 22px; }
 .ask.onmap h2 .sg { display: inline-block; width: 44px; height: 44px; margin-right: 10px; vertical-align: -9px; }
-.ask.onmap h2 b { font-size: 46px; line-height: 1; }
+.ask.onmap h2 b.num { font-size: 46px; line-height: 1; }
 .room .desk[aria-current="true"] { background: var(--go); color: #fff; box-shadow: 0 0 0 calc(var(--u) * .2) #fff, 0 0 0 calc(var(--u) * .45) #0b7d4b; z-index: 3; animation: lit 1.1s ease-in-out infinite; }
 .room .desk[aria-current="true"] b { transform: scale(1.25); }
 @keyframes lit { 50% { box-shadow: 0 0 0 calc(var(--u) * .2) #fff, 0 0 0 calc(var(--u) * 1.1) #0b7d4b66; } }
