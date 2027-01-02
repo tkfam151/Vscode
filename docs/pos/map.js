@@ -3,6 +3,7 @@
 // device. Without a map, customers pick from a plain list of numbers, as before (place.js).
 import { ICONS } from './art.js';
 import { esc } from './menu.js';
+import { signSvg } from './signs.js';
 
 export const ROOM = { w: 32, h: 20 }; // the room's size in squares
 export const MAX_TABLES = 60;
@@ -102,7 +103,11 @@ const markHtml = (m, t, more = '', v = WHOLE) => `<div class="spotmark k-${m.kin
 const floor = (map, v = WHOLE) => `<svg viewBox="${v.x} ${v.y} ${v.w} ${v.h}" aria-hidden="true"><g class="chairs">${map.tables.map(chairs).join('')}</g></svg>`;
 
 /** The map to pick from. `on` is the table that is picked. */
-export const mapHtml = ({ map, on, t, view = viewOf(map) }) => `<div class="room" ${room(view)}>${floor(map, view)}${map.marks.map((m) => markHtml(m, t, '', view)).join('')}${map.tables.map((x) => `<button class="desk k-${x.kind}" data-do="place" data-v="${esc(x.name)}" style="${place(x, view)}" aria-pressed="${on === x.name}" aria-label="${esc(t('tableIs')(x.name))}"><b class="num">${esc(x.name)}</b></button>`).join('')}</div>`;
+export const mapHtml = ({ map, on, t, view = viewOf(map), look = false }) => `<div class="room" ${room(view)}>${floor(map, view)}${map.marks.map((m) => markHtml(m, t, '', view)).join('')}${map.tables.map((x) => (look ? `<div class="desk k-${x.kind}" style="${place(x, view)}" ${on === x.name ? 'aria-current="true"' : ''}><b class="num">${esc(x.name)}</b></div>` : `<button class="desk k-${x.kind}" data-do="place" data-v="${esc(x.name)}" style="${place(x, view)}" aria-pressed="${on === x.name}" aria-label="${esc(t('tableIs')(x.name))}"><b class="num">${esc(x.name)}</b></button>`)).join('')}</div>`;
+/** Where an order goes, for whoever carries it: the map with that table lit up. `w` are the staff's words. */
+export const whereHtml = ({ map, table, w }) => `<h2><i class="sg">${signSvg({ k: 'table' })}</i><b class="num">${esc(table)}</b></h2>${mapHtml({ map, on: table, t: w, look: true })}`;
+/** Short, and another one after each change: tells another screen that its map is old. */
+export const tagOf = (map) => { let n = 7; for (const c of JSON.stringify(map || '')) n = (n * 31 + c.charCodeAt(0)) >>> 0; return map ? n.toString(36) : ''; };
 
 /** The Admin tab's drawing board. `save(map)` keeps it. */
 export function mapSide({ S, $, w, sound, toast, draw, save }) {
@@ -143,7 +148,7 @@ export function mapSide({ S, $, w, sound, toast, draw, save }) {
       <button class="quiet bad" data-do="mapClear">${w(sure ? 'mapClear2' : 'mapClear')}</button></div></div>`;
   const redraw = () => { if (!open) return; $('room').outerHTML = board(); $('onitem').innerHTML = picked(); const u = $('staff').querySelector('[data-do=mapUndo]'); if (u) u.disabled = !before.length; };
   /** In the Admin tab: a small picture of it, and the way in. */
-  const panel = () => `<div class="panel"><h3>${w('mapHead')}</h3><p class="hint">${w('mapHint')}</p>${S.set.map ? `<div class="mini2" data-do="mapOpen">${mapHtml({ map: S.set.map, on: '', t: (k) => (k === 'tableIs' ? (x) => x : w(k)) }).replaceAll('<button', '<div').replaceAll('</button>', '</div>').replaceAll('data-do="place"', '')}</div>` : ''}<div class="inline"><button class="${S.set.map ? 'plain' : 'go small'}" data-do="mapOpen">${w(S.set.map ? 'mapEdit' : 'mapGo')}</button></div></div>`;
+  const panel = () => `<div class="panel"><h3>${w('mapHead')}</h3><p class="hint">${w('mapHint')}</p>${S.set.map ? `<div class="mini2" data-do="mapOpen">${mapHtml({ map: S.set.map, on: '', t: w, look: true })}</div>` : ''}<div class="inline"><button class="${S.set.map ? 'plain' : 'go small'}" data-do="mapOpen">${w(S.set.map ? 'mapEdit' : 'mapGo')}</button></div></div>`;
 
   function add(kind, kinds, more = {}) {
     const [ww, hh] = kinds[kind];

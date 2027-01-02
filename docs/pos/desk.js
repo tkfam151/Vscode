@@ -4,6 +4,7 @@
 // screens (room.js); the staff page joins it with the QR code under Staff, Screens. No phone number goes through it.
 import { cleanMenu } from './menu.js';
 import { isRoom } from './lock.js';
+import { cleanMap } from './map.js';
 
 const LISTS = ['items', 'extras', 'deals', 'outs', 'says'];
 const PHOTOS = ['items', 'extras'];
@@ -54,7 +55,7 @@ export const ACTS = ['gotMoney', 'voidIt', 'makeReady', 'served', 'reprint', 'me
 export function deskMachine({ S, link, days, run }) {
   const done = new Map(); // what was asked before, so a repeat isn't done twice
   return {
-    state: () => ({ ...bare(S.menu), orders: forDesk(S.orders), live: S.pay.live, late: S.set.late, links: { pos: link.pos, crm: link.crm }, now: Date.now() }),
+    state: () => ({ ...bare(S.menu), orders: forDesk(S.orders), live: S.pay.live, late: S.set.late, map: S.set.map, links: { pos: link.pos, crm: link.crm }, now: Date.now() }),
     async take(kind, x, send) {
       if (kind === 'days') return send('desk-days', Object.fromEntries(Object.entries(days()).slice(-28)));
       if (kind === 'photos' && Array.isArray(x?.ids)) { for (const p of allPhotos(S.menu).filter((y) => x.ids.includes(y.id))) { await send('desk-photo', { id: p.id, photo: p.photo }); await new Promise((ok) => setTimeout(ok, 250)); } return; }
@@ -88,7 +89,7 @@ export async function deskStaff({ code, S, changed, failed, called }) {
       if (missing.length) room.send('photos', { ids: missing });
       Object.assign(desk, { live: x.live === true, links: x.links || {}, off: Date.now() - x.now });
       if (!asked.size) { S.menu = dressed(menu); S.orders = x.orders; }
-      S.set = { ...S.set, late: x.late };
+      S.set = { ...S.set, late: x.late, map: cleanMap(x.map) };
       changed();
     }
     if (kind === 'desk-photo' && typeof x?.photo === 'string') { photos.set(x.id, { tag: tag(x.photo), photo: x.photo }); S.menu = dressed(S.menu); changed(); }

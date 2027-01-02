@@ -38,6 +38,6 @@ export const placeKey = ({ S, t }) => {
 };
 
 /** On the kitchen screen and the staff page. */
-export const placeMark = (o) => (o.table || o.get ? `<span class="plc"><i class="sg">${signSvg({ k: o.table ? 'table' : 'clock' })}</i><b class="num">${o.table ? esc(o.table) : clock(o.get)}</b></span>` : '');
+export const placeMark = (o, map, w) => (o.table && map?.tables.some((x) => x.name === String(o.table)) ? `<button class="plc" data-do="whereTable" data-v="${esc(o.table)}" aria-label="${esc(w('whereTable')(o.table))}"><i class="sg">${signSvg({ k: 'table' })}</i><b class="num">${esc(o.table)}</b><i class="pin">${ICONS.pin}</i></button>` : o.table || o.get ? `<span class="plc"><i class="sg">${signSvg({ k: o.table ? 'table' : 'clock' })}</i><b class="num">${o.table ? esc(o.table) : clock(o.get)}</b></span>` : '');
 /** When the kitchen's time for an order starts: one for later waits until it is nearly time. */
 export const startsAt = (o, late) => (o.get ? Math.max(Date.parse(o.at) || o.at, o.get - late * 60000) : Date.parse(o.at) || o.at);

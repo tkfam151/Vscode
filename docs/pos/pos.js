@@ -697,7 +697,7 @@ let remote = null; // on a staff page of its own: the ticket machine it looks af
 const staff = staffSide({ S, page: PAGE, away: !!away, remote: () => remote, $, sound, toast, paper, go, send, screens, lowPaper, onVoid: () => wallet.sweep(S.slot?.key || ''), onFree: () => { locked = null; left = false; keep(); }, redraw: () => draw(), onMenu: () => menuChanged() });
 onOffer(() => { if (S.screen === 'staff') staff.draw(); });
 if (away) remote = await deskStaff({ code: away, S, changed: () => { if (S.staff) draw(); }, failed: (word) => { sound('no'); toast(staffWords(staff.lang())[word]); }, called: (call) => staff.called(call) });
-function lock() { S.staff = false; staff.close(); }
+function lock() { S.staff = false; S.who = ''; staff.close(); }
 
 // ---- what each button does ----
 /** The dish a button is about: the one on the sheet, or one of a set. */

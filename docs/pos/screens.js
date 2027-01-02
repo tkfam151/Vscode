@@ -5,6 +5,7 @@ import { esc } from './menu.js';
 import { qr } from './qr.js';
 import { joinRoom } from './room.js';
 import { newCode, isRoom } from './lock.js';
+import { tagOf } from './map.js';
 import { HOME, STAFF } from './page.js';
 
 export const KINDS = ['staff', 'kitchen', 'ready'];
@@ -35,7 +36,7 @@ export function machineRoom({ S, low, saveOrders, saveSettings, changed, coming,
   let soon = 0;
   const seen = new Map(); // the screens that spoke lately: id -> { kind, at }
   const here = () => { for (const [id, x] of seen) if (Date.now() - x.at > 60000) seen.delete(id); return [...seen.values()]; };
-  const tell = () => { if (!quiet) room?.send('state', { orders: forScreens(S.orders), call, late: S.set.late, ...(low() && { paper: 'low' }), now: Date.now() }); };
+  const tell = () => { if (!quiet) room?.send('state', { orders: forScreens(S.orders), call, late: S.set.late, map: tagOf(S.set.map), ...(low() && { paper: 'low' }), now: Date.now() }); };
   /** The staff page gets more than the kitchen: only when one is there. */
   const tellDesk = () => { if (!quiet && here().some((x) => x.kind === 'staff')) room?.send('desk', desk.state()); };
   /** Several changes close together are told once. */
@@ -45,6 +46,7 @@ export function machineRoom({ S, low, saveOrders, saveSettings, changed, coming,
     if (kind === 'hello' && KINDS.includes(x?.kind) && typeof x.id === 'string') { const was = here().length; seen.set(x.id.slice(0, 20), { kind: x.kind, at: Date.now() }); if (x.first) { tell(); if (x.kind === 'staff') tellDesk(); } if (here().length !== was) changed(); }
     if (quiet) return;
     if (['days', 'photos', 'do'].includes(kind)) desk.take(kind, x, (k, body) => room?.send(k, body));
+    if (kind === 'askmap') return room?.send('map', { map: S.set.map });
     if (kind === 'mark' && mark(S.orders, x?.k, x?.to)) { saveOrders(S.orders); changed(); }
     if (kind === 'coming' && call && x?.id === call.id) { call = null; tell(); coming(); }
   }

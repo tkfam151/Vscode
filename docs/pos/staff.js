@@ -24,9 +24,9 @@ import { isLate, minutesOld } from './wait.js';
 import { isLow, lowBar, newRoll, rollHtml } from './paper.js';
 import { checks, openingHtml, ticksOf } from './opening.js';
 import { MAX_TABLES, cleanTables, placeMark } from './place.js';
-import { hasMap } from './map.js';
+import { hasMap, whereHtml } from './map.js';
 import { menuDiff, menuPatch } from './desk.js';
-import { GUIDE, KIOSK, STAFF } from './page.js';
+import { BRANCH, GUIDE, KIOSK, STAFF } from './page.js';
 import { play } from './sound.js';
 import { staffWords } from './words.js';
 
@@ -82,6 +82,7 @@ export function staffSide({ S, $, sound, toast, paper, go, send, screens, lowPap
     if (which === 'admin') { admin.enter(); tab = 'payment'; return draw(); }
     if (which === 'boss') { team.enter(); tab = 'admin'; return draw(); }
     S.staff = true;
+    S.who = who?.name || ''; // whose code it was: their name goes on the money they take
     tab = first;
     go('staff');
   }
@@ -156,7 +157,7 @@ export function staffSide({ S, $, sound, toast, paper, go, send, screens, lowPap
 
   // ---- before the shop opens ----
   let openUp = false;
-  const opening = () => checks({ menu: S.menu, set: S.set, pay: S.pay, pos: link.pos, kitchen: screens.here().some((x) => x.kind === 'kitchen') });
+  const opening = () => checks({ menu: S.menu, set: S.set, pay: S.pay, pos: BRANCH ? '' : link.pos, kitchen: screens.here().some((x) => x.kind === 'kitchen') });
 
   // ---- the tabs ----
   function draw() {
@@ -203,7 +204,7 @@ export function staffSide({ S, $, sound, toast, paper, go, send, screens, lowPap
   };
   const modeSign = (o) => `<i class="sg mode">${signSvg({ k: o.mode === 'takeout' ? 'bag' : 'eat' })}</i>`;
   const lateNow = (o) => !o.served && !o.ready && ['test', 'paid'].includes(o.state || 'test') && o.day === new Date().toDateString() && isLate(o, S.set.late);
-  const money = (o) => ({ wait: `<b class="bad">${w('toCheck')}</b>`, paid: `<b class="good">${w('paidIs')}</b>`, void: w('voided') }[o.state] || w('testIs'));
+  const money = (o) => ({ wait: `<b class="bad">${w('toCheck')}</b>`, paid: `<b class="good">${w('paidIs')}</b>${o.by ? ` · ${esc(o.by)}` : ''}`, void: w('voided') }[o.state] || w('testIs'));
   const orders = () => {
     const list = S.orders.filter((o) => o.day === new Date().toDateString() || o.state === 'wait');
     const line = waiting(S.orders).length;
@@ -213,7 +214,7 @@ export function staffSide({ S, $, sound, toast, paper, go, send, screens, lowPap
     const real = today().some((o) => o.state && o.state !== 'test');
     return `${own}<p class="hint">${real ? w('sumPaid')(...sum((o) => o.state === 'paid')) : w('sum')(...sum(() => true))}${line && link.pos !== 'no' ? ` · ${w('queue')(line)}` : ''}</p><ul class="rows tickets">${list.map((o) => {
       const v = `data-v="${esc(o.key || o.n)}"`;
-      return `<li class="${o.served || o.state === 'void' ? 'off' : lateNow(o) ? 'late' : ''}"><b class="big num">${String(o.n).padStart(3, '0')}</b><div class="what"><small>${modeSign(o)}${new Date(o.at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })} · ${baht(o.total)} · ${w('pay_' + o.way)} · ${money(o)}${o.state && o.state !== 'test' && o.state !== 'void' ? ` · ${o.pts && o.state === 'paid' ? `<b class="${{ earned: o.pts.line ? 'good' : '', error: 'bad', off: 'bad' }[o.pts.status] || ''}">${esc(w(`pts_${o.pts.status}`)(o.pts))}</b>` : w(o.member ? 'withNumber' : 'noNumber')}` : ''}${o.refused ? ` · <b class="bad">${w('refused')}</b>` : ''}${o.served ? ` · ${w('collected')}` : o.ready ? ` · <b class="good">${w('isReady')}</b>` : lateNow(o) ? ` · <b class="bad">${w('k_late')}, ${w('k_min')(minutesOld(o))}</b>` : ''}</small>${placeMark(o)}${said(o)}</div>
+      return `<li class="${o.served || o.state === 'void' ? 'off' : lateNow(o) ? 'late' : ''}"><b class="big num">${String(o.n).padStart(3, '0')}</b><div class="what"><small>${modeSign(o)}${new Date(o.at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })} · ${baht(o.total)} · ${w('pay_' + o.way)} · ${money(o)}${o.state && o.state !== 'test' && o.state !== 'void' ? ` · ${o.pts && o.state === 'paid' ? `<b class="${{ earned: o.pts.line ? 'good' : '', error: 'bad', off: 'bad' }[o.pts.status] || ''}">${esc(w(`pts_${o.pts.status}`)(o.pts))}</b>` : w(o.member ? 'withNumber' : 'noNumber')}` : ''}${o.refused ? ` · <b class="bad">${w('refused')}</b>` : ''}${o.served ? ` · ${w('collected')}` : o.ready ? ` · <b class="good">${w('isReady')}</b>` : lateNow(o) ? ` · <b class="bad">${w('k_late')}, ${w('k_min')(minutesOld(o))}</b>` : ''}</small>${placeMark(o, S.set.map, w)}${said(o)}</div>
       ${o.state === 'wait' ? `<button class="go small" data-do="gotMoney" ${v}>${ICONS.cash}${w('gotMoney')}</button><button class="quiet bad" data-do="voidIt" ${v}>${w(sure === `void${o.key}` ? 'void2' : 'voidIt')}</button>` : `<button class="plain" data-do="reprint" ${v}>${ICONS.window}${w('again')}</button>${o.served || o.ready || o.state === 'void' ? '' : `<button class="plain" data-do="makeReady" ${v}>${ICONS.bell}${w('k_ready')}</button>`}<button class="plain" data-do="served" ${v}>${o.served ? '' : ICONS.eat}${w(o.served ? 'undo' : 'collect')}</button>`}</li>`;
     }).join('')}</ul>`;
   };
@@ -419,7 +420,7 @@ export function staffSide({ S, $, sound, toast, paper, go, send, screens, lowPap
   const team = teamSide({ S, $, w, lang, sound, toast, draw, askCode, onMenu, onVoid, linked: () => link.pos !== 'no', saveSet: (more) => { S.set = { ...S.set, ...more }; return saveSettings(S.set); } });
   // ---- what staff do to an order, here or for the staff page of another device (desk.js) ----
   const ACT = {
-    gotMoney: (o) => { if (o.state === 'wait') o.state = 'paid'; },
+    gotMoney: (o, by) => { if (o.state !== 'wait') return; o.state = 'paid'; const name = typeof by === 'string' ? by.trim().slice(0, 20) : ''; if (name) o.by = name; },
     voidIt: (o) => { o.state = 'void'; delete o.phone; },
     makeReady: (o) => { o.ready ||= Date.now(); },
     served: (o, to) => { o.served = to; },
@@ -449,7 +450,7 @@ export function staffSide({ S, $, sound, toast, paper, go, send, screens, lowPap
       const o = orderBy(v);
       if (!o) return 'eDesk';
       if (name === 'reprint') return (await paper(o, o.prints > 0)).wrong || '';
-      keepAct(name, o, to === true);
+      keepAct(name, o, name === 'gotMoney' ? to : to === true);
     }
     screens.refresh();
     if (S.staff) draw();
@@ -518,7 +519,8 @@ export function staffSide({ S, $, sound, toast, paper, go, send, screens, lowPap
       $('sheet').close();
     },
     reprint: async (v) => { const o = orderBy(v); if (away) { remote().ask('reprint', v); return toast(w('printing2')); } const { said, wrong } = await paper(o, o.prints > 0); draw(); if (!said) toast(w(wrong)); },
-    gotMoney: (v) => { sound('ready'); act('gotMoney', v); },
+    gotMoney: (v) => { sound('ready'); act('gotMoney', v, S.who || ''); },
+    whereTable: (v) => { $('ask').innerHTML = `${whereHtml({ map: S.set.map, table: v, w })}<button class="quiet" data-do="here">${w('close2')}</button>`; $('ask').classList.add('wheres', 'onmap'); $('ask').showModal(); sound('tap'); },
     voidIt: (v) => { if (sure !== `void${v}`) { sure = `void${v}`; return draw(); } sure = ''; act('voidIt', v); },
     makeReady: (v) => { sound('ready'); act('makeReady', v); },
     range: (v) => { range = Number(v); hour = -1; draw(); }, hour: (v) => { hour = Number(v); draw(); },
