@@ -1190,4 +1190,6 @@ button.plc:active { background: var(--sun); }
 .asleep.f-start { filter: saturate(.7) brightness(.86); }
 
 /* ---- the full screen was closed: a customer can bring it back ---- */
-#hold .refill { width: min(420px, 86vw); min-height: 84px; margin: 8px auto 4px; }
+#hold .refill { justify-content: center; width: min(420px, 86vw); min-height: 84px; margin: 20px auto 4px; border-radius: 22px; background: var(--shine); }
+#hold .refill b { font-size: 24px; }
+#hold .refill small { font-size: 18px; color: inherit; }
