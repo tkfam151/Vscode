@@ -477,14 +477,14 @@ test('the page says when it is a test, loads nothing from outside, and only prin
 });
 
 test('owners only: the check comes first, and the bare page shows nothing of the ticket machine', () => {
-  for (const html of ['index.html', 'kiosk/index.html', 'staff/index.html'].map(read)) {
+  for (const html of ['index.html', 'kiosk/index.html', 'staff/index.html', 'guide/index.html'].map(read)) {
     assert.doesNotMatch(html, /mendowa|pos\.js|menu\.js|pos\.css/i);
     assert.match(html, /<base href="\/pos\/">[^]*<script type="module" src="gate\.js">/);
     assert.match(html, /noindex/);
   }
   const gate = read('gate.js');
   assert.match(gate, /demoMode \? null/);
-  assert.match(gate, /role === 'owner'\) await import\(PAGE === 'all' && \/\^#\(kitchen\|ready\)-\/\.test\(location\.hash\) \? '\.\/board\.js' : '\.\/pos\.js'\);\nelse leave\(\);/);
+  assert.match(gate, /role === 'owner'\) await import\(PAGE === 'guide' \? '\.\/guidepage\.js' : PAGE === 'all' && \/\^#\(kitchen\|ready\)-\/\.test\(location\.hash\) \? '\.\/board\.js' : '\.\/pos\.js'\);\nelse leave\(\);/);
 });
 
 test("the page's own styles leave the ticket alone: it prints the same, in black on white", () => {

@@ -14,5 +14,5 @@ addEventListener('storage', (e) => { if (e.key === null || (/^sb-.*-auth-token$/
 // "Try the demo" has a pretend owner anyone can be, so it doesn't count. No answer counts as no.
 const slow = new Promise((no) => setTimeout(no, 15000, null));
 const me = demoMode ? null : await Promise.race([backend.init().catch(() => null), slow]);
-if (me?.role === 'owner') await import(PAGE === 'all' && /^#(kitchen|ready)-/.test(location.hash) ? './board.js' : './pos.js');
+if (me?.role === 'owner') await import(PAGE === 'guide' ? './guidepage.js' : PAGE === 'all' && /^#(kitchen|ready)-/.test(location.hash) ? './board.js' : './pos.js');
 else leave();

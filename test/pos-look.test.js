@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { ICONS } from '../docs/pos/art.js';
 import { masterHtml, MOODS } from '../docs/pos/mascot.js';
+import { staffWords } from '../docs/pos/words.js';
 
 const at = (f) => new URL(`../docs/pos/${f}`, import.meta.url);
 const read = (f) => fs.readFileSync(at(f), 'utf8');
@@ -26,4 +27,14 @@ test('every staff tab has a sign of its own, for who can’t read the words', ()
 
 test('a sheet keeps dark words on white, also over the black staff door', () => {
   assert.match(css, /\.sheet, \.ask \{[^}]*background: #fff; color: var\(--ink\);/);
+});
+
+test('the picture guide is a page of its own: it shows the sheet and prints only after a tap', () => {
+  const page = read('guidepage.js');
+  assert.equal(page.match(/\bprint\(\)/g).length, 1);
+  assert.match(page, /\$\('print'\)\.addEventListener\('click', \(\) => print\(\)\);/);
+  assert.match(page, /@page \{ size: A4; margin: 0 \}/); // no room for the browser's own date and address lines
+  assert.match(read('staff.js'), /href="\$\{GUIDE\}" target="_blank"/);
+  assert.doesNotMatch(read('print.js'), /printGuide/);
+  for (const l of ['en', 'th']) for (const k of ['guideOpen', 'guideSee', 'guideBack', 'guidePrint']) assert.ok(staffWords(l)[k], `${l} ${k}`);
 });
